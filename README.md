@@ -1,4 +1,8 @@
-# Sun·Phi and DueByte
+# DueByte / Sun·Phi / AI Agent Online
+
+The three services form one technology project for business-to-business trade. On Sun·Phi, a buyer can find suppliers for goods, contract work or professional services. In AI Agent Online, the companies use AI to compare offers, agree on terms and record what the buyer accepts. When they choose to pay in DUBYT, DueByte gives them a verifiable payment receipt that they can match to the invoice.
+
+[Explore Sun·Phi](https://sun-phi.com/) · [Open AI Agent Online](https://ai-agent-online.com/Home) · [Visit DueByte](https://duebyte.com/) · [Verify a software release](#review-the-stable-release)
 
 ## The shared economic model
 
@@ -30,7 +34,7 @@ One commercial agreement connects the three services. It specifies what the buye
 
 DueByte Home and Server are distributed through the [DueByte releases](https://github.com/leges-universum/sunphi/releases) and the [stable update channel](https://github.com/leges-universum/sunphi/tree/duebyte-updates-stable). The [DueByte protocol and verification guide](duebyte/README.md) identifies the executable monetary rules, historical schedules, release artifacts and trust assumptions. The DueByte asset symbol is DUBYT.
 
-## Sun·Phi research project
+## Sun·Phi research models and calculators
 
 Project website, working protocol documentation, and conditional research calculators.
 
@@ -42,7 +46,7 @@ GitHub: https://github.com/leges-universum/sunphi
 
 The Sun·Phi research model on this branch uses a 100 million cap and models issuance on completed purchases. Its website and laboratory CLI simulate these operations. The DueByte network has its own software, denomination and supply policy.
 
-A local **SunPhi Wallet 0.1 laboratory CLI** is now available in [wallet/README.md](wallet/README.md).
+A local **Sun·Phi Wallet 0.1 laboratory CLI** is documented in [wallet/README.md](wallet/README.md).
 It creates encrypted local keys, verifies backups and signs both transfer circuits.
 Run `node wallet/cli.mjs demo` for a no-value, in-memory transfer demonstration.
 This does not connect to a live network or change the website into a signing wallet.
