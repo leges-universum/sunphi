@@ -1,8 +1,8 @@
 # DueByte / Sun·Phi / AI Agent Online
 
-The three services form one technology project for business-to-business trade. On Sun·Phi, a buyer can find suppliers for goods, contract work or professional services. In AI Agent Online, the companies use AI to compare offers, agree on terms and record what the buyer accepts. When they choose to pay in DUBYT, DueByte gives them a verifiable payment receipt that they can match to the invoice.
+A buyer finds a supplier on Sun·Phi. In AI Agent Online, the parties compare offers, agree on terms and record which goods, work or services the buyer accepts. If they settle in DUBYT, both can verify the DueByte payment receipt against the invoice and see exactly what the payment covers.
 
-[Explore Sun·Phi](https://sun-phi.com/) · [Open AI Agent Online](https://ai-agent-online.com/Home) · [Visit DueByte](https://duebyte.com/) · [Verify a software release](#review-the-stable-release)
+[Project advantages](https://duebyte.com/market-position.html#advantages) · [Explore Sun·Phi](https://sun-phi.com/) · [Open AI Agent Online](https://ai-agent-online.com/Home) · [Visit DueByte](https://duebyte.com/) · [Verify a software release](#review-the-stable-release)
 
 ## The shared economic model
 
