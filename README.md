@@ -2,6 +2,8 @@
 
 A buyer finds a supplier on Sun·Phi. In AI Agent Online, the parties compare offers, agree on terms and record which goods, work or services the buyer accepts. If they settle in DUBYT, both can verify the DueByte payment receipt against the invoice and see exactly what the payment covers.
 
+**Latest stable release** · [Download DueByte Home](https://duebyte.com/native.html#home) (node and wallet for Windows or Linux) · [Download DueByte Server](https://duebyte.com/native.html#server) (node for Linux servers)
+
 [Project advantages](https://duebyte.com/market-position.html#advantages) · [Explore Sun·Phi](https://sun-phi.com/) · [Open AI Agent Online](https://ai-agent-online.com/Home) · [Visit DueByte](https://duebyte.com/) · [Verify a software release](#review-the-stable-release)
 
 ## The shared economic model
