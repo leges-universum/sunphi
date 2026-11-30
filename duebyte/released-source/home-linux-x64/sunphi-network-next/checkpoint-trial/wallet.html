@@ -147,6 +147,9 @@ li:last-child{border-bottom:0}
 .record-id{font-size:11px;margin:4px 0}
 li small{font-size:11px}
 #empty-payments{padding:16px 0;margin:12px 0 0;border-top:1px solid var(--border);font-size:12px}
+.reserve-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,195px),1fr));gap:16px;padding:16px 0;margin:0 0 12px}
+.reserve-summary dt{color:var(--muted);font-size:12px}.reserve-summary dd{margin:5px 0 0;font-weight:600;font-variant-numeric:tabular-nums}
+#reserve-values details+details{margin-top:8px}
 .analytics-table{width:100%;border-collapse:collapse;border:1px solid var(--border);background:var(--surface);font-size:12px;line-height:1.5;margin-bottom:16px}
 .analytics-table th,.analytics-table td{padding:7px 12px;border-bottom:1px solid var(--border);text-align:left;font-weight:400;vertical-align:top}
 .analytics-table thead{background:var(--section);color:var(--muted)}
@@ -581,7 +584,7 @@ nav [data-tab="voting"][hidden],#vote-history footer[hidden]{display:none}
 <label for="verification-subject">Company reference</label>
 <div class="actions"><input id="verification-subject" maxlength="96"><button id="verification-find">Show verifiers</button></div>
 <p id="verification-status" role="status"></p><div id="verification-records" style="overflow-x:auto"></div></section>
-<section id="reserve-statement" aria-labelledby="reserve-title"><h2 id="reserve-title">Network reserve</h2><p id="reserve-as-of" class="hint"></p><div id="reserve-values"></div></section><table id="network-metrics" class="analytics-table" aria-label="Verified network metrics"></table><details class="verification-details"><summary>Verification details</summary><p id="analytics-scope" class="hint">Waiting for a verified network snapshot.</p><p id="verified-hash" class="address"></p><p class="section-help">The block hash and checkpoint identify the snapshot verified by this wallet.</p></details></div>
+<section id="reserve-statement" aria-labelledby="reserve-title"><h2 id="reserve-title">Network stabilization fund</h2><p id="reserve-as-of" class="hint"></p><div id="reserve-values"></div></section><h2>Network activity</h2><table id="network-metrics" class="analytics-table" aria-label="Verified network metrics"></table><details class="verification-details"><summary>Verification details</summary><p id="analytics-scope" class="hint">Waiting for a verified network snapshot.</p><p id="verified-hash" class="address"></p><p class="section-help">The block hash and checkpoint identify the snapshot verified by this wallet.</p></details></div>
 <div class="screen" data-screen="exchange" hidden>
 <section aria-labelledby="reserve-access-title">
 <h2 id="reserve-access-title">Network reserve</h2>
@@ -795,7 +798,7 @@ nav [data-tab="voting"][hidden],#vote-history footer[hidden]{display:none}
 <div class="actions"><button id="bond-export" hidden>Save request for server signatures</button><button id="bond-sign" class="primary" hidden>Sign bond authorization</button><button id="bond-recover" hidden>Save signed authorization</button><button id="bond-back">Close</button></div></dialog>
 <dialog id="collateral-review-dialog" aria-labelledby="collateral-review-title"><small class="eyebrow">Server collateral</small><h2 id="collateral-review-title">Review your contribution</h2><p id="collateral-review-node" class="address"></p><dl id="collateral-review-values"></dl><p id="collateral-review-expiry" class="hint"></p><p class="hint">Confirming sends this exact request to the server operator. After operator approval, this wallet submits the deposit automatically while unlocked. A deposit is complete only after network confirmation.</p><p id="collateral-error" role="alert"></p><div class="actions"><button id="collateral-confirm" class="primary">Confirm contribution</button><button id="collateral-back">Back</button></div></dialog>
 <dialog id="node-link-dialog" aria-labelledby="node-link-title"><small class="eyebrow">Node connection</small><h2 id="node-link-title">Confirm in two places</h2><p id="node-link-summary" class="address"></p><p class="hint">1. Sign and download this request. 2. Open it with the server approval command and compare the code. 3. Import the server approval here. No private key is shared.</p><p id="node-link-code" class="sunphi-code"></p><p id="node-link-warning" role="status"></p><p id="node-link-error" role="alert"></p><div class="actions"><button id="node-link-confirm" class="primary">Sign &amp; download request</button><button id="node-link-cancel">Back</button></div></dialog>
-</main><footer><span>DueByte · DUBYT · 0.3.152</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a></footer>
+</main><footer><span>DueByte · DUBYT · 0.3.153</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a></footer>
 <script src="/activity-plots.js"></script>
 <script>
 const newSession=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('');
@@ -1739,8 +1742,7 @@ let reserveRenderKey;
 function renderReserveStatement(statement,analytics,stale){
  const asOf=$('reserve-as-of'),values=$('reserve-values');
  asOf.textContent=!analytics?'Waiting for a verified reserve statement.':!statement?'No reserve statement is available at this block.':
-  (stale?'Last verified statement':'Verified statement')+' · Block '+analytics.appHeight.toLocaleString('en-US')+
-  (statement.mode==='CLOSED'?' · Purchases and loans are closed.':'');
+  (stale?'Last verified statement':'Verified statement')+' · Block '+analytics.appHeight.toLocaleString('en-US');
  const key=JSON.stringify(statement??null);
  if(key===reserveRenderKey)return;
  reserveRenderKey=key;
@@ -1761,20 +1763,30 @@ function renderReserveStatement(statement,analytics,stale){
  function details(title){
   const d=element('details','');d.append(element('summary',title));d.open=expanded.has(title);values.append(d);return d;
  }
- const flows=[['Ordinary issuance',statement.issuedMicro,null],['Validator work credited',null,statement.operatorCreditsMicro]];
+ const summary=element('dl','','reserve-summary');
+ for(const [label,value] of [['Fund balance',statement.balanceMicro],['Available above reserve requirements',statement.surplusMicro]]){
+  const cell=element('div');
+  cell.append(element('dt',label),element('dd',value==null?'Unavailable':value+' DUBYT'));
+  summary.append(cell);
+ }
+ const operations=element('div');
+ operations.append(element('dt','Fund operations'),element('dd',statement.mode==='CLOSED'?'Purchases closed · Loans closed':'Check current quotes and loan terms'));
+ summary.append(operations);values.append(summary);
+ const commitments=[['Committed to validator work',statement.committedMicro],['Balance after work commitments',statement.retainedMicro],
+  ['Forward payroll target',statement.forwardTargetMicro],['Continuity target',statement.continuityTargetMicro],
+  ['Reserved for collateral quotes',statement.quotedPrincipalMicro],['Reserved for loan losses',statement.credit?.riskHeld],
+  ['Unallocated loss capital',statement.credit?.capitalAvailable]].filter(([,value])=>value!=null);
+ if(commitments.length)table(details('Reserve commitments'),'Commitments and targets',['Item','DUBYT'],commitments);
+ const flows=[['Ordinary issuance credited to fund',statement.issuedMicro,null],['Validator work credited',null,statement.operatorCreditsMicro]];
  if(statement.marketInMicro!=null||statement.marketOutMicro!=null)flows.push(['Exchange settlements and escrow',statement.marketInMicro,statement.marketOutMicro]);
  if(statement.credit)flows.push(['Loan repayments and disbursements',statement.credit.repaid,statement.credit.drawn]);
- table(values,'Cumulative fund movements',['Item','In (DUBYT)','Out (DUBYT)'],flows);
- const balances=[['Fund balance',statement.balanceMicro],['Committed to validator work',statement.committedMicro],
-  ['Balance after work commitments',statement.retainedMicro],['Forward payroll target',statement.forwardTargetMicro],
-  ['Continuity target',statement.continuityTargetMicro],['Reserved for collateral quotes',statement.quotedPrincipalMicro],
-  ['Available above reserve requirements',statement.surplusMicro]];
- const balanceTable=table(values,'Reserve position',['Item','DUBYT'],balances.filter(([,v])=>v!==undefined));
- if(balanceTable.rows.length)balanceTable.rows[0].className='total';
+ table(details('Fund movements'),'Cumulative fund movements',['Item','In (DUBYT)','Out (DUBYT)'],flows);
  if(statement.credit){
   const labels={capitalFunded:'Funded loss capital',riskHeld:'Reserved for loan losses',capitalUsed:'Principal losses covered',capitalAvailable:'Unallocated loss capital',interestWaived:'Interest waived'};
   const rows=Object.entries(labels).filter(([k])=>Object.hasOwn(statement.credit,k)).map(([k,label])=>[label,statement.credit[k]]);
-  if(rows.length)table(details('Loan loss coverage'),'Loan loss coverage',['Item','DUBYT'],rows);
+  const section=details('Loans and collateral');
+  if(rows.length)table(section,'Loan loss coverage',['Item','DUBYT'],rows);
+  section.append(element('p','Borrower collateral is held against individual loans. This statement reports DUBYT amounts only.','hint'));
  }
  if(policy){
   const d=details('Validator admission and pay rules');
@@ -2897,7 +2909,7 @@ async function loadSeller(){
 $('seller-start').onclick=async()=>{if(sellerBusy||!sellerView?.available||sellerContext!==purchaseContext())return;sellerBusy=true;try{await api('/seller/start',{profileHash:sellerView.profileHash});}catch(e){$('seller-message').textContent=e.message;}finally{sellerBusy=false;void loadSeller();}};
 $('seller-stop').onclick=async()=>{try{await api('/seller/stop',{});}catch(e){$('seller-message').textContent=e.message;}finally{void loadSeller();}};
 const assetPanel=document.createElement('section');assetPanel.id='assets-panel';assetPanel.className='panel';assetPanel.style.gridColumn='1 / -1';
-assetPanel.innerHTML='<div class="panel-head"><h2>Your assets</h2><p class="hint">Balances by asset and network</p></div><div class="panel-body"><table class="assets-table" role="table" aria-label="Wallet assets"><thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Asset / network</th><th scope="col" role="columnheader" class="asset-amount">Available balance</th><th scope="col" role="columnheader">Status</th><th scope="col" role="columnheader">Public address</th></tr></thead><tbody id="asset-cards" role="rowgroup"></tbody></table><p id="asset-message" class="hint" role="status"></p><button id="asset-refresh" type="button">Refresh balances</button></div><details><summary>Networks &amp; external wallets</summary><div class="panel-body"><p>Your DueByte address receives DUBYT only. BTC uses Bitcoin, USDC and USDT use Ethereum, and XMR uses Monero. External currencies need their own wallet addresses. A balance observation does not grant permission to spend.</p><p>Use a wallet you control and keep its recovery materials separately. Your DueByte backup does not restore an external wallet. Never enter a seed phrase into an exchange form.</p><p>Choose a currency in Exchange, review an available offer, then follow its payment and confirmation steps. The offer shows exact amounts, network fees, destination and refund conditions. A pending transfer is not an available balance.</p><p>A listed currency does not mean exchange is available. USDT exchange and Monero wallet connection and exchange are not enabled yet. No payment is requested for an unavailable route. Test routes use test assets only.</p></div></details>';
+assetPanel.innerHTML='<div class="panel-head"><h2>Your assets</h2><p class="hint">Balances by asset and network</p></div><div class="panel-body"><table class="assets-table" role="table" aria-label="Wallet assets"><thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Asset / network</th><th scope="col" role="columnheader" class="asset-amount">Available balance</th><th scope="col" role="columnheader">Status</th><th scope="col" role="columnheader">Public address</th></tr></thead><tbody id="asset-cards" role="rowgroup"></tbody></table><p id="asset-message" class="hint" role="status"></p><button id="asset-refresh" type="button">Refresh balances</button></div><details><summary>Tokenized bank deposits</summary><div class="panel-body"><p><strong>Single-bank model tested · Bank integration pending</strong></p><p>Industry examples include JPM Coin (JPMD), a deposit token for institutional clients, and Citi Token Services for Cash, a service for transfers between participating bank branches. A live DueByte deposit requires an issuing bank and a reconciled statement.</p></div></details><details><summary>Networks &amp; external wallets</summary><div class="panel-body"><p>Your DueByte address receives DUBYT only. BTC uses Bitcoin. USDC and USDT observations identify the network of the connected account. External currencies need their own wallet addresses. A balance observation does not grant permission to spend.</p><p>Use a wallet you control and keep its recovery materials separately. Your DueByte backup does not restore an external wallet. Never enter a seed phrase into an exchange form.</p><p>Choose a currency in Exchange, review an available offer, then follow its payment and confirmation steps. The offer shows exact amounts, network fees, destination and refund conditions. A pending transfer is not an available balance.</p><p>A listed currency does not mean exchange is available. Review the availability of the selected route. No payment is requested for an unavailable route. Test routes use test assets only.</p></div></details>';
 document.querySelector('[data-screen=overview]').prepend(assetPanel);
 const assetStyle=document.createElement('style');assetStyle.textContent='.assets-table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:13px;line-height:1.5}.assets-table th,.assets-table td{padding:12px 14px;border-bottom:1px solid var(--border);vertical-align:top;overflow-wrap:anywhere;text-align:left}.assets-table thead th{font-size:11px;font-weight:600;color:var(--muted);letter-spacing:.035em}.assets-table th:nth-child(1){width:21%}.assets-table th:nth-child(2){width:18%}.assets-table th:nth-child(3){width:25%}.assets-table .asset-amount{text-align:right}#asset-cards .asset-value{display:inline-block;font-size:15px;font-weight:500;color:var(--success);font-variant-numeric:tabular-nums;overflow-wrap:anywhere;margin:0}#asset-cards .asset-name{font-size:13px;font-weight:600}#asset-cards .asset-network,#asset-cards .asset-pending{display:block;font-size:11px;color:var(--muted);font-weight:400;margin:3px 0 0}#asset-cards .asset-status{font-size:12px;color:var(--muted)}#asset-cards .asset-address{display:flex;align-items:flex-start;gap:10px}#asset-cards .address{font-size:11px;color:var(--muted);overflow-wrap:anywhere;min-width:0;margin:0;flex:1}#asset-cards .asset-copy{font-size:11px;padding:5px 9px;min-height:32px;flex:none}#asset-cards tr:last-child>*{border-bottom:0}#assets-panel>details>summary{padding:16px 24px}#asset-message{min-height:3em;font-size:12px}@media(max-width:680px){.assets-table,.assets-table tbody{display:block}.assets-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.assets-table tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);padding:10px 0;border-bottom:1px solid var(--border)}.assets-table th,.assets-table td{border:0;padding:4px 8px;width:auto!important}.assets-table .asset-status,.assets-table .asset-address-cell{grid-column:1/-1}.assets-table .asset-address-cell:before{content:"Public address";display:block;font-size:10px;color:var(--muted);margin-bottom:4px}.assets-table .asset-address-cell[data-empty="true"]{display:none}#asset-cards tr:last-child{border-bottom:0}}';document.head.append(assetStyle);
 const loadingStyle=document.createElement('style');loadingStyle.textContent=`
@@ -2908,7 +2920,7 @@ const loadingStyle=document.createElement('style');loadingStyle.textContent=`
 `;document.head.append(loadingStyle);
 // Keep one bounded request per wallet session; stale responses cannot repaint it.
 let assetsBusy=false,assetsContext=null,assetsAt=0,assetsRows=[],assetsRequest=null,assetsVerification='';
-const emptyAssets=()=>['DUBYT','BTC','USDC','USDT','XMR'].map(asset=>({asset,status:asset==='XMR'?'not-supported':asset==='DUBYT'?'unavailable':'checking',available:null}));
+const emptyAssets=()=>['DUBYT','USDC','USDT','BTC'].map(asset=>({asset,status:asset==='DUBYT'?'unavailable':'checking',available:null}));
 let receiptRevision=0,priceBusy=false,expectedReceipt=null;
 const exchangePrices=$('exchange-prices');
 const exchangeScreen=exchangePrices.closest('[data-screen]');
