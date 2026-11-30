@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1279 1230" preserveAspectRatio="none">
+  <defs>
+    <g id="links" fill="none" stroke-linecap="round">
+      <path d="M611 349V883 M379 484L837 754 M388 754L837 484"/>
+    </g>
+    <g id="nodes">
+      <circle cx="611" cy="349" r="52"/><circle cx="837" cy="484" r="52"/>
+      <circle cx="837" cy="754" r="52"/><circle cx="611" cy="883" r="52"/>
+      <circle cx="388" cy="754" r="52"/><circle cx="379" cy="484" r="52"/>
+      <circle cx="611" cy="613" r="95"/>
+    </g>
+    <mask id="field">
+      <ellipse cx="605" cy="627" rx="365" ry="405" fill="white"/>
+      <use href="#links" stroke="black" stroke-width="34"/><use href="#nodes" fill="black"/>
+    </mask>
+    <mask id="rim">
+      <use href="#links" stroke="white" stroke-width="61"/><use href="#links" stroke="black" stroke-width="32"/>
+      <use href="#nodes" fill="black" stroke="white" stroke-width="19"/>
+    </mask>
+    <mask id="spokes"><use href="#links" stroke="white" stroke-width="28"/><use href="#nodes" fill="black" stroke="black" stroke-width="19"/></mask>
+  </defs>
+  <rect width="1279" height="1230" mask="url(#field)" fill="#834709" opacity=".65"/>
+  <rect width="1279" height="1230" mask="url(#rim)" fill="#79400a"/>
+  <rect width="1279" height="1230" mask="url(#spokes)" fill="#ffd77b"/>
+  <rect x="579" y="577" width="64" height="65" rx="4" fill="#a66716" stroke="#79400a" stroke-width="13"/>
+</svg>

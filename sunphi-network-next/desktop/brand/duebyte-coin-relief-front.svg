@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1279 1230" preserveAspectRatio="none">
+  <!-- Keep the original stamped face visible through the warm recessed field. -->
+  <defs>
+    <path id="stamp" fill-rule="evenodd" d="M385 378H518V317H556V378H576V317H614V378C767 379 860 482 860 622C860 775 760 876 614 876V936H576V876H556V936H518V876H385Z M501 485V766H612C687 766 730 718 740 659H641V567H728C706 513 667 485 610 485Z"/>
+    <mask id="field"><ellipse cx="605" cy="627" rx="365" ry="405" fill="white"/><use href="#stamp" fill="black"/></mask>
+  </defs>
+  <rect width="1279" height="1230" mask="url(#field)" fill="#834709" opacity=".65"/>
+  <use href="#stamp" fill="none" stroke="#79400a" stroke-width="22" stroke-linejoin="round"/>
+</svg>

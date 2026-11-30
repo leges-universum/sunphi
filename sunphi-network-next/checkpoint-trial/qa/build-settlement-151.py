@@ -73,7 +73,7 @@ def build(prior, out, rcedit, copy=False, *, version=VERSION, pins=PINS, wallet_
     for name in versioned:
         file = root / name
         data = file.read_bytes()
-        if name == PREFIX+"wallet.html" and edition == "home":
+        if name == PREFIX+"wallet.html" and edition == "home" and wallet_patch:
             data = wallet_overlay(data, wallet_patch)
         assert old.encode() in data, name
         file.write_bytes(data.replace(old.encode(), version.encode()))
@@ -83,7 +83,7 @@ def build(prior, out, rcedit, copy=False, *, version=VERSION, pins=PINS, wallet_
         (root / name).write_bytes(data)
         manifest["files"][name] = digest(root / name)
     additions = dict(new_files or {})
-    if edition == "server":
+    if edition == "server" and version == VERSION:
         for name in ("invoice-receipt.mjs", "invoice-settlement-reader.mjs"):
             additions[PREFIX+name] = QA.parent / name
         for module in ("duebyte_import", "duebyte_ledger"):
@@ -98,7 +98,7 @@ def build(prior, out, rcedit, copy=False, *, version=VERSION, pins=PINS, wallet_
         manifest["files"][name] = digest(file)
     intro = folder / "START-HERE.txt"
     info = intro.read_bytes().replace(old.encode(), version.encode())
-    if edition == "server":
+    if edition == "server" and version == VERSION:
         info += b"\nFor native invoice reconciliation, see integrations/tryton/README.md.\n"
     intro.write_bytes(info)
     manifest["version"] = version

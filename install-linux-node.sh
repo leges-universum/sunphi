@@ -3,8 +3,8 @@
 set -euo pipefail
 umask 022
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
-version=0.3.151
-archive_sha256=41faf1de71ef7ee3573de65b69c5c96e0109a9601b9e56a0d7832e897b2fa8e8
+version=0.3.154
+archive_sha256=71d6cae81e6c927c3146fc2d4f7ebcfb2687268beb9615e91951e5f933f1f5ac
 package="DueByte-Server-$version-Linux-x64"
 prefix=/opt/duebyte-server
 current="$prefix/current"
