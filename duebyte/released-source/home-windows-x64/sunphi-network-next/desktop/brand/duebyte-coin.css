@@ -25,12 +25,24 @@
 .duebyte-coin-body::before{background-image:url('./duebyte-coin-v2.png');transform:translateZ(calc(var(--coin-size)*.045))}
 .duebyte-coin-body::after{background-image:url('./duebyte-coin-back-v1.png');transform:rotateY(180deg) translateZ(calc(var(--coin-size)*.045))}
 :root[data-theme=light] :is(.duebyte-coin,.duebyte-coin-body)::before {
-  background-image: url('./duebyte-coin-light-front.png');
+  background-image: url('./duebyte-coin-relief-front.svg'), url('./duebyte-coin-light-front.png');
 }
 :root[data-theme=light] :is(.duebyte-coin,.duebyte-coin-body)::after {
-  background-image: url('./duebyte-coin-light-back.png');
+  background-image: url('./duebyte-coin-relief-back.svg'), url('./duebyte-coin-light-back.png');
 }
 .duebyte-coin-rim{position:absolute;left:50%;top:50%;width:calc(var(--coin-size)*.084);height:calc(var(--coin-size)*.09);background:linear-gradient(90deg,#99631b,#ffd86a 45%,#b77c20);transform:translate(-50%,-50%) rotateZ(calc(var(--facet)*11.25deg)) translateY(calc(var(--coin-size)*-.42)) rotateX(90deg)}
+/* A continuous lip covers the sampled outer pixels of the photograph. Keep
+   the rim facets inside this circle and overlap their subpixel seams. */
+:root[data-theme=light] .duebyte-coin-body::before,
+:root[data-theme=light] .duebyte-coin-body::after {
+  box-shadow: inset 0 0 0 calc(var(--coin-size) * .012) #9e6c24,
+              inset 0 0 0 calc(var(--coin-size) * .027) #f4ce79;
+}
+:root[data-theme=light] .duebyte-coin-rim {
+  width: calc(var(--coin-size) * .087);
+  background: linear-gradient(90deg, #c7994c, #e3b96a 48%, #cca257);
+  transform: translate(-50%,-50%) rotateZ(calc(var(--facet) * 11.25deg)) translateY(calc(var(--coin-size) * -.417)) rotateX(90deg);
+}
 @keyframes duebyte-solid-turn{from{transform:rotateY(0deg)}to{transform:rotateY(360deg)}}
 @media(prefers-reduced-motion:reduce){.duebyte-coin-body{animation:none;will-change:auto}}
 /* The browser wallet always reserves a notification lane. */

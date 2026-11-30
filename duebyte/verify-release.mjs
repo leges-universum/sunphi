@@ -5,7 +5,7 @@ import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // Historical release inspection. The Home updater additionally checks freshness and rollback.
-const catalog = '66e68549dde34bbcbc286b4198a34c43eeeb593c';
+const catalog = 'a9202418eb2a68abb49a5c12f616176facc251aa';
 const trustedRoot = '520f5d1a74be738371a889529ef25e03d375fde39a9a2e4c6c90eb0cf3d20047';
 const [target, packageDir, archive] = process.argv.slice(2);
 const choices = ['home-windows-x64', 'home-linux-x64', 'server-linux-x64'];

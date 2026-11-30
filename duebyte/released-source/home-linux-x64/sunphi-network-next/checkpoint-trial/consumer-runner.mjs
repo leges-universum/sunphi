@@ -6,8 +6,7 @@ import {join,resolve} from 'node:path';
 import assert from 'node:assert/strict';
 import {consumerTransportArgs} from './consumer-profile.mjs';
 import {consumerRuntime} from './runtime-compatibility.mjs';
-import {homeLaunchProfile,rememberHomeTransition} from './consumer-launch-profile.mjs';
-import {stageTransitionProfile,verifiedTransitionDelivery} from './profile-delivery.mjs';
+import {homeLaunchProfile,rememberHomeTransition,bootstrapConnections} from './consumer-launch-profile.mjs';
 import {authenticateConsumerIndexedCheckpoint as authenticateTransitionCheckpoint} from './consumer-indexed.mjs';
 import {consumerNodeHome} from './consumer-home.mjs';
 import {rpc} from './client.mjs';
@@ -27,7 +26,7 @@ const launchProfile=homeLaunchProfile(root,state);
 let expectedHash=launchProfile.pin,runtime=await consumerRuntime(root,launchProfile.profile,expectedHash),p=runtime.profile;
 let {consumerIdentity,prepareConsumer}=await runtime.load('consumer-setup');
 let {authenticateConsumerIndexedCheckpoint}=await runtime.load('consumer-indexed');
-const device=consumerIdentity(state,p,expectedHash),children=new Set(),links=new Map();let stopping=false,ready=false,walletReady=false,nodeProcess=null,walletProcess=null;
+const device=consumerIdentity(state,p,expectedHash),children=new Set();let stopping=false,ready=false,walletReady=false,nodeProcess=null,walletProcess=null;
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
 const recovery=new BootstrapRecovery(),catchupRecovery=new CatchupRecovery();let restartingNode=false,bootstrapOffsets={};
 const fullActivity=new NetworkActivity();let nodeActivity=null;
@@ -50,27 +49,15 @@ async function stop(){if(stopping)return;stopping=true;report('stopping');
 }
 process.on('message',m=>{if(m?.command==='stop')void stop();else if(m?.command==='prepare-update'){if(walletProcess?.connected)walletProcess.send(m);else process.send?.({updateRequest:m.request,ready:!walletProcess});}else if(m?.command==='reward-wallets'){if(walletProcess?.connected)walletProcess.send(m);else process.send?.({rewardRequest:m.request,ok:false,error:'Wait for the wallet service to start.'});}});process.on('disconnect',()=>void stop());process.on('SIGTERM',()=>void stop());process.on('SIGINT',()=>void stop());
 report('connecting');
-let delivery=null,candidate=null;
-if(expectedHash===originalHash){
- try{delivery=await stageTransitionProfile({root,state});candidate=verifiedTransitionDelivery(delivery).profile;}catch{
-  // Missing or unavailable signed transition does not stop an unchanged node.
-  // A committed new binding is handled above and never takes this fallback.
- }
-}
-// Both profiles' routes are publisher-signed. Use the candidate transports only
-// while checking its post-activation checkpoint; immutable RPC routes are retained.
-const transportProfile=candidate??p;
-async function transitionLink(index){while(!stopping){const c=launch('transport-'+index,'ssh'+(process.platform==='win32'?'.exe':''),consumerTransportArgs(transportProfile.hosts[index],state));links.set(index,c);await new Promise(r=>c.once('close',r));links.delete(index);if(!stopping){report('reconnecting');await delay(5000);}}}
-if(candidate){
- // Write only public pinned transport keys before connecting. No state authority
- // or wallet settings change until the authenticated checkpoint is accepted.
- writeFileSync(join(state,'known_hosts'),candidate.hosts.map(h=>`[${h.ip}]:${h.port} ${h.pin}`).join('\n')+'\n',{mode:0o600});
-}
-for(let i=0;i<transportProfile.hosts.length;i++)void transitionLink(i);
+const connections=bootstrapConnections({root,state,profile:p,pin:expectedHash,stopped:()=>stopping,
+ connect:(host,i)=>launch('transport-'+i,process.platform==='win32'?'ssh.exe':'ssh',consumerTransportArgs(host,state)),
+ onReconnect:()=>report('reconnecting')});
 while(!stopping&&!ready){try{
+ let {delivery,candidate}=expectedHash===launchProfile.pin?await connections.refresh():{};
+ if(stopping)break;
  let checkpoint,evidence;for(const url of p.rpcServers){try{const r=await rpc(url,'abci_query',{path:'/checkpoint'});assert(!r.response.code);const doc=JSON.parse(Buffer.from(r.response.value,'base64'));verifyCheckpoint(doc,p.policy);
   if(candidate){let proof;try{proof=await authenticateTransitionCheckpoint(candidate,doc);}catch{}
-   if(proof){const selected=rememberHomeTransition(root,state,delivery);runtime=await consumerRuntime(root,selected.profile,selected.pin);p=runtime.profile;expectedHash=selected.pin;({consumerIdentity,prepareConsumer}=await runtime.load('consumer-setup'));({authenticateConsumerIndexedCheckpoint}=await runtime.load('consumer-indexed'));consumerIdentity(state,p,expectedHash);checkpoint=doc;evidence=proof;candidate=null;break;}
+   if(proof){const selected=await rememberHomeTransition(root,state,delivery);runtime=await consumerRuntime(root,selected.profile,selected.pin);p=runtime.profile;expectedHash=selected.pin;({consumerIdentity,prepareConsumer}=await runtime.load('consumer-setup'));({authenticateConsumerIndexedCheckpoint}=await runtime.load('consumer-indexed'));consumerIdentity(state,p,expectedHash);checkpoint=doc;evidence=proof;candidate=null;break;}
   }
   const proof=p.indexed||p.fresh||p.schemaUpgrade?await authenticateConsumerIndexedCheckpoint(p,doc):null;checkpoint=doc;evidence=proof;break;
  }catch{}}
