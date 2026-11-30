@@ -1,0 +1,50 @@
+--- wallet.html
++++ wallet.html
+@@ -149,0 +150,3 @@
++.reserve-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,195px),1fr));gap:16px;padding:16px 0;margin:0 0 12px}
++.reserve-summary dt{color:var(--muted);font-size:12px}.reserve-summary dd{margin:5px 0 0;font-weight:600;font-variant-numeric:tabular-nums}
++#reserve-values details+details{margin-top:8px}
+@@ -584 +587 @@
+-<section id="reserve-statement" aria-labelledby="reserve-title"><h2 id="reserve-title">Network reserve</h2><p id="reserve-as-of" class="hint"></p><div id="reserve-values"></div></section><table id="network-metrics" class="analytics-table" aria-label="Verified network metrics"></table><details class="verification-details"><summary>Verification details</summary><p id="analytics-scope" class="hint">Waiting for a verified network snapshot.</p><p id="verified-hash" class="address"></p><p class="section-help">The block hash and checkpoint identify the snapshot verified by this wallet.</p></details></div>
++<section id="reserve-statement" aria-labelledby="reserve-title"><h2 id="reserve-title">Network stabilization fund</h2><p id="reserve-as-of" class="hint"></p><div id="reserve-values"></div></section><h2>Network activity</h2><table id="network-metrics" class="analytics-table" aria-label="Verified network metrics"></table><details class="verification-details"><summary>Verification details</summary><p id="analytics-scope" class="hint">Waiting for a verified network snapshot.</p><p id="verified-hash" class="address"></p><p class="section-help">The block hash and checkpoint identify the snapshot verified by this wallet.</p></details></div>
+@@ -1742,2 +1745 @@
+-  (stale?'Last verified statement':'Verified statement')+' · Block '+analytics.appHeight.toLocaleString('en-US')+
+-  (statement.mode==='CLOSED'?' · Purchases and loans are closed.':'');
++  (stale?'Last verified statement':'Verified statement')+' · Block '+analytics.appHeight.toLocaleString('en-US');
+@@ -1764 +1766,15 @@
+- const flows=[['Ordinary issuance',statement.issuedMicro,null],['Validator work credited',null,statement.operatorCreditsMicro]];
++ const summary=element('dl','','reserve-summary');
++ for(const [label,value] of [['Fund balance',statement.balanceMicro],['Available above reserve requirements',statement.surplusMicro]]){
++  const cell=element('div');
++  cell.append(element('dt',label),element('dd',value==null?'Unavailable':value+' DUBYT'));
++  summary.append(cell);
++ }
++ const operations=element('div');
++ operations.append(element('dt','Fund operations'),element('dd',statement.mode==='CLOSED'?'Purchases closed · Loans closed':'Check current quotes and loan terms'));
++ summary.append(operations);values.append(summary);
++ const commitments=[['Committed to validator work',statement.committedMicro],['Balance after work commitments',statement.retainedMicro],
++  ['Forward payroll target',statement.forwardTargetMicro],['Continuity target',statement.continuityTargetMicro],
++  ['Reserved for collateral quotes',statement.quotedPrincipalMicro],['Reserved for loan losses',statement.credit?.riskHeld],
++  ['Unallocated loss capital',statement.credit?.capitalAvailable]].filter(([,value])=>value!=null);
++ if(commitments.length)table(details('Reserve commitments'),'Commitments and targets',['Item','DUBYT'],commitments);
++ const flows=[['Ordinary issuance credited to fund',statement.issuedMicro,null],['Validator work credited',null,statement.operatorCreditsMicro]];
+@@ -1767,7 +1783 @@
+- table(values,'Cumulative fund movements',['Item','In (DUBYT)','Out (DUBYT)'],flows);
+- const balances=[['Fund balance',statement.balanceMicro],['Committed to validator work',statement.committedMicro],
+-  ['Balance after work commitments',statement.retainedMicro],['Forward payroll target',statement.forwardTargetMicro],
+-  ['Continuity target',statement.continuityTargetMicro],['Reserved for collateral quotes',statement.quotedPrincipalMicro],
+-  ['Available above reserve requirements',statement.surplusMicro]];
+- const balanceTable=table(values,'Reserve position',['Item','DUBYT'],balances.filter(([,v])=>v!==undefined));
+- if(balanceTable.rows.length)balanceTable.rows[0].className='total';
++ table(details('Fund movements'),'Cumulative fund movements',['Item','In (DUBYT)','Out (DUBYT)'],flows);
+@@ -1777 +1787,3 @@
+-  if(rows.length)table(details('Loan loss coverage'),'Loan loss coverage',['Item','DUBYT'],rows);
++  const section=details('Loans and collateral');
++  if(rows.length)table(section,'Loan loss coverage',['Item','DUBYT'],rows);
++  section.append(element('p','Borrower collateral is held against individual loans. This statement reports DUBYT amounts only.','hint'));
+@@ -2900 +2912 @@
+-assetPanel.innerHTML='<div class="panel-head"><h2>Your assets</h2><p class="hint">Balances by asset and network</p></div><div class="panel-body"><table class="assets-table" role="table" aria-label="Wallet assets"><thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Asset / network</th><th scope="col" role="columnheader" class="asset-amount">Available balance</th><th scope="col" role="columnheader">Status</th><th scope="col" role="columnheader">Public address</th></tr></thead><tbody id="asset-cards" role="rowgroup"></tbody></table><p id="asset-message" class="hint" role="status"></p><button id="asset-refresh" type="button">Refresh balances</button></div><details><summary>Networks &amp; external wallets</summary><div class="panel-body"><p>Your DueByte address receives DUBYT only. BTC uses Bitcoin, USDC and USDT use Ethereum, and XMR uses Monero. External currencies need their own wallet addresses. A balance observation does not grant permission to spend.</p><p>Use a wallet you control and keep its recovery materials separately. Your DueByte backup does not restore an external wallet. Never enter a seed phrase into an exchange form.</p><p>Choose a currency in Exchange, review an available offer, then follow its payment and confirmation steps. The offer shows exact amounts, network fees, destination and refund conditions. A pending transfer is not an available balance.</p><p>A listed currency does not mean exchange is available. USDT exchange and Monero wallet connection and exchange are not enabled yet. No payment is requested for an unavailable route. Test routes use test assets only.</p></div></details>';
++assetPanel.innerHTML='<div class="panel-head"><h2>Your assets</h2><p class="hint">Balances by asset and network</p></div><div class="panel-body"><table class="assets-table" role="table" aria-label="Wallet assets"><thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Asset / network</th><th scope="col" role="columnheader" class="asset-amount">Available balance</th><th scope="col" role="columnheader">Status</th><th scope="col" role="columnheader">Public address</th></tr></thead><tbody id="asset-cards" role="rowgroup"></tbody></table><p id="asset-message" class="hint" role="status"></p><button id="asset-refresh" type="button">Refresh balances</button></div><details><summary>Tokenized bank deposits</summary><div class="panel-body"><p><strong>Single-bank model tested · Bank integration pending</strong></p><p>Industry examples include JPM Coin (JPMD), a deposit token for institutional clients, and Citi Token Services for Cash, a service for transfers between participating bank branches. A live DueByte deposit requires an issuing bank and a reconciled statement.</p></div></details><details><summary>Networks &amp; external wallets</summary><div class="panel-body"><p>Your DueByte address receives DUBYT only. BTC uses Bitcoin. USDC and USDT observations identify the network of the connected account. External currencies need their own wallet addresses. A balance observation does not grant permission to spend.</p><p>Use a wallet you control and keep its recovery materials separately. Your DueByte backup does not restore an external wallet. Never enter a seed phrase into an exchange form.</p><p>Choose a currency in Exchange, review an available offer, then follow its payment and confirmation steps. The offer shows exact amounts, network fees, destination and refund conditions. A pending transfer is not an available balance.</p><p>A listed currency does not mean exchange is available. Review the availability of the selected route. No payment is requested for an unavailable route. Test routes use test assets only.</p></div></details>';
+@@ -2911 +2923 @@
+-const emptyAssets=()=>['DUBYT','BTC','USDC','USDT','XMR'].map(asset=>({asset,status:asset==='XMR'?'not-supported':asset==='DUBYT'?'unavailable':'checking',available:null}));
++const emptyAssets=()=>['DUBYT','USDC','USDT','BTC'].map(asset=>({asset,status:asset==='DUBYT'?'unavailable':'checking',available:null}));

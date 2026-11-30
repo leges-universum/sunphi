@@ -46,7 +46,7 @@ def wallet_overlay(data, patch_file="settlement-wallet-151.patch"):
             raise ValueError("Unexpected wallet change")
     return "".join(output + source[cursor:]).encode()
 
-def build(prior, out, rcedit, copy=False, *, version=VERSION, pins=PINS, wallet_patch="settlement-wallet-151.patch"):
+def build(prior, out, rcedit, copy=False, *, version=VERSION, pins=PINS, wallet_patch="settlement-wallet-151.patch", replacements=None, new_files=None):
     edition, platform = prior["edition"], prior["platform"]
     previous, archive = Path(prior["folder"]), Path(prior["archive"])
     assert digest(archive) == pins[edition, platform]
@@ -63,7 +63,8 @@ def build(prior, out, rcedit, copy=False, *, version=VERSION, pins=PINS, wallet_
     versioned = ["release-config.json", "package.json", PREFIX+"consumer.html", PREFIX+"wallet.html"]
     if not win:
         versioned.append("install.sh")
-    changed = {str(inner / f) for f in versioned + ["manifest.json"]} | {"START-HERE.txt", "DueByte.exe"}
+    replacements = replacements or {}
+    changed = {str(inner / f) for f in versioned + list(replacements) + ["manifest.json"]} | {"START-HERE.txt", "DueByte.exe"}
     def copyfile(src, dest):
         if copy or str(Path(src).relative_to(previous)) in changed:
             return shutil.copy2(src, dest)
@@ -77,7 +78,11 @@ def build(prior, out, rcedit, copy=False, *, version=VERSION, pins=PINS, wallet_
         assert old.encode() in data, name
         file.write_bytes(data.replace(old.encode(), version.encode()))
         manifest["files"][name] = digest(file)
-    additions = {}
+    for name, data in replacements.items():
+        assert name in manifest["files"]
+        (root / name).write_bytes(data)
+        manifest["files"][name] = digest(root / name)
+    additions = dict(new_files or {})
     if edition == "server":
         for name in ("invoice-receipt.mjs", "invoice-settlement-reader.mjs"):
             additions[PREFIX+name] = QA.parent / name

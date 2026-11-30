@@ -24,6 +24,12 @@
 .duebyte-coin-body::before,.duebyte-coin-body::after{content:"";position:absolute;inset:8%;border-radius:50%;background:#c18c28 center/116% 116% no-repeat;backface-visibility:hidden}
 .duebyte-coin-body::before{background-image:url('./duebyte-coin-v2.png');transform:translateZ(calc(var(--coin-size)*.045))}
 .duebyte-coin-body::after{background-image:url('./duebyte-coin-back-v1.png');transform:rotateY(180deg) translateZ(calc(var(--coin-size)*.045))}
+:root[data-theme=light] :is(.duebyte-coin,.duebyte-coin-body)::before {
+  background-image: url('./duebyte-coin-light-front.png');
+}
+:root[data-theme=light] :is(.duebyte-coin,.duebyte-coin-body)::after {
+  background-image: url('./duebyte-coin-light-back.png');
+}
 .duebyte-coin-rim{position:absolute;left:50%;top:50%;width:calc(var(--coin-size)*.084);height:calc(var(--coin-size)*.09);background:linear-gradient(90deg,#99631b,#ffd86a 45%,#b77c20);transform:translate(-50%,-50%) rotateZ(calc(var(--facet)*11.25deg)) translateY(calc(var(--coin-size)*-.42)) rotateX(90deg)}
 @keyframes duebyte-solid-turn{from{transform:rotateY(0deg)}to{transform:rotateY(360deg)}}
 @media(prefers-reduced-motion:reduce){.duebyte-coin-body{animation:none;will-change:auto}}

@@ -11,10 +11,7 @@ export function portfolio({owner,chain,balance,scale='1000000',checkedAt,error,e
  const ready=!!balance&&Number.isSafeInteger(checkedAt)&&checkedAt<=now&&now-checkedAt<=60000&&!error;
  const native={asset:'DUBYT',network:chain,address:owner,status:ready?'verified':'unavailable',available:ready?assetDecimal(String(balance.available),scale==='1'?0:6):null,checkedAt:checkedAt??null};
  const assets=[native];
- for(const asset of ['BTC','USDC','USDT','XMR']){
-  // XMR is visible but cannot claim an observed/spendable balance before its
-  // private wallet adapter is qualified. An arbitrary public address is insufficient.
-  if(asset==='XMR'){assets.push({asset,status:'not-supported',available:null,network:'Monero',address:null,checkedAt:null});continue;}
+ for(const asset of ['USDC','USDT','BTC']){
   const x=external.find(x=>x.asset===asset);if(!x){assets.push({asset,status:'not-connected',available:null,network:null,address:null,checkedAt:null});continue;}
   const fresh=x.status==='observed'&&Number.isSafeInteger(x.checkedAt)&&x.checkedAt<=now&&now-x.checkedAt<=60000;
   assets.push({...x,status:fresh?'observed':x.status==='unavailable'?'unavailable':'stale',available:fresh?assetDecimal(x.availableAtomic,asset==='BTC'?8:6):null,pending:fresh?assetDecimal(x.pendingAtomic,asset==='BTC'?8:6):null});

@@ -1,5 +1,5 @@
-74240e23028e329d756e5dc960bb291da4ef247640571a100ef8cf6be0cad30f  DueByte-Home-0.3.152-Windows-x64.zip
-f61488b7dec0b7e691ec43cac52bedee10ac187e6a7ae04f88d58a7766e90718  DueByte-Home-0.3.152-Linux-x64.tar.gz
+53d9932c2da1fc6486f953174959f0913caac09df555b816b3e06e6466f4602a  DueByte-Home-0.3.153-Windows-x64.zip
+5ae81407e443b5fabe42e0efd6f9d3d071abc3a469eaebb504e755628426a4c0  DueByte-Home-0.3.153-Linux-x64.tar.gz
 73d8a8ec37e273e302c15c6585001eb4db69acbf6c184dd7190a8b81c83c05a0  install-linux-server.sh
 73d8a8ec37e273e302c15c6585001eb4db69acbf6c184dd7190a8b81c83c05a0  install-linux-node.sh
 d0b8a54a35e3d2253d99c8bada7cdc5ebac8e9c33fd099cdee63b2f8d67e9772  install-linux-server.sha256
