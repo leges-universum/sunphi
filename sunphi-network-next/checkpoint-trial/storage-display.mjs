@@ -16,14 +16,19 @@ export function renderStorage(storage){
   columns.className='storage-columns';
   usage.className='storage-usage';guidance.className='storage-guidance';
   title.textContent=name;box.append(title);fragment.append(box);
-  if(!r||!Number.isFinite(r.free)||!(r.total>0)||r.free<0||r.free>r.total||!fresh(r)||r.unavailable){
+  if(!r||!Number.isFinite(r.free)||!Number.isFinite(r.total)||!(r.total>0)||r.free<0||r.free>r.total||!fresh(r)||r.unavailable){
    info.textContent=r?.at?'Reading unavailable. Last observation: '+localDateTime(r.at):'Waiting for a disk reading.';
    box.append(info);continue;
   }
   columns.append(usage,guidance);box.append(columns);
-  const bar=document.createElement('meter');bar.min=0;bar.max=r.total;bar.value=r.free;bar.low=Math.min(8*gib,r.total);bar.optimum=r.total;
-  bar.setAttribute('aria-label',name+' free disk space');
-  const details=[(r.free/gib).toFixed(2)+' GiB free of '+(r.total/gib).toFixed(1)+' GiB'];
+  const used=r.total-r.free;
+  const usedLabel=(100*used/r.total).toFixed(1)+'% used';
+  const bar=document.createElement('meter');
+  bar.min=0;bar.max=r.total;bar.value=used;
+  bar.low=Math.max(0,r.total-8*gib);bar.high=Math.max(0,r.total-2*gib);bar.optimum=0;
+  bar.setAttribute('aria-label',name+' disk space used');
+  bar.setAttribute('aria-valuetext',usedLabel);
+  const details=[(r.free/gib).toFixed(2)+' GiB free of '+(r.total/gib).toFixed(1)+' GiB',usedLabel];
   if(r.free<8*gib)details.push(r.free<2*gib?'Critical disk space (below 2 GiB)':'Low disk space (below 8 GiB)');
   if(r.cleanup && r.cleanup!=='ok')details.push('Cleanup: '+r.cleanup);
   info.textContent=details.join(' · ');usage.append(info,bar);
