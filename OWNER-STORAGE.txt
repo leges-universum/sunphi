@@ -1,0 +1,35 @@
+Home disk monitoring
+
+Home measures free space on the volume containing this node's data. The warning
+threshold is 8 GiB and the critical threshold is 2 GiB. The net-use forecast
+needs at least 48 hours of readings. Large cleanups, capacity changes or gaps
+in observations start a new estimate. A forecast is conditional on recent use.
+
+To display Linux servers you operate, use SSH aliases you have already verified.
+Run the command below from the Home installation directory as the same operating
+system user who runs Home. Replace my-server with your SSH alias. Include all
+aliases you wish to display in one invocation. Schedule it every 15 minutes with
+Task Scheduler or your Linux user timer to keep the readings current.
+
+Windows PowerShell
+  .\resources\app\runtime\node.exe .\resources\app\sunphi-network-next\checkpoint-trial\owner-storage-sync.mjs my-server
+
+Linux
+  ./runtime/node ./sunphi-network-next/checkpoint-trial/owner-storage-sync.mjs my-server
+
+The remote host needs Python 3 and the account needs read access to disk
+statistics. Cleanup status needs permission to read the DueByte retention
+receipt; without it cleanup status is unknown. The observer makes no changes to
+the server and uses the system SSH client with strict host checking. Selected
+server readings remain in the current operating system user's local profile.
+
+In the wallet, open My nodes. Each verified Server card shows host RAM used
+(total minus available, including reclaimable cache in available memory) and
+free space on the monitored root volume. Nodes sharing a host show the same
+reading. The measurement time is in UTC. After a failed collection or 45
+minutes without a reading, Home marks these resources unavailable.
+
+The collector matches full public reward node IDs from registered validator
+homes it can already read. For other installations, the operator can put the
+host's public reward node IDs, one per line, in the root-managed, readable
+/etc/duebyte-server/owner-reward-node-ids file. Keep signing keys private.

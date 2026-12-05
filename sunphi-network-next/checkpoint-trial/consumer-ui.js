@@ -1,4 +1,5 @@
 import {consumerDashboard,consumerHistory,consumerConnectionProgress,NetworkActivity} from './consumer-view.mjs';
+import {renderStorage,localDateTime} from './storage-display.mjs';
 import {BOUNDED_HOME} from './home-verification.mjs';
 import {recoveryPresentation} from './home-recovery.mjs';
 const $=id=>document.getElementById(id),api=window.sunphiNode;let busy=false,polling=false,current={},feedback='',stateRevision=0;
@@ -28,32 +29,10 @@ function renderUpdateProgress(update){
 }
 // Reuse the wallet's solid coin; set facet geometry through CSSOM under the CSP.
 for(let facet=0;facet<32;facet++){const rim=document.createElement('i');rim.className='duebyte-coin-rim';rim.style.setProperty('--facet',String(facet));$('connection-coin').firstElementChild.append(rim);}
-const activity=new NetworkActivity();let chartRevision=-1,activityShown=false,paintedSamples=false;
-const formatValue=n=>Number.isFinite(n)?new Intl.NumberFormat('en-GB',{maximumFractionDigits:1}).format(n):'—';
-const sampleTime=t=>new Intl.DateTimeFormat('en-GB',{hour:'2-digit',minute:'2-digit',second:'2-digit'}).format(t);
-function drawChart(id,fields,unit,label){
- const svg=$(id),points=activity.points,values=points.flatMap(p=>fields.map(f=>p[f])).filter(Number.isFinite),max=Math.max(fields[0]==='rate'?1:.1,...values);
- const width=Math.max(200,svg.clientWidth),right=width-10;svg.setAttribute('viewBox',`0 0 ${width} 88`);
- const node=(name,attrs,text)=>{const e=document.createElementNS('http://www.w3.org/2000/svg',name);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,String(v));if(text!==undefined)e.textContent=text;return e;};
- svg.replaceChildren();
- for(const y of [12,42,72])svg.append(node('line',{x1:32,x2:right,y1:y,y2:y,class:'chart-grid'}));
- svg.append(node('text',{x:0,y:16,class:'chart-axis'},formatValue(max)),node('text',{x:0,y:76,class:'chart-axis'},'0'));
- const start=points.length?points[0].at:0,end=points.length>1?points.at(-1).at:start;
- for(const [index,field] of fields.entries()){
- let segment=[];const variant=index?' chart-secondary':'';
- const flush=()=>{if(segment.length>1)svg.append(node('polyline',{points:segment.join(' '),class:'chart-line'+variant}));segment=[];};
- for(const p of points){if(!Number.isFinite(p[field])){flush();continue;}const x=end===start?right:32+(p.at-start)/(end-start)*(right-32),y=72-p[field]/max*60;segment.push(`${x},${y}`);}
- flush();
- for(const p of points){if(!Number.isFinite(p[field]))continue;const x=end===start?right:32+(p.at-start)/(end-start)*(right-32),y=72-p[field]/max*60;
-  const description=`${sampleTime(p.at)} · ${field}: ${formatValue(p[field])} ${unit}`;
-  const dot=node('circle',{cx:x,cy:y,r:2.5,class:'chart-point'+variant});svg.append(dot);
-  const target=node('circle',{cx:x,cy:y,r:8,class:'chart-target',tabindex:0,role:'img','aria-label':description});target.append(node('title',{},description));svg.append(target);
- }
- }
- svg.setAttribute('aria-label',values.length?`${label}. ${points.length} observations. ${fields.map(f=>`${f}: ${formatValue(points.at(-1)?.[f])} ${unit}`).join('; ')}`:'Waiting for a measured sample');
-}
+const localActivity=new NetworkActivity();let chartRevision=-1,activityShown=false,paintedSamples=false;
+const {drawChart,formatValue,sampleTime}=globalThis.DueBytePlots;
 function renderActivity(s){
- activity.observe(s);activityShown=activityShown||activity.visible||consumerDashboard(s).active;
+ localActivity.observe(s);const activity=s.nodeActivity&&consumerDashboard(s).connected?s.nodeActivity:localActivity;activityShown=activityShown||activity.visible||consumerDashboard(s).active;
  $('network-activity').hidden=!activityShown;
  $('activity-empty').hidden=false;
  if(!activity.visible){const view=consumerDashboard(s);setText('activity-empty',view.networkConnected?'Verifying saved history. Live measurements resume when the node is up to date.':paintedSamples?'Measurements paused. The charts show the last verified samples.':'Waiting for current network data before measuring activity.');if(view.networkConnected){setText('rate-value','Paused');setText('interval-value','Paused');setText('traffic-value','Paused');}return;}
@@ -61,12 +40,13 @@ function renderActivity(s){
  if(!activity.points.length&&paintedSamples)return;
  if(chartRevision===activity.revision)return;chartRevision=activity.revision;
  const latest=activity.points.at(-1);paintedSamples=!!latest;
- setText('rate-value',latest?`${formatValue(latest.rate)} / min`:'—');
- setText('interval-value',latest&&Number.isFinite(latest.interval)?`${formatValue(latest.interval)} s`:'—');
- drawChart('rate-chart',['rate'],'generations/min','Generation rate');drawChart('interval-chart',['interval'],'s/generation','Average time per generation');
+ setText('rate-value',latest?formatValue(latest.rate)+' blocks/min':'—');
+ setText('interval-value',Number.isFinite(latest?.average)?formatValue(latest.average)+' blocks/min':activity.points.length+' / 5 intervals');
+ drawChart($('rate-chart'),activity.points,['rate'],'blocks/min','Block production rate');
+ drawChart($('interval-chart'),activity.points,['average'],'blocks/min','Average block rate over five intervals');
  setText('traffic-value',latest?`${formatValue(latest.incoming)} ↓ / ${formatValue(latest.outgoing)} ↑ KiB/s`:'—');
- drawChart('traffic-chart',['incoming','outgoing'],'KiB/s','This node’s peer-to-peer traffic');
- setText('traffic-note',s.homeVerification===BOUNDED_HOME?'Traffic counters are not collected in compact verification mode.':s.rpc?.traffic?'Incoming / outgoing rates on this device only. Wallet traffic and tunnel overhead are excluded.':'Traffic readings are unavailable. Reconnect the node to refresh its counters.');
+ drawChart($('traffic-chart'),activity.points,['incoming','outgoing'],'KiB/s','This node’s measured traffic');
+ setText('traffic-note',s.homeVerification===BOUNDED_HOME?'Incoming and outgoing verification HTTP traffic on this device.':s.rpc?.traffic?'Incoming / outgoing rates on this device only. Wallet traffic and tunnel overhead are excluded.':'Traffic readings are unavailable. Reconnect the node to refresh its counters.');
  setText('activity-range',latest?`${sampleTime(activity.points[0].at)}–${sampleTime(latest.at)} · Local time. Catch-up excluded.`:'History synchronisation is excluded.');
 }
 let rewardWalletVersion='',rewardSelectionDirty=false;
@@ -87,7 +67,7 @@ function renderRewardWallets(s){
  }if(!wallets.length){const empty=document.createElement('p');empty.className='reward-empty';empty.textContent='Create a wallet to receive all earnings saved by this node.';list.append(empty);}}
  $('save-reward-wallets').hidden=wallets.length<2;rewardSelectionSummary();
 }
-function render(s){current=s;const v=consumerDashboard(s);setText('status',v.title);setText('message',v.message);$('indicator').className=v.networkConnected?'connected':v.working?'working':'';
+function render(s){current=s;renderStorage(s.storage);const v=consumerDashboard(s);setText('status',v.title);setText('message',v.message);$('indicator').className=v.networkConnected?'connected':v.working?'working':'';
  renderRewardWallets(s);
  renderActivity(s);
  const connectionProgress=consumerConnectionProgress(s);
@@ -104,7 +84,7 @@ function render(s){current=s;const v=consumerDashboard(s);setText('status',v.tit
  $('recovery-progress').hidden=!recovery;
  if(recovery){setText('status',recovery.title);setText('action-title',recovery.title);setText('recovery-detail',recovery.detail);$('connection-generation').hidden=true;$('action-message').hidden=true;setText('message','Your computer is checking recent network history. Verified progress is saved automatically.');}
  const date=verifiedHistory?new Date(verifiedHistory.time):null,valid=!!date;
- setText('history-time',valid?new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeStyle:'medium'}).format(date):'—');
+ setText('history-time',valid?localDateTime(date):'—');
  if(valid)$('history-time').dateTime=date.toISOString();else $('history-time').removeAttribute('datetime');
  $('history-time').title=valid?'Time of the latest verified generation, shown in your local time zone.':'';
  for(const stage of ['setup','review','connect']){$('step-'+stage).classList.toggle('active',stage===v.stage);}

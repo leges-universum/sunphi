@@ -1,4 +1,5 @@
 import {randomBytes} from 'node:crypto';
+import {homeStorage} from './home-storage.mjs';
 import {serveManagement} from './node-management.mjs';
 import {consumerDashboard} from './consumer-view.mjs';
 // Linux consumer entry point: one owned runner, pinned profile, persistent keys.
@@ -28,7 +29,8 @@ async function stopNode(){if(runner){stopping=true;if(runner.connected)runner.se
 function prepare(){if(!runner)return Promise.resolve(true);return new Promise(resolve=>{const request=String(Date.now()),finish=ready=>{clearTimeout(timer);requests.delete(request);resolve(ready);},timer=setTimeout(()=>finish(false),5000);requests.set(request,finish);if(runner.connected)runner.send({command:'prepare-update',request});else finish(false);});}
 const updates=new HomeUpdates({root,state,connected:()=>!!runner&&!stopping,prepare,stop:stopNode,quit:async()=>{await shutdown();process.exit(0);}});
 for(const arg of process.argv.slice(2))if(arg.startsWith('--automatic-updates='))updates.setAutomatic(arg.split('=')[1]==='on');
-const reviews=new Map(),adapter={status:async()=>{const v=consumerDashboard(snapshot);return {edition:'Home',version:updates.release.version,updates:updates.snapshot(),requests:[],walletUrl:snapshot.walletReady?'http://127.0.0.1:'+p.walletPort+'/':null,nodes:[{id:'home',name:'Your home node',status:v.title,detail:v.message,actions:runner?[{id:'disconnect',label:'Disconnect'}]:[{id:'connect',label:'Connect'}]}]};},action:async(route,q)=>{
+const getStorage=homeStorage(state,resolve(state,'..'));
+const reviews=new Map(),adapter={status:async()=>{const v=consumerDashboard(snapshot);return {edition:'Home',storage:getStorage(),version:updates.release.version,updates:updates.snapshot(),requests:[],walletUrl:snapshot.walletReady?'http://127.0.0.1:'+p.walletPort+'/':null,nodes:[{id:'home',name:'Your home node',status:v.title,detail:v.message,actions:runner?[{id:'disconnect',label:'Disconnect'}]:[{id:'connect',label:'Connect'}]}]};},action:async(route,q)=>{
  if(route==='/updates/check'){assert.deepEqual(q,{});void updates.check();return {checking:true};}
  if(route==='/updates/review'){assert.deepEqual(q,{});assert(updates.checked&&!updates.busy&&!updates.ending);reviews.clear();const id=randomBytes(32).toString('hex');reviews.set(id,{action:'update',digest:updates.checked.descriptorSha256,expires:Date.now()+120000});return {id,version:updates.checked.descriptor.version,message:'Install this signed release and restart with your saved data. Lock the wallet first.'};}
  if(route==='/updates/install'){assert.deepEqual(Object.keys(q),['id']);const r=reviews.get(q.id);reviews.delete(q.id);assert(r?.action==='update'&&r.expires>Date.now()&&updates.checked?.descriptorSha256===r.digest);void updates.install({manual:true});return {installing:true};}

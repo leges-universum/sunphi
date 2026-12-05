@@ -12,6 +12,7 @@ import {homeRuntimeHealthy} from './home-boot-health.mjs';
 import {createAutoStart} from './consumer-autostart.mjs';
 import {startLaunchReconciliation} from './home-launch-entries.mjs';
 import {homeConnectionWanted,saveHomeConnectionIntent} from './home-connection-intent.mjs';
+import {homeStorage} from './home-storage.mjs';
 const here=import.meta.dirname,root=resolve(here,'../..'),profileFile=join(root,'connection-profile.json');
 // These two immutable files are generated only after server-profile qualification.
 const pin=JSON.parse(readFileSync(join(root,'connection-pin.json'))),profile=(await consumerRuntime(root,JSON.parse(readFileSync(profileFile)),pin.sha256)).profile;
@@ -40,7 +41,9 @@ const single=app.requestSingleInstanceLock({version:app.getVersion()});if(!singl
  const autoStart=createAutoStart(app,{isolated:!!userDataDir});
  const closeLaunchReconciliation=startLaunchReconciliation({root,state,app,shell,autoStart,isolated:!!userDataDir});
  app.once('before-quit',closeLaunchReconciliation);
- function snapshot(){return {...value,autoStart:autoStart.get(),autoStartAvailable:autoStart.available,updates:updates?.snapshot()};}
+ const ownerStorageDir=app.commandLine.hasSwitch('show-owner-storage')?join(app.getPath('appData'),'Duebyte','checkpoint-node'):app.getPath('userData');
+ const getStorage=homeStorage(state,ownerStorageDir);
+ function snapshot(){return {...value,storage:getStorage(),autoStart:autoStart.get(),autoStartAvailable:autoStart.available,updates:updates?.snapshot()};}
  function connect(){assert(!runner,'connection already active');saveHomeConnectionIntent(state,true);reconnectOnLaunch=true;value={...value,progress:'connecting',error:null,rpc:null,verification:null,recoveryProgress:null,homeVerification:null,walletReady:false};
   runner=fork(join(here,'consumer-runner.mjs'),[profileFile,pin.sha256,state],{execPath:join(root,'runtime/node.exe'),windowsHide:true,stdio:['ignore','ignore','ignore','ipc'],env:{...process.env,ELECTRON_RUN_AS_NODE:undefined}});
   const owned=runner;done=new Promise(r=>owned.once('close',code=>{runner=null;value={...value,walletReady:false,rpc:null,progress:value.progress==='failed'?'failed':code===0?'stopped':'failed'};r();}));
