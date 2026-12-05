@@ -10,42 +10,23 @@ export function renderStorage(storage){
  const signature=JSON.stringify(rows.map(([name,r])=>[name,r,fresh(r)]));
  if(signature===previousStorage)return;
  previousStorage=signature;
- const issues=rows.flatMap(([name,r])=>{
-  if(!fresh(r)||r?.unavailable)return r?.at?[name+' reading unavailable']:[];
-  if(!Number.isFinite(r.free)||!(r.total>0))return [];
-  const flags=[];
-  if(r.free<8*gib)flags.push((r.free<2*gib?'critical: ':'')+(r.free/gib).toFixed(2)+' GiB free');
-  if(r.cleanup && r.cleanup!=='ok')flags.push('cleanup '+r.cleanup);
-  return flags.length?[name+' — '+flags.join(', ')]:[];
- });
- let banner=document.getElementById('storage-alert');
- if(!banner){
-  banner=document.createElement('aside');banner.id='storage-alert';banner.setAttribute('role','status');
-  const main=container.closest('main');if(main)main.prepend(banner);
- }
- const issueText=issues.join(' · ');
- if(banner.dataset.summary!==issueText){
-  banner.dataset.summary=issueText;banner.hidden=!issueText;banner.replaceChildren();
-  if(issueText){
-   const message=document.createElement('p');message.textContent='Storage warning · '+issueText;
-   const button=document.createElement('button');button.type='button';button.textContent='View disk space';
-   button.onclick=()=>container.scrollIntoView({block:'start'});
-   banner.append(message,button);
-  }
- }
  for(const [name,r] of rows){
   const box=document.createElement('div'), title=document.createElement('h3'), info=document.createElement('p');
+  const columns=document.createElement('div'), usage=document.createElement('div'), guidance=document.createElement('div');
+  columns.className='storage-columns';
+  usage.className='storage-usage';guidance.className='storage-guidance';
   title.textContent=name;box.append(title);fragment.append(box);
   if(!r||!Number.isFinite(r.free)||!(r.total>0)||r.free<0||r.free>r.total||!fresh(r)||r.unavailable){
    info.textContent=r?.at?'Reading unavailable. Last observation: '+localDateTime(r.at):'Waiting for a disk reading.';
    box.append(info);continue;
   }
+  columns.append(usage,guidance);box.append(columns);
   const bar=document.createElement('meter');bar.min=0;bar.max=r.total;bar.value=r.free;bar.low=Math.min(8*gib,r.total);bar.optimum=r.total;
   bar.setAttribute('aria-label',name+' free disk space');
   const details=[(r.free/gib).toFixed(2)+' GiB free of '+(r.total/gib).toFixed(1)+' GiB'];
   if(r.free<8*gib)details.push(r.free<2*gib?'Critical disk space (below 2 GiB)':'Low disk space (below 8 GiB)');
   if(r.cleanup && r.cleanup!=='ok')details.push('Cleanup: '+r.cleanup);
-  info.textContent=details.join(' · ');box.append(info,bar);
+  info.textContent=details.join(' · ');usage.append(info,bar);
   const forecast=document.createElement('p');forecast.className='fine';
   if(r.rate>0){
    const days=r.free/r.rate, eta=r.at+days*86400000;
@@ -57,7 +38,13 @@ export function renderStorage(storage){
    if(r.rate==null)forecast.textContent+=' History alone would use this space in about '+(r.free/r.historyRate).toFixed(1)+' days. Other writes and cleanups change this estimate.';
   }
   if(r.free<8*gib)box.className=r.free<2*gib?'storage-critical':'storage-warning';
-  box.append(forecast);
+  const actions=[];
+  if(r.free<8*gib)actions.push(r.free<2*gib?'Make more disk space available now.':'Plan for more disk space.');
+  if(r.cleanup && r.cleanup!=='ok')actions.push('Check the last cleanup report.');
+  if(actions.length){
+   const advice=document.createElement('p');advice.textContent=actions.join(' ');guidance.append(advice);
+  }
+  guidance.append(forecast);
  }
  container.replaceChildren(fragment);
 }

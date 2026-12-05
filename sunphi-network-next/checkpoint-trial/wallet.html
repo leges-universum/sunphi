@@ -296,7 +296,7 @@ html:root body:not(.consumer) #nodes-list .node-rewards strong,html:root body:no
 .nodes-overview>.panel-head{padding:20px 24px}
 .nodes-overview>.panel-head h2{margin:0 0 10px}
 .nodes-overview>.panel-head p{margin:0}
-.nodes-overview>.panel-body{padding:20px 24px}
+.nodes-overview>.panel-body,.server-connect>.panel-body{padding:20px 24px}
 #collateral-history{margin-top:24px}
 label[for=node-alert-approval]+.file-picker{max-width:600px;margin-top:8px}
 label[for=node-alert-approval]{margin-top:24px}
@@ -685,12 +685,12 @@ nav [data-tab="voting"][hidden],#vote-history footer[hidden]{display:none}
 </section></div>
 <div class="screen screen-grid nodes-workspace" data-screen="collateral" hidden>
 <section id="voting-bond-notices" aria-labelledby="voting-bond-heading" hidden><h2 id="voting-bond-heading">Voting collateral to add</h2><div id="voting-bond-amounts" aria-live="polite"></div></section>
-<section class="panel"><h2>Connect a server to this wallet</h2>
+<section class="panel server-connect"><div class="panel-body"><h2>Connect a server to this wallet</h2>
 <p class="hint" id="server-receive-help">Paste the reward node ID shown by your Linux installer. The wallet will find the invitation and ask you to approve it.</p>
 <form id="server-receive-form"><label for="server-receive-id">Reward node ID</label>
 <input id="server-receive-id" required pattern="[a-fA-F0-9]{64}" aria-describedby="server-receive-help server-receive-status" autocomplete="off" spellcheck="false" placeholder="64-character reward node ID">
 <button type="submit" id="server-receive-check">Check invitation</button></form>
-<p id="server-receive-status" role="status" aria-live="polite"></p>
+<p id="server-receive-status" role="status" aria-live="polite"></p></div>
 <dialog id="server-receive-dialog" aria-labelledby="server-receive-title"><h2 id="server-receive-title">Receive rewards from this server?</h2>
 <p>Server</p><p id="server-receive-review" class="address"></p><p>Wallet receiving future rewards</p><p id="server-receive-wallet" class="address"></p>
 <p>Check the server ID and wallet address. If both are yours, select <strong>Sign and connect</strong> to approve future rewards to this wallet.</p>
@@ -801,7 +801,7 @@ nav [data-tab="voting"][hidden],#vote-history footer[hidden]{display:none}
 <div class="actions"><button id="bond-export" hidden>Save request for server signatures</button><button id="bond-sign" class="primary" hidden>Sign bond authorization</button><button id="bond-recover" hidden>Save signed authorization</button><button id="bond-back">Close</button></div></dialog>
 <dialog id="collateral-review-dialog" aria-labelledby="collateral-review-title"><small class="eyebrow">Server collateral</small><h2 id="collateral-review-title">Review your contribution</h2><p id="collateral-review-node" class="address"></p><dl id="collateral-review-values"></dl><p id="collateral-review-expiry" class="hint"></p><p class="hint">Confirming sends this exact request to the server operator. After operator approval, this wallet submits the deposit automatically while unlocked. A deposit is complete only after network confirmation.</p><p id="collateral-error" role="alert"></p><div class="actions"><button id="collateral-confirm" class="primary">Confirm contribution</button><button id="collateral-back">Back</button></div></dialog>
 <dialog id="node-link-dialog" aria-labelledby="node-link-title"><small class="eyebrow">Node connection</small><h2 id="node-link-title">Confirm in two places</h2><p id="node-link-summary" class="address"></p><p class="hint">1. Sign and download this request. 2. Open it with the server approval command and compare the code. 3. Import the server approval here. No private key is shared.</p><p id="node-link-code" class="sunphi-code"></p><p id="node-link-warning" role="status"></p><p id="node-link-error" role="alert"></p><div class="actions"><button id="node-link-confirm" class="primary">Sign &amp; download request</button><button id="node-link-cancel">Back</button></div></dialog>
-</main><footer><span>DueByte · DUBYT · 0.3.155</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a></footer>
+</main><footer><span>DueByte · DUBYT · 0.3.156</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a></footer>
 <script src="/activity-plots.js"></script>
 <script>
 const newSession=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('');

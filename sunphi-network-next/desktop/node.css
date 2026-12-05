@@ -127,16 +127,16 @@ body.consumer .node-dashboard .waiting-notice #connection-generation{font-size:1
 .node-dashboard .waiting-notice p{margin-bottom:0}
 .node-dashboard .actions{margin-top:auto}
 .node-dashboard .auto{margin:10px 0 0}
-.node-dashboard #details{border:1px solid var(--border);margin-top:24px;padding:0 24px 16px}
-.node-dashboard #details:not([open]){padding-bottom:0}
+.node-dashboard :is(#details, #storage-panel){border:1px solid var(--border);margin-top:24px;padding:0 24px 16px}
+.node-dashboard :is(#details, #storage-panel):not([open]){padding-bottom:0}
 .node-dashboard summary{padding:18px 24px;margin:0 -24px;color:var(--ink);transition:background-color .15s,color .15s}
-body.consumer .node-dashboard #details[open]>summary,body.consumer .node-dashboard summary:hover{background:#000;color:#fff}
-:root[data-theme=light] body.consumer .node-dashboard #details[open]>summary,:root[data-theme=light] body.consumer .node-dashboard summary:hover{background:#151a1f;color:#fff}
+body.consumer .node-dashboard :is(#details, #storage-panel)[open]>summary,body.consumer .node-dashboard summary:hover{background:#000;color:#fff}
+:root[data-theme=light] body.consumer .node-dashboard :is(#details, #storage-panel)[open]>summary,:root[data-theme=light] body.consumer .node-dashboard summary:hover{background:#151a1f;color:#fff}
 .node-dashboard summary::marker{color:var(--accent)}
 .node-dashboard .node-metrics{margin:20px 0}
 body.consumer .node-dashboard button:not(:disabled):is(:hover,:active,:focus-visible){background:#000;color:#fff;border-color:#000}
 .node-dashboard button,.node-dashboard summary{scroll-margin:16px}
-@media(max-width:700px){.dashboard-grid{grid-template-columns:1fr;gap:16px}:root[data-theme=light] .dashboard-grid{padding:12px}.node-dashboard .panel{padding:20px}.node-dashboard .fact-list>div{flex-wrap:wrap}.node-dashboard .fact-list dd{text-align:left}.node-dashboard .steps{font-size:11px}.node-dashboard .node-metrics{grid-template-columns:1fr}.node-dashboard #details{padding-left:20px;padding-right:20px}.node-dashboard summary{padding-left:20px;padding-right:20px;margin-left:-20px;margin-right:-20px}}
+@media(max-width:700px){.dashboard-grid{grid-template-columns:1fr;gap:16px}:root[data-theme=light] .dashboard-grid{padding:12px}.node-dashboard .panel{padding:20px}.node-dashboard .fact-list>div{flex-wrap:wrap}.node-dashboard .fact-list dd{text-align:left}.node-dashboard .steps{font-size:11px}.node-dashboard .node-metrics{grid-template-columns:1fr}.node-dashboard :is(#details, #storage-panel){padding-left:20px;padding-right:20px}.node-dashboard summary{padding-left:20px;padding-right:20px;margin-left:-20px;margin-right:-20px}}
 @media(prefers-reduced-motion:reduce){.node-dashboard summary{transition:none}}
 
 /* Wallet-style composition: introduction left, coherent control panel right. */
@@ -151,7 +151,7 @@ body.consumer .node-dashboard .dashboard-grid>.panel{border:0;background:transpa
 body.consumer .node-dashboard .dashboard-grid>.action-card{border-top:1px solid var(--border)}
 .node-dashboard .activity-grid{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
 :root[data-theme=light] .node-dashboard .activity-grid{padding:20px;background:#d5dae0;border:1px solid var(--border);border-radius:3px}
-.node-dashboard #details{grid-column:1/-1;margin-top:0}
+.node-dashboard :is(#details, #storage-panel){grid-column:1/-1;margin-top:0}
 .node-dashboard .status-card h2,.node-dashboard .action-card h2{font-size:20px}
 .node-dashboard .status-card .fact-list{margin:0}
 .node-dashboard .primary-controls{padding-top:4px}
@@ -272,8 +272,10 @@ body.consumer #update-dialog-close:focus{outline:none;box-shadow:none}
 @keyframes update-dialog-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
 @media(prefers-reduced-motion:reduce){#update-dialog[open],#update-dialog-progress::after{animation:none}#update-dialog-progress::after{width:100%;opacity:.65}}
 
-#storage-panel { margin-block: 1.5rem; }
-#storage-readings > div { padding-block: .7rem; border-top: 1px solid currentColor; }
+#storage-readings > div { padding-block:1rem; border-top:1px solid var(--border); }
+#storage-readings .storage-columns { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,19rem),1fr)); align-items:start; gap:.4rem clamp(1rem,3vw,2.5rem); padding-top:.35rem; }
+#storage-readings .storage-guidance p { max-width:none; }
+#storage-readings :is(.storage-usage,.storage-guidance) > :first-child { margin-block-start:0; text-box:trim-start cap alphabetic; }
 #storage-readings h3, #storage-readings p { margin: .3rem 0; }
 #storage-readings meter { width: 100%; height: 1rem; }
 #storage-readings .storage-warning h3 { color: #e58124; }
