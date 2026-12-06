@@ -4,7 +4,7 @@ cd "$(dirname "$0")"
 command -v ssh >/dev/null
 command -v ssh-keygen >/dev/null
 ./runtime/node --version
-dest="${XDG_DATA_HOME:-$HOME/.local/share}/duebyte/home/0.3.160"
+dest="${XDG_DATA_HOME:-$HOME/.local/share}/duebyte/home/0.3.161"
 if test -e "$dest"; then echo "Already exists: $dest. Nothing overwritten."; exit 1; fi
 mkdir -p "$dest"
 cp -R . "$dest/"

@@ -1,3 +1,4 @@
+import {bankDemoSession} from './bank-demo-controller.mjs';
 import {app,BrowserWindow,ipcMain,clipboard,session,shell} from 'electron';
 import {fork} from 'node:child_process';
 import {readFileSync,mkdirSync} from 'node:fs';
@@ -23,6 +24,7 @@ app.setAppUserModelId('com.duebyte.node');
 if(!app.commandLine.hasSwitch('user-data-dir'))app.setPath('userData',join(app.getPath('appData'),'Duebyte','checkpoint-node'));
 const state=join(app.getPath('userData'),profile.config.chainId),nodeURL=homePage;
 let win,runner=null,done=Promise.resolve(),quitting=false,appearance={light:false,zoom:1},value={configured:true,progress:'idle',network:profile.config.chainId,walletReady:false};
+const bankDemo=bankDemoSession(root);
 const rendererReady=Promise.withResolvers();
 const rewardRequests=new Map(),updateRequests=new Map();let updates;
 const userDataDir=app.commandLine.hasSwitch('user-data-dir')?app.getPath('userData'):undefined;
@@ -68,6 +70,8 @@ const single=app.requestSingleInstanceLock({version:app.getVersion()});if(!singl
   }
   if(action==='appearance'){assert(typeof args.light==='boolean');if(args.zoom!==undefined){assert(Number.isFinite(args.zoom)&&args.zoom>=.5&&args.zoom<=3);appearance.zoom=args.zoom;}appearance.light=args.light;win.setBackgroundColor(args.light?'#f8f9fa':'#030305');if(process.platform==='win32')win.setTitleBarOverlay({color:args.light?'#f8f9fa':'#030305',symbolColor:args.light?'#111317':'#f3f4f5',height:32});return {ok:true};}
   if(action==='status'){const value=snapshot();if(isNode)rendererReady.resolve();return {ok:true,value};}
+  if(action==='open-bank-demo'){await shell.openExternal(await bankDemo.open());return {ok:true};}
+  if(action==='stop-bank-demo'){await bankDemo.stop();return {ok:true};}
   if(action==='check-updates'){void updates.check({userInitiated:true});return {ok:true,value:snapshot()};}
   if(action==='automatic-updates'){updates.setAutomatic(args.enabled);return {ok:true,value:snapshot()};}
   if(action==='connect')connect();else if(action==='stop'){saveHomeConnectionIntent(state,false);reconnectOnLaunch=false;await stop();}
