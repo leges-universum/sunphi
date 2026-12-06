@@ -28,6 +28,18 @@ export function validateOffer(d,r){
  const u=new URL(d.artifactBaseUrl);assert.equal(u.href,`https://github.com/leges-universum/sunphi/releases/download/duebyte-v${d.version}/`,'Unapproved artifact origin');return d;
 }
 export function automaticEligible(d,r,installationId,now=Date.now()){return r.edition==='home'&&versionCompare(d.version,r.version)>0&&!d.protocolChange&&!d.dataMigration&&d.autoFrom.includes(r.version)&&now>=Date.parse(d.notBefore)&&parseInt(sha256(installationId+':'+d.version).slice(0,8),16)%100<d.rolloutPercent;}
+// A protocol transition is offered by a separate signed Home target. Only a
+// foreground request can select it. Do not broaden ordinary automatic routes.
+export function coordinatedHomeEligible(c,release,now=Date.now()){
+ const d=c.descriptor;
+ return c.coordinatedChannel===true&&d.edition==='home'&&release.edition==='home'&&
+  d.protocolChange===true&&d.dataMigration===false&&d.networkPin===release.networkPin&&
+  d.platform===release.platform&&Array.isArray(d.manualFrom)&&d.manualFrom.includes(release.version)&&
+  d.autoFrom.length===0&&d.rolloutPercent===0&&
+  Number.isSafeInteger(d.activationHeight)&&d.activationHeight>0&&
+  /^[a-f0-9]{64}$/.test(d.scheduleSha256)&&versionCompare(d.version,release.version)>0&&
+  now>=Date.parse(d.notBefore);
+}
 export function automaticRouteEligible(checked,release,installationId,now=Date.now()){
  if(checked.routeAvailable===false||!automaticEligible(checked.descriptor,release,installationId,now))return false;
  const head=checked.channelDescriptor??checked.descriptor;
@@ -68,7 +80,8 @@ export async function checkUpdate({root,state,release=loadRelease(root),urls,fet
  // Missing modern metadata falls back to the signed legacy channel; invalid
  // metadata never does. Both use the same pinned root and rollback high-water.
  const modern=versionCompare(release.version,'0.3.72')>=0?await updater.getTargetInfo(`storage-v1-${release.edition}-${release.platform}.json`):null;
- const info=modern??await updater.getTargetInfo(`${release.edition}-${release.platform}.json`);assert(info&&info.length<=65536,'Release channel missing');const file=path.join(state,'updates','channel-'+release.edition+'-'+release.platform+'.json');await updater.downloadTarget(info,file);const descriptor=validateOffer(readJSON(file),release),highFile=path.join(state,'updates','highest.json'),high=fs.existsSync(highFile)?readJSON(highFile):null;
+ const coordinated=release.edition==='home'&&versionCompare(release.version,'0.3.158')>=0?await updater.getTargetInfo('managed-home-'+release.platform+'.json'):null;
+ const info=coordinated??modern??await updater.getTargetInfo(`${release.edition}-${release.platform}.json`);assert(info&&info.length<=65536,'Release channel missing');const file=path.join(state,'updates','channel-'+release.edition+'-'+release.platform+'.json');await updater.downloadTarget(info,file);const descriptor=validateOffer(readJSON(file),release),highFile=path.join(state,'updates','highest.json'),high=fs.existsSync(highFile)?readJSON(highFile):null;
  if(high){assert(descriptor.sequence>=high.sequence,'Release sequence rollback');assert(versionCompare(descriptor.version,high.version)>=0,'Release version rollback');if(descriptor.sequence===high.sequence)assert.equal(info.hashes.sha256,high.descriptorSha256,'Changed release at same sequence');}
  let catalog;
  if(descriptor.routes){
@@ -82,7 +95,7 @@ export async function checkUpdate({root,state,release=loadRelease(root),urls,fet
  // metadata timeout must not abort an otherwise healthy home connection.
  assert(Number.isSafeInteger(artifactFetchTimeout)&&artifactFetchTimeout>0&&artifactFetchTimeout<=600000);
  const artifactUpdater=new Updater({metadataDir:cache,metadataBaseUrl:urls?.metadata??release.metadataUrl,targetBaseUrl:urls?.targets??release.targetsUrl,targetDir:path.join(state,'updates'),fetcher,config:{fetchTimeout:artifactFetchTimeout,fetchRetries:1,prefixTargetsWithHash:false}});
- return {updater,artifactUpdater,descriptor:selected,channelDescriptor:descriptor,channelVersion:descriptor.version,route:route?.map(d=>d.version)??null,routeAvailable:route!==null,artifact,release,available:versionCompare(descriptor.version,release.version)>0,descriptorSha256:selected===descriptor?info.hashes.sha256:sha256(JSON.stringify(selected)),checkedAt:new Date().toISOString()};
+ return {updater,artifactUpdater,coordinatedChannel:Boolean(coordinated)&&selected===descriptor,descriptor:selected,channelDescriptor:descriptor,channelVersion:descriptor.version,route:route?.map(d=>d.version)??null,routeAvailable:route!==null,artifact,release,available:versionCompare(descriptor.version,release.version)>0,descriptorSha256:selected===descriptor?info.hashes.sha256:sha256(JSON.stringify(selected)),checkedAt:new Date().toISOString()};
 }
 function guardedEntry(name,kind,size,folder,seen,counter){const clean=safeRelative(name);assert(clean===folder||clean.startsWith(folder+'/'),'Archive has unexpected root');assert(['File','Directory'].includes(kind),'Links and special files are forbidden');assert(Number.isSafeInteger(size)&&size>=0);counter.files++;counter.bytes+=size;assert(counter.files<=20000&&counter.bytes<=2*1024*1024*1024,'Archive exceeds bounds');const key=clean.toLowerCase();assert(!seen.has(key),'Duplicate archive path');seen.add(key);return clean;}
 export function requireUpdateSpace(directory,bytes,statfs=fs.statfsSync){
@@ -109,8 +122,8 @@ export async function extractPackage(archive,destination,folder,platform){
  const top=path.join(destination,folder);assert(fs.statSync(top).isDirectory());return top;
 }
 export function verifyPackage(top,offer){const root=offer.platform==='windows-x64'?path.join(top,'resources/app'):top,manifestFile=path.join(root,'manifest.json');assert.equal(sha256(fs.readFileSync(manifestFile)),offer.manifestSha256,'Package manifest mismatch');const m=readJSON(manifestFile);assert.equal(m.version,offer.version);assert.equal(m.edition,offer.edition);assert.equal(m.platform,offer.platform);const actual=[];function walk(dir,prefix=''){for(const e of fs.readdirSync(dir,{withFileTypes:true})){assert(!e.isSymbolicLink(),'Package symlink');const p=prefix+e.name;if(e.isDirectory())walk(path.join(dir,e.name),p+'/');else{assert(e.isFile());actual.push(p);}}}walk(root);for(const [name,sha]of Object.entries(m.files)){safeRelative(name);assert.equal(sha256(fs.readFileSync(path.join(root,name))),sha,'Package file mismatch '+name);}assert.deepEqual(actual.filter(p=>p!=='manifest.json'&&p!=='START-HERE.txt').sort(),Object.keys(m.files).sort(),'Unexpected package files');const config=loadRelease(root);assert.equal(config.version,offer.version);assert.equal(config.edition,offer.edition);assert.equal(config.platform,offer.platform);assert.equal(config.networkPin,offer.networkPin);return {root,config,manifest:m};}
-export async function stageUpdate(checked,{state,artifactBaseUrl,onPhase=()=>{}}){
- assert(checked.available,'No newer release');assert(checked.routeAvailable!==false,'No qualified update route');const d=checked.descriptor,dir=path.join(state,'updates'),archive=path.join(dir,d.artifact);
+export async function stageUpdate(checked,{state,artifactBaseUrl,onPhase=()=>{},coordinated=false}){
+ assert(checked.available,'No newer release');assert(checked.routeAvailable!==false||(coordinated&&coordinatedHomeEligible(checked,checked.release)),'No qualified update route');const d=checked.descriptor,dir=path.join(state,'updates'),archive=path.join(dir,d.artifact);
  // A retained archive is reusable only when its signed size and digest match.
  let cached=false;
  if(fs.existsSync(archive)&&fs.lstatSync(archive).isFile()&&fs.statSync(archive).size===checked.artifact.length){const h=createHash('sha256');for await(const b of fs.createReadStream(archive))h.update(b);cached=h.digest('hex')===checked.artifact.hashes.sha256;}

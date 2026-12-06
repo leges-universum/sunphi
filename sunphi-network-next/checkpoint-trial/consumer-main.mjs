@@ -66,7 +66,7 @@ const single=app.requestSingleInstanceLock({version:app.getVersion()});if(!singl
   }
   if(action==='appearance'){assert(typeof args.light==='boolean');if(args.zoom!==undefined){assert(Number.isFinite(args.zoom)&&args.zoom>=.5&&args.zoom<=3);appearance.zoom=args.zoom;}appearance.light=args.light;win.setBackgroundColor(args.light?'#f8f9fa':'#030305');if(process.platform==='win32')win.setTitleBarOverlay({color:args.light?'#f8f9fa':'#030305',symbolColor:args.light?'#111317':'#f3f4f5',height:32});return {ok:true};}
   if(action==='status')return {ok:true,value:snapshot()};
-  if(action==='check-updates'){void updates.check();return {ok:true,value:snapshot()};}
+  if(action==='check-updates'){void updates.check({userInitiated:true});return {ok:true,value:snapshot()};}
   if(action==='automatic-updates'){updates.setAutomatic(args.enabled);return {ok:true,value:snapshot()};}
   if(action==='connect')connect();else if(action==='stop'){saveHomeConnectionIntent(state,false);reconnectOnLaunch=false;await stop();}
   else if(action==='wallet'){assert(value.walletReady,'Wallet is connecting. Please wait.');await win.loadURL(`http://127.0.0.1:${profile.walletPort}/`);}
