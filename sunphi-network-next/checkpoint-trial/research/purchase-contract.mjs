@@ -1,3 +1,4 @@
+import {walletAddress} from '../indexed-wallet-payment.mjs';
 // Isolated native-template candidate. Not admitted by the live chain interpreter.
 // External payment truth is attested by a pinned quorum, not proved by this VM.
 import assert from 'node:assert/strict';
@@ -11,7 +12,7 @@ export const acceptance=(policy,offer)=>({domain:PURCHASE+'/ACCEPT',policyHash:h
 export function purchasePolicy(p){
  exact(p,['domain','isolated','network','seller','sellerName','attesters','threshold','routes',...(p.rpcPins?['rpcPins']:[])]);
  assert.equal(p.domain,PURCHASE);assert.equal(p.isolated,true,'live purchase admission is closed');
- assert(/^duebyte-purchase-lab-[a-z0-9-]+$/.test(p.network),'isolated chain required');publicKey(p.seller);label(p.sellerName);
+ assert(/^duebyte-purchase-lab-[a-z0-9-]+$/.test(p.network),'isolated chain required');walletAddress(p.seller);label(p.sellerName);
  assert(p.attesters.length===3&&new Set(p.attesters).size===3&&p.threshold===2,'two of three payment attesters');
  p.attesters.forEach(publicKey);assert(!p.attesters.includes(p.seller),'seller cannot attest payment');
  if(p.rpcPins){
@@ -37,7 +38,7 @@ export function purchaseGenesis(policy,inventoryMicro){
 export function auditPurchase(s){
  purchasePolicy(s.policy);integer(s.time);let total=0n;
  assert(Object.keys(s.orders).length<=16&&Object.keys(s.used).length<=64,'bounded pilot capacity');
- for(const [owner,value]of Object.entries(s.balances)){publicKey(owner);total+=units(value);}
+ for(const [owner,value]of Object.entries(s.balances)){walletAddress(owner);total+=units(value);}
  for(const o of Object.values(s.orders)){
   assert(['AWAITING_PAYMENT','CONFIRMING','PAYMENT_REVIEW','LATE_PAYMENT_REVIEW','COMPLETED','CANCELLED','REFUNDED'].includes(o.status));
   assert.equal(o.escrowMicro,['COMPLETED','CANCELLED','REFUNDED','LATE_PAYMENT_REVIEW'].includes(o.status)?'0':o.offer.dubytMicro);
@@ -48,7 +49,7 @@ export function auditPurchase(s){
 function checkOffer(s,o,signature,now){
  exact(o,['domain','policyHash','network','nonce','seller','buyer','route','dubytMicro','payAtomic','feeAtomic','destination','refundDestination','createdAt','quoteUntil','payUntil']);
  assert.equal(o.domain,PURCHASE+'/OFFER');assert.equal(o.policyHash,hash(s.policy));assert.equal(o.network,s.policy.network);
- hex(o.nonce);publicKey(o.buyer);assert.notEqual(o.buyer,s.policy.seller);assert.equal(o.seller,s.policy.seller);
+ hex(o.nonce);walletAddress(o.buyer);assert.notEqual(o.buyer,s.policy.seller);assert.equal(o.seller,s.policy.seller);
  assert(Object.hasOwn(s.policy.routes,o.route));assert(units(o.dubytMicro)>0n&&units(o.payAtomic)>0n);assert(units(o.feeAtomic)<=units(o.payAtomic));
  label(o.destination);label(o.refundDestination);assert.notEqual(o.destination,o.refundDestination);
  integer(o.createdAt,1);integer(o.quoteUntil,o.createdAt+1);integer(o.payUntil,o.quoteUntil+1);

@@ -1,3 +1,4 @@
+import {walletAddress} from './indexed-wallet-payment.mjs';
 // Authenticated exchange boundary. Run behind TLS, outside consensus and Home.
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
@@ -19,7 +20,7 @@ export class ExchangeBrokerAPI {
   }
   async call(message) {
     exact(message,['body','signature']);const b=message.body;
-    exact(b,['domain','scope','owner','at','nonce','action','payload']);publicKey(b.owner);
+    exact(b,['domain','scope','owner','at','nonce','action','payload']);walletAddress(b.owner);
     assert.equal(b.domain,BROKER_API);assert.equal(b.scope,this.scope);
     assert(Number.isSafeInteger(b.at)&&Math.abs(this.clock()-b.at)<=30000,'request expired');
     assert(/^[a-f0-9]{64}$/.test(b.nonce));assert(actions.includes(b.action));assert(verify(b,message.signature,b.owner),'wallet authentication failed');

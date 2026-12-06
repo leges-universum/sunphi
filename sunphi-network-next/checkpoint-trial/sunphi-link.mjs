@@ -1,3 +1,4 @@
+import {walletAddress} from './indexed-wallet-payment.mjs';
 // Account consent is distinct from payment authority. No names or identity papers.
 import assert from 'node:assert/strict';
 import {randomBytes} from 'node:crypto';
@@ -14,7 +15,7 @@ export function validateLinkAction(packet,action,configHash,now=Math.floor(Date.
  exact(packet,['body','signature']);const b=packet.body,fields=['domain','origin','app','network','configHash','wallet','action','issuedAt','expires'];
  assert(['status','link_status','preferences','revoke','approval_status','node_alert_status','node_alert_stop'].includes(action));
  if(action.startsWith('node_alert_'))fields.push('node');else if(action!=='link_status')fields.push('id');if(['preferences','revoke','node_alert_stop'].includes(action))fields.push('revision');if(action==='preferences')fields.push('notifications');exact(b,fields);
- assert.equal(b.domain,LINK+'/ACTION');assert.equal(b.origin,SUNPHI_ORIGIN);assert.equal(b.app,SUNPHI_APP);assert.equal(b.configHash,configHash);assert.equal(b.action,action);publicKey(b.wallet);
+ assert.equal(b.domain,LINK+'/ACTION');assert.equal(b.origin,SUNPHI_ORIGIN);assert.equal(b.app,SUNPHI_APP);assert.equal(b.configHash,configHash);assert.equal(b.action,action);walletAddress(b.wallet);
  integer(b.issuedAt,1);integer(b.expires,b.issuedAt+1);assert(b.expires-b.issuedAt<=120&&b.issuedAt<=now+30&&now<b.expires,'action expired or future');
  if(['status','approval_status'].includes(action))hex(b.id);if(['preferences','revoke'].includes(action)){assert(/^[a-f0-9-]{36}$/.test(b.id));integer(b.revision,1);}if(action==='preferences')assert(typeof b.notifications==='boolean');
  if(action.startsWith('node_alert_'))hex(b.node);if(action==='node_alert_stop')integer(b.revision,1);
@@ -27,7 +28,7 @@ export function linkRequest(config,key,now=Math.floor(Date.now()/1000)){
 export function validateLinkRequest(packet,configHash,now=Math.floor(Date.now()/1000)){
  exact(packet,['body','signature']);const b=packet.body;exact(b,['domain','origin','app','network','configHash','wallet','nonce','issuedAt','expires']);
  assert.equal(b.domain,LINK+'/REQUEST');assert.equal(b.origin,SUNPHI_ORIGIN);assert.equal(b.app,SUNPHI_APP);assert.equal(b.configHash,configHash);assert(/^duebyte-trial-[a-z0-9-]{1,50}$/.test(b.network));
- publicKey(b.wallet);hex(b.nonce);integer(b.issuedAt,1);integer(b.expires,b.issuedAt+1);assert(b.expires-b.issuedAt<=600&&b.issuedAt<=now+30&&now<b.expires,'link request expired or future');assert(verify(b,packet.signature,b.wallet),'wallet link signature');return b;
+ walletAddress(b.wallet);hex(b.nonce);integer(b.issuedAt,1);integer(b.expires,b.issuedAt+1);assert(b.expires-b.issuedAt<=600&&b.issuedAt<=now+30&&now<b.expires,'link request expired or future');assert(verify(b,packet.signature,b.wallet),'wallet link signature');return b;
 }
 export function accountConsent(request,accountId,key,configHash,now=Math.floor(Date.now()/1000)){
  const b=validateLinkRequest(request,configHash,now);assert.equal(b.wallet,key.publicKey);assert(typeof accountId==='string'&&/^[A-Za-z0-9_-]{10,80}$/.test(accountId),'account identifier');

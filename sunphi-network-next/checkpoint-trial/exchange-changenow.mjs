@@ -1,3 +1,4 @@
+import {walletAddress} from './indexed-wallet-payment.mjs';
 // Deposit-swap adapter; shared signed consent and durable provider command journal.
 // Native admission and real sandbox qualification are NOT established by this code.
 import assert from 'node:assert/strict';
@@ -53,7 +54,7 @@ export class ChangeNowAdapter {
   async authorize(c) {
     this.route(c.request);assert(await this.admit({...c,environment:this.transport.environment})===true,'swap route not admitted');
     if(c.request.to==='DUBYT'){publicKey(c.request.address);assert.equal(c.request.address,c.owner,'receive native funds in this wallet');assert.equal(c.request.extraId,'');}
-    if(c.request.from==='DUBYT'){publicKey(c.request.refundAddress);assert.equal(c.request.refundAddress,c.owner,'refund native funds to this wallet');assert.equal(c.request.refundExtraId,'');}
+    if(c.request.from==='DUBYT'){walletAddress(c.request.refundAddress);assert.equal(c.request.refundAddress,c.owner,'refund native funds to this wallet');assert.equal(c.request.refundExtraId,'');}
   }
   query(r){return {fromCurrency:r.fromCurrency,fromNetwork:r.fromNetwork,toCurrency:r.toCurrency,toNetwork:r.toNetwork,flow:r.flow};}
   async review(c) {

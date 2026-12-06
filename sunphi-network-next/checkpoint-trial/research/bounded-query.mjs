@@ -1,3 +1,5 @@
+import {walletAddress} from '../indexed-wallet-payment.mjs';
+import {bindingKey} from '../../research/pq-migration/bonded-voting-key.mjs';
 // Read-only candidate API. The caller must authenticate expectedRoot through
 // consensus; a proof authenticates records, not the server supplying that root.
 import assert from 'node:assert/strict';
@@ -53,7 +55,7 @@ function answer(request,get,candidates){
     amount(signing.bond)>0n&&amount(moneyNode?.consensusHeld??'0')>=amount(signing.bond)&&roster.some(v=>v.key===signing.key&&v.power>0)?account.owner:null;
   }
   else if(typeof request.id==='string'&&request.id.startsWith('author-')){
-   const owner=request.id.slice(7);publicKey(owner);data=get(authorQuestions(owner))??[];
+   const owner=request.id.slice(7);walletAddress(owner);data=get(authorQuestions(owner))??[];
   }else data=get(ballotKey(hex(request.id)))??null;
  }
  else if(request.type==='settlement-offers'){
@@ -86,7 +88,7 @@ function answer(request,get,candidates){
   }
  }
  else if(request.type==='wallet-page'){
-  exact(request.id,['owner','kind','offset','limit',...(Object.hasOwn(request.id,'through')?['through']:[])]);const {owner,kind,offset,limit}=request.id;publicKey(owner);assert(['outputs','requests','history'].includes(kind));
+  exact(request.id,['owner','kind','offset','limit',...(Object.hasOwn(request.id,'through')?['through']:[])]);const {owner,kind,offset,limit}=request.id;walletAddress(owner);assert(['outputs','requests','history'].includes(kind));
   assert(!Object.hasOwn(request.id,'through')||kind==='history');
   const counts=get(walletHeadKey(owner))??emptyWalletHead();exact(counts,['outputs','requests','history']);for(const n of Object.values(counts))assert(Number.isSafeInteger(n)&&n>=0);
   const total=request.id.through??counts[kind];assert(Number.isSafeInteger(total)&&total>=0&&total<=counts[kind],'history cursor');
@@ -157,7 +159,7 @@ function answer(request,get,candidates){
   }
  }
  else if(request.type==='approval-context'){
-  exact(request.id,['owner','pid']);const {owner,pid}=request.id;publicKey(owner);if(pid!==null)hex(pid);
+  exact(request.id,['owner','pid']);const {owner,pid}=request.id;walletAddress(owner);if(pid!==null)hex(pid);
   const network=decodeSection(get,'meta/network'),money=decodeSection(get,'meta/money');assert.equal(network.height,head.height);
   const outputs={},requests={},counts=get(walletHeadKey(owner))??emptyWalletHead();
   if(counts.outputs){const slot=get(walletSlotKey(owner,'outputs',0));hex(slot.id);const o=get('outputs/'+slot.id);assert(o?.owner===owner&&BigInt(o.value)>0n);outputs[slot.id]=o;}
@@ -207,6 +209,8 @@ function answer(request,get,candidates){
  }
  else if(request.type==='economic-record'){exact(request.id,['kind','node']);const {kind,node}=request.id;assert(ECONOMIC_MAPS.includes(kind));hex(node);data=get(economicRecordKey(kind,node))??null;if(data){exact(data,['amount']);amount(data.amount);}}
  else if(request.type==='server-enrollment'){assert.equal(request.id,null);data=get('server-enrollment/head')??null;}
+ else if(request.type==='wallet-signer'){walletAddress(request.id);data=get('wallet-signers/v1/'+request.id)??null;}
+ else if(request.type==='bonded-voting-key'){publicKey(request.id);data=get(bindingKey(request.id))??null;}
  else if(request.type==='server-recipient'){hex(request.id);data=get('server-enrollment/recipient/'+request.id)??null;}
  else if(request.type==='reward-account'){hex(request.id);data=get(rewardAccountKey(request.id))??null;if(data)auditRewardAccount(request.id,data);}
  else if(request.type==='exchange-order'){
@@ -219,7 +223,7 @@ function answer(request,get,candidates){
   hex(request.id);const network=decodeSection(get,'meta/network');assert.equal(network.height,head.height);data=network.nativeContracts?.records[request.id]??null;
  }
  else if(['output','request','node'].includes(request.type)){hex(request.id);const bucket={output:'outputs',request:'requests',node:'nodes'}[request.type];data=get(bucket+'/'+request.id)??null;}
- else if(request.type==='owner-count'){publicKey(request.id);data={positiveOutputs:get('owners/'+hash(request.id))?.count??0};}
+ else if(request.type==='owner-count'){walletAddress(request.id);data={positiveOutputs:get('owners/'+hash(request.id))?.count??0};}
  else if(request.type==='reward'){hex(request.id);const s={...decodeSection(get,'meta/network'),money:decodeSection(get,'meta/money')};assert.equal(s.height,head.height);if(s.rewards){const n=get(rewardAccountKey(request.id));if(n){auditRewardAccount(request.id,n);s.rewards.nodes[request.id]=n;}}data=rewardSummary(s,request.id);}
  else if(request.type==='economy'){
   assert.equal(request.id,null);const s=decodeSection(get,'meta/network'),m=decodeSection(get,'meta/money'),book=decodeSection(get,'meta/economics');assert.equal(s.height,head.height);

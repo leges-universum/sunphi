@@ -1,3 +1,5 @@
+import {verifyCollateralConsent} from './indexed-wallet-payment.mjs';
+import {walletAddress} from './indexed-wallet-payment.mjs';
 // Owned collateral only. A pre-signed pilot mandate may enable funded capacity.
 import assert from 'node:assert/strict';
 import {activatePilotSupport} from './zero-stage.mjs';
@@ -22,7 +24,7 @@ export function consolidatedOutput(configHash,owner,inputs){
  return hash({domain:MERGE_OWNED,configHash,owner,inputs});
 }
 export function consolidateOwned(s,action,owner){
- exact(action,['type','inputs']);assert.equal(action.type,MERGE_OWNED);publicKey(owner);
+ exact(action,['type','inputs']);assert.equal(action.type,MERGE_OWNED);walletAddress(owner);
  assert(consolidationEnabled(s),'Free consolidation is not active.');
  const protection=spendPolicy(s,owner);
  assert(!protection?.enabled&&!protection?.pending,'Protected wallet consolidation is unavailable.');
@@ -90,7 +92,7 @@ export function auditWorkerFunding(s){
  for(const [node,a]of entries){
   hex(node);const tracked=Object.hasOwn(a,'initialStakeMicro');
   exact(a,['owner','sequence','depositedMicro','lastBodyHash',...(a.votingBond?['votingBond']:[]),...(tracked?['initialStakeMicro','withdrawnMicro','release','lastRelease']:[])]);
-  publicKey(a.owner);integer(a.sequence,1);assert(amount(a.depositedMicro)>0n);hex(a.lastBodyHash);
+  walletAddress(a.owner);integer(a.sequence,1);assert(amount(a.depositedMicro)>0n);hex(a.lastBodyHash);
   if(a.votingBond){exact(a.votingBond,['validator','heldMicro']);publicKey(a.votingBond.validator);amount(a.votingBond.heldMicro);}
   if(tracked){amount(a.initialStakeMicro);assert(amount(a.withdrawnMicro)<=amount(a.depositedMicro));
    if(a.release){exact(a.release,['sequence','valueMicro','queuedAt','readyAt']);integer(a.release.sequence,1);assert(a.release.sequence<=a.sequence);assert(amount(a.release.valueMicro)>0n);integer(a.release.queuedAt,1);integer(a.release.readyAt,a.release.queuedAt+RELEASE_DELAY_SECONDS);}
@@ -98,16 +100,16 @@ export function auditWorkerFunding(s){
   }
  }
 }
-export function fundWorker(s,a,author,increaseVoting){
+export function fundWorker(s,a,author,increaseVoting,signer=null){
  exact(a,['type','body','ownerSignature','workerSignature']);assert.equal(a.type,FUND_WORKER);const b=a.body;
  exact(b,['domain','configHash','node','owner','sequence','issuedAt','expires','unitScale','inputs','valueMicro',...(Object.hasOwn(b,'votingValidator')?['votingValidator']:[])]);
  if(Object.hasOwn(b,'votingValidator')){publicKey(b.votingValidator);assert(increaseVoting,'Voting bond increases require indexed execution.');}
- assert.equal(b.domain,COLLATERAL_DOMAIN);assert.equal(b.configHash,s.configHash);hex(b.node);publicKey(b.owner);assert.equal(author,b.owner);
+ assert.equal(b.domain,COLLATERAL_DOMAIN);assert.equal(b.configHash,s.configHash);hex(b.node);walletAddress(b.owner);assert.equal(author,b.owner);
  assert.equal(s.money.unitScale,'1000000');assert.equal(b.unitScale,s.money.unitScale);assert(s.centuryFees,'qualified precision and fee policy required');
  integer(b.issuedAt,1);integer(b.expires,b.issuedAt+1);assert(b.expires-b.issuedAt<=600&&b.issuedAt<=s.money.time&&s.money.time<b.expires,'collateral UTC window');
  const worker=s.money.nodes[b.node];assert(worker,'registered worker required');
  assert(!outsideCollateralPilot(s,b.node),'pilot support worker: bonded admissions are not open');
- assert(verify(b,a.ownerSignature,b.owner),'funding owner signature');assert(verify(b,a.workerSignature,worker.key),'worker funding consent');
+ verifyCollateralConsent(b,a.ownerSignature,signer);assert(verify(b,a.workerSignature,worker.key),'worker funding consent');
  // A payment approval is not a collateral approval. Fail closed until the
  // separate protected-wallet collateral consent UI/contract is qualified.
  const protection=spendPolicy(s,b.owner);assert(!protection?.enabled&&!protection?.pending,'protected wallet collateral unsupported');
@@ -140,7 +142,7 @@ export function releasableCollateral(s,node){
  const free=amount(n.stake)>floor?amount(n.stake)-floor:0n,owned=amount(a.depositedMicro)-amount(a.withdrawnMicro);
  return free<owned?free:owned;
 }
-export function releaseWorkerCollateral(s,a,author){
+export function releaseWorkerCollateral(s,a,author,signer=null){
  assert([QUEUE_RELEASE,CANCEL_RELEASE,EXECUTE_RELEASE].includes(a.type));
  assert.equal(s.money.unitScale,'1000000');assert(s.centuryFees,'qualified precision and fee policy required');
  assert(!s.money.liability||s.money.liability.policy.version>=2,'UTC liability required');
@@ -158,9 +160,9 @@ export function releaseWorkerCollateral(s,a,author){
  }
  exact(a,['type','body','ownerSignature','workerSignature']);const b=a.body;
  exact(b,['domain','configHash','node','owner','sequence','issuedAt','expires',...(a.type===QUEUE_RELEASE?['valueMicro']:['releaseSequence'])]);
- assert.equal(b.domain,COLLATERAL_DOMAIN+'/'+a.type);assert.equal(b.configHash,s.configHash);hex(b.node);publicKey(b.owner);assert.equal(author,b.owner);
+ assert.equal(b.domain,COLLATERAL_DOMAIN+'/'+a.type);assert.equal(b.configHash,s.configHash);hex(b.node);walletAddress(b.owner);assert.equal(author,b.owner);
  const account=s.workerFunding?.accounts[b.node],n=s.money.nodes[b.node];assert(account&&n&&Object.hasOwn(account,'initialStakeMicro'),'tracked funding provenance required');assert.equal(b.owner,account.owner);
- assert(verify(b,a.ownerSignature,b.owner)&&verify(b,a.workerSignature,n.key),'release consent');
+ verifyCollateralConsent(b,a.ownerSignature,signer);assert(verify(b,a.workerSignature,n.key),'worker release consent');
  integer(b.issuedAt,1);integer(b.expires,b.issuedAt+1);assert(b.expires-b.issuedAt<=600&&b.issuedAt<=s.money.time&&s.money.time<b.expires,'release UTC window');integer(b.sequence,1);
  if(b.sequence===account.sequence){assert.equal(account.lastBodyHash,hash(b),'conflicting collateral replay');return s;}
  assert.equal(b.sequence,account.sequence+1,'collateral sequence');

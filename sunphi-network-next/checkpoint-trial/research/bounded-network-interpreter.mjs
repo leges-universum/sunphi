@@ -1,3 +1,6 @@
+import {handover} from '../../research/pq-migration/scheduled-handover.mjs';
+import {auditVotingKey} from '../../research/pq-migration/bonded-voting-key.mjs';
+import {decodeIndexedPayment as decodeWalletTransaction,authorizeIndexedPayment,enroll,enrollWallet,rotate,rotateWalletSigner,auditSignerEntry} from '../indexed-wallet-payment.mjs';
 import {accountConfig,companyOperations,applyCompanyRegistration} from '../company-enrollment.mjs';
 import {COMPANY_MANDATE,checkCompanyAction,guardCompanyOutput,updateCompanyMandate} from '../company-account.mjs';
 import {posVotingAuthority} from './pos-authority-transition.mjs';
@@ -84,7 +87,7 @@ export function boundedRecordReads(parent){
 const ownerKey=owner=>'owners/'+hash(owner),active=r=>['RESERVED','SCHEDULED'].includes(r.status)?{status:r.status,deadline:r.intent.deadline,...(r.intent.timeBasis?{timeBasis:r.intent.timeBasis}:{}),executeAt:r.executeAt??0}:null;
 function section(tx,key){const v=tx.get(key);assert(v,'missing section');if(v.kind==='json'){exact(v,['kind','value']);return v.value;}exact(v,['kind','count','digest']);assert.equal(v.kind,'chunks');integer(v.count,1);assert(v.count<=128);const parts=[];for(let i=0;i<v.count;i++){const part=tx.get(key+'/chunk/'+i);exact(part,['data']);const bytes=Buffer.from(part.data,'base64');assert.equal(bytes.toString('base64'),part.data);assert(bytes.length<=24000);parts.push(bytes);}const value=JSON.parse(Buffer.concat(parts).toString());assert.equal(hash(value),v.digest);return value;}
 function putSection(tx,key,value){const old=tx.get(key),bytes=Buffer.from(canonical(value));let count=0;if(bytes.length<60000)tx.set(key,{kind:'json',value});else{count=Math.ceil(bytes.length/24000);assert(count<=128,'bounded controller section');tx.set(key,{kind:'chunks',count,digest:hash(value)});for(let i=0;i<count;i++)tx.set(key+'/chunk/'+i,{data:bytes.subarray(i*24000,(i+1)*24000).toString('base64')});}for(let i=count;i<(old?.kind==='chunks'?old.count:0);i++)tx.delete(key+'/chunk/'+i);}
-function auditNamespaces(records){for(const key of records.keys()){
+function auditNamespaces(records,config){for(const key of records.keys()){if(auditVotingKey(records,key)||auditSignerEntry(records,key,config))continue;
  if(assuranceRecord(key))continue;
  if(ballotRecord(key))continue;
  if(key===ENROLLMENT_HEAD||/^server-enrollment\/recipient\/[a-f0-9]{64}$/.test(key))continue;
@@ -152,6 +155,7 @@ export function boundedInitialRecords(state,config,expectedStateHash,{archive=nu
   entries.set('meta/anchor',{domain:DOMAIN,configHash:hash(config),height:state.height,sourceStateHash:expectedStateHash,issuance:isolatedIssuance,retainsTerminalHistory:true,archive});entries.set('meta/blockHead',{height:state.height,requestDigest:null,codes:[]});
   return entries;
 }
+const decodeIndexedPayment=(bytes,config,fallback)=>decodeWalletTransaction(bytes,config,fallback,true);
 export class BoundedNetworkInterpreter{
  static create(file,state,config,expectedStateHash,{progress,archive=null,isolatedIssuance=false}={}){
   const entries=boundedInitialRecords(state,config,expectedStateHash,{archive,isolatedIssuance});
@@ -168,7 +172,7 @@ export class BoundedNetworkInterpreter{
  checkFaultAdmission(bytes,{time}={}){
   // Mempool screening only. Never writes, settles, signs or prepares a block.
   // Prepare/Process/Finalize still execute ALL block rules independently.
-  const t=parseBoundedTx(Buffer.from(bytes),this.config);if(t.body.action.type!=='REPORT_PAYMENT_FAULT_V1')return false;
+  const t=decodeIndexedPayment(Buffer.from(bytes),this.config,parseBoundedTx);if(t.body.action.type!=='REPORT_PAYMENT_FAULT_V1')return false;
   const root=this.root;return this.store.readRecords(root,({get})=>{
   // A single committed-root memo is admission-only. Any SQL write on this
   // connection (including rollback) or another connection invalidates it.
@@ -232,7 +236,7 @@ export class BoundedNetworkInterpreter{
     // an isolated overlay; Prepare/Process/Finalize still require real votes.
     assert(!Object.hasOwn(request,'consensus'),'CheckTx cannot supply consensus');
     const decoded=decodedSections(raw),previous=decoded.get('meta/network').height;assert.equal(request.height,previous+1);
-    const inputs=inputBudget();for(const bytes of request.txs){const t=parseBoundedTx(Buffer.from(bytes),this.config);inputs.consume(decoded.get('meta/network'),t.body.action);this._frame(decoded,(s,rules,tx)=>{s.height=request.height;s.authority=activate(s.authority,s.height);return this._action(s,t,rules,tx);},t.body.action,null,previous);}
+    const inputs=inputBudget();for(const bytes of request.txs){const t=decodeIndexedPayment(Buffer.from(bytes),this.config,parseBoundedTx);inputs.consume(decoded.get('meta/network'),t.body.action);this._frame(decoded,(s,rules,tx)=>{s.height=request.height;s.authority=activate(s.authority,s.height);return this._action(s,t,rules,tx);},t.body.action,null,previous);}
     result={codes:request.txs.map(()=>0)};
    }else result=this.#blockRules(request,root,event,false)(raw);
    assert.equal(this.root,root,'admission root changed');return result;
@@ -244,6 +248,8 @@ export class BoundedNetworkInterpreter{
  }
  #blockRules(request,expectedRoot,event,filter,observeRead){const requestDigest=hash(event);
   return raw=>{const source=boundedRecordReads(raw),readKeys=new Set(),guarded={...source,get:key=>{readKeys.add(key);if(readKeys.size>16384)throw new StorageReadError('block read budget');try{const value=source.get(key);observeRead?.(key,value);return value;}catch(e){throw new StorageReadError('authenticated storage read failed',{cause:e});}}},staged=overlay(guarded),decoded=decodedSections(staged),head=staged.get('meta/blockHead');if(request.height===head.height){assert.equal(head.requestDigest,requestDigest,'conflicting committed block replay');return {duplicate:true,codes:head.codes};}assert.equal(head.height+1,request.height,'consecutive block height');let readCount=0;
+   handover.onBlockStart(this.config,decoded.get('meta/network'),request.height,staged);
+   request=handover.collateralRequest(request,staged.get);
    const archive=staged.get('meta/anchor').archive;if(archive)assert.equal(archive.status,'READY','incomplete archive migration');
    readCount+=this._frame(decoded,(s,rules,tx,context)=>{assert.equal(s.height,head.height);const priorOrdinary=ordinaryIssued(s),baseHeight=s.height,lastValidators=posVotingAuthority(s.authority)?.validators??[];assert(request.time>=s.money.time&&request.time-s.money.time<=31*86400,'block time bounds');s.money.height=integer(s.money.height+Math.max(1,Math.ceil((request.time-s.money.time)/policy.maxAdvance)));s.money.time=request.time;s.height=request.height;s.blockHash=request.blockHash;if(s.authority)s.authority=activate(s.authority,s.height);s=beginRewards({height:baseHeight},s,{...context,anchorRoot:expectedRoot});if(s.rewards){const book=tx.get('meta/economics');book.seed=emptySeed();tx.set('meta/economics',book);}s=advanceSpendPolicies(s);executeLiabilityAdvance(s);
     advanceSeat(s.authority,s.height);
@@ -254,7 +260,7 @@ export class BoundedNetworkInterpreter{
     return advanceMainProgramme(recordCenturyWarmupSettlement(s));
    },null,request.time).recordsRead;
    // Parsing is state-independent; preserve order and error positions.
-   const parsed=request.txs.map(bytes=>{try{return {tx:parseBoundedTx(Buffer.from(bytes),this.config)};}catch(error){return {error};}}),codes=[],inputs=inputBudget();
+   const parsed=request.txs.map(bytes=>{try{return {tx:decodeIndexedPayment(Buffer.from(bytes),this.config,parseBoundedTx)};}catch(error){return {error};}}),codes=[],inputs=inputBudget();
    for(let i=0;i<parsed.length;){const item=parsed[i];
     if(item.tx?.body.action.type==='REPORT_PAYMENT_FAULT_V1'){
      const replayAllowed=!decoded.get('meta/network').centuryWarmup&&!sharedInputsEnabled(decoded.get('meta/network'));
@@ -294,11 +300,18 @@ export class BoundedNetworkInterpreter{
   }
  }
  _action(s,t,rules,tx){let a=t.body.action;const author=t.body.author;
+  const walletSigner=authorizeIndexedPayment(t,this.configHash,tx.get);
   checkCompanyAction(s,accountConfig(s,this.config),a,author);
   if(a.type===COMPANY_MANDATE)return updateCompanyMandate(s,this.config,a,author);
   guardPreparedEconomy(s,a.type);
   if(governanceActions.includes(a.type))return operatorBallotAction(s,a,author,tx,this.config);
   if(tx.get(ballotHead))requireOperationalAction(s,a);
+  if(t.body.domain===enroll||t.body.domain===rotate){
+    if(t.body.scope.genesisHash)assert(handover.usesVotingKeys(s.height-1),'Wallet signing changes await the certified transition');
+    if(t.body.domain===rotate)rotateWalletSigner(t,this.config,tx);
+    else enrollWallet(t.body,tx);
+    return s;
+  }
   if(companyOperations.includes(a.type))return applyCompanyRegistration(s,a,author,rules.active);
   if(assuranceActions.includes(a.type))return applyAssurance(s,a,author,this.config,tx,guardCustodyRequest);
   if(a.type===OPEN_SERVER_ENROLLMENT||a.type===REGISTER_SERVER)return serverRewardRegistration(s,a,author,this.config,tx);
@@ -323,9 +336,9 @@ export class BoundedNetworkInterpreter{
    const n=s.rewards?.nodes[a.body?.node];
    if(n?.payouts.length&&hash(n.payouts)!==hash(a.body.payouts))assert.equal(nodeLinkBlockers(s,a.body.node).length,0,'Settle existing reward obligations before changing payout wallets.');
   }
-  if(a.type===FUND_WORKER)return fundWorker(s,a,author,(b)=>increaseConsensusBond(tx,s,b));
+  if(a.type===FUND_WORKER)return fundWorker(s,a,author,(b)=>increaseConsensusBond(tx,s,b),walletSigner);
   if(a.type===MERGE_OWNED)return consolidateOwned(s,a,author);
-  if(COLLATERAL_ACTIONS.includes(a.type))return releaseWorkerCollateral(s,a,author);
+  if(COLLATERAL_ACTIONS.includes(a.type))return releaseWorkerCollateral(s,a,author,walletSigner);
   if(a.type===PREPARE_WORKERS)return prepareInitialWorkers(s,a,this.config,{anchor:tx.get('meta/anchor')}).state;
   if(a.type===SCHEDULE_PAID_ADMISSION)return schedulePaidAdmission(s,a,this.config,tx);
   if(a.type===EXPEDITE_ZERO_STAGE_HOME)return expediteZeroStageHome(s,a,this.config,tx);
@@ -343,11 +356,11 @@ export class BoundedNetworkInterpreter{
   if(a.type==='SCHEDULE_PAYMENT_V1'){assert(delayedPaymentsEnabled(s)&&scheduled(a.signed?.intent),'scheduled capability');a={...a,type:'RESERVE'};}else if(a.type==='RESERVE')assert(!scheduled(a.signed?.intent),'use scheduled payment action');
   if(a.type==='CANCEL_SCHEDULED_PAYMENT_V1'){assert(delayedPaymentsEnabled(s));const r=s.money.requests[a.pid];assert(r&&scheduled(r.intent)&&author===r.intent.sender,'cancel authority');a={...a,type:'CANCEL'};}
   if(a.type==='FINALIZE')a=verifiedFinalization(s.money,a,{profile:PROFILE,configHash:s.configHash,replayCommitted:s.authority?.version===2});
-  const pid=a.pid??a.signed?.intent?.pid,before=pid?structuredClone(s.money.requests[pid]):undefined,h=s.money.height;s.money.height=integer(h+1);if(executePaymentAction(s.money,a))s.money.height=h;return pid?this._settled(s,pid,before,tx):s;
+  const pid=a.pid??a.signed?.intent?.pid,before=pid?structuredClone(s.money.requests[pid]):undefined,h=s.money.height;s.money.height=integer(h+1);if(executePaymentAction(s.money,a,{walletSigner}))s.money.height=h;return pid?this._settled(s,pid,before,tx):s;
  }
  _settled(s,pid,before,tx){const r=s.money.requests[pid];if(r?.status==='SETTLED'&&before?.status!=='SETTLED'){const book=tx.get('meta/economics');if(!s.rewards){addSettlement(book.seed,r,s);tx.set('meta/economics',book);}else s=recordRewardSettlements(s,{requests:{[pid]:before}},{...rewardContext(s,book),changedRequests:[[pid,r]]});recordServicePaymentWork(s,pid,r,tx);}return recordCenturyWarmupSettlement(s);}
  // Full audit is explicitly offline. Never used by commitBlock/open.
- snapshotForAudit(){const records=new Map();this.store.db.exec('BEGIN');try{this.store.scanAuthenticated((k,v)=>records.set(k,v));auditNamespaces(records);const tx={get:key=>records.get(key)},s={...section(tx,'meta/network'),money:{...section(tx,'meta/money'),outputs:{},requests:{},nodes:{}}},owners=new Map();assert.equal(records.get('meta/blockHead')?.height,s.height,'block head height');for(const [key,value]of records){const [bucket,id]=key.split('/');if(['outputs','requests','nodes'].includes(bucket)){s.money[bucket][id]=value;if(bucket==='outputs'&&amount(value.value)>0n)owners.set(ownerKey(value.owner),(owners.get(ownerKey(value.owner))??0)+1);}}
+ snapshotForAudit(){const records=new Map();this.store.db.exec('BEGIN');try{this.store.scanAuthenticated((k,v)=>records.set(k,v));auditNamespaces(records,this.config);const tx={get:key=>records.get(key)},s={...section(tx,'meta/network'),money:{...section(tx,'meta/money'),outputs:{},requests:{},nodes:{}}},owners=new Map();assert.equal(records.get('meta/blockHead')?.height,s.height,'block head height');for(const [key,value]of records){const [bucket,id]=key.split('/');if(['outputs','requests','nodes'].includes(bucket)){s.money[bucket][id]=value;if(bucket==='outputs'&&amount(value.value)>0n)owners.set(ownerKey(value.owner),(owners.get(ownerKey(value.owner))??0)+1);}}
    if(s.rewards)s.rewards=auditRewardRegistry(records,s.rewards);else auditRewardRegistry(records,null);
    if(s.centurySubsidy)s.centurySubsidy=auditEconomicRecords(records,s.centurySubsidy);else auditEconomicRecords(records,null);
    auditPaidAdmission(records,s);

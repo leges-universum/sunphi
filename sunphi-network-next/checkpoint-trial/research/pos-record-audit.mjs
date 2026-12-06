@@ -1,3 +1,4 @@
+import {walletAddress} from '../indexed-wallet-payment.mjs';
 // Offline restore/audit path. Never scan historical penalties on every block.
 // The caller supplies a complete authenticated snapshot, not an unverified SQL dump.
 import assert from 'node:assert/strict';
@@ -50,7 +51,7 @@ export function auditPosRecords(records,s){
  }
  let total=0n;
  for(const [address,row]of signers){
-  exact(row,['node','owner','consent','signing',...(row.increases!==undefined?['originalBond','increases']:[])]);hex(row.node);publicKey(row.owner);hex(row.consent);
+  exact(row,['node','owner','consent','signing',...(row.increases!==undefined?['originalBond','increases']:[])]);hex(row.node);walletAddress(row.owner);hex(row.consent);
   const i=row.signing;assert.equal(signingKey(address),signingKey(i.address));auditSigningInfo(i,head.policy);
   if(head.policy.ballot===V3_BALLOT)assert(records.has('pos/discipline/'+row.node));
   const bound=bonds.get(address);if(bound!==undefined){assert.equal(bound,row.node);assertConsensusBondHeld(k=>records.get(k),s,row.node);assert.equal(s.workerFunding?.accounts[row.node]?.owner,row.owner,'bond owner changed');}

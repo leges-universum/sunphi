@@ -1,3 +1,4 @@
+import {walletAddress} from './indexed-wallet-payment.mjs';
 // Deterministic primitives for bounded, versioned native templates. No user code.
 import assert from 'node:assert/strict';
 import {exact,hash,hex,integer,publicKey,verify} from './crypto.mjs';
@@ -18,7 +19,7 @@ export function verifyContractCertificate(a,s,auth,fields,recipient=false){
  assert.equal(b.generation,auth.generation);assert.equal(b.managementEpoch,auth.epoch);integer(b.notBefore,1);integer(b.expires,b.notBefore);
  assert(b.expires-b.notBefore<=100&&auth.height>=b.notBefore&&auth.height<=b.expires,'contract certificate inclusion window');
  validatorQuorum(b,a.certificate.approvals,auth.validators);assert(verify(b,a.managerSignature,auth.manager),'contract manager consent');
- if(recipient){publicKey(b.recipient);assert(verify(b,a.recipientSignature,b.recipient),'contract recipient consent');}
+ if(recipient){walletAddress(b.recipient);assert(verify(b,a.recipientSignature,b.recipient),'contract recipient consent');}
  return b;
 }
 export function contractPublicText(value){assert(typeof value==='string'&&value.trim().length>0&&value.length<=512&&!/[\u0000-\u001f]/.test(value),'bounded public decision');}

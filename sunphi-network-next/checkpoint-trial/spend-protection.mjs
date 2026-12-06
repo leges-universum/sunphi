@@ -1,3 +1,4 @@
+import {walletAddress} from './indexed-wallet-payment.mjs';
 // Opt-in, consensus-enforced approval. Messenger is transport, never a spend key.
 import assert from 'node:assert/strict';
 import {hash,exact,integer,publicKey,verify} from './crypto.mjs';
@@ -26,7 +27,7 @@ export function applySpendPolicy(base,action,author,{hasOutput=wallet=>Object.va
  assert(protectionEnabled(base),'spend protection not activated');exact(action,['type','body','signatures']);
  const b=action.body,common=['domain','configHash','wallet','version','issuedAt','expires'];
  exact(b,action.type==='CANCEL_SPEND_RECOVERY_V1'?common:[...common,'policy']);
- assert.equal(b.domain,PROTECTION+'/'+action.type);assert.equal(b.configHash,base.configHash);publicKey(b.wallet);assert.equal(author,b.wallet,'wallet authority');
+ assert.equal(b.domain,PROTECTION+'/'+action.type);assert.equal(b.configHash,base.configHash);walletAddress(b.wallet);assert.equal(author,b.wallet,'wallet authority');
  integer(b.version,1);integer(b.issuedAt);integer(b.expires,b.issuedAt+1);assert(b.expires-b.issuedAt<=900&&b.issuedAt<=base.money.time&&base.money.time<b.expires,'policy request expired or future');
  const old=spendPolicy(base,b.wallet);assert.equal(b.version,(old?.version??0)+1,'policy version');
  const sig=action.signatures;exact(sig,['wallet','current','approver','recovery']);assert(verify(b,sig.wallet,b.wallet),'wallet policy signature');
@@ -58,7 +59,7 @@ export function advanceSpendPolicies(s){
 }
 export function auditSpendPolicies(s){
  if(!s.spendPolicies)return;assert(protectionEnabled(s),'protected state before activation');assert(Object.keys(s.spendPolicies).length<=128);
- for(const [wallet,p]of Object.entries(s.spendPolicies)){publicKey(wallet);exact(p,['version','enabled','approver','recovery','recoveryDelay','pending']);fields(policyFields(p));assert(![p.approver,p.recovery].includes(wallet));
+ for(const [wallet,p]of Object.entries(s.spendPolicies)){walletAddress(wallet);exact(p,['version','enabled','approver','recovery','recoveryDelay','pending']);fields(policyFields(p));assert(![p.approver,p.recovery].includes(wallet));
   if(p.pending){exact(p.pending,['activateAt','policy']);integer(p.pending.activateAt,s.money.time+1);fields(p.pending.policy);assert.equal(p.pending.policy.version,p.version+1);assert(![p.pending.policy.approver,p.pending.policy.recovery].includes(wallet));}
  }
 }

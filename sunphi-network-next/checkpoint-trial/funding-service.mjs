@@ -1,3 +1,4 @@
+import {verifyCollateralConsent} from './indexed-wallet-payment.mjs';
 // Durable operator approval of an exact owner-signed deposit. No broadcast.
 import assert from 'node:assert/strict';import {DatabaseSync} from 'node:sqlite';
 import {chmodSync} from 'node:fs';import {exact,hash,hex,sign,verify} from './crypto.mjs';
@@ -7,7 +8,7 @@ export function fundingState(handler,node,body){
  const inputs=body.inputs??[];assert(Array.isArray(inputs)&&inputs.length<=8);inputs.forEach(hex);assert.equal(body.node,node);
  const root=handler.root,read=(type,id)=>queryBounded(handler,{type,id},root).result.data,meta=read('wallet-meta',null);
  const rewards=meta.network.rewards?{...meta.network.rewards,nodes:{[node]:read('reward-account',node)}}:null;
- return {...meta.network,rewards,money:{...meta.money,requests:{},nodes:{[node]:read('node',node)},outputs:Object.fromEntries(inputs.map(id=>[id,read('output',id)]).filter(([,o])=>o))}};
+ return {...meta.network,collateralSigner:read('wallet-signer',body.owner),rewards,money:{...meta.money,requests:{},nodes:{[node]:read('node',node)},outputs:Object.fromEntries(inputs.map(id=>[id,read('output',id)]).filter(([,o])=>o))}};
 }
 import {formatToken} from './token-units.mjs';import {FUND_WORKER,QUEUE_RELEASE} from './worker-collateral.mjs';
 export const FUNDING_REQUEST='DUEBYTE_COLLATERAL_REQUEST_V1',FUNDING_REPLY='DUEBYTE_COLLATERAL_REPLY_V1';
@@ -15,7 +16,7 @@ export function checkFundingConsent(consent,s,key,{now=Date.now}={}){
  exact(consent,['format','type','body','ownerSignature','expectedWorkerKey','workerSignatureRequired','submitted']);
  assert.equal(consent.format,'DUEBYTE_COLLATERAL_OWNER_CONSENT_V1');assert([FUND_WORKER,QUEUE_RELEASE].includes(consent.type));assert.equal(consent.workerSignatureRequired,true);assert.equal(consent.submitted,false);
  const b=consent.body;exact(b,['domain','configHash','node','owner','sequence','issuedAt','expires','valueMicro',...(consent.type===FUND_WORKER?['unitScale','inputs',...(Object.hasOwn(b,'votingValidator')?['votingValidator']:[])]:[])]);
- assert.equal(b.node,key.node);assert.equal(s.money.nodes[b.node]?.key,key.publicKey);assert.equal(consent.expectedWorkerKey,key.publicKey);assert.equal(b.configHash,s.configHash);assert(verify(b,consent.ownerSignature,b.owner),'Owner signature invalid');
+ assert.equal(b.node,key.node);assert.equal(s.money.nodes[b.node]?.key,key.publicKey);assert.equal(consent.expectedWorkerKey,key.publicKey);assert.equal(b.configHash,s.configHash);verifyCollateralConsent(b,consent.ownerSignature,s.collateralSigner);
  assert(Math.abs(Math.floor(now()/1000)-s.money.time)<=60,'Node is not current');
  const prior=s.workerFunding?.accounts[b.node];
  if(prior?.sequence===b.sequence&&prior.lastBodyHash===hash(b)&&prior.owner===b.owner)return 'committed';

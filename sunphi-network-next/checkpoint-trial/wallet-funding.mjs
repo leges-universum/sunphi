@@ -1,3 +1,4 @@
+import {signCollateralConsent,paymentEnvelope} from './indexed-wallet-payment.mjs';
 // One durable, exact deposit at a time. A server reply is not ledger inclusion.
 import assert from 'node:assert/strict';import {exact,hash,hex,sign,verify} from './crypto.mjs';
 import {advanceConsolidation} from './wallet-funding-consolidation.mjs';
@@ -79,7 +80,7 @@ export class WalletFunding extends WalletCollateral{
    assert(valid()&&!this.closed,'Wallet session expired before signature');
    assert(!pendingFunding(this.wallet.db),'A contribution is already pending');
    const preparation={...review.preparation,requestId:q.requestId},id=hash(preparation);
-   this.save({id,preparation,enrollmentJob,authorization:sign(preparation,this.wallet.key.privateKey),clientId:q.requestId,terms:hash(q),
+   this.save({id,preparation,enrollmentJob,authorization:signCollateralConsent(preparation,this.wallet.key),clientId:q.requestId,terms:hash(q),
     wire:null,consent:null,status:'CONSOLIDATING',createdAt:this.now(),verifiedHeight:null});
    return this.resume({id});
   }
@@ -124,7 +125,7 @@ export class WalletFunding extends WalletCollateral{
      assert(a.release?.sequence===b.sequence);r.status='COOLDOWN';r.readyAt=a.release.readyAt;
      r.message='Withdrawal queued. Earliest return: '+new Date(r.readyAt*1000).toISOString()+'. Home checks the return while unlocked.';
      if(s.money.time>=r.readyAt){
-      await this.wallet.broadcast(envelope(this.wallet.client.config,{type:EXECUTE_RELEASE,node:b.node,sequence:b.sequence},this.wallet.key));
+      await this.wallet.broadcast(paymentEnvelope(this.wallet.client.config,{type:EXECUTE_RELEASE,node:b.node,sequence:b.sequence},this.wallet.key,envelope));
       r.message='Return submitted. Waiting for network confirmation.';
      }
     }else{r.status='COMMITTED';r.message=r.preparation?r.mergeConfirmed+' fee-free consolidations verified. One collateral deposit confirmed.':null;}
@@ -142,7 +143,7 @@ export class WalletFunding extends WalletCollateral{
     if(rb.status==='rejected'){r.status='REJECTED';r.message='The server operator declined this contribution.';this.save(r);return this.present(r);}
     if(rb.status!=='approved'){assert.equal(reply.action,null);r.status='AWAITING_SERVER';r.message=rb.status==='committed'?'Checking the confirmed network result.':'Awaiting approval in the server management interface.';this.save(r);return this.present(r);}
     const action=reply.action;exact(action,['type','body','ownerSignature','workerSignature']);assert.equal(action.type,r.consent.type);assert.deepEqual(action.body,b);assert.equal(action.ownerSignature,r.consent.ownerSignature);assert(verify(b,action.workerSignature,r.consent.expectedWorkerKey),'Invalid server approval');
-    r.wire=envelope(this.wallet.client.config,action,this.wallet.key);r.status='SUBMITTING';r.message=null;this.save(r);
+    r.wire=paymentEnvelope(this.wallet.client.config,action,this.wallet.key,envelope);r.status='SUBMITTING';r.message=null;this.save(r);
    }
    await this.wallet.broadcast(r.wire);r.status='AWAITING_NETWORK';r.message='Sent for confirmation. The deposit is not confirmed yet.';
   }catch(error){if(!active())return this.present(latest());r.message='Request saved. '+String(error.message??'Network verification unavailable.').slice(0,220);}

@@ -1,3 +1,4 @@
+
 // No balance is returned before both checkpoint authentication and consensus verification.
 import assert from 'node:assert/strict';
 import {spawnSync,execFile} from 'node:child_process';
@@ -193,6 +194,14 @@ export class VerifiedClient{
  async homeRecordProof(root,key){
   assert(this.bounded&&(key==='meta/blockHead'||/^nodes\/[a-f0-9]{64}$/.test(key)||/^payment-events\/(0|[1-9][0-9]*)$/.test(key)));const request=key==='meta/blockHead'?{type:'block-head',id:null}:key.startsWith('payment-events/')?{type:'payment-events',id:{offset:Number(key.slice(15)),limit:1}}:{type:'node',id:key.slice(6)};
   return boundedHttpQuery(this.bounded.url).withLease(root,async query=>{const response=await query(request,root);verifyBoundedQuery(response,request,root,hash(this.config));const proof=response.proofs.find(p=>p.key===key);assert(proof?.found);return proof;});
+ }
+ async walletSigner(root,owner){
+  const request={type:'wallet-signer',id:owner};
+  return boundedHttpQuery(this.bounded.url).withLease(root,async query=>verifyBoundedQuery(await query(request,root),request,root,hash(this.config)).data);
+ }
+ async bondedVotingKey(root,key){
+  const request={type:'bonded-voting-key',id:key};
+  return boundedHttpQuery(this.bounded.url).withLease(root,async query=>verifyBoundedQuery(await query(request,root),request,root,hash(this.config)).data);
  }
  async serverRecipient(root,node){
   const request={type:'server-recipient',id:hex(node)};

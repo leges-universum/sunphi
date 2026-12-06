@@ -1,3 +1,5 @@
+import {prepareApplicantSigner,checkArchiveVotingStatus} from '../research/pq-migration/server-voting-credential.mjs';
+import schedule from '../research/pq-migration/public-key-handover.json' with {type:'json'};
 // Full-history, non-voting Server participant. Reuses the existing authenticated
 // profile, transport, bootstrap and operator; never starts Home reward admission.
 import assert from 'node:assert/strict';
@@ -15,7 +17,6 @@ import {acquireStateAccess} from './state-access.mjs';
 import {loadRelease,writeJSON} from './update-core.mjs';
 import {verifyCheckpoint} from './checkpoint.mjs';
 import {rpc} from './client.mjs';
-import {recipientRequest,updateServerInvitation} from './server-wallet-invitation.mjs';
 
 export async function runServerNode(root,state){
  root=resolve(root);state=resolve(state);assert.equal(loadRelease(root).edition,'server');
@@ -31,7 +32,7 @@ export async function runServerNode(root,state){
   const initialPin=selected.pin;
   const connections=bootstrapConnections({root,state,profile:p,pin:initialPin,stopped:()=>stopping,
    connect:(host,i)=>launch('transport-'+i,'ssh',consumerTransportArgs(host,state))});
-  let configured=false;
+  let configured=false,founder;
   while(!stopping&&!configured){
    let {delivery,candidate}=selected.pin===initialPin?await connections.refresh():{};
    if(stopping)break;
@@ -50,23 +51,19 @@ export async function runServerNode(root,state){
     assert(p.schemaUpgrade||p.fresh,'current archive profile required');
     evidence??=await authenticateConsumerIndexedCheckpoint(p,checkpoint);
     const homes=setup.prepareConsumer(state,p,selected.pin,checkpoint,evidence);
+    try {founder=prepareApplicantSigner(root,homes.node,p.config.chainId,schedule);}
+    catch {throw Object.assign(new Error('The local voting credential could not be prepared. Check the host credential and runtime directory.'),{credentialError:true});}
     report('synchronizing',{network:p.config.chainId,message:'Downloading and verifying complete network history.'});
     node=launch('node-supervisor',process.execPath,[join(import.meta.dirname,'operator.mjs'),'run',homes.node]);configured=true;break;
-   }catch{}}
+   }catch(error){if(error.credentialError)throw error;}}
    if(!configured&&!stopping)await delay(5000);
   }
-  let nextInvitationCheck=0,invitation=null;
   while(!stopping&&node){
    assert(children.has(node),'Node process stopped; saved history and keys retained');
    assert.notEqual(readBootstrapProgress(consumerNodeHome(state))?.phase,'failed','History verification failed; saved data retained');
-   try{const s=await rpc('http://127.0.0.1:'+(p.basePort+1),'status');assert.equal(s.node_info.network,p.config.chainId);assert.equal(String(s.validator_info.voting_power),'0','ordinary archive participant must not vote');
+   try{const s=await rpc('http://127.0.0.1:'+(p.basePort+1),'status');assert.equal(s.node_info.network,p.config.chainId);checkArchiveVotingStatus(consumerNodeHome(state),s,p.config.chainId,founder);
     const height=Number(s.sync_info.latest_block_height),age=Date.now()-Date.parse(s.sync_info.latest_block_time),ready=!s.sync_info.catching_up&&height>0&&age>=-30000&&age<180000;
-    if(ready && Date.now()>=nextInvitationCheck && fs.existsSync(join(state,recipientRequest))){
-     try{invitation=await updateServerInvitation(state,p,s);}
-     catch(error){invitation={status:'Wallet linking needs attention',reason:error.message};}
-     nextInvitationCheck=Date.now()+(invitation.status==='Wallet connected'?600000:30000);
-    }
-    report(ready?'ready':'synchronizing',{network:p.config.chainId,height,peerId:s.node_info.id,...(invitation?{invitation}:{}),bootstrap:readBootstrapProgress(consumerNodeHome(state)),message:ready?'Full-history node is connected. Paid work and validator admission retain their separate network requirements.':'Downloading and verifying complete network history.'});
+    report(ready?'ready':'synchronizing',{network:p.config.chainId,height,peerId:s.node_info.id,bootstrap:readBootstrapProgress(consumerNodeHome(state)),message:ready?'Full-history node is connected. Paid work and validator admission retain their separate network requirements.':'Downloading and verifying complete network history.'});
    }catch{report('synchronizing',{network:p.config.chainId,bootstrap:readBootstrapProgress(consumerNodeHome(state)),message:'Waiting for the verified local node.'});}
    await delay(1500);
   }

@@ -1,3 +1,4 @@
+import {walletAddress} from './indexed-wallet-payment.mjs';
 // Review only, from a verified ledger view. Purchase channels never authorize
 // spending. A seller receipt or exchange status is not a DUBYT ledger output.
 import assert from 'node:assert/strict';
@@ -10,7 +11,7 @@ import {centuryWarmupAccounts,memorialPolicy} from './economic-policy-v3.mjs';
 import {reserveAddresses} from './network-reserves.mjs';
 import {FUND_WORKER,COLLATERAL_DOMAIN,QUEUE_RELEASE,releasableCollateral} from './worker-collateral.mjs';
 export function prepareReleaseReview(s,{node,owner,valueMicro}){
- hex(node);publicKey(owner);const a=s.workerFunding?.accounts[node];
+ hex(node);walletAddress(owner);const a=s.workerFunding?.accounts[node];
  assert(a?.owner===owner&&!a.release,'Only the funding wallet can withdraw; a pending withdrawal must finish first.');
  assert(s.money.unitScale==='1000000'&&s.centuryFees,'Withdrawal requires verified DUBYT precision.');
  const free=releasableCollateral(s,node),value=amount(valueMicro);
@@ -19,7 +20,7 @@ export function prepareReleaseReview(s,{node,owner,valueMicro}){
   display:{available:formatToken(String(free),'1000000'),collateral:formatToken(valueMicro,'1000000'),remainingAvailable:formatToken(String(free-value),'1000000')}};
 }
 export function prepareCollateralReview(s,q){
- exact(q,['node','owner','inputs','amount','unitScale',...(Object.hasOwn(q,'votingValidator')?['votingValidator']:[])]);hex(q.node);publicKey(q.owner);
+ exact(q,['node','owner','inputs','amount','unitScale',...(Object.hasOwn(q,'votingValidator')?['votingValidator']:[])]);hex(q.node);walletAddress(q.owner);
  assert.equal(s.money.unitScale,'1000000');assert.equal(q.unitScale,s.money.unitScale);assert(s.centuryFees,'qualified fee policy required');
  assert(s.money.nodes[q.node],'registered worker required');integer(s.money.time,1);
  const prior=s.workerFunding?.accounts[q.node];assert(!prior?.release,'release pending');assert(!prior||prior.owner===q.owner,'funding owner is fixed');

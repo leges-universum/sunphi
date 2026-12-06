@@ -1,3 +1,4 @@
+import {signCollateralConsent} from './indexed-wallet-payment.mjs';
 // Wallet-local consent preparation. No broadcast, worker key or issuance path.
 import assert from 'node:assert/strict';
 import {randomBytes} from 'node:crypto';
@@ -70,7 +71,7 @@ export class WalletCollateral{
   assert.equal(hash({...fresh.body,issuedAt:b.issuedAt,expires:b.expires}),hash(b),'Balance or collateral terms changed. Review again.');
   if(p.q.operation==='withdraw')assert.deepEqual(fresh.display,p.review.display,'Withdrawable collateral changed. Review again.');
   else assert.equal(fresh.display.selectedFunds,p.review.display.selectedFunds,'Selected funds changed. Review again.');
-  return {format:'DUEBYTE_COLLATERAL_OWNER_CONSENT_V1',type:fresh.type,body:b,ownerSignature:sign(b,this.wallet.key.privateKey),expectedWorkerKey:p.workerKey,workerSignatureRequired:true,submitted:false};
+  return {format:'DUEBYTE_COLLATERAL_OWNER_CONSENT_V1',type:fresh.type,body:b,ownerSignature:signCollateralConsent(b,this.wallet.key),expectedWorkerKey:p.workerKey,workerSignatureRequired:true,submitted:false};
  }
  clear(){this.pending.clear();}
 }

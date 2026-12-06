@@ -1,3 +1,4 @@
+import {walletAddress} from './indexed-wallet-payment.mjs';
 // Authenticated messenger transports decisions; consensus remains spending authority.
 import assert from 'node:assert/strict';
 import {canStillReserve} from './obligation-clock.mjs';
@@ -11,7 +12,7 @@ export function approvalTransportRequest(config,key,kind,payload,now=Math.floor(
 }
 export function verifyApprovalRequest(packet,state,pins,now=Math.floor(Date.now()/1000)){
  exact(packet,['body','signature']);const b=packet.body;exact(b,['domain','network','configHash','wallet','nonce','kind','payload','issuedAt','expires']);
- assert.equal(b.domain,APPROVAL_TRANSPORT+'/REQUEST');assert.equal(b.network,pins.root.network);assert.equal(b.configHash,pins.configHash);assert.equal(state.configHash,b.configHash);publicKey(b.wallet);hex(b.nonce);
+ assert.equal(b.domain,APPROVAL_TRANSPORT+'/REQUEST');assert.equal(b.network,pins.root.network);assert.equal(b.configHash,pins.configHash);assert.equal(state.configHash,b.configHash);walletAddress(b.wallet);hex(b.nonce);
  integer(b.issuedAt,1);integer(b.expires,b.issuedAt+1);assert(b.expires-b.issuedAt<=600&&b.issuedAt<=now+30&&now<b.expires,'approval request expired');assert(verify(b,packet.signature,b.wallet),'wallet request signature');
  assert(protectionEnabled(state),'network approval not activated');const old=spendPolicy(state,b.wallet),p=b.payload;
  assert(!old?.pending,'recovery pending');

@@ -1,3 +1,4 @@
+import {walletAddress} from './indexed-wallet-payment.mjs';
 // Legacy v51 draft format retained for offline compatibility tests only.
 // The wallet HTTP API and UI no longer expose this non-executing form.
 // Non-binding receive request only. No external custody, order, signature,
@@ -13,7 +14,7 @@ export function purchaseRequest(config,owner,q,{now=Date.now,nonce=()=>randomByt
  exact(q,['route','amount','paymentKind','currency','paymentNetwork','assetReference','counterparty']);
  assert(['direct','exchange'].includes(q.route),'Choose direct purchase or exchange.');
  assert(['fiat','crypto'].includes(q.paymentKind),'Choose money or cryptocurrency.');
- const micro=parseToken(q.amount,'1000000');assert(BigInt(micro)>0n,'Enter a positive DUBYT amount.');publicKey(owner);
+ const micro=parseToken(q.amount,'1000000');assert(BigInt(micro)>0n,'Enter a positive DUBYT amount.');walletAddress(owner);
  assert(typeof q.currency==='string'&&/^[A-Z0-9]{2,12}$/.test(q.currency),'Enter a currency code.');
  const text=(v,max)=>typeof v==='string'&&v.length<=max&&v===v.trim()&&!/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/.test(v);
  assert(text(q.counterparty,120),'Invalid seller or exchange name.');

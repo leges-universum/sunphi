@@ -1,3 +1,4 @@
+import {walletAddress} from './indexed-wallet-payment.mjs';
 // Consensus-owned earnings. The legacy money interpreter and old hashes stay unchanged.
 import assert from 'node:assert/strict';
 import {controllerContext} from './controller-context.mjs';
@@ -121,7 +122,7 @@ export function applyRewardAction(base,action,author,c,context){
   exact(action,['type','body','signature','consents']);const b=action.body;
   exact(b,['domain','configHash','node','sequence','payouts']);assert.equal(b.domain,REWARDS+'/BIND');assert.equal(b.configHash,s.configHash);hex(b.node);const n=r.nodes[b.node];assert(n,'unknown reward node');assert.equal(author,n.management);assert(verify(b,action.signature,n.management),'payout authority');
   assert(Array.isArray(b.payouts)&&b.payouts.length>=1&&b.payouts.length<=16);assert.equal(action.consents.length,b.payouts.length);const wallets=new Set();
-  for(let i=0;i<b.payouts.length;i++){const p=b.payouts[i];exact(p,['wallet','weight']);publicKey(p.wallet);integer(p.weight,1);assert(p.weight<=1000000&&!wallets.has(p.wallet));wallets.add(p.wallet);
+  for(let i=0;i<b.payouts.length;i++){const p=b.payouts[i];exact(p,['wallet','weight']);walletAddress(p.wallet);integer(p.weight,1);assert(p.weight<=1000000&&!wallets.has(p.wallet));wallets.add(p.wallet);
    assert(verify(walletConsent(s.configHash,b.node,p.wallet),action.consents[i],p.wallet),'recipient ownership');}
   if(b.sequence===n.sequence){assert.deepEqual(b.payouts,n.payouts,'payout sequence conflict');return base;}
   assert.equal(b.sequence,n.sequence+1,'payout sequence');n.sequence=b.sequence;n.payouts=structuredClone(b.payouts);
@@ -215,7 +216,7 @@ export function beginRewards(base,next,context){
 }
 export function auditRewardAccount(id,n){
  hex(id);exact(n,['key','management','kind','payouts','sequence','earned','paid','workerJobs','witnessJobs']);publicKey(n.key);publicKey(n.management);assert(['worker','witness'].includes(n.kind));integer(n.sequence);assert(amount(n.paid)<=amount(n.earned));amount(n.workerJobs);amount(n.witnessJobs);
- assert(Array.isArray(n.payouts)&&n.payouts.length<=16);const seen=new Set();for(const p of n.payouts){exact(p,['wallet','weight']);publicKey(p.wallet);integer(p.weight,1);assert(p.weight<=1000000&&!seen.has(p.wallet));seen.add(p.wallet);}
+ assert(Array.isArray(n.payouts)&&n.payouts.length<=16);const seen=new Set();for(const p of n.payouts){exact(p,['wallet','weight']);walletAddress(p.wallet);integer(p.weight,1);assert(p.weight<=1000000&&!seen.has(p.wallet));seen.add(p.wallet);}
 }
 export function auditRewards(s,context){
  if(!s.rewards){assert(!rewardsEnabled(s),'missing reward ledger');return;}

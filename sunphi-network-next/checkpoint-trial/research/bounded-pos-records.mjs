@@ -1,3 +1,4 @@
+import {walletAddress} from '../indexed-wallet-payment.mjs';
 // Candidate staking records for the existing authenticated SQLite transaction.
 // Not an independent database, wallet action, or production activation path.
 import assert from 'node:assert/strict';
@@ -30,7 +31,7 @@ export function bindConsensusBond(tx,s,consent,{height,time,network=s.network}){
  assert(h,'slashing policy required');exact(b,['domain','network','configHash','node','validator','owner','bond','policyHash','notBefore','expires']);
  assert.equal(b.domain,'DUEBYTE_CONSENSUS_BOND_V1');assert.equal(b.network,network);assert.equal(b.configHash,s.configHash);assert.equal(b.policyHash,hash(h.policy));
  integer(height,1);integer(time,1);integer(b.notBefore,1);integer(b.expires,b.notBefore+1);assert(b.expires-b.notBefore<=600&&time>=b.notBefore&&time<b.expires,'bond consent window');
- hex(b.node);publicKey(b.validator);publicKey(b.owner);const node=s.money.nodes[b.node],funding=s.workerFunding?.accounts[b.node];
+ hex(b.node);publicKey(b.validator);walletAddress(b.owner);const node=s.money.nodes[b.node],funding=s.workerFunding?.accounts[b.node];
  assert(node&&funding,'registered funded worker required');assert.equal(b.owner,funding.owner,'collateral owner consent');
  assert(verify(b,consent.validatorSignature,b.validator),'validator consent');assert(verify(b,consent.workerSignature,node.key),'worker consent');assert(verify(b,consent.ownerSignature,b.owner),'owner consent');
  const address=consensusAddress(b.validator);assert(!tx.get(signingKey(address))&&!tx.get(bondKey(b.node)),'consensus bond already bound');

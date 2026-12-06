@@ -1,3 +1,4 @@
+import {walletAddress} from '../indexed-wallet-payment.mjs';
 // Offline external-key recovery preparation. The personal DUBYT key is never
 // included. Restoring this bundle cannot activate an external signing service.
 import assert from 'node:assert/strict';
@@ -17,7 +18,7 @@ export function externalPublicKey(secret){assert(Buffer.isBuffer(secret)&&secret
 // replace the personal DUBYT identity or invent an operational route/config.
 export function prepareEthereumCustody(worker,password){
  const config=worker.config,route=config.exchangeLab?.policy?.routes?.USDC,seller=config.exchangeLab?.policy?.provider;
- assert.deepEqual(route,{network:'ethereum-mainnet',genesis:ETHEREUM_GENESIS,contract:ETHEREUM_USDC,decimals:6});publicKey(seller);
+ assert.deepEqual(route,{network:'ethereum-mainnet',genesis:ETHEREUM_GENESIS,contract:ETHEREUM_USDC,decimals:6});walletAddress(seller);
  assert.equal(worker.restored,false,'restored journal cannot create replacement custody');
  assert.equal(worker.snapshot().jobs.length,0,'initial key ceremony requires an empty recovery journal');
  const secrets={};
@@ -30,7 +31,7 @@ export function prepareEthereumCustody(worker,password){
 }
 export function checkExternalCustodyProfile(profile,config){
  const field=evmKey(profile)+'PublicKey',v2=domain(profile)===ETH_DOMAIN;
- exact(profile,['domain','configHash','seller','bitcoinPublicKey',field,...(v2?['network','genesis','contract']:[])]);assert.equal(profile.domain,domain(profile)+'/PROFILE');assert.equal(profile.configHash,hash(config));publicKey(profile.seller);
+ exact(profile,['domain','configHash','seller','bitcoinPublicKey',field,...(v2?['network','genesis','contract']:[])]);assert.equal(profile.domain,domain(profile)+'/PROFILE');assert.equal(profile.configHash,hash(config));walletAddress(profile.seller);
  if(v2){assert.equal(profile.network,'ethereum-mainnet');assert.equal(profile.genesis,ETHEREUM_GENESIS);assert.equal(profile.contract,ETHEREUM_USDC);assert.deepEqual(config.exchangeLab?.policy?.routes?.USDC,{network:profile.network,genesis:profile.genesis,contract:profile.contract,decimals:6});}
  assert.equal(profile.seller,config.exchangeLab?.policy?.provider,'seller identity mismatch');
  for(const name of ['bitcoinPublicKey',field])assert(/^(02|03)[a-f0-9]{64}$/.test(profile[name]));

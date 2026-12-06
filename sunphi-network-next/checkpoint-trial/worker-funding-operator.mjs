@@ -1,3 +1,4 @@
+import {handover} from '../research/pq-migration/scheduled-handover.mjs';
 // Local administrative handoff. Never broadcast, mint or load an owner key.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -57,7 +58,11 @@ export async function workerFundingOperator(file,requestFile,outputFile,{Client=
   const result=await signWorkerFunding(consent,{config,key,scope:cfg.scope,now,view:async({owner,rewardIds})=>{
    const q=await query(cfg.url,'abci_query',{path:'/checkpoint'});assert(q?.response&&!q.response.code,'checkpoint unavailable');
    let checkpoint;try{checkpoint=JSON.parse(Buffer.from(q.response.value,'base64').toString());}catch{throw new Error('Invalid checkpoint response');}
-   return client.sync(checkpoint,cfg.url,{owner,rewardIds});
+   const result=await client.sync(checkpoint,cfg.url,{owner,rewardIds});
+   if(config.chainId==='duebyte-trial-fresh-20261109-v45' && handover.usesVotingKeys(result.certificate.appHeight)){
+    result.collateralSigner=await client.walletSigner(result.certificate.appHash,owner);
+   }
+   return result;
   }});
   const receipt={format:'DUEBYTE_WORKER_FUNDING_HANDOFF_V1',configHash:hash(config),...result};
   writeFundingReceipt(outputFile,receipt);

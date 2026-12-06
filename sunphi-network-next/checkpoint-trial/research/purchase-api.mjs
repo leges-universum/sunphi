@@ -1,3 +1,4 @@
+import {walletAddress} from '../indexed-wallet-payment.mjs';
 // Isolated, authenticated seller API. Consensus remains the escrow authority.
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
@@ -35,7 +36,7 @@ export class PurchaseBroker {
   assert(!this.busy,'Seller busy; retry the same order.');this.busy=true;
   try{
    exact(request,['body','signature']);const b=request.body;exact(b,['domain','configHash','buyer','action','payload','nonce','at']);
-   assert.equal(b.domain,API_DOMAIN);assert.equal(b.configHash,this.configHash);publicKey(b.buyer);hex(b.nonce);integer(b.at);
+   assert.equal(b.domain,API_DOMAIN);assert.equal(b.configHash,this.configHash);walletAddress(b.buyer);hex(b.nonce);integer(b.at);
    assert(Math.abs(this.clock()-b.at)<=60,'request expired');assert(verify(b,request.signature,b.buyer),'buyer request signature');
    const p=b.payload;
    if(b.action==='quote'){

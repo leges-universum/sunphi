@@ -1,3 +1,5 @@
+import {walletAddress} from './indexed-wallet-payment.mjs';
+import {verifyIndexedIntent} from './indexed-wallet-payment.mjs';
 // Backward-compatible payment interpreter. The archived V1 model is unchanged.
 // Scheduled actions require the separately quorum-approved protocol capability.
 import assert from 'node:assert/strict';
@@ -33,7 +35,7 @@ export function audit(s){
   if(s.unitScale){assert.equal(s.unitScale,'1000000');count(s.precisionHeight);assert(s.precisionHeight>0);}
   assert.equal(s.domain,DOMAIN);assert.equal(s.policy,policyId);count(s.height);count(s.epoch);count(s.time);
   let total=amount(s.fees);const liabilities=new Map();
-  for(const [id,o] of Object.entries(s.outputs)){ID(id);exact(o,['owner','value','unlock']);publicKey(o.owner);total+=amount(o.value);count(o.unlock);}
+  for(const [id,o] of Object.entries(s.outputs)){ID(id);exact(o,['owner','value','unlock']);walletAddress(o.owner);total+=amount(o.value);count(o.unlock);}
   for(const [id,r] of Object.entries(s.requests)){
     ID(id);exact(r,['intent','digest','status','escrow','terminalHeight',...(scheduled(r.intent)?['executeAt']:[])]);validateIntentShape(r.intent);assert.equal(r.intent.pid,id);assert.equal(r.digest,hash(r.intent));
     assert((scheduled(r.intent)?['RESERVED','SCHEDULED','SETTLED','EXPIRED','CANCELLED']:['RESERVED','SETTLED','EXPIRED']).includes(r.status));if(scheduled(r.intent)){count(r.executeAt);if(r.status==='SCHEDULED')assert(r.executeAt>0);}total+=amount(r.escrow);count(r.terminalHeight);
@@ -59,7 +61,7 @@ export function validateIntentShape(i){
   if(i.feeSchedule){checkTariff(i.feeSchedule);assert.equal(i.unitScale,'1000000');assert(!terminalProgramFee(i),'terminal programme fee has its own rule');}
   if(i.unitScale&&!terminalProgramFee(i)&&!centuryWarmup(i))assert.equal(amount(i.abortFee),releaseFeeFor(i.value,i.unitScale,i.feeSchedule),'fractional release fee');
   if(centuryWarmup(i)){assert.equal(i.unitScale,'1000000');assert.equal(i.abortFee,'0');assert.equal(i.delay,0);}
-  assert.equal(i.domain,scheduled(i)?SCHEDULE_DOMAIN:terminalProgramFee(i)?PROGRAM_FEE_DOMAIN:centuryWarmup(i)?CENTURY_WARMUP_DOMAIN:DOMAIN+'/INTENT');if(scheduled(i))assert.equal(i.sendDelay,86400);assert.equal(i.policy,policyId);assert.equal(i.network,policy.network);ID(i.pid);publicKey(i.sender);publicKey(i.recipient);
+  assert.equal(i.domain,scheduled(i)?SCHEDULE_DOMAIN:terminalProgramFee(i)?PROGRAM_FEE_DOMAIN:centuryWarmup(i)?CENTURY_WARMUP_DOMAIN:DOMAIN+'/INTENT');if(scheduled(i))assert.equal(i.sendDelay,86400);assert.equal(i.policy,policyId);assert.equal(i.network,policy.network);ID(i.pid);walletAddress(i.sender);walletAddress(i.recipient);
   assert(Array.isArray(i.inputs)&&i.inputs.length>0&&i.inputs.length<=intentInputLimit(i));i.inputs.forEach(ID);assert.equal(new Set(i.inputs).size,i.inputs.length);
   if(terminalProgramFee(i)){assert.equal(i.value,'0');assert.equal(i.fee,'1');assert.equal(i.abortFee,'0');assert.equal(i.delay,0);}else{assert(amount(i.value)>0n);assert.equal(amount(i.fee),feeFor(i.value,i.feeSchedule,i.parts?.length));}assert(amount(i.abortFee)<=amount(i.fee),'abort fee limit');
   count(i.epoch);count(i.lastReserve);count(i.deadline);assert(i.lastReserve<i.deadline&&i.deadline-i.lastReserve<=(utcIntent(i)?UTC_WINDOWS.maxLifetimeSeconds:policy.maxLifetime));
@@ -93,12 +95,12 @@ function interpret(base,event,program){
 // Internal mutation kernel shared with the isolated indexed interpreter. The
 // caller must validate its authenticated parent, clock, invariants and atomicity.
 // This is not a network admission or standalone authorization entry point.
-export function executePaymentAction(s,a,{program=false}={}){
+export function executePaymentAction(s,a,{program=false,walletSigner}={}){
   const h=s.height;
   const output=(id,owner,value,unlock=0)=>{assert(!Object.hasOwn(s.outputs,id),'output collision');assert(value>=0n&&value<=MAX);s.outputs[id]={owner,value:String(value),unlock};};
   if(a.type==='RESERVE'){
     exact(a,['type','signed']);exact(a.signed,['intent','signature']);const i=a.signed.intent;validateIntentShape(i);
-    if(program)assert.equal(a.signed.signature,null);else{assert(!terminalProgramFee(i)&&!centuryWarmup(i),'program-only payment');assert(verify(i,a.signed.signature,i.sender),'owner signature');}
+    if(program)assert.equal(a.signed.signature,null);else{assert(!terminalProgramFee(i)&&!centuryWarmup(i),'program-only payment');if(walletSigner)verifyIndexedIntent(walletSigner,i,a.signed.signature);else assert(verify(i,a.signed.signature,i.sender),'owner signature');}
     if(Object.hasOwn(s.requests,i.pid)){assert.equal(s.requests[i.pid].digest,hash(i),'pid content conflict');return true;}
     if(!terminalProgramFee(i))guardPaymentTariff(s,i);
     assert.equal(i.unitScale??'1',s.unitScale??'1','payment denomination mismatch');

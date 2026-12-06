@@ -1,3 +1,4 @@
+import {verifyCollateralConsent,signCollateralConsent,paymentEnvelope} from './indexed-wallet-payment.mjs';
 import assert from 'node:assert/strict';
 import {hash,sign,verify} from './crypto.mjs';
 import {envelope} from './core.mjs';
@@ -30,7 +31,7 @@ export function consolidationTree(plan){
 export async function advanceConsolidation(record,wallet,state,save,active,now){
  const plan=record.preparation;
  assert.equal(record.id,hash(plan));assert.equal(plan.owner,wallet.key.publicKey);
- assert.equal(plan.configHash,state.configHash);assert(verify(plan,record.authorization,plan.owner),'Invalid deposit authorization.');
+ assert.equal(plan.configHash,state.configHash);verifyCollateralConsent(plan,record.authorization,wallet.key.credential && {...wallet.key.credential,configHash:state.configHash});
  const fail=(status,message)=>{record.status=status;record.message=message;save(record);};
  if(state.money.time<plan.created)return;
  if(state.money.time>=plan.expires)return fail('EXPIRED','Preparation expired. All consolidated funds remain in your wallet.');
@@ -65,7 +66,7 @@ export async function advanceConsolidation(record,wallet,state,save,active,now){
   record.mergeAttempt={batch,at};save(record);
   for(const inputs of ready){
    if(!active())return;
-   await wallet.broadcast(envelope(wallet.client.config,{type:MERGE_OWNED,inputs},wallet.key));
+   await wallet.broadcast(paymentEnvelope(wallet.client.config,{type:MERGE_OWNED,inputs},wallet.key,envelope));
   }
   return;
  }
@@ -75,7 +76,7 @@ export async function advanceConsolidation(record,wallet,state,save,active,now){
  reviewed.body.expires=Math.min(reviewed.body.expires,plan.expires);
  if(!active())return;
  record.consent={format:'DUEBYTE_COLLATERAL_OWNER_CONSENT_V1',type:reviewed.type,body:reviewed.body,
-  ownerSignature:sign(reviewed.body,wallet.key.privateKey),expectedWorkerKey:plan.worker,workerSignatureRequired:true,submitted:false};
+  ownerSignature:signCollateralConsent(reviewed.body,wallet.key),expectedWorkerKey:plan.worker,workerSignatureRequired:true,submitted:false};
  record.status='AWAITING_SERVER';record.message='Funds consolidated. Waiting for the server signature on one deposit.';
  save(record);
 }

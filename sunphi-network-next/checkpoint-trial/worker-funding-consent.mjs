@@ -1,3 +1,4 @@
+import {verifyCollateralConsent} from './indexed-wallet-payment.mjs';
 // Server-side counterpart of the Home collateral consent. No broadcast or mint.
 import assert from 'node:assert/strict';
 import {exact,hash,integer,sign,verify} from './crypto.mjs';
@@ -21,11 +22,10 @@ export async function signWorkerFunding(consent,{config,key,scope,view,now=Date.
  assert.equal(b.votingValidator,scope.votingValidator,'outside approved voting bond scope');
  for(const field of ['configHash','node','owner','valueMicro'])assert.equal(b[field],scope[field],'outside approved funding scope');
  assert.equal(consent.expectedWorkerKey,key.publicKey,'unexpected worker signing key');
- assert(verify(b,consent.ownerSignature,scope.owner),'funding owner signature');
- const {state:s,certificate}=await view({owner:scope.owner,rewardIds:[scope.node]});
+ const {state:s,certificate,collateralSigner}=await view({owner:scope.owner,rewardIds:[scope.node]});
  if(isBoundedWalletView(s))assertBoundedWalletView(s,certificate,config,scope.owner);
  else assert.equal(stateHash(s,config),certificate.appHash,'unverified funding view');
- assert.equal(s.height,certificate.appHeight);assert.equal(s.configHash,scope.configHash);
+ assert.equal(s.height,certificate.appHeight);verifyCollateralConsent(b,consent.ownerSignature,collateralSigner);assert.equal(s.configHash,scope.configHash);
  integer(s.money.time,1);const utc=Math.floor(now()/1000);integer(utc,1);
  assert(utc>=s.money.time&&utc-s.money.time<=60,'stale funding view');
  assert.equal(s.money.nodes[b.node]?.key,key.publicKey,'worker key changed');

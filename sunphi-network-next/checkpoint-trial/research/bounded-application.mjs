@@ -1,3 +1,5 @@
+import {handover} from '../../research/pq-migration/scheduled-handover.mjs';
+import {withPQAddresses} from '../pq-owner-address.mjs';
 // Explicit ABCI adapter. Migration and fresh-genesis openers verify their own anchors.
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
@@ -38,7 +40,11 @@ export function openBoundedApplication(file,source,config,certificate){
 
 export class BoundedApplication{
  constructor(handler,terms){this.blocks=new BoundedBlockStore(handler);this.handler=handler;this.terms=terms;}
- dispatch(q,{work=null,publication=()=>null}={}){
+ dispatch(q,options){
+  const height=this.blocks.header.height;
+  return withPQAddresses(handover.usesVotingKeys(height),()=>this.dispatchAtHeight(q,options));
+ }
+ dispatchAtHeight(q,{work=null,publication=()=>null}={}){
   const txs=(q.txs??[]).map(x=>Buffer.from(x,'base64'));
   // Fault admission already authenticates its committed context. Do not walk
   // the same header path again for every mempool recheck.
@@ -56,7 +62,7 @@ export class BoundedApplication{
    case 'init':assert.equal(q.chain,config.chainId);assert.equal(hash(JSON.parse(Buffer.from(q.state,'base64'))),validateConfig(config));return response;
    case 'prepare':{const selected=txs.slice(0,64),r=this.blocks.preview({...request,txs:selected},{filter:true});return {txs:selected.filter((_,i)=>r.codes[i]===0).map(x=>x.toString('base64'))};}
    case 'process':try{this.blocks.preview(request);return {accept:true};}catch{return {accept:false};}
-   case 'finalize':{const r=this.blocks.finalize(request);return {hash:b64(r.root),codes:r.codes,updates:r.updates,...(posContextMode(r.header)?{consensusContext:posContextMode(r.header)}:{})};}
+   case 'finalize':{const r=this.blocks.finalize(request);return {hash:b64(r.root),codes:r.codes,...handover.finalizeUpdates(q.height,r.updates,key=>this.handler.store.proof(key,root).value),...(posContextMode(r.header)?{consensusContext:posContextMode(r.header)}:{})};}
    case 'commit':this.blocks.commit();return {};
    case 'runtime':return {value:{memory:process.memoryUsage(),cpu:process.cpuUsage(),height:s.height}};
    case 'publicCheckpoint':return {value:publication()};

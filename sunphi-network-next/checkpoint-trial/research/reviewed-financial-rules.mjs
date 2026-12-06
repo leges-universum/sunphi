@@ -1,3 +1,4 @@
+
 import {COMPANY_POLICY,checkRegistrarTerms,setRegistrar,companyOperations} from '../company-enrollment.mjs';
 import assert from 'node:assert/strict';
 import {exact,hex,integer} from '../crypto.mjs';
@@ -11,7 +12,7 @@ import {CHANGE_VALIDATOR_FACTOR,checkValidatorFactor,scheduleValidatorFactor,EXP
 // Positive list of transactions performing an already authorized service.
 // Newly introduced protocol actions need an explicit classification at cutover.
 const operations=new Set(`
- RESERVE FINALIZE EXPIRE SCHEDULE_PAYMENT_V1 CANCEL_SCHEDULED_PAYMENT_V1
+ RESERVE FINALIZE EXPIRE SCHEDULE_PAYMENT_V1 CANCEL_SCHEDULED_PAYMENT_V1 ENROLL_INDEXED_WALLET_SIGNER_V1 ROTATE_INDEXED_WALLET_SIGNER_V1
  SET_SPEND_POLICY_V1 RECOVER_SPEND_POLICY_V1 CANCEL_SPEND_RECOVERY_V1
  FUND_PAYMENT_WORKER_V1 QUEUE_WORKER_COLLATERAL_RELEASE_V1 CANCEL_WORKER_COLLATERAL_RELEASE_V1 EXECUTE_WORKER_COLLATERAL_RELEASE_V1
  BIND_CONSENSUS_BOND_V1 RELEASE_CONSENSUS_BOND_V1 UNJAIL_CONSENSUS_VALIDATOR_V1 JOIN_BONDED_VALIDATOR_V3 CANCEL_BONDED_APPLICATION_V3

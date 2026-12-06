@@ -1,3 +1,4 @@
+import {walletAddress} from '../indexed-wallet-payment.mjs';
 import assert from 'node:assert/strict';
 import {exact,hash,hex,integer,publicKey,verify} from '../crypto.mjs';
 import {amount} from '../payment-model.mjs';
@@ -143,7 +144,7 @@ export function applySeries(s,a,author,c){
    if(book.receipts[id])return s;
    assert(Object.keys(book.receipts).length<128,'Isolated series receipt capacity reached.');
    const value=amount(cmd.units),cash=String(cashFor(t,value)),balance=amount(book.balances[author]??'0');assert(balance>=value,'Insufficient available series units.');
-   if(cmd.type==='SERIES_TRANSFER'){assert(!book.frozen,'Series transfers suspended.');publicKey(cmd.recipient);assert.notEqual(cmd.recipient,author);book.balances[cmd.recipient]=String(amount(book.balances[cmd.recipient]??'0')+value);}
+   if(cmd.type==='SERIES_TRANSFER'){assert(!book.frozen,'Series transfers suspended.');walletAddress(cmd.recipient);assert.notEqual(cmd.recipient,author);book.balances[cmd.recipient]=String(amount(book.balances[cmd.recipient]??'0')+value);}
    else{settlementAddress(cmd.recipient,route.addressFormat);assert.notEqual(cmd.recipient,t.vault);book.redemptions[id]={holder:author,recipient:cmd.recipient,units:cmd.units,cash,paid:null};}
    book.balances[author]=String(balance-value);book.receipts[id]={type:cmd.type,author,recipient:cmd.recipient,units:cmd.units,referenceHash:cmd.referenceHash,height:s.height};
   }

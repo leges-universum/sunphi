@@ -1,3 +1,4 @@
+import {walletAddress} from './indexed-wallet-payment.mjs';
 import assert from 'node:assert/strict';
 import {randomBytes} from 'node:crypto';
 import {receiptNote,savedReceiptNotes,storeReceiptNotes} from './wallet-receipt-notes.mjs';
@@ -134,7 +135,7 @@ export class WalletBackedSeries{
    assert(value<=BigInt(b.balances[this.owner]??0),'Insufficient available series units.');
    const redeem=q.action==='Redeem',recipient=redeem&&this.asset.addressFormat==='hex20'?q.recipient.toLowerCase():q.recipient;
    if(redeem){settlementAddress(recipient,this.asset.addressFormat);assert.notEqual(recipient,this.t.vault);}
-   else{publicKey(recipient);assert(recipient!==this.owner&&!b.frozen,'Transfer unavailable.');}
+   else{walletAddress(recipient);assert(recipient!==this.owner&&!b.frozen,'Transfer unavailable.');}
    note={purpose:q.purpose,contract:q.contract,salt:randomBytes(32).toString('hex')};const nonce=randomBytes(32).toString('hex');
    command={type:redeem?'SERIES_REDEEM':'SERIES_TRANSFER',units,recipient,nonce,referenceHash:hash(note)};
    description=redeem?'Redeem '+display(units)+' backed DUBYT. Receive '+cash+' at '+recipient+'. Confirmation requires a verified payment receipt.':'Transfer '+display(units)+' backed DUBYT to '+recipient+'. The recipient takes the claim on '+cash+'.';

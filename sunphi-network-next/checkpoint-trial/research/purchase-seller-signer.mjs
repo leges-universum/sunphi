@@ -1,3 +1,4 @@
+import {walletAddress} from '../indexed-wallet-payment.mjs';
 // Dedicated, bounded signing process. No generic sign or key export operation.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -32,7 +33,7 @@ export class SellerSigner {
   this.#config=structuredClone(config);this.#settings=structuredClone(settings);this.#btcDestinations=[...btcDestinations];this.policy=policy;
  }
  quote(p,now=Math.floor(Date.now()/1000)){
-  exact(p,['buyer','route','dubytMicro','refundDestination','destination']);publicKey(p.buyer);assert.notEqual(p.buyer,this.policy.seller);assert.equal(refundAddress(p.route,p.refundDestination),p.refundDestination);assert.equal(refundAddress(p.route,p.destination),p.destination);
+  exact(p,['buyer','route','dubytMicro','refundDestination','destination']);walletAddress(p.buyer);assert.notEqual(p.buyer,this.policy.seller);assert.equal(refundAddress(p.route,p.refundDestination),p.refundDestination);assert.equal(refundAddress(p.route,p.destination),p.destination);
   const value=atomic(p.dubytMicro),s=this.#settings;assert(value>=atomic(s.minOrderMicro)&&value<=atomic(s.maxOrderMicro),'order amount outside seller limits');
   if(p.route==='USDC')assert(s.usdcDestinations.includes(p.destination),'unprovisioned deposit address');
   if(p.route==='BTC')assert(this.#btcDestinations.includes(p.destination),'unprovisioned deposit address');

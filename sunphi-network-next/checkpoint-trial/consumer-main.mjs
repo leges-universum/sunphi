@@ -1,8 +1,8 @@
 import {app,BrowserWindow,ipcMain,clipboard,session,shell} from 'electron';
 import {fork} from 'node:child_process';
 import {readFileSync,mkdirSync} from 'node:fs';
-import {join,resolve} from 'node:path';
-import {pathToFileURL} from 'node:url';
+import {join,resolve,toNamespacedPath} from 'node:path';
+import {homePage,serveHomeAssets} from './windows-home-assets.mjs';
 import assert from 'node:assert/strict';
 import {consumerRuntime} from './runtime-compatibility.mjs';
 import {randomUUID} from 'node:crypto';
@@ -21,8 +21,9 @@ app.setAppUserModelId('com.duebyte.node');
 // Respect Electron's explicit data-directory switch for isolated installations.
 // Ordinary launches retain the standard persistent wallet location.
 if(!app.commandLine.hasSwitch('user-data-dir'))app.setPath('userData',join(app.getPath('appData'),'Duebyte','checkpoint-node'));
-const state=join(app.getPath('userData'),profile.config.chainId),nodeURL=pathToFileURL(join(here,'consumer.html')).href;
+const state=join(app.getPath('userData'),profile.config.chainId),nodeURL=homePage;
 let win,runner=null,done=Promise.resolve(),quitting=false,appearance={light:false,zoom:1},value={configured:true,progress:'idle',network:profile.config.chainId,walletReady:false};
+const rendererReady=Promise.withResolvers();
 const rewardRequests=new Map(),updateRequests=new Map();let updates;
 const userDataDir=app.commandLine.hasSwitch('user-data-dir')?app.getPath('userData'):undefined;
 let reconnectOnLaunch=homeConnectionWanted(state,process.argv),connectFromLaunch=()=>{};
@@ -32,9 +33,10 @@ const single=app.requestSingleInstanceLock({version:app.getVersion()});if(!singl
 }else{
  app.on('second-instance',(_event,argv)=>{if(quitting||updates?.ending)return;if(argv.includes('--connect')){reconnectOnLaunch=true;connectFromLaunch();}if(win?.isMinimized())win.restore();win?.show();win?.focus();});
  void app.whenReady().then(async()=>{mkdirSync(state,{recursive:true});
+ serveHomeAssets();
  session.defaultSession.setPermissionRequestHandler((_wc,_permission,callback)=>callback(false));
  session.defaultSession.setPermissionCheckHandler(()=>false);
- win=new BrowserWindow({width:1180,height:860,minWidth:800,minHeight:600,show:false,title:'DueByte '+app.getVersion()+' — Node',icon:join(here,'../desktop/brand/sunphi-windows.ico'),...(process.platform==='win32'?{titleBarStyle:'hidden',titleBarOverlay:{color:'#030305',symbolColor:'#f3f4f5',height:32}}:{}),webPreferences:{preload:join(here,'consumer-preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
+ win=new BrowserWindow({width:1180,height:860,minWidth:800,minHeight:600,show:false,title:'DueByte '+app.getVersion()+' — Node',icon:join(here,'../desktop/brand/sunphi-windows.ico'),...(process.platform==='win32'?{titleBarStyle:'hidden',titleBarOverlay:{color:'#030305',symbolColor:'#f3f4f5',height:32}}:{}),webPreferences:{preload:toNamespacedPath(join(here,'consumer-preload.cjs')),contextIsolation:true,nodeIntegration:false,sandbox:true}});
  win.setMenuBarVisibility(false);win.webContents.setWindowOpenHandler(({url})=>{if(url==='https://sun-phi.com/'||allowedAccountUrl(url))void shell.openExternal(url).catch(()=>{});return {action:'deny'};});
  ipcMain.on('duebyte-window-state',(event)=>{if(event.sender===win.webContents&&event.senderFrame===win.webContents.mainFrame)event.returnValue={...appearance};else event.returnValue=null;});
  win.webContents.on('will-navigate',(e,url)=>{if(url!==nodeURL&&url!==`http://127.0.0.1:${profile.walletPort}/`)e.preventDefault();});
@@ -45,7 +47,7 @@ const single=app.requestSingleInstanceLock({version:app.getVersion()});if(!singl
  const getStorage=homeStorage(state,ownerStorageDir);
  function snapshot(){return {...value,storage:getStorage(),autoStart:autoStart.get(),autoStartAvailable:autoStart.available,updates:updates?.snapshot()};}
  function connect(){assert(!runner,'connection already active');saveHomeConnectionIntent(state,true);reconnectOnLaunch=true;value={...value,progress:'connecting',error:null,rpc:null,verification:null,recoveryProgress:null,homeVerification:null,walletReady:false};
-  runner=fork(join(here,'consumer-runner.mjs'),[profileFile,pin.sha256,state],{execPath:join(root,'runtime/node.exe'),windowsHide:true,stdio:['ignore','ignore','ignore','ipc'],env:{...process.env,ELECTRON_RUN_AS_NODE:undefined}});
+  runner=fork(join(here,'consumer-runner.mjs'),[profileFile,pin.sha256,state],{execPath:toNamespacedPath(join(root,'runtime/node.exe')),windowsHide:true,stdio:['ignore','ignore','ignore','ipc'],env:{...process.env,ELECTRON_RUN_AS_NODE:undefined}});
   const owned=runner;done=new Promise(r=>owned.once('close',code=>{runner=null;value={...value,walletReady:false,rpc:null,progress:value.progress==='failed'?'failed':code===0?'stopped':'failed'};r();}));
   runner.on('message',m=>{if(m?.updateRequest){updateRequests.get(m.updateRequest)?.(m.ready===true);return;}if(m?.rewardRequest){const request=rewardRequests.get(m.rewardRequest);if(request){clearTimeout(request.timer);rewardRequests.delete(m.rewardRequest);m.ok?request.resolve():request.reject(Error(m.error));}return;}if(m&&typeof m.progress==='string'){if(value.progress==='failed'&&['stopping','stopped'].includes(m.progress))return;value={...value,...m};if(homeRuntimeHealthy(m,profile.config.chainId))reportHomeBoot(root,state);}});
   runner.once('error',e=>{value={...value,progress:'failed',error:e.message};});
@@ -65,7 +67,7 @@ const single=app.requestSingleInstanceLock({version:app.getVersion()});if(!singl
    await clipboard.writeText(args.address);return {ok:true};
   }
   if(action==='appearance'){assert(typeof args.light==='boolean');if(args.zoom!==undefined){assert(Number.isFinite(args.zoom)&&args.zoom>=.5&&args.zoom<=3);appearance.zoom=args.zoom;}appearance.light=args.light;win.setBackgroundColor(args.light?'#f8f9fa':'#030305');if(process.platform==='win32')win.setTitleBarOverlay({color:args.light?'#f8f9fa':'#030305',symbolColor:args.light?'#111317':'#f3f4f5',height:32});return {ok:true};}
-  if(action==='status')return {ok:true,value:snapshot()};
+  if(action==='status'){const value=snapshot();if(isNode)rendererReady.resolve();return {ok:true,value};}
   if(action==='check-updates'){void updates.check({userInitiated:true});return {ok:true,value:snapshot()};}
   if(action==='automatic-updates'){updates.setAutomatic(args.enabled);return {ok:true,value:snapshot()};}
   if(action==='connect')connect();else if(action==='stop'){saveHomeConnectionIntent(state,false);reconnectOnLaunch=false;await stop();}
@@ -79,6 +81,6 @@ const single=app.requestSingleInstanceLock({version:app.getVersion()});if(!singl
  win.on('close',e=>{if(runner){e.preventDefault();if(!quitting)app.quit();}});
  app.on('before-quit',e=>{updates?.close();if(runner){e.preventDefault();if(!quitting){quitting=true;void stop().then(()=>app.quit());}}});
  app.on('window-all-closed',()=>app.quit());
- await win.loadURL(nodeURL);win.show();reportHomeBoot(root,state,reconnectOnLaunch?'starting':'ready');if(reconnectOnLaunch&&!runner)connect();
+ await win.loadURL(nodeURL);win.show();await rendererReady.promise;reportHomeBoot(root,state,reconnectOnLaunch?'starting':'ready');if(reconnectOnLaunch&&!runner)connect();
  }).catch(e=>{console.error(e);app.exit(1);});
 }

@@ -1,3 +1,4 @@
+import {walletAddress} from '../indexed-wallet-payment.mjs';
 // A complete owner view, not a full network snapshot. Expected roots come from
 // the consensus verifier; neither the HTTP peer nor this reader chooses them.
 import assert from 'node:assert/strict';
@@ -58,7 +59,7 @@ export async function loadBoundedHistoryPage(query,{root,height,configHash,owner
  assert.equal(result.height,height,'mixed history height');assert(allowIsolated||!result.isolatedIssuance,'isolated issuance view');return result.data;
 }
 export async function loadBoundedWalletView(query,{root,height,configHash,owner,requestIds=[],rewardIds=[],payment=null,allowIsolated=false,maxRecords=100000}){
- hex(root);hex(configHash);publicKey(owner);assert(Number.isSafeInteger(height)&&height>=0);assert(Number.isSafeInteger(maxRecords)&&maxRecords>0&&maxRecords<=100000);
+ hex(root);hex(configHash);walletAddress(owner);assert(Number.isSafeInteger(height)&&height>=0);assert(Number.isSafeInteger(maxRecords)&&maxRecords>0&&maxRecords<=100000);
  assert(Array.isArray(requestIds)&&requestIds.length<=256);for(const id of requestIds)hex(id);assert.equal(new Set(requestIds).size,requestIds.length);
  assert(Array.isArray(rewardIds)&&rewardIds.length<=128&&new Set(rewardIds).size===rewardIds.length);for(const id of rewardIds)hex(id);
  const read=async request=>{const r=verifyBoundedQuery(await query(request,root),request,root,configHash);assert.equal(r.height,height,'mixed query height');assert(allowIsolated||!r.isolatedIssuance,'isolated issuance view');return r.data;};

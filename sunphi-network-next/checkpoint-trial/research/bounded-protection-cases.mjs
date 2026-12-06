@@ -1,3 +1,4 @@
+import {walletAddress} from '../indexed-wallet-payment.mjs';
 // Payment-anchored loss ceilings in the existing authenticated record store.
 // A quorum certifies the factual assessment; arithmetic is enforced by consensus.
 import assert from 'node:assert/strict';
@@ -43,7 +44,7 @@ export function protectionCaseAction(s,a,c,tx){
   protectionEvent(s.money,{type:ENABLE_CASES,...p.casePolicy});return s;
  }
  assert.equal(a.type,CERTIFY_LOSS);assert(p.casePolicy,'case policy not enabled');
- exact(b,[...common,'pid','recipient','grossLoss','recovered','evidence','revision']);hex(b.pid);publicKey(b.recipient);hex(b.evidence);integer(b.revision,1);
+ exact(b,[...common,'pid','recipient','grossLoss','recovered','evidence','revision']);hex(b.pid);walletAddress(b.recipient);hex(b.evidence);integer(b.revision,1);
  const request=s.money.requests[b.pid];assert(request&&['EXPIRED','CANCELLED','SETTLED'].includes(request.status),'retained terminal payment required');assert(!s.money.liability.records[b.pid],'finish automatic compensation first');
  const i=request.intent;assert.equal(i.pid,b.pid);assert.equal(b.recipient,i.sender,'claimant must be the charged sender');
  // A certificate is not permission to include speculative losses or unrelated costs.
@@ -69,7 +70,7 @@ export function auditProtectionCases(records,s){
  exact(h,['version','certificateHash','enabledHeight','count','automatic','paid']);integer(h.count);assert.equal(rows.length,h.count);let automatic=0n,paid=0n;
  for(const [k,r]of rows){exact(r,['pid','automatic','paid','assessment',...(r.assurancePaid===undefined?[]:['assurancePaid'])]);assert.equal(k,caseKey(r.pid));const request=s.money.requests[r.pid];assert(request&&['EXPIRED','CANCELLED','SETTLED'].includes(request.status));automatic+=amount(r.automatic);paid+=amount(r.paid);
   if(amount(r.automatic)){assert.equal(request.status,'EXPIRED');assert(amount(r.automatic)<=amount(request.intent.abortFee));}
-  if(r.assessment){const a=r.assessment;exact(a,['recipient','grossLoss','recovered','evidence','revision','certificateHash']);publicKey(a.recipient);hex(a.evidence);hex(a.certificateHash);integer(a.revision,1);assert.equal(a.recipient,request.intent.sender);assert(amount(a.grossLoss)>0n&&amount(a.grossLoss)<=lossCeiling(request));assert(caseRemaining(r)>=0n);}
+  if(r.assessment){const a=r.assessment;exact(a,['recipient','grossLoss','recovered','evidence','revision','certificateHash']);walletAddress(a.recipient);hex(a.evidence);hex(a.certificateHash);integer(a.revision,1);assert.equal(a.recipient,request.intent.sender);assert(amount(a.grossLoss)>0n&&amount(a.grossLoss)<=lossCeiling(request));assert(caseRemaining(r)>=0n);}
   else assert.equal(r.paid,'0');
  }
  assert.equal(String(automatic),h.automatic);assert.equal(String(paid),h.paid);

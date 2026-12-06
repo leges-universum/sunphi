@@ -1,3 +1,4 @@
+import {walletAddress} from '../indexed-wallet-payment.mjs';
 // Candidate monetary sub-interpreter. NOT a full core.block replacement.
 // Public RPC, authority/reward controllers and issuance are not wired.
 import assert from 'node:assert/strict';
@@ -74,7 +75,7 @@ export class IndexedMoneyInterpreter{
    let delta=amount(state.fees)-amount(original.fees)+amount(state.liability?.pool??'0')-amount(original.liability?.pool??'0')-issued;
    for(const r of touched.values()){
     delta+=units(r.bucket,r.value)-units(r.bucket,r.before);
-    if(r.value&&r.bucket==='outputs'){publicKey(r.value.owner);count(r.value.unlock);amount(r.value.value);}
+    if(r.value&&r.bucket==='outputs'){walletAddress(r.value.owner);count(r.value.unlock);amount(r.value.value);}
     if(r.value&&r.bucket==='nodes')assert(amount(r.value.taskHeld)+amount(r.value.consensusHeld)<=amount(r.value.stake),'personal coverage');
    }
    assert.equal(delta,0n,'incremental conservation');

@@ -1,3 +1,4 @@
+import {walletAddress} from './indexed-wallet-payment.mjs';
 // Two-sided, expiring pairing. Receipt of a request never proves registration.
 import assert from 'node:assert/strict';import {hash,exact,hex,publicKey,integer,verify,sign} from './crypto.mjs';
 import {nodeLinkBlockers} from './node-link-state.mjs';
@@ -7,7 +8,7 @@ import {cloneRewardLedger} from './reward-registry-view.mjs';
 export const NODE_LINK_ACTION='SET_NODE_WALLET_LINK_V1',NODE_LINK_DOMAIN='DUEBYTE_NODE_WALLET_LINK_V1';
 export const pairingCode=body=>hash(body).slice(0,12).toUpperCase().match(/.{4}/g).join('-');
 export function prepareNodeLink(s,node,wallet,operation,nonce){
- hex(node);publicKey(wallet);hex(nonce);assert(rewardsEnabled(s),'Reward registration is not active.');assert(['link','unlink'].includes(operation));const n=s.rewards?.nodes[node];assert(n,'Registered reward node required.');
+ hex(node);walletAddress(wallet);hex(nonce);assert(rewardsEnabled(s),'Reward registration is not active.');assert(['link','unlink'].includes(operation));const n=s.rewards?.nodes[node];assert(n,'Registered reward node required.');
  assert(operation==='unlink'?n.payouts.some(p=>p.wallet===wallet):!n.payouts.some(p=>p.wallet===wallet),'Wallet link already matches the requested state.');
  if(n.payouts.length)assert.equal(nodeLinkBlockers(s,node).length,0,nodeLinkBlockers(s,node).join(' '));
  const payouts=operation==='link'?[...n.payouts,{wallet,weight:1}]:n.payouts.filter(p=>p.wallet!==wallet);assert(payouts.length<=16);

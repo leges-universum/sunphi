@@ -1,3 +1,4 @@
+import {walletAddress} from '../indexed-wallet-payment.mjs';
 // One prospective authorization, one atomic UTC transition. Historical pilot
 // certificates, payments and support grants remain part of the same ledger.
 import assert from 'node:assert/strict';
@@ -23,7 +24,7 @@ function validatePayoutBody(s,b){
  assert.equal(b.programmeHash,f.mainProgramme.certificateHash);
  integer(b.generation);integer(b.managementEpoch);integer(b.notBefore,1);integer(b.expires,b.notBefore+1);
  assert(b.expires-b.notBefore<=600 && b.expires<=START);
- publicKey(b.recipient);
+ walletAddress(b.recipient);
  const m=f.manifest;
  assert(![m.development.account,m.founder.account,m.memorial.account,...m.warmup.accounts,...reserveAddresses(s.configHash)].includes(b.recipient),'ordinary receiving wallet required');
 }

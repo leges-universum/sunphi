@@ -1,3 +1,4 @@
+import {walletAddress} from '../indexed-wallet-payment.mjs';
 // Optional service for a payment already finalized in this ledger.
 import assert from 'node:assert/strict';
 import {exact, hash, hex, integer, publicKey, verify} from '../crypto.mjs';
@@ -116,7 +117,7 @@ export function applyAssurance(s,a,author,config,tx,guardCustody){
   exact(a,['type','pid','statement','signature']);const b=a.statement;hex(b.node);
   const offer=order.offers.find(o=>o.node===b.node);assert(offer,'unassigned key');
   const expected=settlementStatement(s,order,b.node);exact(b,Object.keys(expected));
-  publicKey(b.recipient);amount(b.value);integer(b.terminalHeight,1);
+  walletAddress(b.recipient);amount(b.value);integer(b.terminalHeight,1);
   assert.deepEqual({...b,recipient:expected.recipient,value:expected.value,terminalHeight:expected.terminalHeight},expected,'incorrect signature context');
   assert(verify(b,a.signature,offer.operator),'invalid operator signature');
   if(a.type===SIGNED){assert(now<order.signBy);assert.deepEqual(b,expected);order.signatures[b.node]=a.signature;}

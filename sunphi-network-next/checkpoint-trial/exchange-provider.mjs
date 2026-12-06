@@ -1,3 +1,4 @@
+import {walletAddress} from './indexed-wallet-payment.mjs';
 // Provider-neutral command journal. Runs in the exchange service, never in consensus.
 import assert from 'node:assert/strict';
 import {randomUUID, randomBytes, createCipheriv, createDecipheriv} from 'node:crypto';
@@ -58,7 +59,7 @@ export class ProviderExchange {
       progress:providerProgress(r.state),checkedAt:r.checked_at||null,nextCheckAt:pending.includes(r.state)?r.next_poll:null,errorCode:r.error_code};
   }
   async review({owner,account,request,parent=null}) {
-    publicKey(owner);
+    walletAddress(owner);
     assert(typeof account==='string'&&account.length<=128);
     let source=null;
     if(request.kind==='withdraw') {

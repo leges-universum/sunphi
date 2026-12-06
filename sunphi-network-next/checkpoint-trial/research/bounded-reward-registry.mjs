@@ -1,3 +1,4 @@
+import {walletAddress} from '../indexed-wallet-payment.mjs';
 // Authenticated reward accounts and compressed radix indexes. No census scan
 // during block execution. Rebuilding and comparing indexes is an offline audit.
 import assert from 'node:assert/strict';
@@ -11,7 +12,7 @@ function cursorValue(record){exact(record,['after']);if(record.after!==null)hex(
 export const rewardAccountKey=id=>'rewards/accounts/'+hex(id);
 const kinds=['all','witness','payable'];
 export const rewardOwners=n=>n?[...new Set([n.management,...n.payouts.map(p=>p.wallet)])]:[];
-export const rewardOwnerKind=owner=>{publicKey(owner);return 'owner/'+hash(owner);};
+export const rewardOwnerKind=owner=>{walletAddress(owner);return 'owner/'+hash(owner);};
 const validKind=kind=>kinds.includes(kind)||/^owner\/[a-f0-9]{64}$/.test(kind);
 const qualifies=(n,kind)=>!!n&&(kind==='all'||(kind==='witness'?n.kind==='witness':BigInt(n.earned)>BigInt(n.paid)&&n.payouts.length>0));
 const change=(tx,kind,id,insert)=>changeRadix(tx,'rewards/index/'+kind,id,insert);

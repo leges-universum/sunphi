@@ -1,3 +1,4 @@
+import {handover} from '../../research/pq-migration/scheduled-handover.mjs';
 import assert from 'node:assert/strict';
 import {exact,hash,hex,integer,publicKey} from '../crypto.mjs';
 import {membershipDelta} from '../validator-membership.mjs';
@@ -31,13 +32,14 @@ export function updateBondApplication(s,a,tx,author){
   const r=tx.get(signingKey(consensusAddress(a.validator)));assert(r&&(author===r.owner||author===a.validator),'Applicant signature required');
   q.entries.splice(idx,1);return;
  }
- exact(a,['type','validator','anchor']);assert.equal(a.type,JOIN_BONDED);assert.equal(author,a.validator);
+ exact(a,handover.usesVotingKeys(s.height)&&Object.hasOwn(a,'votingKey')?['type','validator','anchor','votingKey']:['type','validator','anchor']);assert.equal(a.type,JOIN_BONDED);assert.equal(author,a.validator);
  assert(q.anchor&&q.anchor.height>=s.height-32,'Wait for a finalized readiness anchor');assert.deepEqual(a.anchor,q.anchor);
  const r=assertConsensusAdmission(tx.get,s,a.validator);
  assert(BigInt(r.signing.bond)>=BigInt(s.authority.bondedAdmission?.minimumMicro??'100000000'),'Insufficient voting bond');
  for(const set of [v.validators,v.pending?.validators??[],v.posNext?.validators??[]])assert(!set.some(m=>m.key===a.validator),'Already participating or scheduled');
  // Deterministic execution appends in finalized transaction order. Refreshing
  // the readiness attestation does not change the application's position.
+ if(handover.usesVotingKeys(s.height))handover.registerJoin(s,a,author,tx);
  const readyUntil=s.money.time+day;
  if(idx>=0){q.entries[idx].readyUntil=readyUntil;return;}
  assert(q.entries.length<256);q.entries.push({key:a.validator,node:r.node,height:s.height,readyUntil});
@@ -55,7 +57,9 @@ export function advanceBondQueue(tx,s,previousBlock){
     (q.lastScheduledAt!==null&&money.time<q.lastScheduledAt+day))return;
  const minimum=BigInt(s.authority.bondedAdmission?.minimumMicro??'100000000');
  while(q.entries.length){
-  const e=q.entries.shift(),r=tx.get(signingKey(consensusAddress(e.key)));
+  const i=q.entries.findIndex(e=>handover.canSchedule(e.key,height,tx.get));
+  if(i<0)return;
+  const [e]=q.entries.splice(i,1),r=tx.get(signingKey(consensusAddress(e.key)));
   if(!r||r.node!==e.node||tx.get('pos/bonds/'+e.node)?.address!==r.signing.address||
      r.signing.jailed||r.signing.tombstoned||BigInt(r.signing.bond)<minimum)continue;
   assertConsensusAdmission(tx.get,s,e.key);

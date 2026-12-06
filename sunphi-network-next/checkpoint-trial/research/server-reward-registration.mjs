@@ -1,3 +1,4 @@
+import {walletAddress} from '../indexed-wallet-payment.mjs';
 import assert from 'node:assert/strict';
 import {exact,hash,hex,integer,publicKey,verify} from '../crypto.mjs';
 import {validatorQuorum} from '../validator-authority.mjs';
@@ -9,24 +10,6 @@ export const REGISTER_SERVER='REGISTER_SERVER_REWARD_ACCOUNT_V1';
 export const ENROLLMENT_HEAD='server-enrollment/head';
 export const NOMINATE_RECIPIENT='NOMINATE_SERVER_REWARD_RECIPIENT_V1';
 export const ACCEPT_RECIPIENT='ACCEPT_SERVER_REWARD_RECIPIENT_V1';
-export const RENEW_ENROLLMENT='RENEW_SERVER_REWARD_ENROLLMENT_V1';
-export function checkEnrollmentRenewal(terms){
- exact(terms,['previous','blocks','limit']);
- hex(terms.previous);integer(terms.blocks,1);integer(terms.limit,1);
- assert(terms.blocks<=10001 && terms.limit<=1024,'Registration window bounds.');
-}
-export function renewReviewedEnrollment(s,config,terms,tx){
- checkEnrollmentRenewal(terms);
- const head=tx.get(ENROLLMENT_HEAD);
- assert(head && head.id===terms.previous,'Registration policy has changed.');
- assert(rewardsEnabled(s) && s.rewards && !s.authority.pending,'Registration authority is unavailable.');
- assert(s.height>head.policy.expires || head.count===head.policy.limit,'The current registration window still has space.');
- const policy={domain:OPEN_SERVER_ENROLLMENT,network:config.chainId,configHash:s.configHash,
-  generation:s.authority.generation,sequence:head.policy.sequence+1,notBefore:s.height,
-  expires:s.height+terms.blocks-1,limit:terms.limit};
- tx.set(ENROLLMENT_HEAD,{policy,id:hash(policy),count:0});
- return s;
-}
 export const offerKey=id=>'server-enrollment/recipient/'+hex(id);
 export const initialPayout=(configHash,node,wallet,sequence)=>({domain:REWARDS+'/BIND',configHash,node,sequence,payouts:[{wallet,weight:1}]});
 export function auditServerRegistration(records,s,config){
@@ -41,7 +24,7 @@ export function auditServerRegistration(records,s,config){
  for(const [key,offer] of records){
   if(!key.startsWith('server-enrollment/recipient/'))continue;
   const id=key.slice('server-enrollment/recipient/'.length);hex(id);assert(s.rewards?.nodes[id]?.kind==='worker');
-  exact(offer,['wallet','management','sequence','previous','signature']);publicKey(offer.wallet);integer(offer.sequence,1);
+  exact(offer,['wallet','management','sequence','previous','signature']);walletAddress(offer.wallet);integer(offer.sequence,1);
   if(offer.previous!==null)hex(offer.previous);
   assert(verify(initialPayout(s.configHash,id,offer.wallet,offer.sequence),offer.signature,offer.management));
  }
@@ -51,7 +34,7 @@ export function serverRecipient(s,a,author,c,tx,context){
  hex(a.node);const account=s.rewards?.nodes[a.node],key=offerKey(a.node);
  assert(rewardsEnabled(s)&&account?.kind==='worker'&&account.payouts.length===0,'An unbound registered server is required.');
  if(a.type===NOMINATE_RECIPIENT){
-  exact(a,['type','node','wallet','sequence','previous','signature']);publicKey(a.wallet);
+  exact(a,['type','node','wallet','sequence','previous','signature']);walletAddress(a.wallet);
   assert.equal(author,account.management);assert.equal(a.sequence,account.sequence+1);
   const body=initialPayout(s.configHash,a.node,a.wallet,a.sequence);
   assert(verify(body,a.signature,author),'Server approval is invalid.');

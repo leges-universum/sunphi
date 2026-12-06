@@ -1,3 +1,5 @@
+
+
 <!doctype html>
 <html lang="en" data-theme="graphite"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DueByte — Wallet</title><link rel="stylesheet" href="/brand/duebyte-brand.css"><link rel="stylesheet" href="/brand/duebyte-window.css"><link rel="icon" href="/brand/sunphi-windows.png">
 <style>
@@ -547,7 +549,7 @@ nav [data-tab="voting"][hidden],#vote-history footer[hidden]{display:none}
 <div id="password-fields"><label id="password-label" for="password">Wallet password</label><input id="password" type="password" autocomplete="current-password" placeholder="Enter your wallet password" maxlength="1024" aria-describedby="password-help form-message"><p id="password-help"></p><div id="confirmation" hidden><label for="confirm-password">Confirm password</label><input id="confirm-password" type="password" autocomplete="new-password" placeholder="Enter the same password again" maxlength="1024" aria-describedby="form-message"></div></div>
 <p id="form-message" role="status" aria-live="polite"></p><div class="actions"><button id="unlock" class="primary">Unlock selected wallet</button><button type="button" class="primary" id="create" hidden>Create wallet</button><button type="button" id="cancel-create" hidden>Back</button></div></form>
 <p class="hint">You can save an encrypted backup after unlocking your wallet.</p></div>
-<div id="restore-panel" role="tabpanel" aria-labelledby="tab-restore" hidden><p class="hint">Restore a DueByte backup using its original password. Your existing wallets are kept separately.</p><label for="restore-file">Encrypted backup file</label><input id="restore-file" type="file" accept=".json,application/json" aria-describedby="restore-file-help"><p id="restore-file-help" class="hint">DueByte encrypted wallet · .json · up to 12 KB · same network.</p><label for="restore-name">Wallet name (optional)</label><input id="restore-name" maxlength="80" placeholder="For example, Restored wallet" autocomplete="off"><label for="restore-password">Backup password</label><input id="restore-password" type="password" autocomplete="current-password" placeholder="Enter the original backup password" maxlength="1024" aria-describedby="restore-password-help restore-message"><p id="restore-password-help" class="hint">Use the password that protected this backup when it was saved.</p><div class="actions"><button id="restore-wallet" type="button" class="primary">Restore wallet</button><button id="restore-back" type="button">Back</button></div><p id="restore-message" role="status"></p></div>
+<div id="restore-panel" role="tabpanel" aria-labelledby="tab-restore" hidden><p class="hint">Restore a DueByte backup using its original password. Your existing wallets are kept separately.</p><label for="restore-file">Encrypted backup file</label><input id="restore-file" type="file" accept=".json,application/json" aria-describedby="restore-file-help"><p id="restore-file-help" class="hint">DueByte encrypted wallet · .json · up to 64 KiB · same network.</p><label for="restore-name">Wallet name (optional)</label><input id="restore-name" maxlength="80" placeholder="For example, Restored wallet" autocomplete="off"><label for="restore-password">Backup password</label><input id="restore-password" type="password" autocomplete="current-password" placeholder="Enter the original backup password" maxlength="1024" aria-describedby="restore-password-help restore-message"><p id="restore-password-help" class="hint">Use the password that protected this backup when it was saved.</p><div class="actions"><button id="restore-wallet" type="button" class="primary">Restore wallet</button><button id="restore-back" type="button">Back</button></div><p id="restore-message" role="status"></p></div>
 <details><summary>Forgot your password?</summary><p>Your password protects your private key. DueByte cannot reset it. An encrypted backup also requires its original password.</p></details>
 </section></div><div id="workspace-connection" hidden></div>
 <div id="funds" hidden><div id="workspace-tools"><span id="workspace-wallet"></span><div class="actions"><button id="quick-backup">Save encrypted backup</button><button id="switch-wallet">Switch wallet</button></div></div>
@@ -776,7 +778,23 @@ nav [data-tab="voting"][hidden],#vote-history footer[hidden]{display:none}
 <p id="voting-schedule-rule" class="hint">Voting collateral starts at 100 DUBYT and levels off at 10,000 DUBYT as ordinary rewards are issued. Each increase is limited to both 3% and 15 DUBYT, with at least 30 full days of notice.</p>
 </footer>
 </div>
-<div class="screen screen-grid" data-screen="security" hidden><section><h2>Encrypted backup</h2><p class="hint">Save a backup separately from this computer. It contains your encrypted private key, not your password. Keep the password in a safe place; there is no reset service.</p><button id="backup" class="primary">Save encrypted backup</button><p class="hint">A backup restores this DueByte wallet on the same network. Keep old Sun·Phi backups separately; their format and network are different.</p></section><section><h2>Wallet access</h2><p class="hint">Lock the wallet when you step away. Network verification can continue while it is locked.</p><div class="actions"><button id="open-password-change">Change password</button><button id="lock">Lock wallet</button></div></section>
+<div class="screen screen-grid" data-screen="security" hidden><section id="key-change-panel" hidden><h2>Signing key</h2><p id="key-current"></p>
+<button id="key-change" type="button">Change signing key</button>
+<form id="key-change-form" hidden style="display:none">
+<p>Your address stays the same. Once confirmed, save a new encrypted backup.</p>
+<label for="key-algorithm">New signing algorithm</label>
+<select id="key-algorithm"><option value="ml-dsa-44">ML-DSA-44</option><option value="ml-dsa-65">ML-DSA-65</option></select>
+<label for="key-password">Current wallet password</label>
+<input id="key-password" type="password" autocomplete="current-password" required maxlength="1024">
+<div style="display:flex;flex-wrap:wrap;gap:.75rem;margin:1rem 0">
+<button id="key-confirm" class="primary" type="submit">Confirm key change</button>
+<button id="key-cancel" type="button">Cancel</button></div></form>
+<p id="key-result" role="status"></p></section>
+<section><h2>Encrypted backup</h2><p class="hint">Save a backup separately from this computer. It contains your encrypted private key, not your password. Keep the password in a safe place; there is no reset service.</p><button id="backup" class="primary">Save encrypted backup</button><p class="hint">A backup restores this DueByte wallet on the same network. Keep old Sun·Phi backups separately; their format and network are different.</p></section><section><h2>Prepare ML-DSA-44 backup</h2>
+<p class="hint">Create an encrypted backup with a new payment key for this wallet. Your address stays the same. Your current key remains active until the network confirms the change.</p>
+<form id="prepare-payment-backup"><label for="payment-backup-password">Current wallet password</label>
+<input id="payment-backup-password" type="password" autocomplete="current-password" maxlength="1024" required>
+<button type="submit">Save migration backup</button></form></section><section><h2>Wallet access</h2><p class="hint">Lock the wallet when you step away. Network verification can continue while it is locked.</p><div class="actions"><button id="open-password-change">Change password</button><button id="lock">Lock wallet</button></div></section>
 <section><small class="eyebrow">Payment protection</small><h2>Recipient spending lock</h2><p class="hint">Apply a 24-hour spending lock to an individual payment. The recipient receives the funds at settlement, but cannot move the locked amount until the delay ends.</p><button data-go="send">Set up a payment</button><p class="hint">This option does not reverse a payment or protect other unlocked funds.</p></section>
 <section><small class="eyebrow">Payment protection</small><h2>Send after 24 hours</h2><p class="hint">Hold an outgoing payment before execution, with time to cancel it.</p><button id="setup-delayed" data-go="send" disabled>Set up delayed payment</button><p class="hint">This is a separate option from the recipient spending lock.</p></section>
 <section class="sunphi-connection"><small class="eyebrow"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span> Messenger</small><h2>Your account connection</h2><p id="sunphi-status" class="hint">Connect your account at ai-agent-online.com to use messenger options with this wallet.</p><div id="sunphi-pairing" hidden><p class="hint">Open Sun·Phi and check that this code matches. Then return here to finish.</p><p class="sunphi-code" id="sunphi-code"></p></div><div class="sunphi-actions"><button id="sunphi-start">Connect Sun·Phi</button><a id="sunphi-open" target="_blank" rel="noopener noreferrer" hidden>Open Sun·Phi</a><button id="sunphi-check" hidden>Check connection</button><button id="sunphi-confirm" class="primary" hidden>Confirm connection</button><button id="sunphi-disconnect" hidden>Disconnect account</button></div><p id="sunphi-message" class="hint" role="status"></p><p class="hint">Connecting does not turn on either option. Your wallet password and private key stay on this computer.</p></section>
@@ -801,7 +819,7 @@ nav [data-tab="voting"][hidden],#vote-history footer[hidden]{display:none}
 <div class="actions"><button id="bond-export" hidden>Save request for server signatures</button><button id="bond-sign" class="primary" hidden>Sign bond authorization</button><button id="bond-recover" hidden>Save signed authorization</button><button id="bond-back">Close</button></div></dialog>
 <dialog id="collateral-review-dialog" aria-labelledby="collateral-review-title"><small class="eyebrow">Server collateral</small><h2 id="collateral-review-title">Review your contribution</h2><p id="collateral-review-node" class="address"></p><dl id="collateral-review-values"></dl><p id="collateral-review-expiry" class="hint"></p><p class="hint">Confirming sends this exact request to the server operator. After operator approval, this wallet submits the deposit automatically while unlocked. A deposit is complete only after network confirmation.</p><p id="collateral-error" role="alert"></p><div class="actions"><button id="collateral-confirm" class="primary">Confirm contribution</button><button id="collateral-back">Back</button></div></dialog>
 <dialog id="node-link-dialog" aria-labelledby="node-link-title"><small class="eyebrow">Node connection</small><h2 id="node-link-title">Confirm in two places</h2><p id="node-link-summary" class="address"></p><p class="hint">1. Sign and download this request. 2. Open it with the server approval command and compare the code. 3. Import the server approval here. No private key is shared.</p><p id="node-link-code" class="sunphi-code"></p><p id="node-link-warning" role="status"></p><p id="node-link-error" role="alert"></p><div class="actions"><button id="node-link-confirm" class="primary">Sign &amp; download request</button><button id="node-link-cancel">Back</button></div></dialog>
-</main><footer><span>DueByte · DUBYT · 0.3.158</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a></footer>
+</main><footer><span>DueByte · DUBYT · 0.3.159</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a></footer>
 <script src="/activity-plots.js"></script>
 <script>
 const newSession=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('');
@@ -1042,7 +1060,41 @@ function paintCorporateAccount(s){
  }
  if(lastStatus&&(lastStatus.owner!==s.owner||lastStatus.locked!==s.locked)){clearCorporateReview();$('corporate-packet').value='';}
 }
-function paint(s){if(lastStatus&&(s.locked||s.activeWallet!==lastStatus.activeWallet))$('invoice-file-result').replaceChildren();paintCorporateAccount(s);if(lastStatus&&(s.owner!==lastStatus.owner||s.locked!==lastStatus.locked))clearCompanyLookup(true);incomingPaymentSound(s);renderPaymentTariff(s);const wasLocked=lastStatus?.locked;deliveryNotice(lastStatus,s);lastStatus=s;connectionHealth(s.error?'attention':s.checkedAt?'verified':'connecting');$('explain').hidden=!s.checkedAt;if(!s.checkedAt)showLocalTime(false);if(s.checkedAt){const time=checkTime(s.checkedAt),height=String(s.height??'—');if($('check-time').textContent!==time.utc)$('check-time').textContent=time.utc;$('check-time-local').textContent=time.local;if($('check-height').textContent!==height)$('check-height').textContent=height;}const recovering=s.recovery&&(!s.checkedAt||s.error||Date.now()-s.checkedAt>90000);if(recovering){connectionHealth('connecting');$('phase').textContent=s.recovery.title;$('connection-help').textContent=s.recovery.detail;}$('message').textContent=feedback||(recovering?'':s.error)||s.paymentNotice||'';$('sync').dataset.waiting=String(!!s.working||!s.checkedAt||!!s.error);$('message').classList.toggle('wait-indicator',!!s.paymentNotice&&!feedback&&!s.error);$('entry-layout').hidden=!s.locked;$('workspace-connection').hidden=s.locked;const connection=document.querySelector('.connection-status'),target=s.locked?$('entry-intro'):$('workspace-connection');if(connection.parentElement!==target)target.append(connection);$('workspace-wallet').textContent=(s.wallets||[]).find(w=>w.id===s.activeWallet)?.name||'DueByte Wallet';$('funds').hidden=s.locked;renderEntry(s);$('lock').disabled=submitting;renderPaymentReadiness(s);$('owner').textContent=s.owner||'';$('receive-address').textContent=s.owner||'';if(s.balance){$('available').textContent=moneyText({...s.balance,unitScale:s.unitScale??'1'},'available');$('held').textContent='Reserved: '+moneyText({...s.balance,unitScale:s.unitScale??'1'},'reserved')+' · Scheduled: '+moneyText({...s.balance,unitScale:s.unitScale??'1',scheduled:s.balance.scheduled??'0'},'scheduled')+' · Recipient-locked: '+moneyText({...s.balance,unitScale:s.unitScale??'1'},'protected');}else{$('available').textContent='—';$('held').textContent='Waiting for a verified balance.';}if(wasLocked!==s.locked){feedback='';$('message').textContent=s.error||'';$('payment').reset();selectTab('overview');resetPasswordVisibility();$('payment-review').close();review=null;$('cancel-review').close();cancelReview=null;}renderDelayAvailability(s);renderRecords(s.payments);renderAnalytics(s);renderWaiting();}
+let keyWallet=null;
+function showKeyForm(open){
+  const f=$('key-change-form');f.hidden=!open;f.style.display=open?'grid':'none';f.style.gap='.5rem';
+  $('key-change').hidden=open;$('key-password').value='';
+}
+function paintKeyChange(s){
+  const c=s.signingCredential,enabled=!!c&&!s.locked;
+  if(s.activeWallet!==keyWallet||s.locked){
+    showKeyForm(false);$('key-result').textContent='';keyWallet=s.activeWallet;
+  }
+  $('key-change-panel').hidden=!enabled;
+  if(enabled){
+    $('key-current').textContent=c.algorithm.toUpperCase()+' · Key generation '+c.generation;
+    $('key-algorithm').options[0].disabled=c.algorithm==='ml-dsa-65';
+    if(c.algorithm==='ml-dsa-65')$('key-algorithm').value=c.algorithm;
+  }
+}
+$('key-change').onclick=()=>{showKeyForm(true);$('key-result').textContent='';$('key-algorithm').focus();};
+$('key-cancel').onclick=()=>showKeyForm(false);
+$('key-change-form').onsubmit=async e=>{
+  e.preventDefault();const walletId=keyWallet,button=$('key-confirm');
+  if(button.disabled)return;button.disabled=true;
+  try{
+    const q={walletId,algorithm:$('key-algorithm').value,password:$('key-password').value};
+    $('key-password').value='';
+    const r=await api('/rotate-key',q);
+    if(walletId===keyWallet){
+      showKeyForm(false);paint(await api('/status'));
+      $('key-result').textContent='Signing key changed to '+r.algorithm.toUpperCase()+'. Save a new encrypted backup.';
+    }
+  }catch(err){if(walletId===keyWallet)$('key-result').textContent=err.message;}
+  finally{button.disabled=false;}
+};
+
+function paint(s){paintKeyChange(s);if(s.locked||lastStatus?.owner!==s.owner)$('payment-backup-password').value='';if(lastStatus&&(s.locked||s.activeWallet!==lastStatus.activeWallet))$('invoice-file-result').replaceChildren();paintCorporateAccount(s);if(lastStatus&&(s.owner!==lastStatus.owner||s.locked!==lastStatus.locked))clearCompanyLookup(true);incomingPaymentSound(s);renderPaymentTariff(s);const wasLocked=lastStatus?.locked;deliveryNotice(lastStatus,s);lastStatus=s;connectionHealth(s.error?'attention':s.checkedAt?'verified':'connecting');$('explain').hidden=!s.checkedAt;if(!s.checkedAt)showLocalTime(false);if(s.checkedAt){const time=checkTime(s.checkedAt),height=String(s.height??'—');if($('check-time').textContent!==time.utc)$('check-time').textContent=time.utc;$('check-time-local').textContent=time.local;if($('check-height').textContent!==height)$('check-height').textContent=height;}const recovering=s.recovery&&(!s.checkedAt||s.error||Date.now()-s.checkedAt>90000);if(recovering){connectionHealth('connecting');$('phase').textContent=s.recovery.title;$('connection-help').textContent=s.recovery.detail;}$('message').textContent=feedback||(recovering?'':s.error)||s.paymentNotice||'';$('sync').dataset.waiting=String(!!s.working||!s.checkedAt||!!s.error);$('message').classList.toggle('wait-indicator',!!s.paymentNotice&&!feedback&&!s.error);$('entry-layout').hidden=!s.locked;$('workspace-connection').hidden=s.locked;const connection=document.querySelector('.connection-status'),target=s.locked?$('entry-intro'):$('workspace-connection');if(connection.parentElement!==target)target.append(connection);$('workspace-wallet').textContent=(s.wallets||[]).find(w=>w.id===s.activeWallet)?.name||'DueByte Wallet';$('funds').hidden=s.locked;renderEntry(s);$('lock').disabled=submitting;renderPaymentReadiness(s);$('owner').textContent=s.owner||'';$('receive-address').textContent=s.owner||'';if(s.balance){$('available').textContent=moneyText({...s.balance,unitScale:s.unitScale??'1'},'available');$('held').textContent='Reserved: '+moneyText({...s.balance,unitScale:s.unitScale??'1'},'reserved')+' · Scheduled: '+moneyText({...s.balance,unitScale:s.unitScale??'1',scheduled:s.balance.scheduled??'0'},'scheduled')+' · Recipient-locked: '+moneyText({...s.balance,unitScale:s.unitScale??'1'},'protected');}else{$('available').textContent='—';$('held').textContent='Waiting for a verified balance.';}if(wasLocked!==s.locked){feedback='';$('message').textContent=s.error||'';$('payment').reset();selectTab('overview');resetPasswordVisibility();$('payment-review').close();review=null;$('cancel-review').close();cancelReview=null;}renderDelayAvailability(s);renderRecords(s.payments);renderAnalytics(s);renderWaiting();}
 function renderEntry(s){
  renderSunPhi(s);
  renderCollateralState(s);
@@ -1717,7 +1769,7 @@ function paymentRecordElement(p){
   const details=element('dl','','payment-identifiers');
   const received=p.direction==='Received',row=element('div'),address=received?p.sender:p.recipient,cell=element('dd','',received?'record-sender':'record-recipient');
   cell.classList.add('payment-address-copy');cell.append(element('span',address||'Unavailable in this record'));
-  if(typeof address==='string'&&/^[A-Za-z0-9_-]{43}$/.test(address)){const copy=element('button','Copy');copy.type='button';copy.className='payment-address-button';copy.setAttribute('aria-label',received?'Copy sender address':'Copy recipient address');copy.onclick=()=>copyAddressButton(copy,address,$('notice'),'Public address copied.');cell.append(copy);}
+  if(typeof address==='string'&&/^(?:dbq1_)?[A-Za-z0-9_-]{43}$/.test(address)){const copy=element('button','Copy');copy.type='button';copy.className='payment-address-button';copy.setAttribute('aria-label',received?'Copy sender address':'Copy recipient address');copy.onclick=()=>copyAddressButton(copy,address,$('notice'),'Public address copied.');cell.append(copy);}
   row.append(element('dt',received?'Sender address':'Recipient address'),cell);details.append(row);
   const idRow=element('div');idRow.append(element('dt','Unique payment ID'),element('dd',p.pid,'record-id'));details.append(idRow);li.append(details,element('p','The payment ID identifies this operation for lookup and verification.'+(received?' The sender address identifies the wallet that sent this payment.':' The recipient address identifies the destination wallet.'),'record-explanation'));
   if(p.executeAt&&p.status==='SCHEDULED')li.append(element('p','Scheduled for '+utc(p.executeAt)+'. Execution continues automatically when the network is available.','hint'));
@@ -1819,7 +1871,7 @@ async function copyAddressButton(button,address,message,success){
  finally{button.disabled=false;}
 }
 async function copyPublicAddress(event){
- const owner=lastStatus?.owner;if(lastStatus?.locked||!/^[A-Za-z0-9_-]{43}$/.test(owner??''))return;
+ const owner=lastStatus?.owner;if(lastStatus?.locked||!/^(?:dbq1_)?[A-Za-z0-9_-]{43}$/.test(owner??''))return;
  delete $('notice').dataset.kind;await copyAddressButton(event.currentTarget,owner,$('notice'),'Public address copied.');
 }
 $('copy-address').onclick=copyPublicAddress;
@@ -1832,9 +1884,24 @@ function paymentAmountInput(text){
  return value.replace(',','.');
 }
 $('backup').onclick=async()=>{try{const backup=await api('/backup'),url=URL.createObjectURL(new Blob([JSON.stringify(backup,null,2)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='DueByte-wallet-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);delete $('notice').dataset.kind;$('notice').textContent='Encrypted backup download requested. Check the saved file and keep your password separately.';}catch(e){delete $('notice').dataset.kind;$('notice').textContent=e.message;}};
+$('prepare-payment-backup').onsubmit=async event=>{
+ event.preventDefault();
+ const form=event.currentTarget,button=form.querySelector('button'),field=$('payment-backup-password');
+ const owner=lastStatus?.owner,context=noticeContext();
+ if(button.disabled||!owner||!context())return;
+ const password=field.value;field.value='';button.disabled=true;
+ try{
+  const backup=await api('/prepare-payment-backup',{owner,password});
+  if(!context())return;
+  const url=URL.createObjectURL(new Blob([JSON.stringify(backup,null,2)],{type:'application/json'}));
+  const a=document.createElement('a');a.href=url;a.download='DueByte-ML-DSA-44-'+owner.slice(0,12)+'.json';a.click();
+  setTimeout(()=>URL.revokeObjectURL(url),60000);
+  $('notice').textContent='Encrypted migration backup download requested. Store it with your wallet backups.';
+ }catch(e){if(context())$('notice').textContent=e.message;}finally{button.disabled=false;}
+};
 $('quick-backup').onclick=()=>$('backup').click();
 $('restore-wallet').onclick=async()=>{
- if(submitting)return;const f=$('restore-file').files[0];if(!f||f.size>12000){$('restore-message').textContent='Select a DueByte encrypted backup file (.json, up to 12 KB).';$('restore-file').focus();return;}
+ if(submitting)return;const f=$('restore-file').files[0];if(!f||f.size>65536){$('restore-message').textContent='Select a DueByte encrypted backup file (.json, up to 64 KiB).';$('restore-file').focus();return;}
  const password=$('restore-password').value;if(!password){$('restore-message').textContent='Enter the original backup password.';$('restore-password').focus();return;}
  submitting=true;renderEntry(lastStatus);$('restore-message').textContent='Restoring your encrypted backup…';
  try{let backup;try{backup=JSON.parse(await f.text());}catch{throw Error('This file is not valid JSON. Select a DueByte encrypted backup.');}
@@ -1846,7 +1913,7 @@ $('restore-wallet').onclick=async()=>{
 $('payment').onsubmit=async e=>{
  e.preventDefault();if(submitting)return;
  const recipient=$('recipient').value.trim(),unitScale=lastStatus?.unitScale??'1',walletId=lastStatus?.activeWallet;
- if(!/^[A-Za-z0-9_-]{43}$/.test(recipient)){feedback='Enter a valid DueByte public address.';renderPaymentReadiness(lastStatus);$('message').textContent=feedback;$('recipient').focus();return;}
+ if(!/^(?:dbq1_)?[A-Za-z0-9_-]{43}$/.test(recipient)){feedback='Enter a valid DueByte public address.';renderPaymentReadiness(lastStatus);$('message').textContent=feedback;$('recipient').focus();return;}
  if($('delayed-send').checked&&$('delayed-send').disabled){feedback='Delayed sending is unavailable. Review the network status or uncheck the option.';renderPaymentReadiness(lastStatus);$('message').textContent=feedback;return;}
  submitting=true;quotePending=true;review=null;feedback='';$('message').textContent='';renderPaymentReadiness(lastStatus);
  try{

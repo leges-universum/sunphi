@@ -1,3 +1,4 @@
+
 // Isolated read-only adapter. No production routing or activation endpoint.
 import http from 'node:http';
 import {queryBounded} from './bounded-query.mjs';
@@ -17,7 +18,7 @@ export function createBoundedApi(handler,options={}){
     return send(400,{error:'read lease parameters'});
    }
    if(req.method!=='GET')return send(405,{error:'read only'});
-   if(parts[1]==='v1'&&parts.length===4&&['settlement-offers','settlement-order','operator-voting','reserve-payroll'].includes(parts[2])){
+   if(parts[1]==='v1'&&parts.length===4&&['settlement-offers','settlement-order','operator-voting'].includes(parts[2])){
     const root=u.searchParams.get('root'),token=u.searchParams.get('lease');
     if(!/^[a-f0-9]{64}$/.test(root)||token!==null&&!/^[a-f0-9]{48}$/.test(token)||[...u.searchParams.keys()].length!==(token===null?1:2))return send(400,{error:'query parameters'});
     const reader=token?leases.resolve(token,root):handler;if(reader.root!==root)return send(409,{error:'stale root'});
@@ -32,7 +33,7 @@ export function createBoundedApi(handler,options={}){
     const number=n=>{const v=u.searchParams.get(n);if(!/^(0|[1-9][0-9]*)$/.test(v))throw Error('integer required');return Number(v);};
     return send(200,queryBounded(reader,{type:parts[2],id:paged?{offset:number('offset'),limit:number('limit')}:parts[3]},root));
    }
-   if(parts[1]!=='v1'||parts.length!==4||!['server-enrollment','server-recipient','protection-case','operator-reward','service-work','block-head','economic-page','economic-record','economy','reward','reward-account','reward-owner-page','output','request','node','owner-count','wallet-page','wallet-meta','worker-page','reward-page','contract','approval-context','payment-events','reward-planning','expiry-candidates','exchange-order','payment-capacity','warmup-plan'].includes(parts[2]))return send(404,{error:'unknown query'});
+   if(parts[1]!=='v1'||parts.length!==4||!['wallet-signer','bonded-voting-key','server-enrollment','server-recipient','protection-case','operator-reward','service-work','block-head','economic-page','economic-record','economy','reward','reward-account','reward-owner-page','output','request','node','owner-count','wallet-page','wallet-meta','worker-page','reward-page','contract','approval-context','payment-events','reward-planning','expiry-candidates','exchange-order','payment-capacity','warmup-plan'].includes(parts[2]))return send(404,{error:'unknown query'});
    const type=parts[2],names=type==='economic-record'?['root','kind']:type==='wallet-page'?['root','kind','offset','limit']:['economic-page','worker-page','reward-page','reward-owner-page','payment-events','reward-planning'].includes(type)?['root','offset','limit']:type==='approval-context'?['root','pid']:type==='payment-capacity'?['root','value','unitScale']:['root'];
    if(u.searchParams.has('lease'))names.push('lease');
    if(type==='wallet-page'&&u.searchParams.has('through'))names.push('through');

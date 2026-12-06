@@ -1,3 +1,5 @@
+import {handover} from '../research/pq-migration/scheduled-handover.mjs';
+import {proveRunningVotingKey} from '../research/pq-migration/server-join-proof.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -132,7 +134,9 @@ export class ServerEnrollment {
     const digest=hash(a);
     if(digest===this.lastDigest && state.height<this.lastHeight+3)return;
     this.lastDigest=digest;this.lastHeight=state.height;
-    const tx=envelope(this.config,a,this.key);
+    const action=a.type===JOIN_BONDED && handover.usesVotingKeys(state.height+1)
+      ? proveRunningVotingKey(this.home,this.config,hash(this.config),a,await rpc(localRpc(this.home),'status',{})) : a;
+    const tx=envelope(this.config,action,this.key);
     const res=await rpc(localRpc(this.home),'broadcast_tx_sync',{tx:Buffer.from(JSON.stringify(tx)).toString('base64')});
     assert(Number(res.code)===0,'Validator action was rejected by the node.');
    }catch(e){

@@ -1,3 +1,4 @@
+import {walletAddress} from '../indexed-wallet-payment.mjs';
 // Conditional DUBYT leg, admitted only by explicitly pinned isolated genesis.
 import assert from 'node:assert/strict';
 import {hash,digest,hex,integer,publicKey,verify,exact} from '../crypto.mjs';
@@ -98,7 +99,7 @@ export function verifyExchangeSettlement(p,q,receipt,now){
 }
 export function exchangeGenesis(policy,balances){
  exchangePolicy(policy);assert(Object.keys(balances).length<=32);let total=0n;
- for(const [owner,n]of Object.entries(balances)){publicKey(owner);total+=atomic(n);}
+ for(const [owner,n]of Object.entries(balances)){walletAddress(owner);total+=atomic(n);}
  return {policy,balances:structuredClone(balances),total:String(total),time:0,orders:{},hashes:{}};
 }
 export function auditExchange(s){

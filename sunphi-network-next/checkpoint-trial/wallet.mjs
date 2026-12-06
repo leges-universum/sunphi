@@ -1,3 +1,7 @@
+import {walletAddress} from './indexed-wallet-payment.mjs';
+import {confirmFundedSigner} from '../research/pq-migration/funded-wallet-enrollment.mjs';
+import walletHandover from '../research/pq-migration/public-key-handover.json' with {type:'json'};
+import {signWalletIntent,paymentEnvelope} from './indexed-wallet-payment.mjs';
 import {pendingFunding} from './funding-outbox.mjs';
 import {accountConfig} from './company-enrollment.mjs';
 import {checkCompanyPayment} from './company-account.mjs';
@@ -36,7 +40,21 @@ export function requestedRecipientDelay(q){
  return q.protected===true?86400:0;
 }
 export class Wallet{
- constructor({client,key,home,routes,url,checkpoint,rewardIds=[]}){this.rewardIds=[...rewardIds];this.client=client;this.key=key;this.routes=routes;this.url=url;this.checkpoint=checkpoint;this.db=new DatabaseSync(join(home,'outbox.sqlite'));this.db.exec('PRAGMA journal_mode=DELETE; PRAGMA synchronous=FULL; CREATE TABLE IF NOT EXISTS outgoing(pid TEXT PRIMARY KEY,body TEXT NOT NULL); CREATE TABLE IF NOT EXISTS approval_guard(pid TEXT PRIMARY KEY); CREATE TABLE IF NOT EXISTS cancellations(pid TEXT PRIMARY KEY,body TEXT NOT NULL); CREATE TABLE IF NOT EXISTS observed_terminal(pid TEXT PRIMARY KEY,body TEXT NOT NULL)');}
+ constructor({client,key,home,routes,url,checkpoint,rewardIds=[]}){this.rewardIds=[...rewardIds];this.client=client;this.key=key;this.routes=routes;this.url=url;this.checkpoint=checkpoint;this.db=new DatabaseSync(join(home,'outbox.sqlite'));this.db.exec('PRAGMA journal_mode=DELETE; PRAGMA synchronous=FULL; CREATE TABLE IF NOT EXISTS outgoing(pid TEXT PRIMARY KEY,body TEXT NOT NULL); CREATE TABLE IF NOT EXISTS approval_guard(pid TEXT PRIMARY KEY); CREATE TABLE IF NOT EXISTS cancellations(pid TEXT PRIMARY KEY,body TEXT NOT NULL); CREATE TABLE IF NOT EXISTS indexed_resolution_outbox(id TEXT PRIMARY KEY,pid TEXT NOT NULL,wire TEXT NOT NULL); CREATE TABLE IF NOT EXISTS observed_terminal(pid TEXT PRIMARY KEY,body TEXT NOT NULL)');}
+ signPaymentIntent(intent){return this.key.signer?signWalletIntent(this.client.config,this.key,intent):sign(intent,this.key.privateKey);}
+ paymentEnvelope(action){
+  const make=()=>paymentEnvelope(this.client.config,action,this.key,envelope);
+  if(!this.key.signer||!['FINALIZE','EXPIRE'].includes(action.type))return make();
+  // Randomized ML-DSA signatures would otherwise give one retry a new Comet transaction hash.
+  const id=hash({scope:hash(this.client.config),owner:this.key.publicKey,credential:this.key.credential,
+    pid:action.pid,request:action.request,type:action.type});
+  const read=this.db.prepare('SELECT wire FROM indexed_resolution_outbox WHERE id=?');
+  const retained=read.get(id);
+  if(retained)return JSON.parse(retained.wire);
+  this.db.prepare('INSERT OR IGNORE INTO indexed_resolution_outbox(id,pid,wire) VALUES(?,?,?)')
+    .run(id,action.pid,JSON.stringify(make()));
+  return JSON.parse(read.get(id).wire);
+ }
  terminalRecords(){return Object.fromEntries(this.db.prepare('SELECT pid,body FROM observed_terminal').all().map(r=>[r.pid,JSON.parse(r.body)]));}
  async view({rewardIds=[],payment=null}={}){const checkpoint=await (typeof this.checkpoint==='function'?this.checkpoint():this.checkpoint);const requestIds=this.client.bounded?this.db.prepare('SELECT pid FROM outgoing WHERE pid NOT IN (SELECT pid FROM observed_terminal) ORDER BY pid LIMIT 257').all().map(r=>r.pid):[];assert(requestIds.length<=256,'pending outbox verification budget');return this.client.sync(checkpoint,this.url,{owner:this.key?.publicKey,requestIds,payment,rewardIds:[...new Set([...this.rewardIds,...rewardIds])]});}
  recoverPending({state,certificate},limit=16){
@@ -47,9 +65,10 @@ export class Wallet{
     if(recovered.length>=limit)break;
     if(!['RESERVED','SCHEDULED'].includes(r.status)||r.intent.sender!==this.key.publicKey||this.db.prepare('SELECT 1 FROM outgoing WHERE pid=?').get(pid))continue;
     assert.equal(r.intent.pid,pid);assert.equal(hash(r.intent),r.digest);
-    const signed={intent:r.intent,signature:sign(r.intent,this.key.privateKey)},wire=envelope(this.client.config,{type:scheduled(r.intent)?'SCHEDULE_PAYMENT_V1':'RESERVE',signed},this.key);
+    const signed={intent:r.intent,signature:this.signPaymentIntent(r.intent)},wire=this.paymentEnvelope({type:scheduled(r.intent)?'SCHEDULE_PAYMENT_V1':'RESERVE',signed},this.key);
     this.db.prepare('INSERT INTO outgoing VALUES(?,?)').run(pid,JSON.stringify(wire));recovered.push(pid);
-   }this.db.exec('COMMIT');return recovered;
+   }this.db.exec('DELETE FROM indexed_resolution_outbox WHERE EXISTS (SELECT 1 FROM observed_terminal t WHERE t.pid=indexed_resolution_outbox.pid)');
+   this.db.exec('COMMIT');return recovered;
   }catch(e){this.db.exec('ROLLBACK');throw e;}
  }
  async quote(value,unitScale='1'){const {state}=await this.view({payment:{value,unitScale}});const quote=paymentQuote(state,value,unitScale);selectWalletInputs(state,this.key.publicKey,BigInt(quote.total));await ensureWorkRoutes({parts:isBoundedWalletView(state)?boundedPaymentPlan(state,quote.value):plan(state.money,quote.value),routes:this.routes,gateway:this.url});return quote;}
@@ -57,8 +76,16 @@ export class Wallet{
  async prepare(recipient,value,delay=0,sendDelay=0,review=null,persist=null,beforeSign=null){
   let intent,wire,protectedPayment;
   try{
-   assert(!pendingFunding(this.db),'Finish or cancel the pending collateral contribution first');publicKey(recipient);
-   const {state}=await this.view({payment:{value,unitScale:review?(review.unitScale??'1'):null}}),money=state.money,scale=String(unitScale(state));
+   assert(!pendingFunding(this.db),'Finish or cancel the pending collateral contribution first');walletAddress(recipient);
+   const query={payment:{value,unitScale:review?(review.unitScale??'1'):null}};
+   let current=await this.view(query);
+   if(this.key.enrollment && this.client.config.chainId===walletHandover.certificate.body.network){
+    assert(current.certificate.appHeight>=walletHandover.certificate.body.updateHeight,'Wallet payments await the certified network transition.');
+    if(review)validatePaymentReview(current.state,review);
+    else assert(amount(value)>0n);
+    current=await confirmFundedSigner(this,current,query);
+   }
+   const {state}=current,money=state.money,scale=String(unitScale(state));
    if(review)value=validatePaymentReview(state,review).value;assert(amount(value)>0n);
    const parts=isBoundedWalletView(state)?boundedPaymentPlan(state,value):plan(money,value),schedule=activePaymentTariff(money),fee=feeFor(value,schedule,parts.length),{inputs}=selectWalletInputs(state,this.key.publicKey,BigInt(value)+fee);
    await ensureWorkRoutes({parts,routes:this.routes,gateway:this.url});
@@ -73,7 +100,7 @@ export class Wallet{
    }
    if(resourceLimitsEnabled(state))intent.pid=resourcePaymentId(intent,state.configHash);
    if(beforeSign)await beforeSign(intent,state);
-   const signed={intent,signature:sign(intent,this.key.privateKey)};wire=envelope(this.client.config,{type:sendDelay?'SCHEDULE_PAYMENT_V1':'RESERVE',signed},this.key);
+   const signed={intent,signature:this.signPaymentIntent(intent)};wire=this.paymentEnvelope({type:sendDelay?'SCHEDULE_PAYMENT_V1':'RESERVE',signed},this.key);
   }catch(e){throw e instanceof WalletPreparationError?e:new WalletPreparationError(e.message);}
   // Persistence errors stay uncertain: an outgoing record might already exist.
   this.db.exec('SAVEPOINT wallet_payment_prepared');
@@ -93,7 +120,7 @@ export class Wallet{
  async acceptApproval(pid,approval){
   const row=this.db.prepare('SELECT body FROM outgoing WHERE pid=?').get(pid);assert(row,'unknown local payment');const wire=JSON.parse(row.body),{state}=await this.view(),intent=wire.body.action.signed.intent;
   assert(!state.money.requests[pid]&&outgoingStatus(state,intent)==='QUEUED','Payment is no longer awaiting approval.');checkApproval(state,intent,approval);
-  const updated=envelope(this.client.config,{...wire.body.action,approval},this.key);this.db.prepare('UPDATE outgoing SET body=? WHERE pid=?').run(JSON.stringify(updated),pid);
+  const updated=this.paymentEnvelope({...wire.body.action,approval},this.key);this.db.prepare('UPDATE outgoing SET body=? WHERE pid=?').run(JSON.stringify(updated),pid);
   return {pid,status:'APPROVED'};
  }
  async broadcast(wire){try{const r=await rpc(this.url,'broadcast_tx_sync',{tx:Buffer.from(JSON.stringify(wire)).toString('base64')});assert.equal(r.code,0,'transaction rejected; refresh confirmed state');return {admitted:true};}catch(e){if(e.message.includes('tx already exists in cache'))return {admitted:true};throw e;}}
@@ -101,9 +128,9 @@ export class Wallet{
   const cancellation=this.db.prepare('SELECT body FROM cancellations WHERE pid=?').get(pid);
   if(cancellation){if(r.executeAt&&state.money.time>=r.executeAt)return {status:'CANCELLATION_WINDOW_CLOSED',pid};await this.broadcast(JSON.parse(cancellation.body));return {status:'CANCELLATION_SUBMITTED',pid};}
   if(r.status==='SCHEDULED')return {status:'SCHEDULED',pid};
-  if(paymentClock(state.money,r.intent,state.money.height+1)>r.intent.deadline){await this.broadcast(envelope(this.client.config,{type:'EXPIRE',pid,request:r.digest},this.key));return {status:'REFUND_SUBMITTED',pid};}
+  if(paymentClock(state.money,r.intent,state.money.height+1)>r.intent.deadline){await this.broadcast(this.paymentEnvelope({type:'EXPIRE',pid,request:r.digest},this.key));return {status:'REFUND_SUBMITTED',pid};}
   const receipts=await collectWorkReceipts({state,pid,routes:this.routes,gateway:this.url,configHash:hash(this.client.config)});
-  await this.broadcast(envelope(this.client.config,{type:'FINALIZE',pid,request:r.digest,receipts},this.key));return {status:'SETTLEMENT_SUBMITTED',pid};
+  await this.broadcast(this.paymentEnvelope({type:'FINALIZE',pid,request:r.digest,receipts},this.key));return {status:'SETTLEMENT_SUBMITTED',pid};
  }
  async cancel(pid){
   const view=await this.view(),r=view.state.money.requests[pid];
@@ -111,7 +138,7 @@ export class Wallet{
   if(r.status==='CANCELLED')return {status:'CANCELLED',pid};
   assert(['RESERVED','SCHEDULED'].includes(r.status),'This payment can no longer be cancelled.');
   assert(!r.executeAt||view.state.money.time<r.executeAt,'The cancellation window has closed.');
-  const wire=envelope(this.client.config,{type:'CANCEL_SCHEDULED_PAYMENT_V1',pid,request:r.digest},this.key);
+  const wire=this.paymentEnvelope({type:'CANCEL_SCHEDULED_PAYMENT_V1',pid,request:r.digest},this.key);
   this.db.prepare('INSERT OR IGNORE INTO cancellations VALUES(?,?)').run(pid,JSON.stringify(wire));
   this.recoverPending(view);
   await this.broadcast(wire);return {status:'CANCELLATION_SUBMITTED',pid};

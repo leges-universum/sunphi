@@ -1,3 +1,4 @@
+import {walletAddress} from './indexed-wallet-payment.mjs';
 // Explicit service consent. Neither wallet payouts nor spending rights change.
 import assert from 'node:assert/strict';
 import {hash,sign,verify,exact,hex,integer,publicKey} from './crypto.mjs';
@@ -5,7 +6,7 @@ import {SUNPHI_ORIGIN,SUNPHI_APP} from './sunphi-link.mjs';
 export const NODE_ALERTS='DUEBYTE_NODE_ALERTS_V1';
 export const ALERT_CODES=Object.freeze(['NO_PAYOUT_WALLET','NO_COLLATERAL','COVERAGE_UNAVAILABLE']);
 export function prepareNodeAlerts(s,network,node,wallet,link,enabled,revision,nonce,now){
- hex(node);publicKey(wallet);hex(nonce);integer(revision);integer(now,1);assert(typeof enabled==='boolean');
+ hex(node);walletAddress(wallet);hex(nonce);integer(revision);integer(now,1);assert(typeof enabled==='boolean');
  assert(link?.status==='linked'&&link.network===network&&link.wallet_key===wallet,'Confirmed account link required.');
  assert(/^[a-f0-9-]{36}$/.test(link.id)&&/^[A-Za-z0-9_-]{10,80}$/.test(link.account_id));integer(link.revision,1);
  const r=s.rewards?.nodes[node];assert(r&&s.money.nodes[node],'Registered server worker required.');publicKey(r.management);
@@ -16,7 +17,7 @@ export function verifyNodeAlertConsent(request,pins,now){
  exact(request,['body','walletSignature']);const b=request.body;
  exact(b,['domain','origin','app','network','configHash','node','wallet','management','linkId','linkRevision','account','revision','enabled','nonce','issuedAt','expires']);
  assert.equal(b.domain,NODE_ALERTS);assert.equal(b.origin,SUNPHI_ORIGIN);assert.equal(b.app,SUNPHI_APP);assert.equal(b.network,pins.root.network);assert.equal(b.configHash,pins.configHash);
- hex(b.node);hex(b.nonce);publicKey(b.wallet);publicKey(b.management);integer(b.revision,1);integer(b.linkRevision,1);
+ hex(b.node);hex(b.nonce);walletAddress(b.wallet);publicKey(b.management);integer(b.revision,1);integer(b.linkRevision,1);
  assert(/^[a-f0-9-]{36}$/.test(b.linkId)&&/^[A-Za-z0-9_-]{10,80}$/.test(b.account)&&typeof b.enabled==='boolean');
  integer(b.issuedAt,1);integer(b.expires,b.issuedAt+1);assert(b.expires-b.issuedAt<=600&&b.issuedAt<=now+30&&now<b.expires,'Alert consent expired.');
  assert(verify(b,request.walletSignature,b.wallet),'Wallet alert consent required.');return b;
