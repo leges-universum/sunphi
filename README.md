@@ -24,6 +24,10 @@ One commercial agreement connects the three services. It specifies what the buye
 
 ## DueByte network software
 
+### Post-quantum signatures
+
+DueByte uses ML-DSA-44, a digital signature scheme designed to resist attacks by quantum computers. A wallet signs each DUBYT payment instruction to authorise its recipient, amount and fee. Validators use the same scheme to sign their votes. A block becomes final when validators representing more than two thirds of the voting power sign for that block. [How DueByte verifies signatures](https://duebyte.com/protocol.html#post-quantum)
+
 ### Review the stable release
 
 | Product | Download | Shipped application source | Signed catalog entry |
