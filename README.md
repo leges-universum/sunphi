@@ -24,6 +24,14 @@ One commercial agreement connects the three services. It specifies what the buye
 
 ## DueByte network software
 
+### Two native coins, one wallet
+
+**DUBYT** is DueByte’s network coin. Wallet holders sign and send DUBYT directly to another DueByte address without a bank. The sender pays the transfer fee in DUBYT, and nodes earn their share in DUBYT.
+
+**DBUSD** is designed for dollar-denominated payments backed by bank deposits. In this model, a bank confirms receipt of a USD deposit and issues DBUSD to the depositor’s DueByte address. The holder can transfer DBUSD to another wallet. To redeem, the holder submits a redemption request with USD payout account details. The bank pays USD to that account. DBUSD transfers carry a fee in DBUSD, and the network accounts for node rewards separately for each coin.
+
+DueByte configures each DBUSD integration jointly with the participating bank.
+
 ### Post-quantum signatures
 
 DueByte uses ML-DSA-44, a digital signature scheme designed to resist attacks by quantum computers. A wallet signs each DUBYT payment instruction to authorise its recipient, amount and fee. Validators use the same scheme to sign their votes. A block becomes final when validators representing more than two thirds of the voting power sign for that block. [How DueByte verifies signatures](https://duebyte.com/protocol.html#post-quantum)
