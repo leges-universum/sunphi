@@ -58,12 +58,19 @@ try{
     const {chromium}=await import(pathToFileURL(join(homedir(),'.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs')));
     browser=await chromium.launch({channel:'chrome',headless:true});
     const layout=process.argv.includes('--document-layout');
-    for(const width of [1280,390])for(const theme of layout?['light','graphite']:['graphite']){
+    const fullWidth=process.argv.includes('--full-width');
+    for(const width of fullWidth?[1760,1280,390]:[1280,390])for(const theme of layout?['light','graphite']:['graphite']){
       const p=await browser.newPage({viewport:{width,height:900}});const errors=[];p.on('pageerror',e=>errors.push(e.message));
       await p.addInitScript(t=>sessionStorage.setItem('duebyte-session',t),token);
       await p.goto(url);await p.locator('[data-tab="bankDeposits"]').click({timeout:10000});
       const panel=p.locator('[data-screen="bankDeposits"]');
       const picker=(container,label)=>container.getByRole('button',{name:new RegExp('^'+label+' ')});
+      const edges=node=>node.evaluate(e=>{const r=e.getBoundingClientRect();return [r.left,r.right];});
+      async function compareEdges(nodes,reference){
+        const items=await nodes.all();assert(items.length);
+        for(const item of items){const actual=await edges(item);assert(actual.every((n,i)=>Math.abs(n-reference[i])<=1),JSON.stringify({width,actual,reference}));}
+      }
+      let sendEdges,searchEdges;
       async function selectValue(container,label,value){
         if(!layout)return container.getByRole('combobox',{name:label}).selectOption(value);
         await picker(container,label).click();await p.getByRole('option',{name:value,exact:true}).click();
@@ -82,6 +89,13 @@ try{
       }
       if(layout){
         if(await p.locator('html').getAttribute('data-theme')!==theme)await p.locator('#theme').click();
+        if(fullWidth){
+          await p.locator('[data-tab=send]').click();sendEdges=await edges(p.locator('#recipient'));
+          const panelEdges=await edges(p.locator('#payment').locator('..'));
+          await p.locator('[data-tab=activity]').click();searchEdges=await edges(p.locator('#activity-search'));
+          await p.locator('[data-tab=bankDeposits]').click();
+          await compareEdges(panel.locator('.wallet-bank-issuer,.wallet-bank-grid>section'),panelEdges);
+        }
         assert.equal(await p.getByRole('button',{name:'Borrow DUBYT',exact:true}).count(),0);
         assert.equal(await p.locator('nav [data-tab=bankDeposits]').count(),1);
         const cards=await panel.locator('.wallet-bank-grid>section').evaluateAll(a=>a.map(e=>e.getBoundingClientRect().toJSON()));
@@ -89,6 +103,7 @@ try{
         for(const method of ['SWIFT / IBAN','US ACH']){
           await selectValue(panel,'Payment method',method);
           const fields=await panel.locator('input[type=text]:visible').all();
+          if(fullWidth)await compareEdges(panel.locator('input[type=text]:visible,.theme-select:visible'),sendEdges);
           for(const field of fields){
             assert(await field.evaluate(e=>e.labels.length>0&&e.placeholder&&e.matches(':placeholder-shown')));
             await field.fill('1');assert(await field.evaluate(e=>!e.matches(':placeholder-shown')&&e.value==='1'));
@@ -144,9 +159,25 @@ try{
       }
       for(const [tab,label] of [['send','Payment currency'],['receive','Receiving currency'],['activity','Activity currency']]){
         await p.locator('[data-tab="'+tab+'"]').click();await selectValue(p,label,'DBUSD');
+        if(fullWidth&&tab!=='receive'){
+          const active=p.locator('[data-screen='+tab+']');
+          if(tab==='activity')await compareEdges(picker(active,label),await edges(active));
+          await compareEdges(active.locator(tab==='send'?'input[type=text]:visible,.theme-select:visible':'.wallet-bank-controls input:visible'),tab==='send'?sendEdges:searchEdges);
+          if(process.env.DUEBYTE_BANK_QA_EVIDENCE){
+            await p.locator('#screen-title').evaluate(e=>e.scrollIntoView({block:'start'}));
+            await p.screenshot({path:join(process.env.DUEBYTE_BANK_QA_EVIDENCE,tab+'-'+width+'-'+theme+'.png')});
+          }
+        }
         if(tab==='activity'){const buttons=p.getByRole('button',{name:'Open receipt'});assert.equal(await buttons.count(),3);for(let i=0;i<3;i++){
           await buttons.nth(i).click();const modal=p.locator('dialog[open]');await modal.getByRole('heading',{name:'Test transfer receipt'}).waitFor();
           await checkTable(modal,['Example ID','Issuing bank','Direction','Amount','Sender','Recipient','Network fee','Status']);
+          if(fullWidth&&i===0){
+            const colors=await modal.evaluate(d=>['th','td'].map(s=>{const c=getComputedStyle(d.querySelector(s));return [c.color,c.backgroundColor];}));
+            const lum=rgb=>rgb.match(/\d+/g).slice(0,3).map(Number).reduce((s,v,i)=>{const x=v/255;return s+[.2126,.7152,.0722][i]*(x<=.04045?x/12.92:((x+.055)/1.055)**2.4);},0);
+            const contrast=(a,b)=>(Math.max(lum(a),lum(b))+.05)/(Math.min(lum(a),lum(b))+.05);
+            assert(colors.every(([text,bg])=>contrast(text,bg)>=4.5),JSON.stringify(colors));
+            if(theme==='graphite'){const separation=contrast(colors[0][1],colors[1][1]);assert(separation>1.02&&separation<1.18);}
+          }
           if(process.env.DUEBYTE_BANK_QA_EVIDENCE&&i===0)await modal.screenshot({path:join(process.env.DUEBYTE_BANK_QA_EVIDENCE,'example-receipt-'+width+'-'+theme+'.png')});
           await modal.getByRole('button',{name:'Close',exact:true}).click();
         }}
@@ -157,8 +188,32 @@ try{
         const fonts=await p.locator('[data-asset=DUBYT] .address,[data-asset=DBUSD] .address').evaluateAll(a=>a.map(x=>[getComputedStyle(x).fontSize,getComputedStyle(x).fontFamily,x.textContent]));
         assert.equal(fonts.length,2);assert.deepEqual(fonts[1],fonts[0]);
       }
+      if(fullWidth){
+        const shapes=await p.locator('dialog').evaluateAll(ds=>ds.map(d=>{
+          const screen=d.closest('[data-screen]');if(screen)selectTab(screen.dataset.screen);
+          d.showModal();const s=getComputedStyle(d),h=getComputedStyle(d.querySelector('h2'));
+          const shape=[s.backgroundColor,s.borderRadius,s.paddingTop,d.getBoundingClientRect().width,h.fontSize,h.fontWeight];
+          d.close();return {id:d.id||'bank',shape};
+        }));
+        assert(shapes.length>=9);for(const {id,shape} of shapes)assert.deepEqual(shape,shapes[0].shape,id);
+      }
       assert.equal(await p.locator('body').evaluate(e=>e.scrollWidth<=innerWidth+1),true);
       assert.deepEqual(errors,[]);await p.close();
+    }
+    if(fullWidth){
+      for(const [file,id] of [['consumer.html','update-dialog'],['node-management.html','review']]){
+        const p=await browser.newPage({javaScriptEnabled:false,viewport:{width:390,height:800}});
+        await p.goto(pathToFileURL(join(trial,file)).href);
+        for(const theme of file==='consumer.html'?['dark','light']:['dark']){
+          const shape=await p.evaluate(({id,theme})=>{
+            document.documentElement.dataset.theme=theme;const d=document.getElementById(id);d.showModal();
+            const s=getComputedStyle(d),h=getComputedStyle(d.querySelector('h2'));
+            const result=[s.borderRadius,s.paddingLeft,h.fontSize,h.fontWeight,d.scrollWidth<=d.clientWidth];d.close();return result;
+          },{id,theme});
+          assert.deepEqual(shape,['8px','16px','18px','550',true],file+' '+theme);
+        }
+        await p.close();
+      }
     }
     if(layout){
       await api('/lock',{});await unlock(alice);

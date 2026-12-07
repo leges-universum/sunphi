@@ -1,5 +1,74 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DueByte · Node management</title>
-<style>:root{color-scheme:dark;font:16px system-ui;background:#0b0d10;color:#f0f2f4}*{box-sizing:border-box}body{max-width:1100px;margin:auto;padding:32px 20px}header{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #39404a;margin-bottom:32px}h1{font-size:26px}h2{font-size:22px}h3{font-size:18px}section,article,dialog{background:#171b21;border:1px solid #39404a;padding:24px;margin:20px 0}small{color:#ff9400}p{line-height:1.6;color:#b9c1cc}button,input{font:inherit;border:1px solid #626b76;border-radius:4px;padding:12px;margin:6px 8px 6px 0;background:#0b0d10;color:inherit;max-width:100%}button{cursor:pointer}button:disabled{opacity:.45;cursor:default}.primary{border-color:#ff9400}code,.address{overflow-wrap:anywhere;font:14px ui-monospace,monospace}dialog{margin:auto;width:min(640px,95vw);color:inherit}dialog::backdrop{background:#000b}[hidden]{display:none!important}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));gap:16px}.grid article{margin:0}#message{min-height:26px}a{color:#90bcff}</style>
+<style>:root{color-scheme:dark;font:16px system-ui;background:#0b0d10;color:#f0f2f4}*{box-sizing:border-box}body{max-width:1100px;margin:auto;padding:32px 20px}header{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #39404a;margin-bottom:32px}h1{font-size:26px}h2{font-size:22px}h3{font-size:18px}section,article,dialog{background:#171b21;border:1px solid #39404a;padding:24px;margin:20px 0}small{color:#ff9400}p{line-height:1.6;color:#b9c1cc}button,input{font:inherit;border:1px solid #626b76;border-radius:4px;padding:12px;margin:6px 8px 6px 0;background:#0b0d10;color:inherit;max-width:100%}button{cursor:pointer}button:disabled{opacity:.45;cursor:default}.primary{border-color:#ff9400}code,.address{overflow-wrap:anywhere;font:14px ui-monospace,monospace}dialog{margin:auto;width:min(640px,95vw);color:inherit}dialog::backdrop{background:#000b}[hidden]{display:none!important}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));gap:16px}.grid article{margin:0}#message{min-height:26px}a{color:#90bcff}</style><style>/* Shared by the Home wallet, update window and local node manager. */
+dialog {
+  --dialog-label: #30353d;
+  --dialog-value: #292e35;
+  --dialog-line: #41474f;
+}
+html:root body dialog,
+html:root body:not(.consumer) dialog[open],
+html:root body.consumer dialog#update-dialog {
+  box-sizing: border-box;
+  --home-dialog-width: min(624px, calc(100vw - 24px), 100%);
+  --home-dialog-height: calc(100dvh - 32px);
+  width: var(--home-dialog-width);
+  max-width: 100%;
+  max-height: var(--home-dialog-height);
+  margin: auto;
+  overflow: auto;
+  padding: clamp(16px, 3vw, 28px);
+  background: var(--home-dialog-surface, #2c3139);
+  color: var(--ink, #f0f2f4);
+  border: 1px solid var(--strong, #4a515b);
+  border-radius: 8px;
+  font: 400 14px/1.5 Inter, system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+html:root body dialog#activity-receipt {
+  width: var(--home-dialog-width);
+  max-height: var(--home-dialog-height);
+}
+html:root[data-theme=light] body dialog,
+html:root[data-theme=light] body.consumer dialog#update-dialog {
+  --dialog-label: var(--section);
+  --dialog-value: var(--surface);
+  --dialog-line: var(--border);
+  --home-dialog-surface: var(--surface);
+}
+html:root body dialog::backdrop,
+html:root body.consumer #update-dialog::backdrop {
+  background: #0009;
+  backdrop-filter: none;
+}
+html:root body:not(.consumer) dialog[open] h2,
+html:root body.consumer #update-dialog[open] h2 {
+  margin: 0 0 16px;
+  min-height: 0;
+  font-size: 18px;
+  font-weight: 550;
+  line-height: 1.4;
+  letter-spacing: normal;
+}
+html:root body:not(.consumer) dialog :is(.actions,.wallet-bank-actions) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+  margin: 16px 0 0;
+  padding: 16px 0 0;
+  border-top: 1px solid var(--dialog-line);
+}
+html:root body dialog button {
+  max-width: 100%;
+  min-height: 36px;
+  margin: 0;
+  padding: 7px 12px;
+  border-radius: 3px;
+  font-size: 13px;
+  line-height: 1.4;
+  white-space: normal;
+}
+</style>
 <style>select{font:inherit;color:inherit;background:#0b0d10;border:1px solid #626b76;padding:10px;max-width:100%}#message[aria-busy="true"]::before{content:'';display:inline-block;width:12px;height:12px;border:2px solid #39404a;border-top-color:#5acb92;border-radius:50%;margin-right:10px;animation:wait 1s linear infinite}@keyframes wait{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){#message[aria-busy="true"]::before{animation:none}}</style>
 <style>
 #storage-readings > div { padding-block:1rem; border-top:1px solid #39404a; }
@@ -16,7 +85,7 @@
 <section id="operator-section" hidden><h2>Operator registration</h2><p>Registration is optional. Copy your registration code from your DueByte operator account, review the node link here, then upload the signed consent to that account. This does not transfer keys or funds.</p><label>Server<br><select id="operator-node"></select></label><br><label>Registration code<br><textarea id="operator-code" rows="4" style="width:100%;font:14px ui-monospace,monospace;background:#0b0d10;color:inherit;border:1px solid #626b76;padding:12px"></textarea></label><br><label><input id="operator-legal" type="checkbox" checked> Accept automatic legal-review confirmations and withdrawals</label><br><label><input id="operator-revoke" type="checkbox"> Revoke this node’s registration consent</label><br><button id="operator-review">Review node link</button><a id="operator-download" hidden>Download signed consent</a><p id="operator-result" role="status"></p></section>
 <section><h2>Software updates</h2><p id="updates"></p><p id="job"></p><button id="check">Check for updates</button><button id="install" class="primary" hidden>Review update</button><label id="automatic-label" hidden><input id="automatic" type="checkbox"> Install verified Home updates automatically</label></section>
 <section id="storage-panel" hidden aria-labelledby="storage-heading"><details><summary id="storage-heading">Disk space</summary><div id="storage-readings"></div></details></section></main>
-<dialog id="review"><h2 id="review-title"></h2><p id="review-summary" class="address"></p><p id="review-note"></p><button id="confirm" class="primary">Confirm</button><button id="back">Back</button></dialog>
+<dialog id="review" aria-labelledby="review-title"><h2 id="review-title"></h2><p id="review-summary" class="address"></p><p id="review-note"></p><div class="actions"><button id="confirm" class="primary">Confirm</button><button id="back">Back</button></div></dialog>
 <script type="module">
 import {renderStorage,localDateTime} from "/storage-display.mjs";
 const $=id=>document.getElementById(id);let csrf=null,busy=false,confirmAction=null,current=null;const el=(tag,text)=>{const e=document.createElement(tag);e.textContent=text;return e;};

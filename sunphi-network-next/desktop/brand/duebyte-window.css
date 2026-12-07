@@ -119,3 +119,73 @@ html body #history-heading:focus{outline:none}
 html body.consumer .node-dashboard #details>summary{border-bottom:1px solid transparent}
 html body .verification-details{padding:12px 16px;border:1px solid var(--border)}
 @media(prefers-reduced-motion:reduce){html body details,html body details::details-content{transition:none}}
+
+/* Shared by the Home wallet, update window and local node manager. */
+dialog {
+  --dialog-label: #30353d;
+  --dialog-value: #292e35;
+  --dialog-line: #41474f;
+}
+html:root body dialog,
+html:root body:not(.consumer) dialog[open],
+html:root body.consumer dialog#update-dialog {
+  box-sizing: border-box;
+  --home-dialog-width: min(624px, calc(100vw - 24px), 100%);
+  --home-dialog-height: calc(100dvh - 32px);
+  width: var(--home-dialog-width);
+  max-width: 100%;
+  max-height: var(--home-dialog-height);
+  margin: auto;
+  overflow: auto;
+  padding: clamp(16px, 3vw, 28px);
+  background: var(--home-dialog-surface, #2c3139);
+  color: var(--ink, #f0f2f4);
+  border: 1px solid var(--strong, #4a515b);
+  border-radius: 8px;
+  font: 400 14px/1.5 Inter, system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+html:root body dialog#activity-receipt {
+  width: var(--home-dialog-width);
+  max-height: var(--home-dialog-height);
+}
+html:root[data-theme=light] body dialog,
+html:root[data-theme=light] body.consumer dialog#update-dialog {
+  --dialog-label: var(--section);
+  --dialog-value: var(--surface);
+  --dialog-line: var(--border);
+  --home-dialog-surface: var(--surface);
+}
+html:root body dialog::backdrop,
+html:root body.consumer #update-dialog::backdrop {
+  background: #0009;
+  backdrop-filter: none;
+}
+html:root body:not(.consumer) dialog[open] h2,
+html:root body.consumer #update-dialog[open] h2 {
+  margin: 0 0 16px;
+  min-height: 0;
+  font-size: 18px;
+  font-weight: 550;
+  line-height: 1.4;
+  letter-spacing: normal;
+}
+html:root body:not(.consumer) dialog :is(.actions,.wallet-bank-actions) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+  margin: 16px 0 0;
+  padding: 16px 0 0;
+  border-top: 1px solid var(--dialog-line);
+}
+html:root body dialog button {
+  max-width: 100%;
+  min-height: 36px;
+  margin: 0;
+  padding: 7px 12px;
+  border-radius: 3px;
+  font-size: 13px;
+  line-height: 1.4;
+  white-space: normal;
+}

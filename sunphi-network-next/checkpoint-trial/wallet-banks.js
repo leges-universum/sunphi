@@ -5,60 +5,46 @@
   const fmt=c=>(c/100).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
   const names=['Demo Bank 1','Demo Bank 2','Demo Bank 3'];
   const css=el('style');css.textContent=`
-    .wallet-bank-controls{display:grid;gap:12px;margin:12px 0 20px;max-width:38rem}
+    .wallet-bank-controls{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin:12px 0 20px}
+    .wallet-bank-controls>button{justify-self:start;max-width:100%;white-space:normal}
     .wallet-bank-controls label{display:grid;gap:6px}
     .wallet-bank-controls select,.wallet-bank-controls input{width:100%}
     .wallet-bank-controls input::placeholder{color:var(--muted);font-weight:400;opacity:1}
     .wallet-bank-actions{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
-    [data-screen=bankDeposits]{--bank-pad:clamp(16px,2vw,24px);max-width:72rem}
-    .wallet-bank-issuer,.wallet-bank-grid>section{border:1px solid var(--border);border-radius:4px;background:var(--surface)}
-    .wallet-bank-issuer{display:flex;flex-wrap:wrap;align-items:end;gap:12px 24px;margin:0 0 20px;padding:var(--bank-pad)}
-    .wallet-bank-issuer .bank-select-field{flex:1 1 17rem;max-width:32rem}
-    .wallet-bank-issuer a{margin-bottom:8px}
+    .wallet-bank-issuer,.wallet-bank-grid>section{padding:16px;border:1px solid var(--border);border-radius:4px;background:var(--surface)}
+    .wallet-bank-issuer{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin:0 0 16px}
+    .wallet-bank-issuer a{justify-self:start}
     .wallet-bank-issuer a,.wallet-bank-dialog a{color:var(--ink);text-decoration:underline;text-underline-offset:3px}
     .wallet-bank-issuer a:hover,.wallet-bank-dialog a:hover{color:var(--accent)}
     .wallet-bank-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
-    .wallet-bank-grid>section{display:grid;grid-template-columns:minmax(13rem,28%) minmax(0,1fr);padding:0;margin:0}
-    html:root body:not(.consumer) .wallet-bank-grid>section>h2{padding:var(--bank-pad);margin:0;border-inline-end:1px solid var(--border);background:var(--section);font-size:15px;line-height:1.45;font-weight:550}
+    .wallet-bank-grid>section{margin:0}
+    html:root body:not(.consumer) .wallet-bank-grid>section>h2{margin:0 0 12px;font-weight:550}
     [data-screen=bankDeposits],dialog.wallet-bank-dialog{font-weight:400}
     html:root body [data-screen=bankDeposits] :is(label,input,button),html:root body .wallet-bank-dialog :is(label,input,button,a){font-weight:400}
-    html:root body .wallet-bank-dialog>h2{margin:0;font-size:18px;font-weight:550;line-height:1.4}
-    .wallet-bank-grid .wallet-bank-controls{padding:var(--bank-pad);margin:0;max-width:none;min-width:0}
-    .wallet-bank-grid .wallet-bank-controls>button{justify-self:start;max-width:100%;white-space:normal}
+    .wallet-bank-grid .wallet-bank-controls{margin:0}
     .wallet-bank-grid .wallet-bank-controls>p{margin:0}
-    .wallet-bank-grid .bank-account-fields{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:18px;align-items:start}
-    .bank-account-fields>:is(p,.bank-select-field,button){grid-column:1/-1}
     .bank-select-field{display:grid;gap:6px;min-width:0}
     .bank-select-field .theme-select,.wallet-bank-grid label>input{margin:0}
     .wallet-bank-grid label[hidden]{display:none}
-    @media(max-width:700px){
-      .wallet-bank-grid>section,.wallet-bank-grid .bank-account-fields{grid-template-columns:minmax(0,1fr)}
-      html:root body:not(.consumer) .wallet-bank-grid>section>h2{border-inline-end:0;border-bottom:1px solid var(--border)}
-    }
-    dialog.wallet-bank-dialog{width:min(48rem,calc(100vw - 24px));max-width:calc(100vw - 24px);max-height:88vh;overflow:auto}
-    .wallet-bank-dialog::backdrop{background:#000a}
     .wallet-bank-dialog .bank-document{width:100%;table-layout:fixed;border-collapse:collapse;margin:16px 0;color:var(--ink);font-size:13px;line-height:1.5}
-    .bank-document th,.bank-document td{padding:10px 12px;border:1px solid var(--border);vertical-align:top;text-align:left;overflow-wrap:anywhere}
-    .bank-document th{width:36%;background:var(--section);color:var(--muted);font-weight:400}
-    .bank-document td{background:var(--surface);font-weight:400}
+    .bank-document th,.bank-document td{padding:10px 12px;border:1px solid var(--dialog-line);vertical-align:top;text-align:left;overflow-wrap:anywhere}
+    .bank-document th{width:36%;background:var(--dialog-label);color:var(--muted);font-weight:400}
+    .bank-document td{background:var(--dialog-value);font-weight:400}
     .bank-document .document-amount{text-align:right;font-variant-numeric:tabular-nums}
     .bank-document .document-total{font-weight:600}
     .bank-document .document-id{font-family:ui-monospace,Consolas,monospace;font-size:.92em}
-    .wallet-bank-dialog .wallet-bank-controls{max-width:none}
     .wallet-bank-dialog .wallet-bank-controls:empty,.wallet-bank-dialog [role=status]:empty{display:none}
     .wallet-bank-dialog label.bank-consent{display:flex;align-items:center;gap:10px}
     .wallet-bank-dialog label.bank-consent input[type=checkbox]{width:18px;height:18px;min-height:0;flex:none;margin:0}
-    .wallet-bank-dialog .wallet-bank-actions{border-top:1px solid var(--border);padding-top:16px;margin-top:16px}
     @media(max-width:540px){
-      html:root body:not(.consumer) dialog.wallet-bank-dialog{padding:16px}
-      .wallet-bank-dialog .bank-document{display:block;font-size:12px;border:1px solid var(--border)}
+      .wallet-bank-dialog .bank-document{display:block;font-size:12px;border:1px solid var(--dialog-line)}
       .bank-document tbody{display:block}
       .bank-document tr{display:grid;grid-template-columns:minmax(7.5rem,36%) minmax(0,1fr)}
-      .bank-document tr+tr{border-top:1px solid var(--border)}
+      .bank-document tr+tr{border-top:1px solid var(--dialog-line)}
       .bank-document th,.bank-document td{width:auto;min-width:0;padding:7px 8px;border:0}
-      .bank-document tr:not(.document-wide) th{border-right:1px solid var(--border)}
+      .bank-document tr:not(.document-wide) th{border-right:1px solid var(--dialog-line)}
       .bank-document .document-wide{grid-template-columns:minmax(0,1fr)}
-      .bank-document .document-wide th{padding-bottom:0;background:var(--surface)}
+      .bank-document .document-wide th{padding-bottom:0;background:var(--dialog-value)}
       .bank-document .document-wide td{padding-top:3px}
     }
   `;
@@ -109,7 +95,7 @@
   const deposit=card('Deposit USD');deposit.append(el('p','Enter an amount to preview a demo invoice. No funds are collected.','hint'));
   const funding=field(deposit,'Amount · USD',input('text','0.00'));funding.inputMode='decimal';
   button(deposit,'Review deposit invoice',()=>review('invoice',funding));
-  const account=card('My USD payout account');account.classList.add('bank-account-fields');
+  const account=card('My USD payout account');
   const accountHint=el('p',null,'hint');account.append(accountHint);
   const holder=field(account,'Account holder',input('text','Name on the account')),bankName=field(account,'Receiving bank',input('text','Bank name')),rail=field(account,'Payment method',select(['US ACH','SWIFT / IBAN']));
   const routing=field(account,'Routing number',input('text','9 digits')),number=field(account,'Account number',input('text','Include leading zeros')),iban=field(account,'IBAN',input('text','IBAN with country code')),bic=field(account,'BIC / SWIFT',input('text','8 or 11 characters'));
@@ -121,11 +107,11 @@
     const wrap=el('div',null,'wallet-bank-controls'),s=field(wrap,title,select(['DUBYT','DBUSD']));currency[name]=s;
     const native=name==='send'?$('payment'):name==='receive'?$('receive-address').closest('section'):$('wallet-activity');
     if(name==='activity')$('history-heading').closest('section').classList.add('native-payments');
-    (name==='activity'?screen(name).firstElementChild:native).before(wrap);const area=el('section');area.hidden=true;wrap.after(area);
+    (name==='activity'?screen(name).firstElementChild:native).before(wrap);const area=el(name==='send'?'div':'section');area.hidden=true;wrap.after(area);
     s.onchange=()=>{invalidate();const dbusd=s.value==='DBUSD';screen(name).dataset.currency=s.value;if(name!=='activity')native.hidden=dbusd;area.hidden=!dbusd;if(dbusd)void refresh();};
     return area;
   }
-  const send=assetSelector('send','Payment currency');send.append(el('h2','Send DBUSD'));const sf=el('div',null,'wallet-bank-controls');send.append(sf);bankSelector(sf);
+  const send=assetSelector('send','Payment currency');const sf=el('div',null,'wallet-bank-controls');send.append(sf);bankSelector(sf);
   const to=field(sf,'Recipient public address',input('text','DueByte wallet address')),payment=field(sf,'Amount · DBUSD',input('text','0.00')),quote=el('p',null,'hint');payment.inputMode='decimal';sf.append(quote);button(sf,'Review payment',()=>review('send',payment));
   const receive=assetSelector('receive','Receiving currency');receive.append(el('h2','Receive DBUSD'),el('p','Your DueByte receiving address. DBUSD transfers will be available when an issuing bank connects.'));const address=el('p',null,'address');receive.append(address);button(receive,'Copy address',()=>navigator.clipboard.writeText(address.textContent));
   const activity=assetSelector('activity','Activity currency');activity.append(el('h2','Wallet activity'));
