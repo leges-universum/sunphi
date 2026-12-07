@@ -182,7 +182,29 @@ const server=createServer(async(req,res)=>{try{assert.equal(req.headers.host,`12
  if(req.url.startsWith('/wallet-bank/')){
    assert(wallet&&owner&&q.owner===owner,'Open the selected wallet first.');
    bankAccounts??=openWalletBanks(join(home,'simulated-bank-accounts'),config.chainId);
-   const result=await bankAccounts.dispatch(req.url.slice('/wallet-bank/'.length),q,{
+   const route=req.url.slice('/wallet-bank/'.length);
+   const boardUrl=connection.exchangeBoardUrl||process.env.DUEBYTE_EXCHANGE_BOARD_URL;
+   let verifiedState;
+   if(['exchange-enable','exchange-terms','board-offer','board-publish-rate','board-withdraw'].includes(route)){
+     const active=wallet;
+     const fresh=await active.view();
+     assert(active===wallet&&active.key.publicKey===owner&&admittedEpoch===sessionEpoch&&!sessionDrain.pending,'Wallet session changed.');
+     verifiedState=fresh.state;
+   }else if(checkedAt&&!error&&Date.now()-checkedAt<60000){
+     verifiedState=view?.state;
+   }
+   const result=await bankAccounts.dispatch(route,q,{
+     verifiedState,boardAvailable:!!boardUrl,
+     boardCall:async(kind,data,nonce)=>{
+       const url=new URL(boardUrl);
+       assert(!url.username&&!url.password&&(url.protocol==='https:'||(url.protocol==='http:'&&url.hostname==='127.0.0.1')),'Invalid shared board endpoint.');
+       assert(typeof nonce==='string'&&nonce.length===36,'Board request reference required.');
+       const b={domain:'DUEBYTE_EXCHANGE_INDICATION_V1',scope:hash(config),owner,at:Date.now(),nonce,kind,data};
+       const response=await fetch(url,{method:'POST',redirect:'error',signal:AbortSignal.timeout(30000),
+         headers:{'content-type':'application/json'},body:JSON.stringify({body:b,signature:sign(b,wallet.key.privateKey)})});
+       const chunks=[];let size=0;for await(const chunk of response.body){size+=chunk.length;assert(size<=131072,'Board response too large.');chunks.push(chunk);}
+       const result=JSON.parse(Buffer.concat(chunks));assert(response.ok,result.error||'Board unavailable.');return result;
+     },
      owner,validateAddress:bankWalletAddress,unlock:password=>store.openVault(store.vault(activeId),password),
      origin:'http://127.0.0.1:'+port
    });

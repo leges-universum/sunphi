@@ -12,6 +12,7 @@ const profile=JSON.parse(readFileSync(join(root,'connection-profile.json')));
 const port=Number(process.argv[3]),url='http://127.0.0.1:'+port,dead='http://127.0.0.1:1';
 const password=randomBytes(24).toString('hex'),token=randomBytes(32).toString('hex');
 let child,browser;
+const exchangeCandidate=process.argv.includes('--server-exchange');
 async function start(){
   child=fork(join(trial,'wallet-server.mjs'),[dir,String(port),hash(profile.policy)],{execPath:process.execPath,execArgv:[],stdio:['ignore','ignore','inherit','ipc']});
   await new Promise((ok,fail)=>{child.once('exit',c=>fail(Error('Wallet server exited '+c)));child.on('message',m=>{if(m.ready)ok();});});
@@ -30,7 +31,12 @@ try{
   await start();const unlock=w=>api('/unlock',{walletId:w.id,password});await unlock(alice);
   let issuer='Demo Bank 1',owner=alice.owner;const action=(name,q={},ok=true)=>api('/wallet-bank/'+name,{issuer,owner,...q},ok);
   const state=()=>action('state'),first=await state();assert.deepEqual(first.banks,['Demo Bank 1','Demo Bank 2','Demo Bank 3']);
-  let ref=randomUUID(),invoice={ref,cents:1000,password,accepted:true,offer:first.offer.sha256};
+  let ref=randomUUID(),invoice={ref,cents:exchangeCandidate?100000:1000,password,accepted:true,offer:first.offer.sha256};
+  if(exchangeCandidate){
+    assert.deepEqual(first.exchanges,[]);await action('invoice',{...invoice,cents:99999},false);
+    const {qualify}=await import('./qualify-shared-exchange-166.mjs');
+    await qualify({root,dir,profile,alice,bob,password,api,port,url,token,start,stop});
+  }
   await action('invoice',{...invoice,accepted:false},false);await action('invoice',{...invoice,password:'invalid'},false);
   await action('invoice',invoice);await action('invoice',invoice);await action('credit',{ref},false);
   assert.match((await action('invoice-pdf',{ref})).toString('latin1'),/Demo Bank 1/);
@@ -47,7 +53,7 @@ try{
   issuer='Demo Bank 1';await api('/lock',{});owner=bob.owner;await unlock(bob);assert.equal((await state()).documents.length,0);
   await action('receipt',{ref:invoice.ref,kind:'invoice'},false);
   const account=await action('account',{account:{holder:'Example Holder',bank:'Example Bank',rail:'US_ACH',currency:'USD',routing:'021000021',number:'0001234567'}});
-  ref=randomUUID();await action('redeem',{ref,cents:80,accepted:true,offer:first.offer.sha256,version:account.version,password});
+  ref=randomUUID();await action('redeem',{ref,cents:exchangeCandidate?50000:80,accepted:true,offer:first.offer.sha256,version:account.version,password});
   assert.equal((await action('application',{ref})).account.number,'0001234567');
   assert.match((await action('redemption-pdf',{ref})).subarray(0,8).toString(),/^%PDF-/);
   await stop();await start();await unlock(bob);
@@ -130,7 +136,7 @@ try{
         assert.match(await issuerSelect.textContent(),/Demo Bank 2/);
       }else await selectValue(panel,'Issuing bank','Demo Bank 2');
       await panel.getByRole('link',{name:layout?'Read the public offer of Demo Bank 2':'Read the bank’s public offer'}).evaluate(e=>e.href.endsWith('/2')||Promise.reject(Error(e.href)));
-      await panel.getByLabel('Amount · DBUSD',{exact:true}).fill('1.23');
+      await panel.getByLabel('Amount · DBUSD',{exact:true}).fill(exchangeCandidate?'501.23':'1.23');
       await panel.getByRole('button',{name:'Review redemption application'}).click();
       const application=p.locator('dialog[open]');
       await application.getByText('Local draft · Not submitted to a bank').waitFor();
@@ -140,7 +146,7 @@ try{
       assert.equal(await application.getByRole('button',{name:/submit|send to bank/i}).count(),0);
       await application.getByRole('button',{name:'Close',exact:true}).click();
       if(width===1280||layout){
-        await panel.getByLabel('Amount · USD',{exact:true}).fill('3.00');
+        await panel.getByLabel('Amount · USD',{exact:true}).fill(exchangeCandidate?'1003.00':'3.00');
         await panel.getByRole('button',{name:'Review deposit invoice'}).click();
         const modal=p.locator('dialog[open]');await checkTable(modal,['Issuing bank','Amount','Wallet','Status']);
         if(layout&&process.env.DUEBYTE_BANK_QA_EVIDENCE)await modal.screenshot({path:join(process.env.DUEBYTE_BANK_QA_EVIDENCE,'invoice-'+width+'-'+theme+'.png')});
@@ -159,6 +165,17 @@ try{
       }
       for(const [tab,label] of [['send','Payment currency'],['receive','Receiving currency'],['activity','Activity currency']]){
         await p.locator('[data-tab="'+tab+'"]').click();await selectValue(p,label,'DBUSD');
+        if(tab==='receive'&&process.argv.includes('--address-layout')){
+          await p.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async value=>{window.copiedAddress=value;}}}));
+          const row=p.locator('.bank-receive-row');
+          assert.equal(await row.locator('.address').innerText(),bob.owner);
+          await row.getByRole('button',{name:'Copy address'}).click();
+          assert.equal(await p.evaluate(()=>window.copiedAddress),bob.owner);
+          await p.evaluate(()=>{window.copiedAddress=null;});
+          const boxes=await row.evaluate(e=>Array.from(e.children,c=>{const r=c.getBoundingClientRect();return [r.left,r.right,r.top+r.height/2];}));
+          assert(boxes.every(([left,right])=>left>=0&&right<=width));
+          if(width>=1280)assert(Math.max(...boxes.map(b=>b[2]))-Math.min(...boxes.map(b=>b[2]))<=2,JSON.stringify(boxes));
+        }
         if(fullWidth&&tab!=='receive'){
           const active=p.locator('[data-screen='+tab+']');
           if(tab==='activity')await compareEdges(picker(active,label),await edges(active));
@@ -184,6 +201,10 @@ try{
       }
       await p.locator('[data-tab="overview"]').click();await p.locator('[data-asset=DBUSD]').waitFor();
       assert.equal(await p.locator('[data-asset=DUBYT] + [data-asset=DBUSD]').count(),1);
+      if(process.argv.includes('--address-layout')){
+        await p.getByRole('button',{name:'Copy DBUSD public address'}).click();
+        assert.equal(await p.evaluate(()=>window.copiedAddress),bob.owner);
+      }
       if(layout){
         const fonts=await p.locator('[data-asset=DUBYT] .address,[data-asset=DBUSD] .address').evaluateAll(a=>a.map(x=>[getComputedStyle(x).fontSize,getComputedStyle(x).fontFamily,x.textContent]));
         assert.equal(fonts.length,2);assert.deepEqual(fonts[1],fonts[0]);
@@ -219,8 +240,8 @@ try{
       await api('/lock',{});await unlock(alice);
       const p=await browser.newPage();await p.addInitScript(t=>sessionStorage.setItem('duebyte-session',t),token);
       await p.goto(url);await p.locator('[data-tab=bankDeposits]').click();
-      const bank=p.locator('[data-screen=bankDeposits]');await bank.getByText('You can preview an application now. Save a payout account before signing.').waitFor();
-      await bank.getByLabel('Amount · DBUSD',{exact:true}).fill('22.00');await bank.getByRole('button',{name:'Review redemption application'}).click();
+      const bank=p.locator('[data-screen=bankDeposits]');await bank.getByText(exchangeCandidate?'Minimum direct redemption · 500.00 DBUSD. Save a payout account before signing.':'You can preview an application now. Save a payout account before signing.').waitFor();
+      await bank.getByLabel('Amount · DBUSD',{exact:true}).fill(exchangeCandidate?'522.00':'22.00');await bank.getByRole('button',{name:'Review redemption application'}).click();
       const d=p.getByRole('dialog',{name:'DBUSD redemption application'});await d.getByRole('rowheader',{name:'USD payout account'}).waitFor();
       await d.getByRole('button',{name:'Set payout account'}).click();assert(await bank.getByLabel('Account holder').evaluate(e=>document.activeElement===e));
       await p.close();
