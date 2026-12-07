@@ -1,3 +1,6 @@
+import {walletAddress as bankWalletAddress} from './indexed-wallet-payment.mjs';
+import {banks,bankTerms,openWalletBanks} from '../../bank-demo/sunphi-network-next/checkpoint-trial/bank-deposits/wallet-banks.mjs';
+let bankAccounts;
 import {hasPendingSignerChange,requestSignerChange,recoverSignerChange} from './indexed-home-rotation.mjs';
 import {registerFundedSigner} from '../research/pq-migration/funded-wallet-enrollment.mjs';
 import walletHandover from '../research/pq-migration/public-key-handover.json' with {type:'json'};
@@ -137,6 +140,14 @@ async function refresh(){if(working||sessionDrain.pending||paymentLane.pending)r
 const withHostResources=createWalletResourceView();
 function status(){if(wallet&&view&&!ruleReviewSessions.has(wallet))ruleReviewSessions.set(wallet,new WalletRuleReviews(wallet));if(view&&(presentation?.source!==view||presentation?.owner!==owner))presentation={source:view,owner,value:summarize(view),nodes:owner?walletNodeOverview(view.state,owner):null};return {preparationFeedback:wallet&&view?ruleReviewSessions.get(wallet).preparationFeedback(view.state):null,nodeActivity,recovery:recoveryPresentation(recoveryProgress),trialOnly:true,network:config.chainId,locked:!wallet,hasVault:store.list().length>0,wallets:store.list(),selectedWallet:store.selected()?.id??null,activeWallet:activeId,signingCredential:wallet?.key?.credential?{algorithm:wallet.key.credential.algorithm,generation:wallet.key.credential.generation}:null,owner,working,paymentPending:paymentLane.pending,checkedAt,error,paymentNotice,height:verifiedHeight,unitScale:view?String(unitScale(view.state)):null,balance:view&&owner?{...balances(view.state,owner),display:displayAmounts(balances(view.state,owner),String(unitScale(view.state)))}:null,analytics:presentation?.value??null,nodesSnapshot:wallet&&owner&&view&&presentation?.owner===owner?withHostResources(presentation.nodes):null,payments:records(),validatorEnrollments:collateral?.wallet===wallet&&wallet?collateral.enrollment.records().map(r=>collateral.enrollment.present(r,view?.state)):[],collateralRequests:collateral?.wallet===wallet?collateral.rows().map(r=>collateral.present(r)):[],indexedHistory:indexedHistory(),rewards:rewardStatus,sunphi:activeId?{...sunphi.view(activeId,view?spendPolicy(view.state,owner):null),requests:approval?.rows()??[],message:approvalError}:null,corporateAccount:wallet&&view?.state.companyRegistry?{decision:view.state.companyRegistry.decision,registrarKey:view.state.companyRegistry.key,registrarId:view.state.companyRegistry.institution,mandate:view.state.companyMandates?.[owner]??null,accountDecision:view.state.companyRegistry.accounts[owner]?.decision??null}:null,features:{corporateRegistry:!!view?.state.companyRegistry,twoWayExchange:!!config.exchangeLab,...(config.exchangeLab?.policy.reserve?.nativeOnly?{nativeSeriesOnly:true}:{}),...(config.exchangeLab?.policy.reserve?.settlement?{settlementAsset:config.exchangeLab.policy.reserve.settlement}:{}),sunphiNotifications:true,sunphiApproval:!!view&&protectionEnabled(view.state),delayedPayments:!!view&&delayedPaymentsEnabled(view.state),spendProtection:!!view&&protectionEnabled(view.state)},paymentTariff:view?paymentTariffStatus(view.state.money):null,networkTime:view?.state.money.time??null};}
 const server=createServer(async(req,res)=>{try{assert.equal(req.headers.host,`127.0.0.1:${port}`,'host');res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+
+ if(req.method==='GET'&&req.url==='/wallet-banks.js'){
+   res.setHeader('Content-Type','text/javascript');res.end(readFileSync(join(import.meta.dirname,'wallet-banks.js')));return;
+ }
+ const offerRoute=/^\/wallet-bank\/offer\/([1-3])$/.exec(req.url);
+ if(req.method==='GET'&&offerRoute){
+   res.setHeader('Content-Type','text/plain; charset=utf-8');res.end(bankTerms(banks[Number(offerRoute[1])-1]).text);return;
+ }
  if(req.method==='GET'&&req.url==='/activity-plots.js'){res.setHeader('Content-Type','text/javascript');res.end(readFileSync(join(import.meta.dirname,'activity-plots.js')));return;}
  if(req.method==='GET'&&req.url==='/'){res.setHeader('Content-Type','text/html; charset=utf-8');res.end(readFileSync(join(import.meta.dirname,'wallet.html'),'utf8'));return;}
  if(req.method==='GET'&&req.url.startsWith('/brand/')){const name=req.url.slice(7);assert(['sunphi-windows.png','sunphi-mark.svg','sunphi-mark-light.svg','duebyte-window.css','duebyte-app.png','duebyte-brand.css','duebyte-coin.css','duebyte-coin-v1.png','duebyte-coin-v2.png','duebyte-coin-back-v1.png','duebyte-coin-relief-front.svg','duebyte-coin-relief-back.svg','duebyte-coin-light-front.png','duebyte-coin-light-back.png','duebyte-light-v1.png','duebyte-dark-v1.png','duebyte-wordmark-dark-20261103.png','duebyte-wordmark-light-20261103.png','inter.woff2'].includes(name));res.setHeader('Content-Type',name.endsWith('.css')?'text/css':name.endsWith('.png')?'image/png':name.endsWith('.svg')?'image/svg+xml':'font/woff2');res.end(readFileSync(join(import.meta.dirname,'../desktop/brand',name)));return;}
@@ -167,6 +178,18 @@ const server=createServer(async(req,res)=>{try{assert.equal(req.headers.host,`12
  assert(Date.now()>=updateDrainUntil,'The node is installing an update. Please reopen the wallet after it restarts.');
  if(wallet && token !== sessionToken) throw new Error('Wallet is open in another session. Lock it there first.');
  if(!wallet)assert(['/status','/unlock','/create','/restore','/select-wallet','/lock'].includes(req.url),'unlock your wallet first');
+
+ if(req.url.startsWith('/wallet-bank/')){
+   assert(wallet&&owner&&q.owner===owner,'Open the selected wallet first.');
+   bankAccounts??=openWalletBanks(join(home,'simulated-bank-accounts'),config.chainId);
+   const result=await bankAccounts.dispatch(req.url.slice('/wallet-bank/'.length),q,{
+     owner,validateAddress:bankWalletAddress,unlock:password=>store.openVault(store.vault(activeId),password),
+     origin:'http://127.0.0.1:'+port
+   });
+   assert.equal(admittedEpoch,sessionEpoch,'Wallet session changed.');
+   res.setHeader('Content-Type',Buffer.isBuffer(result)?'application/pdf':'application/json');
+   res.end(Buffer.isBuffer(result)?result:JSON.stringify(result));return;
+ }
  if(req.url==='/nodes/vote-access'){
   exact(q,[]);const active=wallet,current=view;
   assert(active&&current?.certificate,'Waiting for a verified wallet view.');
@@ -729,5 +752,5 @@ const server=createServer(async(req,res)=>{try{assert.equal(req.headers.host,`12
  }catch(e){res.writeHead(400,{'Content-Type':'application/json'});res.end(JSON.stringify({error:e.message,...(e instanceof WalletPreparationError?{paymentOutcome:e.paymentOutcome,code:e.code}:{})}));}});
 server.requestTimeout=15000;server.listen(port,'127.0.0.1',()=>{console.log(`DueByte wallet: http://127.0.0.1:${port}`);process.send?.({ready:port});publishRewards();void refresh();});const timer=setInterval(()=>void refresh(),5000);
 const sellerTimer=setInterval(()=>void seller?.tick(),2000);
-process.on('SIGTERM',()=>{seller?.close();clearInterval(sellerTimer);clearInterval(timer);server.close(()=>{wallet?.close();store.close();client.close();process.exit(0);});});
+process.on('SIGTERM',()=>{seller?.close();clearInterval(sellerTimer);clearInterval(timer);server.close(()=>{bankAccounts?.close();wallet?.close();store.close();client.close();process.exit(0);});});
 import {readWalletProfile} from './wallet-profile.mjs';
