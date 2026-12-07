@@ -1,0 +1,175 @@
+import assert from 'node:assert/strict';
+import {mkdtempSync,writeFileSync,readFileSync,rmSync,existsSync} from 'node:fs';
+import {join,resolve} from 'node:path';
+import {tmpdir,homedir} from 'node:os';
+import {randomBytes,randomUUID} from 'node:crypto';
+import {fork} from 'node:child_process';
+import {pathToFileURL} from 'node:url';
+const root=resolve(process.argv[2]),trial=join(root,'sunphi-network-next/checkpoint-trial');
+const mod=f=>import(pathToFileURL(join(trial,f)));
+const {WalletStore}=await mod('wallet-store.mjs'),{hash}=await mod('crypto.mjs'),dir=mkdtempSync(join(tmpdir(),'home-bank-qa-'));
+const profile=JSON.parse(readFileSync(join(root,'connection-profile.json')));
+const port=Number(process.argv[3]),url='http://127.0.0.1:'+port,dead='http://127.0.0.1:1';
+const password=randomBytes(24).toString('hex'),token=randomBytes(32).toString('hex');
+let child,browser;
+async function start(){
+  child=fork(join(trial,'wallet-server.mjs'),[dir,String(port),hash(profile.policy)],{execPath:process.execPath,execArgv:[],stdio:['ignore','ignore','inherit','ipc']});
+  await new Promise((ok,fail)=>{child.once('exit',c=>fail(Error('Wallet server exited '+c)));child.on('message',m=>{if(m.ready)ok();});});
+}
+async function stop(){if(!child)return;const end=new Promise(ok=>child.once('exit',ok));child.kill();await end;child=null;}
+async function api(route,q,expected=true){
+  const r=await fetch(url+route,{method:'POST',headers:{origin:url,'x-duebyte-token':token,'content-type':'application/json'},body:JSON.stringify(q)});
+  if(!expected){assert(!r.ok);return;}
+  if(!r.ok)throw Error(route+' '+await r.text());
+  return r.headers.get('content-type').includes('pdf')?Buffer.from(await r.arrayBuffer()):r.json();
+}
+try{
+  for(const [key,value] of Object.entries({'app-config':profile.config,genesis:profile.genesis,'trust-policy':profile.policy,connections:{rpc:dead,workers:{}},checkpoint:{}}))writeFileSync(join(dir,key+'.json'),JSON.stringify(value));
+  const store=new WalletStore(dir,profile.config.chainId);
+  const alice=store.get(store.create(password,'QA payer').id),bob=store.get(store.create(password,'QA recipient').id);store.close();
+  await start();const unlock=w=>api('/unlock',{walletId:w.id,password});await unlock(alice);
+  let issuer='Demo Bank 1',owner=alice.owner;const action=(name,q={},ok=true)=>api('/wallet-bank/'+name,{issuer,owner,...q},ok);
+  const state=()=>action('state'),first=await state();assert.deepEqual(first.banks,['Demo Bank 1','Demo Bank 2','Demo Bank 3']);
+  let ref=randomUUID(),invoice={ref,cents:1000,password,accepted:true,offer:first.offer.sha256};
+  await action('invoice',{...invoice,accepted:false},false);await action('invoice',{...invoice,password:'invalid'},false);
+  await action('invoice',invoice);await action('invoice',invoice);await action('credit',{ref},false);
+  assert.match((await action('invoice-pdf',{ref})).toString('latin1'),/Demo Bank 1/);
+  const transfer={ref:randomUUID(),recipient:bob.owner,cents:200};
+  const preview=await action('payment-preview',transfer);assert.equal(preview.available,0);assert.equal(preview.canBroadcast,false);
+  await action('payment-preview',{...transfer,recipient:'invalid'},false);await action('send',transfer,false);
+  for(const row of first.history){assert(row.example);assert.deepEqual(await action('receipt',row),row);}
+  assert.equal(first.history.length,3);assert.equal((await state()).documents.length,1);
+  for(const bank of first.banks.slice(1)){
+    issuer=bank;const s=await state();assert.equal(s.documents.length,0);
+    await action('invoice',{...invoice,ref:randomUUID(),offer:s.offer.sha256});
+    assert.equal((await state()).documents.length,1);
+  }
+  issuer='Demo Bank 1';await api('/lock',{});owner=bob.owner;await unlock(bob);assert.equal((await state()).documents.length,0);
+  await action('receipt',{ref:invoice.ref,kind:'invoice'},false);
+  const account=await action('account',{account:{holder:'Example Holder',bank:'Example Bank',rail:'US_ACH',currency:'USD',routing:'021000021',number:'0001234567'}});
+  ref=randomUUID();await action('redeem',{ref,cents:80,accepted:true,offer:first.offer.sha256,version:account.version,password});
+  assert.equal((await action('application',{ref})).account.number,'0001234567');
+  assert.match((await action('redemption-pdf',{ref})).subarray(0,8).toString(),/^%PDF-/);
+  await stop();await start();await unlock(bob);
+  assert.equal((await state()).documents.filter(e=>e.ref===ref&&e.kind==='redeem').length,1);
+  assert.equal((await action('receipt',{ref,kind:'redeem'})).packet.body.submitted,false);
+  assert.deepEqual((await state()).history,first.history);
+  if(process.argv.includes('--browser')){
+    const {chromium}=await import(pathToFileURL(join(homedir(),'.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs')));
+    browser=await chromium.launch({channel:'chrome',headless:true});
+    const layout=process.argv.includes('--document-layout');
+    for(const width of [1280,390])for(const theme of layout?['light','graphite']:['graphite']){
+      const p=await browser.newPage({viewport:{width,height:900}});const errors=[];p.on('pageerror',e=>errors.push(e.message));
+      await p.addInitScript(t=>sessionStorage.setItem('duebyte-session',t),token);
+      await p.goto(url);await p.locator('[data-tab="bankDeposits"]').click({timeout:10000});
+      const panel=p.locator('[data-screen="bankDeposits"]');
+      const picker=(container,label)=>container.getByRole('button',{name:new RegExp('^'+label+' ')});
+      async function selectValue(container,label,value){
+        if(!layout)return container.getByRole('combobox',{name:label}).selectOption(value);
+        await picker(container,label).click();await p.getByRole('option',{name:value,exact:true}).click();
+      }
+      async function checkTable(d,labels){
+        if(!layout)return;
+        const table=d.getByRole('table');
+        for(const label of labels)await table.getByRole('rowheader',{name:label,exact:true}).waitFor();
+        assert(await table.evaluate(t=>t.rows.length>0&&Array.from(t.rows).every(r=>r.cells.length===2&&r.cells[0].scope==='row')));
+        const wrapped=await table.locator('th,td').evaluateAll(cells=>cells.filter(c=>{
+          const range=document.createRange();range.selectNodeContents(c);
+          return new Set([...range.getClientRects()].map(r=>Math.round(r.top))).size>1;
+        }).map(c=>c.textContent));
+        assert.deepEqual(wrapped,[],'Document fields should fit on one line at the tested width.');
+        assert(await d.evaluate(e=>e.scrollWidth<=e.clientWidth+1));
+      }
+      if(layout){
+        if(await p.locator('html').getAttribute('data-theme')!==theme)await p.locator('#theme').click();
+        assert.equal(await p.getByRole('button',{name:'Borrow DUBYT',exact:true}).count(),0);
+        assert.equal(await p.locator('nav [data-tab=bankDeposits]').count(),1);
+        const cards=await panel.locator('.wallet-bank-grid>section').evaluateAll(a=>a.map(e=>e.getBoundingClientRect().toJSON()));
+        assert.equal(cards.length,4);assert(cards.every((r,i)=>!i||(r.x===cards[0].x&&r.y>cards[i-1].bottom)));
+        for(const method of ['SWIFT / IBAN','US ACH']){
+          await selectValue(panel,'Payment method',method);
+          const fields=await panel.locator('input[type=text]:visible').all();
+          for(const field of fields){
+            assert(await field.evaluate(e=>e.labels.length>0&&e.placeholder&&e.matches(':placeholder-shown')));
+            await field.fill('1');assert(await field.evaluate(e=>!e.matches(':placeholder-shown')&&e.value==='1'));
+            await field.fill('');assert(await field.evaluate(e=>e.matches(':placeholder-shown')));
+          }
+        }
+        if(process.env.DUEBYTE_BANK_QA_EVIDENCE){
+          await p.locator('#screen-title').evaluate(e=>e.scrollIntoView({block:'start'}));
+          await p.screenshot({path:join(process.env.DUEBYTE_BANK_QA_EVIDENCE,'bank-deposits-'+width+'-'+theme+'.png')});
+        }
+        for(const [i,bank] of first.banks.entries()){
+          await selectValue(panel,'Issuing bank',bank);const link=panel.getByRole('link',{name:'Read the public offer of '+bank,exact:true});
+          assert((await link.getAttribute('href')).endsWith('/'+(i+1)));
+          assert((await (await p.request.get(await link.evaluate(e=>e.href))).text()).includes(bank));
+        }
+        const issuerSelect=picker(panel,'Issuing bank');await issuerSelect.click();
+        assert.equal(await issuerSelect.getAttribute('aria-expanded'),'true');
+        const menu=p.getByRole('listbox',{name:'Issuing bank'});
+        assert(await menu.evaluate(e=>{
+          const swatch=document.createElement('span');swatch.style.backgroundColor='var(--surface)';e.append(swatch);
+          const matches=getComputedStyle(swatch).backgroundColor===getComputedStyle(e).backgroundColor;swatch.remove();return matches;
+        }));
+        await p.keyboard.press('Home');await p.keyboard.press('ArrowDown');await p.keyboard.press('Enter');
+        assert.match(await issuerSelect.textContent(),/Demo Bank 2/);
+      }else await selectValue(panel,'Issuing bank','Demo Bank 2');
+      await panel.getByRole('link',{name:layout?'Read the public offer of Demo Bank 2':'Read the bank’s public offer'}).evaluate(e=>e.href.endsWith('/2')||Promise.reject(Error(e.href)));
+      await panel.getByLabel('Amount · DBUSD',{exact:true}).fill('1.23');
+      await panel.getByRole('button',{name:'Review redemption application'}).click();
+      const application=p.locator('dialog[open]');
+      await application.getByText('Local draft · Not submitted to a bank').waitFor();
+      await application.getByText('Example Holder',{exact:true}).waitFor();
+      await checkTable(application,['Amount','Account holder','Account number','Status']);
+      if(layout&&process.env.DUEBYTE_BANK_QA_EVIDENCE)await application.screenshot({path:join(process.env.DUEBYTE_BANK_QA_EVIDENCE,'redemption-'+width+'-'+theme+'.png')});
+      assert.equal(await application.getByRole('button',{name:/submit|send to bank/i}).count(),0);
+      await application.getByRole('button',{name:'Close',exact:true}).click();
+      if(width===1280||layout){
+        await panel.getByLabel('Amount · USD',{exact:true}).fill('3.00');
+        await panel.getByRole('button',{name:'Review deposit invoice'}).click();
+        const modal=p.locator('dialog[open]');await checkTable(modal,['Issuing bank','Amount','Wallet','Status']);
+        if(layout&&process.env.DUEBYTE_BANK_QA_EVIDENCE)await modal.screenshot({path:join(process.env.DUEBYTE_BANK_QA_EVIDENCE,'invoice-'+width+'-'+theme+'.png')});
+        await modal.getByRole('checkbox').check();
+        await modal.getByLabel('Current wallet password').fill(password);
+        await modal.getByRole('button',{name:'Sign and save demo invoice'}).click();
+        await modal.getByRole('heading',{name:'Deposit invoice receipt'}).waitFor();
+        await modal.getByRole('button',{name:'Close',exact:true}).click();
+        await p.locator('[data-tab="send"]').click();await selectValue(p,'Payment currency','DBUSD');
+        await p.locator('[data-screen="send"]').getByRole('textbox',{name:'Recipient public address'}).fill(alice.owner);
+        await p.locator('[data-screen="send"]').getByLabel('Amount · DBUSD').fill('0.40');
+        await p.getByRole('button',{name:'Review payment',exact:true}).click();
+        await modal.getByRole('heading',{name:'Review DBUSD payment'}).waitFor();
+        assert.equal(await modal.getByRole('button').count(),1);
+        await modal.getByRole('button',{name:'Close',exact:true}).click();
+      }
+      for(const [tab,label] of [['send','Payment currency'],['receive','Receiving currency'],['activity','Activity currency']]){
+        await p.locator('[data-tab="'+tab+'"]').click();await selectValue(p,label,'DBUSD');
+        if(tab==='activity'){const buttons=p.getByRole('button',{name:'Open receipt'});assert.equal(await buttons.count(),3);for(let i=0;i<3;i++){
+          await buttons.nth(i).click();const modal=p.locator('dialog[open]');await modal.getByRole('heading',{name:'Test transfer receipt'}).waitFor();
+          await checkTable(modal,['Example ID','Issuing bank','Direction','Amount','Sender','Recipient','Network fee','Status']);
+          if(process.env.DUEBYTE_BANK_QA_EVIDENCE&&i===0)await modal.screenshot({path:join(process.env.DUEBYTE_BANK_QA_EVIDENCE,'example-receipt-'+width+'-'+theme+'.png')});
+          await modal.getByRole('button',{name:'Close',exact:true}).click();
+        }}
+      }
+      await p.locator('[data-tab="overview"]').click();await p.locator('[data-asset=DBUSD]').waitFor();
+      assert.equal(await p.locator('[data-asset=DUBYT] + [data-asset=DBUSD]').count(),1);
+      if(layout){
+        const fonts=await p.locator('[data-asset=DUBYT] .address,[data-asset=DBUSD] .address').evaluateAll(a=>a.map(x=>[getComputedStyle(x).fontSize,getComputedStyle(x).fontFamily,x.textContent]));
+        assert.equal(fonts.length,2);assert.deepEqual(fonts[1],fonts[0]);
+      }
+      assert.equal(await p.locator('body').evaluate(e=>e.scrollWidth<=innerWidth+1),true);
+      assert.deepEqual(errors,[]);await p.close();
+    }
+    if(layout){
+      await api('/lock',{});await unlock(alice);
+      const p=await browser.newPage();await p.addInitScript(t=>sessionStorage.setItem('duebyte-session',t),token);
+      await p.goto(url);await p.locator('[data-tab=bankDeposits]').click();
+      const bank=p.locator('[data-screen=bankDeposits]');await bank.getByText('You can preview an application now. Save a payout account before signing.').waitFor();
+      await bank.getByLabel('Amount · DBUSD',{exact:true}).fill('22.00');await bank.getByRole('button',{name:'Review redemption application'}).click();
+      const d=p.getByRole('dialog',{name:'DBUSD redemption application'});await d.getByRole('rowheader',{name:'USD payout account'}).waitFor();
+      await d.getByRole('button',{name:'Set payout account'}).click();assert(await bank.getByLabel('Account holder').evaluate(e=>document.activeElement===e));
+      await p.close();
+    }
+  }
+  console.log(JSON.stringify({platform:process.platform,banks:first.banks,testReceipts:first.history.length,broadcast:false,redemptionSubmitted:false,draftAfterRestart:true,pdfs:true,browser:!!browser}));
+}finally{await browser?.close();await stop();if(existsSync(dir))rmSync(dir,{recursive:true,force:true});}
