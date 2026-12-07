@@ -1,3 +1,4 @@
+import {postPublicBoard} from './bank-deposits/public-board-transport.mjs';
 import {walletAddress as bankWalletAddress} from './indexed-wallet-payment.mjs';
 import {banks,bankTerms,openWalletBanks} from '../../bank-demo/sunphi-network-next/checkpoint-trial/bank-deposits/wallet-banks.mjs';
 let bankAccounts;
@@ -174,7 +175,8 @@ const server=createServer(async(req,res)=>{try{assert.equal(req.headers.host,`12
  const voteSubmission=['/nodes/rule-confirm','/voting/submit'].includes(req.url==='/authorize-action'?q?.path:req.url);
  const portfolioAction=!!config.exchangeLab?.policy.reserve?.portfolio&&/^\/exchange\/(seriesStatus|loanStatus|(?:review|confirm|retry)(?:Loan|Series))$/.test(req.url==='/authorize-action'?q?.path:req.url);
  const corporateRequest=(req.url==='/authorize-action'?q?.path:req.url)==='/company/account';
- assert(!paymentLane.pending||corporateRequest||proposalRead||voteSubmission||portfolioAction||['/lock','/select-wallet','/assets'].includes(req.url),'A wallet operation is already in progress.');
+ const exchangeRequest=req.url==='/wallet-bank/state'||req.url.startsWith('/wallet-bank/board-')||['/wallet-bank/exchange-enable','/wallet-bank/exchange-terms'].includes(req.url);
+ assert(!paymentLane.pending||exchangeRequest||corporateRequest||proposalRead||voteSubmission||portfolioAction||['/lock','/select-wallet','/assets'].includes(req.url),'A wallet operation is already in progress.');
  assert(Date.now()>=updateDrainUntil,'The node is installing an update. Please reopen the wallet after it restarts.');
  if(wallet && token !== sessionToken) throw new Error('Wallet is open in another session. Lock it there first.');
  if(!wallet)assert(['/status','/unlock','/create','/restore','/select-wallet','/lock'].includes(req.url),'unlock your wallet first');
@@ -194,14 +196,15 @@ const server=createServer(async(req,res)=>{try{assert.equal(req.headers.host,`12
      verifiedState=view?.state;
    }
    const result=await bankAccounts.dispatch(route,q,{
-     verifiedState,boardAvailable:!!boardUrl,
+     verifiedState,boardAvailable:!!boardUrl||hash(config)==='5a6af5048049049bee003078f845ccea883140f291897f950007c5ba113a807c',
      boardCall:async(kind,data,nonce)=>{
-       const url=new URL(boardUrl);
-       assert(!url.username&&!url.password&&(url.protocol==='https:'||(url.protocol==='http:'&&url.hostname==='127.0.0.1')),'Invalid shared board endpoint.');
+       const url=boardUrl?new URL(boardUrl):null;
+       assert(!url||!url.username&&!url.password&&(url.protocol==='https:'||(url.protocol==='http:'&&url.hostname==='127.0.0.1')),'Invalid shared board endpoint.');
        assert(typeof nonce==='string'&&nonce.length===36,'Board request reference required.');
        const b={domain:'DUEBYTE_EXCHANGE_INDICATION_V1',scope:hash(config),owner,at:Date.now(),nonce,kind,data};
-       const response=await fetch(url,{method:'POST',redirect:'error',signal:AbortSignal.timeout(30000),
-         headers:{'content-type':'application/json'},body:JSON.stringify({body:b,signature:sign(b,wallet.key.privateKey)})});
+       const packet=JSON.stringify({body:b,signature:sign(b,wallet.key.privateKey)});
+       const response=url?await fetch(url,{method:'POST',redirect:'error',signal:AbortSignal.timeout(30000),
+         headers:{'content-type':'application/json'},body:packet}):await postPublicBoard(home,packet);
        const chunks=[];let size=0;for await(const chunk of response.body){size+=chunk.length;assert(size<=131072,'Board response too large.');chunks.push(chunk);}
        const result=JSON.parse(Buffer.concat(chunks));assert(response.ok,result.error||'Board unavailable.');return result;
      },

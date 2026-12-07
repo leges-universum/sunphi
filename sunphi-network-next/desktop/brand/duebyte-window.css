@@ -189,3 +189,9 @@ html:root body dialog button {
   line-height: 1.4;
   white-space: normal;
 }
+
+/* A half-pixel inset keeps the graphite field edge visible on high-DPI displays. */
+html:root:is([data-theme=graphite],[data-theme=dark]) body :is(input:not([type=checkbox],[type=radio],[type=button],[type=submit]),textarea,select):focus,
+html:root:is([data-theme=graphite],[data-theme=dark]) body :is(.theme-select,#wallet-picker):not(:disabled):is(:hover,:focus-visible,[aria-expanded=true]){
+  border-color:transparent!important;outline:none!important;box-shadow:inset 0 0 0 .5px var(--accent)!important
+}

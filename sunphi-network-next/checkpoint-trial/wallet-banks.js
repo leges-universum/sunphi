@@ -17,7 +17,11 @@
     .exchange-check{display:flex;align-items:center;gap:10px;margin:12px 0}
     .exchange-check input[type=checkbox]{width:18px;height:18px;min-height:0;flex:none;margin:0}
     .exchange-check+small{display:block;color:var(--muted)}
-    [data-tab=myExchange][hidden]{display:none!important}
+    .exchange-activation,.bank-tasks{display:flex;gap:10px 14px;align-items:center;flex-wrap:wrap;margin:12px 0}
+    .exchange-activation .create-exchange,.bank-tasks button[aria-pressed=true]{border-color:var(--accent);font-weight:600}
+    .exchange-activation .exchange-status{color:var(--success)}
+    .exchange-management>summary{cursor:pointer;padding:12px 0;font-weight:600}
+    .exchange-management[hidden],.wallet-bank-grid>section[hidden]{display:none!important}
     .wallet-bank-issuer,.wallet-bank-grid>section{padding:16px;border:1px solid var(--border);border-radius:4px;background:var(--surface)}
     .wallet-bank-issuer{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin:0 0 16px}
     .wallet-bank-issuer a{justify-self:start}
@@ -96,10 +100,13 @@
   tab.replaceChildren(tab.querySelector('.nav-icon'),document.createTextNode('Bank deposits'));tab.dataset.tab='bankDeposits';
   screens.bankDeposits=['Bank deposits','Choose a demo bank to prepare documents. All drafts stay on this device.'];
   const bank=el('div',null,'screen');bank.hidden=true;bank.dataset.screen='bankDeposits';screen('loans').before(bank);tab.onclick=()=>selectTab('bankDeposits');
-  const exchangeTab=el('button','My exchange');exchangeTab.type='button';exchangeTab.hidden=true;exchangeTab.dataset.tab='myExchange';
-  const exchangeNav=document.querySelector('nav [data-tab=exchange]');exchangeNav.after(exchangeTab);
-  const operator=el('div',null,'screen');operator.dataset.screen='myExchange';operator.hidden=true;screen('exchange').after(operator);
-  exchangeTab.onclick=()=>selectTab('myExchange');
+  const management=el('details',null,'exchange-management'),operator=el('div');
+  management.hidden=true;management.append(el('summary','Manage my exchange'),operator);
+  function showOperator(node){
+    selectTab('exchange');management.open=true;
+    const destination=Array.from(operator.children).find(s=>s.dataset.server===node)||management;
+    destination.scrollIntoView({block:'start'});management.querySelector('summary').focus({preventScroll:true});
+  }
   const customer=el('section');customer.append(el('h2','Exchange DBUSD for DUBYT'));
   const sellForm=el('div',null,'wallet-bank-controls');customer.append(sellForm);
   const sale=field(sellForm,'Total to spend · DBUSD',input('text','0.00'));sale.inputMode='decimal';
@@ -160,7 +167,7 @@
     if(data.next)button(customerRows,'Next offers',()=>showOffers(r,data.next,directory));
     button(customerRows,'Refresh offers',()=>showOffers(r,0,directory));button(customerRows,'Back to requests',()=>myRequests());
   }
-  screen('exchange').prepend(customer);
+  screen('exchange').prepend(management,customer);
   let providerFingerprint='',lastVerification=null;
   function operatorForm(n){
     const section=el('section'),form=el('div',null,'wallet-bank-controls');
@@ -220,48 +227,52 @@
       button(form,'Open shared requests',()=>loadInbox('inbox'));button(form,'Selected offers',()=>loadInbox('selections'));
       button(form,'Withdraw published rate and offers',async()=>{await board('withdraw',{node:n.id});message('Published rate and open offers withdrawn.');});
     }else form.append(el('p','Shared request board disconnected.','hint'));
-    operator.append(section);
-    if(!operator.hidden)section.refreshRequests?.();
+    section.dataset.server=n.id;operator.append(section);
+    if(management.open&&!screen('exchange').hidden)section.refreshRequests?.();
   }
   function refreshOpenExchanges(){
-    if(!document.hidden&&!operator.hidden&&!dialog.open)
+    if(!document.hidden&&management.open&&!management.hidden&&!screen('exchange').hidden&&!dialog.open)
       for(const section of operator.children)section.refreshRequests?.();
   }
-  new MutationObserver(refreshOpenExchanges).observe(operator,{attributes:true,attributeFilter:['hidden']});
+  management.addEventListener('toggle',refreshOpenExchanges);
+  new MutationObserver(refreshOpenExchanges).observe(screen('exchange'),{attributes:true,attributeFilter:['hidden']});
   setInterval(refreshOpenExchanges,30000);
   function drawExchanges(){
     const verified=current()&&lastStatus.checkedAt&&!lastStatus.error&&Date.now()-lastStatus.checkedAt<60000;
     const nodes=verified&&state?.owner===current()?state.exchanges||[]:[];
     const enabled=nodes.filter(n=>n.enabled);
-    exchangeTab.hidden=!enabled.length;
-    if(enabled.length)screens.myExchange=['My exchange','Manage purchase terms for your linked server nodes.'];
-    else{if(!operator.hidden)selectTab('exchange');delete screens.myExchange;}
+    management.hidden=!enabled.length;
     const fingerprint=JSON.stringify([current(),!!state?.boardAvailable,enabled]);
-    if(fingerprint!==providerFingerprint){providerFingerprint=fingerprint;operator.replaceChildren();enabled.forEach(operatorForm);}
+    if(verified&&state?.owner===current()&&fingerprint!==providerFingerprint){
+      providerFingerprint=fingerprint;operator.replaceChildren();enabled.forEach(operatorForm);
+      if(!enabled.length)management.open=false;
+    }
     for(const panel of $('nodes-list').querySelectorAll('[data-node]')){
       const n=nodes.find(item=>item.id===panel.dataset.node);
-      let label=panel.querySelector('.exchange-check');
-      if(!n){label?.remove();continue;}
-      if(!label){
-        label=el('label',null,'exchange-check');const box=input('checkbox');
-        label.append(box,document.createTextNode('Create exchange'));panel.append(label);
-        box.onchange=async()=>{
-          const owner=current(),enabled=box.checked;box.disabled=true;
-          try{if(!enabled&&state?.boardAvailable)await board('withdraw',{node:n.id});
-            await call('exchange-enable',{node:n.id,enabled});await refresh();
-            if(owner===current()&&enabled&&!exchangeTab.hidden)selectTab('myExchange');
-          }catch(e){if(owner===current()){await refresh();message(e.message);}}
-          finally{box.disabled=false;drawExchanges();}
-        };
-      }
-      if(!label.firstChild.disabled)label.firstChild.checked=n.enabled;
+      let actions=panel.querySelector('.exchange-activation');
+      if(!n){actions?.remove();continue;}
+      if(actions?.dataset.enabled===String(n.enabled))continue;
+      actions?.remove();actions=el('div',null,'exchange-activation');panel.append(actions);actions.dataset.enabled=String(n.enabled);
+      if(n.enabled){
+        actions.append(el('strong','Exchange enabled','exchange-status'));button(actions,'Manage exchange',()=>showOperator(n.id));
+        button(actions,'Disable exchange',async()=>{
+          if(state?.boardAvailable)await board('withdraw',{node:n.id});
+          await call('exchange-enable',{node:n.id,enabled:false});await refresh();
+        });
+      }else button(actions,'Create exchange',async()=>{
+        const owner=current();await call('exchange-enable',{node:n.id,enabled:true});await refresh();
+        if(owner===current()&&!management.hidden)showOperator(n.id);
+      }).classList.add('create-exchange');
     }
   }
+  const tasks=el('div',null,'bank-tasks');tasks.setAttribute('role','group');tasks.setAttribute('aria-label','Bank operation');bank.append(tasks);
   const top=el('div',null,'wallet-bank-issuer');bank.append(top);bankSelector(top);
   const offer=el('a','Read the bank’s public offer');offer.target='_blank';offer.rel='noopener';top.append(offer);
   const grid=el('div',null,'wallet-bank-grid');bank.append(grid);
   function card(title){const n=el('section');grid.append(n);n.append(el('h2',title));const body=el('div',null,'wallet-bank-controls');n.append(body);return body;}
-  const deposit=card('Deposit USD');deposit.append(el('p','Minimum deposit · 1,000.00 USD. Review an invoice before saving your local draft.','hint'));
+  const deposit=card('Deposit and receive DBUSD');
+  field(deposit,'Deposit currency',select(['USD']));
+  deposit.append(el('p','Minimum deposit · 1,000.00 USD. Review and save a demo invoice. DBUSD issuance requires confirmation from a connected bank.','hint'));
   const funding=field(deposit,'Amount · USD',input('text','0.00'));funding.inputMode='decimal';
   button(deposit,'Review deposit invoice',()=>review('invoice',funding));
   const account=card('My USD payout account');
@@ -271,7 +282,18 @@
   rail.onchange=()=>{routing.parentElement.hidden=number.parentElement.hidden=rail.value!=='US ACH';iban.parentElement.hidden=bic.parentElement.hidden=rail.value==='US ACH';};rail.onchange();
   button(account,'Save payout account',async()=>{await call('account',{account:{holder:holder.value,bank:bankName.value,currency:'USD',...(rail.value==='US ACH'?{rail:'US_ACH',routing:routing.value,number:number.value}:{rail:'SWIFT_IBAN',iban:iban.value,bic:bic.value})}});for(const i of [holder,bankName,routing,number,iban,bic])i.value='';await refresh();message('Payout account saved.');});
   const redeem=card('Redeem DBUSD'),destination=el('p',null,'hint');redeem.append(destination);const withdrawal=field(redeem,'Amount · DBUSD',input('text','0.00'));withdrawal.inputMode='decimal';button(redeem,'Review redemption application',()=>review('redeem',withdrawal));
-  const docs=card('Invoices and redemption applications');
+  const docs=card('Deposit invoices');
+  let bankTask='deposit';
+  function selectBankTask(value){
+    bankTask=value;invalidate();
+    deposit.parentElement.hidden=value!=='deposit';account.parentElement.hidden=redeem.parentElement.hidden=value!=='redeem';
+    for(const b of tasks.children)b.setAttribute('aria-pressed',String(b.dataset.task===value));
+    docs.previousElementSibling.textContent=value==='deposit'?'Deposit invoices':'Redemption applications';draw();
+  }
+  for(const [key,label] of [['deposit','Deposit and receive DBUSD'],['redeem','Redeem DBUSD']]){
+    const b=button(tasks,label,()=>selectBankTask(key));b.dataset.task=key;b.setAttribute('aria-pressed',String(key==='deposit'));
+  }
+  account.parentElement.hidden=redeem.parentElement.hidden=true;
   button(redeem,'Exchange for DUBYT',()=>{sale.value=withdrawal.value;selectTab('exchange');sale.focus();});
   function assetSelector(name,title){
     const wrap=el('div',null,'wallet-bank-controls'),s=field(wrap,title,select(['DUBYT','DBUSD']));currency[name]=s;
@@ -406,7 +428,7 @@
     const savedAccount=s?.account?s.account.bank+' · ending '+s.account.ending:null;
     accountHint.textContent=savedAccount?'Saved account: '+savedAccount+'. Enter new details to replace it.':'Save fictional account details for your redemption drafts.';
     destination.textContent='Minimum direct redemption · 500.00 DBUSD. '+(savedAccount?'Payout to '+savedAccount+'.':'Save a payout account before signing.');
-    docs.replaceChildren();for(const e of s?.documents||[])if(e.issuer===issuer)listRow(docs,e);if(!docs.children.length)docs.append(el('p','Documents you sign for '+issuer+' will appear here.','hint'));
+    docs.replaceChildren();for(const e of s?.documents||[])if(e.issuer===issuer&&e.kind===(bankTask==='deposit'?'invoice':'redeem'))listRow(docs,e);if(!docs.children.length)docs.append(el('p','Documents you sign for '+issuer+' will appear here.','hint'));
     drawHistory();drawRewards();drawExchanges();
   }
   function drawRewards(){
@@ -418,6 +440,7 @@
   }
   async function refresh(){const gen=++generation,owner=current();if(!owner)return;try{const s=await call('state');if(gen===generation&&owner===current()){state=s;draw();}}catch(e){if(gen===generation&&owner===current()){state=null;draw();message(e.message);}}}
   window.walletBankStatus=()=>{const owner=current();if(owner!==who){who=owner;generation++;invalidate();state=null;
+    management.open=false;management.hidden=true;operator.replaceChildren();providerFingerprint='';
     for(const n of [holder,bankName,routing,number,iban,bic,withdrawal,payment,funding,search,to,sale])n.value='';
     issuer=names[0];for(const s of bankSelectors)choose(s,issuer);
     for(const s of Object.values(currency))choose(s,'DUBYT');draw();if(owner)void refresh();}
