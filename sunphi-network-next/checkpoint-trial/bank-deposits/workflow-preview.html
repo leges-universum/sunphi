@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DueByte · USDB workflow preview</title>
+<style>
+:root{color-scheme:dark;--bg:#101317;--panel:#1c2127;--field:#171b20;--line:#414750;--ink:#edf0f2;--muted:#b4bac2;--accent:#ffac64}
+:root.light{color-scheme:light;--bg:#f6f7f8;--panel:#fff;--field:#fafbfc;--line:#c7ccd2;--ink:#18212c;--muted:#485768;--accent:#974400}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif}
+main{max-width:1160px;margin:32px auto;padding:0 20px}header,nav,.actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px}header{justify-content:space-between}
+nav{border-bottom:1px solid var(--line);margin:22px 0 30px}nav button{border:0;border-bottom:2px solid transparent;border-radius:0}nav button[aria-current=page]{border-color:var(--accent)}
+h1{font-size:24px}h2{margin:0;font-size:18px}p{color:var(--muted)}section,dialog{background:var(--panel);border:1px solid var(--line);padding:20px;border-radius:6px}section{margin:15px 0}
+button,select,input{font:inherit;color:var(--ink);border:1px solid var(--line);border-radius:4px;background:var(--field);padding:9px 12px}button{cursor:pointer}button:disabled{opacity:.55;cursor:default}.primary{border-color:var(--accent)}label{display:block;margin:16px 0 4px;font-weight:550}select,input{width:100%}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}dialog{width:min(520px,95vw);color:var(--ink)}dialog::backdrop{background:#0009}table{border-collapse:collapse;width:100%;margin:16px 0}th,td{padding:8px;border-bottom:1px solid var(--line);text-align:left}th{font-weight:500;color:var(--muted)}td{text-align:right;font-variant-numeric:tabular-nums}
+</style>
+<main><header><strong>DueByte Home</strong><button id="theme">Switch theme</button></header>
+<h1>USDB workflow preview</h1><p>Fictional balances and quotes. Preview only.</p>
+<label for="scenario">Wallet example</label><select id="scenario"><option>10 USDB · one issuer</option><option>650 USDB · one issuer</option><option>600 USDB · two issuers</option></select>
+<nav aria-label="Wallet sections"><button data-view="send">Send</button><button data-view="redeem">Bank deposits</button><button data-view="exchange">Exchange</button></nav>
+<section><h2 id="title"></h2><div id="issuerField"><label for="issuer">Redeeming bank</label><select id="issuer"></select></div><p id="balance"></p>
+<div id="addressField"><label for="destination">Recipient</label><select id="destination"><option>Example recipient wallet</option></select></div>
+<label id="amountLabel" for="amount">Amount · USDB</label><input id="amount" inputmode="decimal" placeholder="0.00" autocomplete="off"><p aria-live="polite" id="hint"></p>
+<div class="actions"><button class="primary" id="review"></button><button id="alternative">Exchange for DUBYT</button></div></section>
+<dialog id="receipt" aria-labelledby="receiptTitle"><h2 id="receiptTitle"></h2><table><tbody id="rows"></tbody></table><button id="close">Close preview</button></dialog></main>
+<script>
+const $=id=>document.getElementById(id);
+const examples=[[1000],[65000],[30000,30000]];
+const titles={send:'Send USDB',redeem:'Redeem USDB',exchange:'Exchange USDB for DUBYT'};
+let view='redeem';
+const money=c=>(c/100).toFixed(2);
+function holdings(){return examples[$('scenario').selectedIndex];}
+function total(){return holdings().reduce((a,b)=>a+b,0);}
+function setView(next){
+  view=next;
+  for(const tab of document.querySelectorAll('[data-view]'))tab.setAttribute('aria-current',tab.dataset.view===view?'page':'false');
+  $('title').textContent=titles[view];$('issuerField').hidden=view!=='redeem';$('addressField').hidden=view!=='send';
+  $('amountLabel').textContent=view==='exchange'?'Total wallet debit · USDB':'Amount · USDB';
+  $('review').textContent={redeem:'Review application',send:'Review payment',exchange:'Review exchange'}[view];update();
+}
+function update(){
+  const eligible=holdings()[$('issuer').selectedIndex]||0;
+  $('balance').textContent='Available in wallet · '+money(total())+' USDB'+(view==='redeem'?'   /   Eligible at this bank · '+money(eligible)+' USDB':'');
+  const input=$('amount').value.trim();const cents=/^\d+(\.\d{1,2})?$/.test(input)?Math.round(Number(input)*100):0;
+  let reason='';
+  if(view==='redeem'&&eligible<50000)reason='Direct redemption starts at 500.00 USDB at this bank.';
+  else if(!Number.isSafeInteger(cents)||cents<=0)reason='Enter a positive amount with up to two decimal places.';
+  else if(view==='redeem'&&cents<50000)reason='Enter at least 500.00 USDB for direct redemption.';
+  else if(view==='exchange'&&cents<=10)reason='Enter an amount above the 0.10 USDB example network fee.';
+  else if((view==='exchange'?cents:cents+10)>(view==='redeem'?eligible:total()))reason='Available funds must cover the principal and network fee.';
+  $('review').disabled=!!reason;$('alternative').hidden=view!=='redeem';
+  $('hint').textContent=reason||(view==='exchange'?'Example rate · 2 DUBYT per USDB. You receive '+money((cents-10)*2)+' DUBYT after the 0.10 USDB network fee.':view==='redeem'?'Example USD payout account ending 4567. Network fee · 0.10 USDB. Bank charge · 0.00 USD.':'Network fee · 0.10 USDB.');
+  return cents;
+}
+function reset(){
+  $('issuer').replaceChildren(...holdings().map((_,i)=>new Option('Demo Bank '+(i+1))));
+  $('amount').value=total()===65000?'500.00':total()===60000?'300.00':'10.00';setView('redeem');
+}
+$('scenario').onchange=reset;$('issuer').onchange=update;$('amount').oninput=update;
+for(const tab of document.querySelectorAll('[data-view]'))tab.onclick=()=>setView(tab.dataset.view);
+$('alternative').onclick=()=>setView('exchange');$('theme').onclick=()=>document.documentElement.classList.toggle('light');
+$('review').onclick=()=>{
+ const c=update();if($('review').disabled)return;
+ const entries=view==='exchange'?[['Provider','Example provider'],['Principal',money(c-10)+' USDB'],['Rate','2 DUBYT per USDB'],['You receive',money((c-10)*2)+' DUBYT']]:view==='redeem'?[['Redeeming bank',$('issuer').value],['Payout account','Ending 4567'],['Bank charge','0.00 USD'],['You receive',money(c)+' USD']]:[['Recipient',$('destination').value],['Amount',money(c)+' USDB']];
+ entries.push(['Network fee','0.10 USDB'],['Total debit',money(view==='exchange'?c:c+10)+' USDB']);
+ $('rows').replaceChildren();for(const [label,value] of entries){const r=$('rows').insertRow();const h=document.createElement('th');h.scope='row';h.textContent=label;r.append(h);r.insertCell().textContent=value;}
+ $('receiptTitle').textContent=$('review').textContent;$('receipt').showModal();
+};
+$('close').onclick=()=>$('receipt').close();reset();
+</script></html>

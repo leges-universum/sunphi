@@ -1,0 +1,45 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Bank deposits · DueByte Home</title><link rel="stylesheet" href="panel.css"><script src="panel.js" defer></script></head>
+<body><main>
+<header><div><small>DueByte Home / Bank deposits</small><h1>DueByte Deposit Dollar</h1></div><span class="sandbox">Sandbox · simulated funds</span></header>
+<section class="balance"><div><label for="owner">Pilot wallet</label><select id="owner"><option>Depositor</option><option>Recipient</option><option>Service node</option></select></div><div><small>Available balance</small><strong id="balance">—</strong></div><div><small>Issuing bank</small><b>Demo Clearing Bank</b></div></section>
+<div class="grid">
+<section><h2>Deposit USD</h2><p>Receive one USDB for each confirmed US dollar. Your bank manages deposit interest.</p>
+<form id="deposit"><label for="bank">Bank</label><select id="bank"><option>Demo Clearing Bank</option></select>
+<label for="funding">Deposit amount · USD</label><input id="funding" inputmode="decimal" placeholder="1,000.00" required>
+<p><a id="offer-link" target="_blank" rel="noopener">Read the bank’s public offer</a></p>
+<label class="offer-check"><input id="accept-offer" type="checkbox" required> <span id="offer-label">I agree to the selected bank’s public offer.</span></label>
+<label for="consent-password">Pilot wallet password</label><input id="consent-password" type="password" autocomplete="off" required>
+<button id="sign-invoice" disabled>Sign acceptance and create invoice</button></form></section>
+<section><h2>Send USDB</h2><p>The recipient and the service node receive USDB issued by the same bank.</p>
+<form id="send"><label for="to">Recipient wallet</label><select id="to"></select>
+<label for="amount">Payment amount · USDB</label><input id="amount" inputmode="decimal" placeholder="200.00" required>
+<div class="terms" id="cost">Network fee · 0.10 USDB</div><button>Send payment</button></form></section>
+<section><h2>Redeem for USD</h2>
+<details id="payout-settings"><summary>My USD payout account</summary><p>Use fictional account details for this demonstration.</p>
+<form id="payout-profile" autocomplete="off"><label for="holder">Account holder</label><input id="holder" maxlength="100" required>
+<label for="destination-bank">Receiving bank</label><input id="destination-bank" maxlength="100" required>
+<label for="rail">Payout method</label><select id="rail"><option value="US_ACH">US bank account (ACH)</option><option value="SWIFT_IBAN">International bank account (IBAN and BIC)</option></select>
+<div id="ach-fields"><label for="routing">Routing number</label><input id="routing" inputmode="numeric" maxlength="9"><label for="account-number">Account number</label><input id="account-number" inputmode="numeric" maxlength="17"></div>
+<div id="swift-fields" hidden><label for="iban">IBAN</label><input id="iban" maxlength="42"><label for="bic">BIC / SWIFT</label><input id="bic" maxlength="11"></div>
+<button>Save payout account</button></form></details>
+<p id="payout-destination" role="status">Save a USD payout account for this wallet.</p>
+<form id="redeem"><label for="withdraw">Redemption amount · USDB</label><input id="withdraw" inputmode="decimal" placeholder="80.00" required><button id="redeem-submit" disabled>Redeem USDB</button></form></section>
+<section><h2>Node rewards</h2><p>Rewards earned by the pilot service node.</p>
+<strong id="earned-dubyt">— DUBYT</strong><strong id="earned">— USDB</strong><small>Available USDB balance</small><b id="nodeBalance">—</b></section></div>
+<p role="status" id="message"></p>
+<section><div class="row"><h2>Network ledger</h2><button type="button" id="refresh" class="secondary">Refresh</button></div><p id="reconciliation"></p>
+<div class="scroll"><table><thead><tr><th>Entry</th><th>Wallet</th><th>Operation</th><th>Principal</th><th>Node fee</th></tr></thead><tbody id="entries"></tbody></table></div></section>
+<section><h2>Payment invoices</h2><div id="invoices"></div></section>
+<section><h2>Redemption applications</h2><div id="redemption-list"></div></section>
+<dialog id="redemption-dialog" aria-labelledby="redemption-title"><h2 id="redemption-title">USDB redemption application</h2>
+<p>Bank sandbox · simulated USD</p><dl id="redemption-details"></dl>
+<p><a id="redemption-offer" target="_blank" rel="noopener">Read the bank’s public offer</a></p>
+<form id="authorize-redemption"><label class="offer-check"><input type="checkbox" id="redeem-accept"><span id="redeem-consent"></span></label>
+<label for="redeem-password">Pilot wallet password</label><input type="password" id="redeem-password" autocomplete="current-password">
+<button id="sign-redemption" disabled>Sign and submit application</button></form>
+<div class="actions"><button type="button" id="redemption-pdf" hidden>Download PDF</button><button type="button" id="redemption-print" hidden>Print</button>
+<button type="button" id="redemption-close" class="secondary">Close</button></div><p id="redemption-error" role="status"></p></dialog>
+<dialog id="invoice"><h2>Deposit payment invoice</h2><p>Simulation only. Do not send funds.</p><dl id="details"></dl>
+<p><a id="signed-offer" target="_blank" rel="noopener">Read accepted offer</a> <a id="proof" download>Download signed acceptance</a></p>
+<div class="actions"><a id="pdf" download>Download PDF</a><a id="print" target="_blank" rel="noopener">Open printable PDF</a><button id="confirm">Simulate bank credit</button><button class="secondary" id="close">Close</button></div></dialog>
+</main></body></html>
