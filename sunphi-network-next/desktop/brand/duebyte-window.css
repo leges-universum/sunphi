@@ -1,4 +1,21 @@
 /* Empty draggable Windows caption; native minimize/maximize/close remain available. */
+/* The shield and type follow the investor cover at its original print size. */
+header .pq-signature-label{
+ display:inline-flex;flex:none;align-items:center;gap:5px;
+ font:400 10.333px/1.25 Arial,sans-serif;letter-spacing:normal;
+ white-space:nowrap;text-align:left;color:var(--muted)
+}
+header .pq-signature-label svg{display:block;width:14.67px;height:18px;flex:none}
+/* Windows can reserve a scrollbar inside main. Give the header the same inset. */
+body:has(>header .pq-signature-label)>main,
+body>header:has(.pq-signature-label){scrollbar-gutter:stable}
+body>header:has(.pq-signature-label){overflow-y:hidden}
+header .wallet-header-actions{display:flex;align-items:center;gap:inherit;margin-inline-start:auto}
+@media(max-width:620px){
+ header:has(>.wallet-header-actions){display:grid;grid-template-columns:1fr auto}
+ header>.wallet-header-actions{grid-area:2/1/3/-1;justify-content:flex-end;flex-wrap:wrap}
+ header>.wallet-header-actions+.pq-signature-label{grid-area:1/2;justify-self:end}
+}
 .desktop-caption{position:sticky;top:0;z-index:20;flex:none;height:32px;line-height:32px;padding:0 152px 0 12px;background:#050609;color:#f3f4f5;font:12px/32px Inter,system-ui,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;user-select:none;-webkit-app-region:drag;app-region:drag}
 .desktop-window body{padding-top:32px}
 .desktop-window .desktop-caption{position:fixed;inset:0 0 auto;height:32px}
