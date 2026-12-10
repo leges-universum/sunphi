@@ -1,3 +1,4 @@
+import {recoveryDomain,verifyRecoveryWindow} from './checkpoint-policy-recovery.mjs';
 import {seatUpdates} from './rotating-seat.mjs';
 // Ordered control-plane transitions; never move money or authorize monetary work.
 import assert from 'node:assert/strict';
@@ -38,10 +39,14 @@ export function activate(a,height){if(a?.posSlashing)return advancePosAuthority(
 export function verifyRenewal(cert,previous,{network,configHash}){
  exact(cert,['body','oldSignatures','newSignatures']);const b=cert.body;
  exact(b,['domain','network','configHash','previous','next','notBefore','expires']);
- assert.equal(b.domain,CONTROL+'/POLICY');assert.equal(b.network,network);assert.equal(b.configHash,configHash);assert.equal(b.previous,hash(previous));validateFields(b.next);
+ assert.equal(b.network,network);assert.equal(b.configHash,configHash);assert.equal(b.previous,hash(previous));validateFields(b.next);
  assert.equal(b.next.version,previous.version+1,'policy version');integer(b.notBefore,1);integer(b.expires,1);
- assert(b.notBefore<b.expires&&b.expires<=previous.notAfter,'renew before retirement');
- assert(b.next.notAfter>previous.notAfter&&b.next.notAfter<=previous.notAfter+31*86400,'bounded policy extension');
+ if(b.domain===recoveryDomain){verifyRecoveryWindow(b,previous);}
+ else {
+  assert.equal(b.domain,CONTROL+'/POLICY');
+  assert(b.notBefore<b.expires&&b.expires<=previous.notAfter,'renew before retirement');
+  assert(b.next.notAfter>previous.notAfter&&b.next.notAfter<=previous.notAfter+31*86400,'bounded policy extension');
+ }
  quorum(b,cert.oldSignatures,previous.members,previous.threshold);quorum(b,cert.newSignatures,b.next.members,b.next.threshold);return b.next;
 }
 export function applyControl(a,action,{config,height,time,reusableKeys=[]}){
