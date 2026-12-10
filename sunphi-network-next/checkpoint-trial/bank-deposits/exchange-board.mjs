@@ -24,13 +24,22 @@ export function openExchangeBoard(file,scope,verifiedLink,now=Date.now){
     CREATE INDEX IF NOT EXISTS operator_offers ON offers(owner,node);
     CREATE TABLE IF NOT EXISTS rates(id TEXT PRIMARY KEY,node TEXT,owner TEXT,sequence INTEGER,rate INTEGER,issuers TEXT,expires INTEGER);
     CREATE INDEX IF NOT EXISTS node_rates ON rates(owner,node,expires);
+    CREATE TABLE IF NOT EXISTS venues(node TEXT PRIMARY KEY,owner TEXT NOT NULL,sequence INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS venue_pairs(node TEXT NOT NULL,pair TEXT NOT NULL,id TEXT NOT NULL,rate INTEGER NOT NULL,expires INTEGER NOT NULL,PRIMARY KEY(node,pair));
+    CREATE INDEX IF NOT EXISTS venue_pair_lookup ON venue_pairs(pair,node);
     CREATE TABLE IF NOT EXISTS replies(owner TEXT,nonce TEXT,body TEXT,result TEXT,expires INTEGER,PRIMARY KEY(owner,nonce));`);
   db.prepare('INSERT INTO board_meta SELECT ? WHERE NOT EXISTS(SELECT 1 FROM board_meta)').run(scope);
   assert.equal(db.prepare('SELECT scope FROM board_meta').get().scope,scope);
   const requestById=r=>db.prepare('SELECT * FROM requests WHERE id=?').get(r);
   const offerById=o=>db.prepare('SELECT * FROM offers WHERE id=?').get(o);
   const forRequest=(r,t)=>{assert(r?.status==='open'&&r.expires>t,'This request has closed or expired.');};
-  const isMutation=k=>['post','offer','choose','choose-rate','publish-rate','cancel','withdraw'].includes(k);
+  const isMutation=k=>['post','offer','choose','choose-rate','publish-rate','cancel','withdraw','register-venue','set-pair-rate'].includes(k);
+  const coins=new Set(['DUBYT','USDB']);
+  function validPair(pair){
+    assert(typeof pair==='string');
+    const [from,to,...extra]=pair.split('/');
+    assert(!extra.length&&coins.has(from)&&coins.has(to)&&from!==to,'Choose two different supported coins.');
+  }
   async function handle({body:b,signature}){
     assert(b?.domain===boardDomain&&b.scope===scope&&Number.isSafeInteger(b.at)&&Math.abs(b.at-now())<=minute,'Expired request or incorrect network.');
     id(b.nonce);assert(verify(b,signature,b.owner),'Wallet signature required.');
@@ -44,7 +53,7 @@ export function openExchangeBoard(file,scope,verifiedLink,now=Date.now){
     };
     if(mutation){const saved=cached();if(saved)return saved;}
     let sequence;
-    if(['inbox','offer','publish-rate','withdraw','selections'].includes(kind)){
+    if(['inbox','offer','publish-rate','withdraw','selections','register-venue','set-pair-rate'].includes(kind)){
       assert(/^[a-f0-9]{64}$/.test(q.node),'Invalid server node.');
       sequence=await verifiedLink(owner,q.node);
       assert(Number.isSafeInteger(sequence)&&sequence>=0,'Linked server ownership required.');
@@ -58,6 +67,18 @@ export function openExchangeBoard(file,scope,verifiedLink,now=Date.now){
     }
     const t=now();
     assert(Math.abs(b.at-t)<=minute,'Request expired during verification.');
+    if(kind==='venues'){
+      validPair(q.pair);
+      assert(q.after===undefined||/^[a-f0-9]{64}$/.test(q.after));
+      const rows=db.prepare(`SELECT v.node,v.owner,v.sequence,p.id,p.rate,p.expires FROM venues v
+        LEFT JOIN venue_pairs p ON p.node=v.node AND p.pair=? AND p.expires>?
+        WHERE v.node>? ORDER BY v.node LIMIT 13`).all(q.pair,t,q.after??'');
+      const visible=[];
+      for(const row of rows.slice(0,12)){
+        if(await verifiedLink(row.owner,row.node)===row.sequence)visible.push({...row,pair:q.pair});
+      }
+      return {rows:visible,next:rows.length>12?rows[11].node:null};
+    }
     if(kind==='directory'){
       id(q.request);const r=requestById(q.request);assert(r?.owner===owner,'Open your own request.');forRequest(r,t);
       const after=q.after??0;assert(Number.isSafeInteger(after)&&after>=0);
@@ -90,10 +111,23 @@ export function openExchangeBoard(file,scope,verifiedLink,now=Date.now){
     try{
       const saved=cached();if(saved){db.exec('COMMIT');return saved;}
       const result={id:b.nonce};
-      if(kind==='post'){
+      if(kind==='register-venue'){
+        const existing=db.prepare('SELECT * FROM venues WHERE node=?').get(q.node);
+        if(!existing||existing.owner!==owner||existing.sequence!==sequence){
+          db.prepare('DELETE FROM venue_pairs WHERE node=?').run(q.node);
+          db.prepare('INSERT OR REPLACE INTO venues VALUES(?,?,?)').run(q.node,owner,sequence);
+        }
+      }else if(kind==='set-pair-rate'){
+        validPair(q.pair);qty(q.rateMicro,9999999999999);
+        const v=db.prepare('SELECT * FROM venues WHERE node=?').get(q.node);
+        assert(v?.owner===owner&&v.sequence===sequence,'Register this node wallet as an exchange first.');
+        db.prepare('INSERT OR REPLACE INTO venue_pairs VALUES(?,?,?,?,?)').run(q.node,q.pair,b.nonce,q.rateMicro,t+24*60*minute);
+      }else if(kind==='post'){
         qty(q.cents,100000000);assert(db.prepare("SELECT count(*) AS n FROM requests WHERE owner=? AND status='open' AND expires>?").get(owner,t).n<20,'Close an existing request first.');
         db.prepare("INSERT INTO requests VALUES(?,?,?,?,'open',NULL)").run(b.nonce,owner,q.cents,t+24*60*minute);
       }else if(kind==='withdraw'){
+        db.prepare('DELETE FROM venue_pairs WHERE node=? AND EXISTS (SELECT 1 FROM venues WHERE node=? AND owner=?)').run(q.node,q.node,owner);
+        db.prepare('DELETE FROM venues WHERE node=? AND owner=?').run(q.node,owner);
         db.prepare("UPDATE offers SET expires=0 WHERE owner=? AND node=? AND request IN (SELECT id FROM requests WHERE status='open')").run(owner,q.node);
         db.prepare('UPDATE rates SET expires=0 WHERE owner=? AND node=? AND expires>?').run(owner,q.node,t);
       }else if(kind==='offer'||kind==='publish-rate'){

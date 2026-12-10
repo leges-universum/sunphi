@@ -6,8 +6,6 @@ header .pq-signature-label{
  white-space:nowrap;text-align:left;color:var(--muted)
 }
 :root:is([data-theme=dark],[data-theme=graphite]) header .pq-signature-label svg path:first-child{fill:#f47b20}
-#exchange-hub .exchange-pair-field{display:grid;gap:6px;margin:16px 0;max-width:32rem}
-#exchange-hub .exchange-pair-field select{width:100%;min-height:40px;font:inherit}
 #exchange-hub.pairs-ready :is(#native-exchange-choice,#external-exchange-choice){display:none}
 #exchange-hub.board-selected #exchange-chooser,
 #exchange-hub.board-selected ~ :is(#legacy-purchase-panel,#two-way-panel,#broker-panel){display:none}
@@ -221,3 +219,17 @@ html:root:is([data-theme=graphite],[data-theme=dark]) body :is(.theme-select,#wa
 }
 
 :is(button, [role="button"], input[type="button"], input[type="submit"], input[type="reset"]) { border-radius: 0 !important; }
+
+#exchange-hub .exchange-address-label{margin-top:12px}
+#exchange-hub .exchange-choice input{box-sizing:border-box;width:100%;min-width:0;min-height:40px}
+#exchange-hub .exchange-choice>div{min-width:0}
+#exchange-hub.native-pairs #exchange-chooser,#usdb-board-controls [hidden]{display:none!important}
+#previous-external-exchanges :is(#broker-form,#broker-retry,#broker-guidance,#purchase-form,#two-way-form,#ask-form,#series-form,#series-offer-form){display:none!important}
+#exchange-hub table button.address{max-width:100%;overflow-wrap:anywhere;white-space:normal;text-align:left}
+#exchange-hub table tr:has(button){cursor:pointer}
+#exchange-hub table button[aria-pressed=true]{border-color:#f47b20}
+#external-transfer-check,#exchange-prices,#previous-external-exchanges :is(#seller-panel,#limit-asks,#series-offer-form,#two-way-directions,#two-way-assets){display:none!important}
+#usdb-board-controls>details{margin-top:16px}
+#exchange-hub.pairs-ready~#broker-panel :is(label[for=broker-receive-address],#broker-receive-address,label[for=broker-refund-address],#broker-refund-address),
+#exchange-hub.pairs-ready~#legacy-purchase-panel :is(label[for=purchase-refund],#purchase-refund),
+#exchange-hub.pairs-ready~#two-way-panel :is(label[for=two-way-address],#two-way-address){display:none}
