@@ -8,11 +8,14 @@ import {verifyBoundedQuery} from './bounded-query.mjs';
 import {companyDecision,declareUSD,issueUSDB,approvedCompanyIssue} from './company-own-usd.mjs';
 import {reservePolicy} from './first-investor-reserve.mjs';
 
-export async function companyWallet({wallet,verified,route,q,session,unlock}){
+export async function companyWallet({wallet,currentView,route,q,session,unlock}){
  const {config,bounded}=wallet.client,owner=wallet.key.publicKey,db=wallet.db;
  session();assert(bounded&&hash(config)===reservePolicy.configHash&&config.chainId===reservePolicy.network&&owner===reservePolicy.company,'Company wallet required.');
  db.exec('CREATE TABLE IF NOT EXISTS company_declaration_details(account TEXT PRIMARY KEY,salt TEXT NOT NULL,details TEXT NOT NULL); CREATE TABLE IF NOT EXISTS company_signed_instructions(ref TEXT PRIMARY KEY,wire TEXT NOT NULL,details TEXT NOT NULL)');
- function withView(view,read){
+ db.exec('CREATE TABLE IF NOT EXISTS company_awaiting_confirmation(ref TEXT PRIMARY KEY,kind TEXT NOT NULL)');
+ async function withView(read){
+  session();
+  const view=await currentView();
   session();
   assertBoundedWalletView(view.state,view.certificate,config,owner);
   assert.equal(hash(view.certificate),wallet.client.verifiedServiceCertificate);
@@ -27,10 +30,14 @@ export async function companyWallet({wallet,verified,route,q,session,unlock}){
   });
  }
  function local(ref){return db.prepare('SELECT * FROM company_signed_instructions WHERE ref=?').get(ref);}
- function depositDetails(ref){const row=local(ref);return row?JSON.parse(row.details):{};}
+ function depositDetails(ref){
+  const row=local(ref),details=row?JSON.parse(row.details):{};
+  if(details['Value date'])details['Value date']=details['Value date'].replace(/^(\d{4})-(\d{2})-(\d{2})$/,'$2/$3/$1');
+  return details;
+ }
  async function document(r){
   const fields={'Amount':(r.cents/100).toFixed(2)+' USDB','Issued to':r.owner,'Reserve evidence':'Company-signed declaration',
-   'Deposit reference':r.deposit,'Instruction reference':r.reference,'Block':String(r.height),'Time (UTC)':new Date(r.time*1000).toISOString()};
+   'Deposit reference':r.deposit,'Instruction reference':r.reference,'Block':String(r.height),'Time (UTC)':new Date(r.time*1000).toISOString().replace(/^(\d{4})-(\d{2})-(\d{2})T(.*)Z$/,'$2/$3/$1 $4')};
   const details=depositDetails(r.deposit);Object.assign(fields,details);
   const block=await rpc(wallet.url,'block',{height:String(r.height)});
   assert.equal(Number(block.block.header.height),r.height);assert.equal(block.block.header.chain_id,config.chainId);
@@ -43,10 +50,7 @@ export async function companyWallet({wallet,verified,route,q,session,unlock}){
   }
   assert(fields['Transaction hash'],'Awaiting the committed transaction receipt.');session();return fields;
  }
- // A preceding submission can advance the client's certificate before the
- // dashboard's next poll. Refresh the owner view for this explicit request.
- verified=await wallet.view();session();
- const state=await withView(verified,async get=>{
+ const state=await withView(async get=>{
   const head=await get('head')??{account:null,reservedCents:0,issuedCents:0,count:0};
   if(route==='history'){
    const through=q.through??head.count;integer(through);assert(through<=head.count);integer(q.page,1);
@@ -62,7 +66,15 @@ export async function companyWallet({wallet,verified,route,q,session,unlock}){
    for(const row of rows){
     const d=await get('deposit-'+row.ref);if(d&&d.used<d.cents)deposits.push({...d,details:depositDetails(d.reference)});
    }
-   return {head,deposits};
+   let pending=null;const confirmed=[];
+   for(const row of db.prepare('SELECT ref,kind FROM company_awaiting_confirmation ORDER BY rowid').all()){
+    const record=await get((row.kind==='declare'?'deposit-':'issue-')+hex(row.ref));
+    if(!record){pending=row;break;}
+    assert.equal(record.digest,hash(JSON.parse(local(row.ref).wire).body.action));
+    confirmed.push(row);
+    db.prepare('DELETE FROM company_awaiting_confirmation WHERE ref=?').run(row.ref);
+   }
+   return {head,deposits,pending,confirmed};
   }
   return head;
  });
@@ -87,21 +99,19 @@ export async function companyWallet({wallet,verified,route,q,session,unlock}){
   action={type:declareUSD,decision:companyDecision,signingKey,cents:q.cents,reference,account:commitment,currency:'USD',valueDate:details['Value date']};
  }else{
   const deposit=hex(q.deposit),used=integer(q.used),reference=hash([companyDecision,deposit,used,q.cents]);
-  const exists=await withView(verified,get=>get('issue-'+reference));
+  const exists=await withView(get=>get('issue-'+reference));
       if(exists){assert(exists.owner===owner&&exists.deposit===deposit&&exists.cents===q.cents);return {confirmed:true,ref:reference};}
-  const d=await withView(verified,get=>get('deposit-'+deposit));assert(d&&d.used===used&&q.cents<=d.cents-used,'Refresh the available reserve.');
+  const d=await withView(get=>get('deposit-'+deposit));assert(d&&d.used===used,'Refresh the available reserve.');
+  assert.equal(q.cents,d.cents-d.used,'Issue the full unused amount of the confirmed deposit.');
   action={type:issueUSDB,decision:companyDecision,signingKey,deposit,cents:q.cents,reference};
  }
  const recordKey=(route==='declare'?'deposit-':'issue-')+action.reference;
- const existing=await withView(verified,get=>get(recordKey));
+ const existing=await withView(get=>get(recordKey));
  if(existing){assert.equal(existing.digest,hash(action));return {confirmed:true,ref:action.reference};}
  if(route==='declare')assert(state.reservedCents+q.cents<=1000,'Initial reserve allowance exceeded.');
  const packet=paymentEnvelope(config,action,key);
  db.prepare('INSERT OR IGNORE INTO company_signed_instructions VALUES(?,?,?)').run(action.reference,JSON.stringify(packet),JSON.stringify(details));
  const stored=JSON.parse(local(action.reference).wire);assert.deepEqual(stored.body.action,action);session();await wallet.broadcast(stored);
- for(let n=0;n<10;n++){
-  await new Promise(r=>setTimeout(r,1500));session();const next=await wallet.view(),r=await withView(next,get=>get(recordKey));
-  if(r){assert.equal(r.digest,hash(action));return {confirmed:true,ref:action.reference};}
- }
+ db.prepare('INSERT OR IGNORE INTO company_awaiting_confirmation VALUES(?,?)').run(action.reference,route);
  return {confirmed:false,ref:action.reference};
 }

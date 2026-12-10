@@ -187,8 +187,15 @@ const server=createServer(async(req,res)=>{try{assert.equal(req.headers.host,`12
    assert(wallet&&owner&&q.owner===owner,'Open the selected wallet first.');
    if(req.url.startsWith('/wallet-bank/company-usdb/')){
      const active=wallet,session=()=>assert(wallet===active&&owner===q.owner&&sessionToken===token&&admittedEpoch===sessionEpoch&&!sessionDrain.pending,'Wallet session changed.');
-     session();assert(view?.certificate&&!error&&checkedAt&&Date.now()-checkedAt<=60000,'Waiting for a fresh verified network block.');
-     const result=await companyWallet({wallet,verified:view,route:req.url.slice('/wallet-bank/company-usdb/'.length),q,session,unlock:p=>store.openVault(store.vault(activeId),p)});
+     const currentView=async()=>{
+       for(let n=0;n<40;n++){
+         session();
+         if(view?.certificate&&!error&&checkedAt&&Date.now()-checkedAt<=60000&&hash(view.certificate)===active.client.verifiedServiceCertificate)return view;
+         await new Promise(resolve=>setTimeout(resolve,250));
+       }
+       throw Error('Waiting for a fresh verified network block.');
+     };
+     const result=await companyWallet({wallet:active,currentView,route:req.url.slice('/wallet-bank/company-usdb/'.length),q,session,unlock:p=>store.openVault(store.vault(activeId),p)});
      session();res.setHeader('Content-Type',Buffer.isBuffer(result)?'application/pdf':'application/json');
      res.end(Buffer.isBuffer(result)?result:JSON.stringify(result));return;
    }

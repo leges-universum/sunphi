@@ -2,19 +2,65 @@
   companyPanel.classList.add('company-issue');
   css.append('.company-issue{padding:16px}.company-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:12px 16px}.company-issue details{padding:12px 16px}.company-issue summary{cursor:pointer}.company-issue input:focus-visible{outline:1px solid var(--accent);outline-offset:1px}.company-issue .wallet-bank-actions{align-items:end;margin:12px 0}.company-issue .wallet-bank-actions label{flex:1 1 10rem}');
   companyPanel.append(el('h2','Company USDB issuance'));
-  const companyStatus=el('p'),depositForm=el('details'),form=el('div',null,'company-form'),deposits=el('select');
-  depositForm.append(el('summary','Declare a USD reserve deposit'),form);
+  const companyStatus=el('p'),step=el('p'),depositForm=el('details'),form=el('div',null,'company-form');
+  step.setAttribute('role','status');
+  depositForm.append(el('summary','1. Declare USD held in reserve'),form);
   const companyInputs={};
-  for(const [name,label,type] of [['holder','Account holder','text'],['bank','Reserve bank','text'],['account','USD account number or IBAN','text'],['posting','Bank posting reference','text'],['valueDate','Value date','date'],['cents','Reserved amount in USD','text']]){
+  for(const [name,label,type] of [['holder','Account holder','text'],['bank','Reserve bank','text'],['account','USD account number or IBAN','text'],['posting','Bank posting reference','text'],['valueDate','Value date (MM/DD/YYYY)','text'],['cents','Reserved amount in USD','text']]){
     companyInputs[name]=field(form,label,input(type,''));companyInputs[name].maxLength=160;
   }
-  const issueLine=el('div',null,'wallet-bank-actions'),history=el('details'),list=el('div'),pager=el('div',null,'wallet-bank-actions');
-  const quantity=field(issueLine,'Amount in USDB',input('text','0.00'));
+  const dateText=companyInputs.valueDate;
+  dateText.placeholder='MM/DD/YYYY';dateText.maxLength=10;
+  function isoValueDate(report=true){
+    const m=/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(dateText.value.trim());
+    const iso=m&&m[3]+'-'+m[1].padStart(2,'0')+'-'+m[2].padStart(2,'0');
+    const time=iso?Date.parse(iso+'T00:00:00Z'):NaN;
+    if(!Number.isFinite(time)||new Date(time).toISOString().slice(0,10)!==iso){
+      if(!report)return '';
+      dateText.setCustomValidity('Enter a valid date in MM/DD/YYYY format.');dateText.reportValidity();dateText.focus();throw Error(dateText.validationMessage);
+    }
+    dateText.value=iso.slice(5,7)+'/'+iso.slice(8,10)+'/'+iso.slice(0,4);return iso;
+  }
+  dateText.oninput=()=>dateText.setCustomValidity('');
+  const dateRow=el('div',null,'company-date'),datePick=input('date',''),calendar=el('button','▦');
+  calendar.type='button';calendar.setAttribute('aria-label','Choose value date');calendar.title='Choose value date';
+  const dateLabel=dateText.parentElement,dateGroup=el('div',null,'company-date-field');dateText.id='company-value-date';dateLabel.htmlFor=dateText.id;
+  dateLabel.replaceWith(dateGroup);dateGroup.append(dateLabel,dateRow);dateRow.append(dateText,calendar,datePick);datePick.tabIndex=-1;datePick.setAttribute('aria-hidden','true');
+  datePick.onchange=()=>{if(datePick.value){const [y,m,d]=datePick.value.split('-');dateText.value=m+'/'+d+'/'+y;dateText.setCustomValidity('');}};
+  calendar.onclick=()=>{datePick.value=isoValueDate(false);datePick.showPicker();};
+  const issueLine=el('div',null,'company-credit-line'),history=el('details'),list=el('div'),pager=el('div',null,'wallet-bank-actions');
+  const amountLabel=el('label','Amount to credit'),quantity=el('output'),digits=el('span'),unit=el('span','USDB','credit-unit');
+  quantity.id='company-credit-amount';amountLabel.htmlFor=quantity.id;quantity.setAttribute('aria-live','polite');
+  quantity.append(digits,' ',unit);issueLine.append(amountLabel,quantity);
+  const issueStep=el('section',null,'company-credit'),issueHint=el('p');
+  issueHint.setAttribute('aria-live','polite');
+  issueStep.append(issueLine,issueHint);
+  issueStep.hidden=true;depositForm.hidden=true;
   history.append(el('summary','Issuance history'),list,pager);
-  let companyView=null,companyPage=1,companyThrough=null,companyEpoch=0,companyRefreshing=false;
+  let companyView=null,companyPage=1,companyThrough=null,companyEpoch=0,companyRefreshing=false,companyRetry;
   const cash=c=>(c/100).toFixed(2),available=d=>d.cents-d.used;
+  let funding,waiting=null,continueDeposit=null;
+  function updateAmount(){
+    funding=companyView?.deposits.find(d=>d.reference===continueDeposit)??companyView?.deposits.slice().sort((a,b)=>a.height-b.height||a.reference.localeCompare(b.reference))[0];
+    const draft=companyInputs.cents.value.trim();
+    generate.disabled=true;issueStep.hidden=!!waiting||!companyView||(!funding&&(companyView.head.reservedCents>=1000||!draft));
+    if(issueStep.hidden)return;
+    if(funding){
+      digits.textContent=fmt(available(funding));
+      issueHint.textContent='Confirmed deposit: '+cash(funding.cents)+' USD'+(funding.used?' · Previously issued: '+cash(funding.used)+' USDB':'')+'.';
+      generate.disabled=false;return;
+    }
+    digits.textContent=/^\d{1,9}(\.\d{1,2})?$/.test(draft)?fmt(Math.round(Number(draft)*100)):'—';
+    try{
+      const cents=parseCents(draft);
+      if(cents+companyView.head.reservedCents>1000)throw Error('Remaining pilot reserve allowance: '+cash(1000-companyView.head.reservedCents)+' USD.');
+      issueHint.textContent='Sign the deposit declaration, then sign issuance for this amount.';
+      generate.disabled=false;
+    }catch(e){issueHint.textContent=e.message;}
+  }
+  companyInputs.cents.oninput=updateAmount;
   function parseCents(text){
-    if(!/^\d{1,2}(\.\d{1,2})?$/.test(text.trim()))throw Error('Enter USD or USDB to two decimal places.');
+    if(!/^\d{1,9}(\.\d{1,2})?$/.test(text.trim()))throw Error('Enter a USD amount with up to two decimal places.');
     const [whole,frac='']=text.trim().split('.');const n=Number(whole)*100+Number(frac.padEnd(2,'0'));
     if(n<1||n>1000)throw Error('The pilot amount must be between 0.01 and 10.00.');return n;
   }
@@ -24,13 +70,32 @@
   }
   async function refreshCompany(){
     if(companyRefreshing||!companyPanel.isConnected)return;
+    clearTimeout(companyRetry);
     const epoch=companyEpoch;companyRefreshing=true;
     try{
       const view=await companyCall('view');companyView=view;
       companyStatus.textContent='Declared reserve: '+cash(view.head.reservedCents)+' USD · Issued: '+cash(view.head.issuedCents)+' USDB · Available: '+cash(view.head.reservedCents-view.head.issuedCents)+' USD';
-      deposits.replaceChildren();for(const d of view.deposits){const o=el('option',(d.details['Bank posting reference']||d.reference)+' · '+cash(available(d))+' USD');o.value=d.reference;deposits.append(o);}
-      generate.disabled=!view.deposits.length;register.disabled=view.head.reservedCents>=1000;
-    }catch(e){if(epoch===companyEpoch){companyStatus.textContent=e.message;companyView=null;generate.disabled=true;register.disabled=true;}}
+      const receipt=view.confirmed?.find(row=>row.kind==='issue')?.ref;
+      waiting=view.pending??null;
+      const canDeclare=view.head.reservedCents<1000,canIssue=view.deposits.length>0;
+      depositForm.hidden=!!waiting||!canDeclare||canIssue;
+      if(!depositForm.hidden)depositForm.open=true;
+      if(receipt){companyInputs.cents.value='';}
+      updateAmount();
+      if(waiting){
+        step.textContent='Signed and submitted. Waiting for network confirmation…';
+        companyRetry=setTimeout(refreshCompany,4000);
+      }else if(canIssue)step.textContent='Reserve confirmed. Sign issuance for the amount shown.';
+      else if(view.head.issuedCents&&view.head.issuedCents===view.head.reservedCents)step.textContent='Issuance confirmed. Receipts are available in Issuance history.';
+      else if(view.head.reservedCents>view.head.issuedCents)step.textContent='Reserve confirmed. Open the company wallet that recorded the deposit to issue against it.';
+      else step.textContent='Enter the bank deposit details and the USD amount.';
+      if(history.open&&history.dataset.retry){delete history.dataset.retry;void loadHistory();}
+      if(receipt){if(history.open)void loadHistory();await showCompanyReceipt(receipt);}
+      else if(!waiting&&continueDeposit&&funding?.reference===continueDeposit&&!dialog.open){continueDeposit=null;reviewIssue();}
+    }catch(e){if(epoch===companyEpoch){companyStatus.textContent=e.message;companyView=null;issueStep.hidden=true;generate.disabled=true;
+      step.textContent=waiting?'Checking the signed instruction.':'Waiting for verified reserve data.';
+      if(waiting||/Waiting for a fresh verified network block|indexed query failed/i.test(e.message))companyRetry=setTimeout(refreshCompany,5000);
+    }}
     finally{if(epoch===companyEpoch)companyRefreshing=false;}
   }
   async function showCompanyReceipt(ref){
@@ -52,39 +117,66 @@
     }
     button(pager,'Next ›',()=>companyHistory(page+1)).disabled=page===pages;
   }
-  history.ontoggle=()=>{if(history.open)companyHistory().catch(e=>{if(companyPanel.isConnected)list.textContent=e.message;});};
-  function signCompany(route,fields,args){
-    modal(route==='declare'?'Confirm company reserve declaration':'Confirm USDB issuance',fields);
-    const password=field(confirm,'Company wallet password',input('password',''));
-    button(actions,route==='declare'?'Sign declaration':'Sign issuance',async()=>{
-      const pass=password.value;password.value='';
-      const result=await companyCall(route,{...args,password:pass});dialog.close();await refreshCompany();
-      if(result.confirmed&&route==='issue'){if(history.open)await companyHistory();await showCompanyReceipt(result.ref);}
-      else if(result.confirmed)companyStatus.append(' · Declaration confirmed.');
-      else companyStatus.textContent='Submitted. Awaiting a verified block. Refresh to check the result.';
-    });
+  async function loadHistory(){
+    const epoch=companyEpoch;
+    try{await companyHistory();}catch(e){if(epoch===companyEpoch&&history.open){list.textContent=e.message;history.dataset.retry='1';}}
   }
-  const register=button(depositForm,'Review declaration',()=>{
+  history.ontoggle=()=>{if(history.open)void loadHistory();};
+  function signCompany(route,fields,args){
+    modal(route==='declare'?'Confirm company reserve declaration':'Confirm USDB credit',fields);
+    const password=field(confirm,'Company wallet password',input('password',''));
+    const signature=button(actions,route==='declare'?'Sign declaration':'Sign credit',async()=>{
+      if(!password.value){password.focus();throw Error('Enter the company wallet password to sign.');}
+      const pass=password.value;password.value='';
+      error.textContent='Submitting the signed instruction. Please wait…';
+      const result=await companyCall(route,{...args,password:pass});dialog.close();
+      if(route==='declare')continueDeposit=result.ref;
+      if(!result.confirmed){waiting={kind:route,ref:result.ref};step.textContent='Signed and submitted. Waiting for network confirmation…';issueStep.hidden=true;depositForm.hidden=true;}
+      if(companyRefreshing){clearTimeout(companyRetry);companyRetry=setTimeout(refreshCompany,1000);}else await refreshCompany();
+      if(result.confirmed&&route==='issue'){if(history.open)await companyHistory();await showCompanyReceipt(result.ref);}
+    });
+    password.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();signature.click();}};
+    password.focus();
+  }
+  function reviewDeclaration(){
     if(!companyView)throw Error('Refresh the verified reserve first.');
     const args={};for(const [name,i] of Object.entries(companyInputs)){args[name]=i.value.trim();if(!args[name])throw Error('Complete all deposit details.');}
-    args.cents=parseCents(args.cents);
-    signCompany('declare',{'Declaration':'I confirm that the company’s own USD have been finally credited and set aside for USDB.','Account holder':args.holder,'Reserve bank':args.bank,'USD account':args.account,'Posting reference':args.posting,'Value date':args.valueDate,'Reserve':cash(args.cents)+' USD'},args);
-  });
-  const generate=button(issueLine,'Generate USDB',()=>{
-    const d=companyView?.deposits.find(x=>x.reference===deposits.value),cents=parseCents(quantity.value);
-    if(!d||available(d)<cents)throw Error('Insufficient unused declared USD.');
-    signCompany('issue',{'Amount':cash(cents)+' USDB','Issued to':companyAddress,'Reserve evidence':'Company-signed declaration','Deposit reference':d.reference},
+    args.cents=parseCents(args.cents);args.valueDate=isoValueDate();
+    signCompany('declare',{'Declaration':'I confirm that the company’s own USD have been finally credited and set aside for USDB.','Account holder':args.holder,'Reserve bank':args.bank,'USD account':args.account,'Posting reference':args.posting,'Value date':dateText.value,'Reserve':cash(args.cents)+' USD','USDB to credit':cash(args.cents)+' USDB'},args);
+  }
+  function reviewIssue(){
+    const d=funding,cents=available(d);
+    signCompany('issue',{'Amount':cash(cents)+' USDB','Issued to':companyAddress,'Reserve evidence':'Company-signed declaration',...d.details,'Deposit reference':d.reference},
       {deposit:d.reference,used:d.used,cents});
-  });
-  const source=el('label','Reserve deposit');source.append(deposits);
+  }
+  const generate=button(issueLine,'Credit USDB',()=>{if(funding)reviewIssue();else reviewDeclaration();});
+  css.append('.company-date-field{display:grid;align-content:start;gap:6px}.company-date{display:flex;align-items:stretch;gap:6px;position:relative}.company-date input[type=text]{min-width:0;flex:1}.company-date input[type=date]{position:absolute;right:0;bottom:0;opacity:0;pointer-events:none;width:1px;height:1px;padding:0}.company-date button{padding:0 10px}');
+  css.append(`
+    .company-issue [hidden]{display:none!important}
+    .company-issue .company-credit{container-type:inline-size;background:var(--surface);border:1px solid var(--border);padding:16px 20px}
+    .company-credit-line{display:grid;grid-template-columns:minmax(0,1fr) minmax(15rem,20rem) 9rem;gap:12px 22px;align-items:center}
+    .company-credit-line label{font-weight:600;margin:0;color:var(--ink)}
+    .company-credit-line output{display:block;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums lining-nums;font-weight:600;font-size:1.4rem;line-height:1.3}
+    .company-credit-line .credit-unit{font-size:.75rem;letter-spacing:.04em;color:var(--muted);margin-inline-start:.25em}
+    .company-credit-line button{width:100%;white-space:nowrap;min-height:42px}
+    .company-issue .company-credit>p{margin:13px 0 0;border-top:1px solid var(--border);padding-top:10px;color:var(--muted);font-size:.87rem;line-height:1.45;min-height:1.45em;box-sizing:content-box}
+    @container (max-width:37rem){
+      .company-credit-line{grid-template-columns:minmax(0,1fr);gap:8px}
+      .company-credit-line output{text-align:right;font-size:1.25rem}
+      .company-credit-line button{margin-top:4px}
+      .company-issue .company-credit>p{min-height:2.9em}
+    }
+  `);
   const refreshBtn=el('div',null,'wallet-bank-actions');button(refreshBtn,'Refresh reserve',refreshCompany);
-  companyPanel.append(companyStatus,refreshBtn,depositForm,source,issueLine,history);
+  companyPanel.append(companyStatus,step,refreshBtn,depositForm,issueStep,history);
   function drawCompany(){
     if(current()===companyAddress&&lastStatus.network==='duebyte-trial-fresh-20261109-v45'){
-      if(!companyPanel.isConnected){bank.prepend(companyPanel);companyStatus.textContent='Checking verified reserve…';generate.disabled=true;register.disabled=true;void refreshCompany();}
+      if(!companyPanel.isConnected){bank.prepend(companyPanel);companyStatus.textContent='Checking verified reserve…';generate.disabled=true;void refreshCompany();}
     }else if(companyPanel.isConnected){
+      clearTimeout(companyRetry);delete history.dataset.retry;
       companyEpoch++;companyPage++;companyView=null;companyRefreshing=false;companyPanel.remove();companyStatus.textContent='';
+      issueStep.hidden=true;depositForm.hidden=true;step.textContent='';waiting=null;funding=null;
       for(const i of Object.values(companyInputs))i.value='';
-      quantity.value='';deposits.replaceChildren();depositForm.open=false;history.open=false;list.replaceChildren();pager.replaceChildren();
+      continueDeposit=null;digits.textContent='';depositForm.open=false;history.open=false;list.replaceChildren();pager.replaceChildren();
     }
   }
