@@ -20,7 +20,7 @@ export function enrollmentScope(config){
   assert.equal(config.chainId,operationalChain);assert.equal(configHash,operationalConfig);
   return {network:operationalChain,configHash,genesisHash:operationalGenesis};
 }
-const actions=new Set(['RESERVE','FINALIZE','EXPIRE','SCHEDULE_PAYMENT_V1','CANCEL_SCHEDULED_PAYMENT_V1',
+const actions=new Set(['DECLARE_COMPANY_OWN_USD_V1','ISSUE_COMPANY_OWN_USDB_V1','RESERVE','FINALIZE','EXPIRE','SCHEDULE_PAYMENT_V1','CANCEL_SCHEDULED_PAYMENT_V1',
   'FUND_PAYMENT_WORKER_V1','QUEUE_WORKER_COLLATERAL_RELEASE_V1','CANCEL_WORKER_COLLATERAL_RELEASE_V1',
   'EXECUTE_WORKER_COLLATERAL_RELEASE_V1','CONSOLIDATE_OWNED_OUTPUTS_V1']);
 const reserves=new Set(['RESERVE','SCHEDULE_PAYMENT_V1']);

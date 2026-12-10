@@ -1,3 +1,4 @@
+import {companyRecord} from './company-own-usd.mjs';
 import {walletAddress} from '../indexed-wallet-payment.mjs';
 import {bindingKey} from '../../research/pq-migration/bonded-voting-key.mjs';
 // Read-only candidate API. The caller must authenticate expectedRoot through
@@ -38,6 +39,7 @@ function answer(request,get,candidates){
  exact(request,['type','id']);const anchor=get('meta/anchor'),head=get('meta/blockHead');assert.equal(anchor.domain,BOUNDED_DOMAIN);assert.equal(typeof anchor.issuance,'boolean');if(anchor.archive){assert.equal(anchor.issuance,false);assert.equal(anchor.archive.status,'READY');}
  let data;
  if(request.type==='block-head'){assert.equal(request.id,null);data=head;}
+ else if(request.type==='company-usdb')data=companyRecord(get,request.id);
  else if(request.type==='settlement-order'){hex(request.id);data=get('settlement-assurance/order/'+request.id)??null;}
  else if(request.type==='operator-voting'){
   if(request.id==='summary'){

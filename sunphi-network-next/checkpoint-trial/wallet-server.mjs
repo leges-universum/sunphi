@@ -1,3 +1,4 @@
+import {companyWallet} from './research/home-company-usdb.mjs';
 import {postPublicBoard} from './bank-deposits/public-board-transport.mjs';
 import {walletAddress as bankWalletAddress} from './indexed-wallet-payment.mjs';
 import {banks,bankTerms,openWalletBanks} from '../../bank-demo/sunphi-network-next/checkpoint-trial/bank-deposits/wallet-banks.mjs';
@@ -184,6 +185,13 @@ const server=createServer(async(req,res)=>{try{assert.equal(req.headers.host,`12
 
  if(req.url.startsWith('/wallet-bank/')){
    assert(wallet&&owner&&q.owner===owner,'Open the selected wallet first.');
+   if(req.url.startsWith('/wallet-bank/company-usdb/')){
+     const active=wallet,session=()=>assert(wallet===active&&owner===q.owner&&sessionToken===token&&admittedEpoch===sessionEpoch&&!sessionDrain.pending,'Wallet session changed.');
+     session();assert(view?.certificate&&!error&&checkedAt&&Date.now()-checkedAt<=60000,'Waiting for a fresh verified network block.');
+     const result=await companyWallet({wallet,verified:view,route:req.url.slice('/wallet-bank/company-usdb/'.length),q,session,unlock:p=>store.openVault(store.vault(activeId),p)});
+     session();res.setHeader('Content-Type',Buffer.isBuffer(result)?'application/pdf':'application/json');
+     res.end(Buffer.isBuffer(result)?result:JSON.stringify(result));return;
+   }
    if(req.url.startsWith('/wallet-bank/funded/')){
      const session=()=>assert(wallet&&wallet.key.publicKey===q.owner&&sessionToken===token&&admittedEpoch===sessionEpoch&&!sessionDrain.pending,'Wallet session changed.');
      session();
