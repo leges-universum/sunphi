@@ -5,6 +5,13 @@ header .pq-signature-label{
  font:400 10.333px/1.25 Arial,sans-serif;letter-spacing:normal;
  white-space:nowrap;text-align:left;color:var(--muted)
 }
+:root:is([data-theme=dark],[data-theme=graphite]) header .pq-signature-label svg path:first-child{fill:#f47b20}
+#exchange-hub .exchange-pair-field{display:grid;gap:6px;margin:16px 0;max-width:32rem}
+#exchange-hub .exchange-pair-field select{width:100%;min-height:40px;font:inherit}
+#exchange-hub.pairs-ready :is(#native-exchange-choice,#external-exchange-choice){display:none}
+#exchange-hub.board-selected #exchange-chooser,
+#exchange-hub.board-selected ~ :is(#legacy-purchase-panel,#two-way-panel,#broker-panel){display:none}
+
 header .pq-signature-label svg{display:block;width:14.67px;height:18px;flex:none}
 /* Windows can reserve a scrollbar inside main. Give the header the same inset. */
 body:has(>header .pq-signature-label)>main,

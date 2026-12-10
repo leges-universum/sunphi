@@ -653,7 +653,7 @@ nav [data-tab="voting"][hidden],#vote-history footer[hidden]{display:none}
   }
 }
 </style></head><body id="duebyte-wallet">
-<header><span class="duebyte-logo" role="img" aria-label="DueByte DUBYT"><span class="duebyte-mark"></span></span><div class="wallet-header-actions"><span class="tag">DueByte network</span><button id="theme" type="button" aria-label="Switch to light theme" title="Switch to light theme"><svg class="theme-sun" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><svg class="theme-moon" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 13.2A8.5 8.5 0 0 1 10.8 3.5 8.5 8.5 0 1 0 20.5 13.2Z"/></svg></button></div><span class="pq-signature-label">
+<header><span class="duebyte-logo" role="img" aria-label="DueByte DUBYT"><span class="duebyte-mark"></span></span><div class="wallet-header-actions"><button id="theme" type="button" aria-label="Switch to light theme" title="Switch to light theme"><svg class="theme-sun" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><svg class="theme-moon" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 13.2A8.5 8.5 0 0 1 10.8 3.5 8.5 8.5 0 1 0 20.5 13.2Z"/></svg></button></div><span class="pq-signature-label">
   <svg viewBox="0 0 22 27" aria-hidden="true" focusable="false"><path fill="#eb102a" d="M11 0 22 4.4V11c0 8-5 13-11 16C5 24 0 19 0 11V4.4Z"/><path d="m6.1 13.3 3.6 3.4 6.6-6.9" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
   <span>Post-quantum signatures<br>ML-DSA-44</span>
 </span></header>
@@ -717,14 +717,15 @@ nav [data-tab="voting"][hidden],#vote-history footer[hidden]{display:none}
 <p id="reserve-access-status" role="status">Checking fund availability…</p>
 <div class="actions"><button type="button" id="reserve-buy" hidden>Buy DUBYT from the fund</button><button type="button" id="reserve-loan" hidden>View secured loan</button></div>
 </section>
-<section id="exchange-chooser" aria-labelledby="exchange-choice-title">
+<section id="exchange-hub" aria-labelledby="exchange-choice-title">
 <h2 id="exchange-choice-title">Choose your exchange</h2>
-<div id="native-exchange-choice" class="exchange-choice"><div><label for="exchange-direction">I want to</label><select id="exchange-direction"><option value="BUY_DUBYT">Buy DUBYT</option><option value="SELL_DUBYT">Sell DUBYT</option></select></div><div><label for="exchange-currency">Other currency</label><select id="exchange-currency"><option value="BTC">Bitcoin · BTC</option><option value="USDC">USDC · Ethereum</option><option value="USDT">USDT · Ethereum</option><option value="XMR">Monero · XMR</option></select></div></div>
+<div id="exchange-chooser">
+<div id="native-exchange-choice" class="exchange-choice"><div><label for="exchange-direction">I want to</label><select id="exchange-direction"><option value="BUY_DUBYT">Buy DUBYT</option><option value="SELL_DUBYT">Sell DUBYT</option></select></div><div><label for="exchange-currency">Other currency</label><select id="exchange-currency"><option value="BTC">Bitcoin · BTC</option><option value="USDC">USDC · Ethereum</option><option value="USDT">USDT · Ethereum</option></select></div></div>
 <div id="external-exchange-choice" hidden><label for="exchange-external-pair">Exchange pair</label><select id="exchange-external-pair"></select></div>
 <p id="exchange-summary">BTC → DUBYT</p><p id="exchange-network" class="hint"></p>
 <ol class="exchange-steps" aria-label="Exchange steps"><li>Choose amount</li><li>Review exact offer</li><li>Confirm &amp; follow progress</li><li>Receive funds</li></ol>
 <p class="hint">The offer shows exactly what you pay, what you receive, all fees and the expected wait. Payment details appear only when an exchange is available.</p>
-<p id="exchange-unavailable" role="status" aria-live="polite" hidden></p>
+<p id="exchange-unavailable" role="status" aria-live="polite" hidden></p></div>
 </section>
 <details id="exchange-prices">
 <summary>Reference prices in USD</summary>
@@ -936,7 +937,7 @@ nav [data-tab="voting"][hidden],#vote-history footer[hidden]{display:none}
 <div class="actions"><button id="bond-export" hidden>Save request for server signatures</button><button id="bond-sign" class="primary" hidden>Sign bond authorization</button><button id="bond-recover" hidden>Save signed authorization</button><button id="bond-back">Close</button></div></dialog>
 <dialog id="collateral-review-dialog" aria-labelledby="collateral-review-title"><small class="eyebrow">Server collateral</small><h2 id="collateral-review-title">Review your contribution</h2><p id="collateral-review-node" class="address"></p><dl id="collateral-review-values"></dl><p id="collateral-review-expiry" class="hint"></p><p class="hint">Confirming sends this exact request to the server operator. After operator approval, this wallet submits the deposit automatically while unlocked. A deposit is complete only after network confirmation.</p><p id="collateral-error" role="alert"></p><div class="actions"><button id="collateral-confirm" class="primary">Confirm contribution</button><button id="collateral-back">Back</button></div></dialog>
 <dialog id="node-link-dialog" aria-labelledby="node-link-title"><small class="eyebrow">Node connection</small><h2 id="node-link-title">Confirm in two places</h2><p id="node-link-summary" class="address"></p><p class="hint">1. Sign and download this request. 2. Open it with the server approval command and compare the code. 3. Import the server approval here. No private key is shared.</p><p id="node-link-code" class="sunphi-code"></p><p id="node-link-warning" role="status"></p><p id="node-link-error" role="alert"></p><div class="actions"><button id="node-link-confirm" class="primary">Sign &amp; download request</button><button id="node-link-cancel">Back</button></div></dialog>
-</main><footer><span>DueByte · DUBYT · 0.3.174</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a></footer>
+</main><footer><span>DueByte · DUBYT · 0.3.176</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a></footer>
 <script src="/activity-plots.js"></script>
 <script>
 const newSession=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('');
@@ -2826,6 +2827,7 @@ setInterval(()=>{if(!document.querySelector('[data-screen=exchange]').hidden)voi
 let purchaseRoute=null,purchaseDraft=null,purchaseSession=null,purchaseRevision=0,purchaseAvailable=false,purchaseOrder=null,purchaseOwner=null,purchaseBusy=false;
 // One visible selection for every asset. Selection cannot grant route authority.
 function renderExchangeChoice(){
+ window.scheduleExchangePicker?.();
  const features=lastStatus?.features,route=features?.settlementAsset;
  renderReserveAccess();
  $('exchange-chooser').hidden=!!features?.nativeSeriesOnly;
@@ -2849,8 +2851,8 @@ function renderExchangeChoice(){
  for(const id of ['exchange-currency','exchange-direction'])$(id).disabled=busy;
  $('exchange-summary').textContent=direction==='BUY_DUBYT'?asset+' → DUBYT':'DUBYT → '+asset;
  $('exchange-summary').classList.toggle('wait-indicator',twoWayBusy||purchaseBusy);$('exchange-chooser').setAttribute('aria-busy',String(twoWayBusy||purchaseBusy));
- $('exchange-network').textContent=asset==='BTC'?'Bitcoin network · Network fees are paid in BTC.':asset==='XMR'?'Monero network · Network fees are paid in XMR.':'Ethereum network · Network fees are paid in ETH, separately from '+asset+'.';
- const unavailable=asset==='XMR'?'Monero exchange is not available yet. An approved provider and payment route are required. No payment is requested.':asset==='USDT'?'USDT exchange on Ethereum is not available yet. No payment is requested.':direction==='SELL_DUBYT'&&!lastStatus?.features?.twoWayExchange?'Selling DUBYT is not available on this connection. No funds will be reserved.':'';
+ $('exchange-network').textContent=asset==='BTC'?'Bitcoin network · Network fees are paid in BTC.':'Ethereum network · Network fees are paid in ETH, separately from '+asset+'.';
+ const unavailable=asset==='USDT'?'USDT exchange on Ethereum is not available yet. No payment is requested.':direction==='SELL_DUBYT'&&!lastStatus?.features?.twoWayExchange?'Selling DUBYT is not available on this connection. No funds will be reserved.':'';
  $('exchange-unavailable').textContent=unavailable;$('exchange-unavailable').hidden=!unavailable;
  const two=!!lastStatus?.features?.twoWayExchange;
  $('legacy-purchase-panel').hidden=two||!!unavailable&&!purchaseOrder;
@@ -2859,7 +2861,7 @@ function renderExchangeChoice(){
  if(unavailable){$('purchase-form').hidden=true;$('two-way-form').hidden=true;}
  $('purchase-prepare').disabled=$('purchase-prepare').disabled||!!unavailable;
  $('two-way-review').disabled=$('two-way-review').disabled||!!unavailable;
- $('screen-help').textContent=document.querySelector('nav [data-tab=exchange]')?.getAttribute('aria-current')==='page'?'Exchange DUBYT with Bitcoin, USDC, USDT or Monero when a qualified offer is available.':$('screen-help').textContent;
+ $('screen-help').textContent=document.querySelector('nav [data-tab=exchange]')?.getAttribute('aria-current')==='page'?'Exchange DUBYT with Bitcoin, USDC, USDT or USDB when a qualified offer is available.':$('screen-help').textContent;
 }
 for(const id of ['exchange-currency','exchange-direction'])$(id).onchange=()=>{
  if(purchaseBusy||twoWayBusy||submitting)return;
@@ -2924,8 +2926,9 @@ function paintProviderOffer(provider,pair,available){
  $('broker-admission').textContent=provider?.capability==='deposit_swap'?'The provider receives your deposit after you create and fund an order. Your sending wallet may charge a network fee.':'The trade uses your provider account balance. Review the withdrawal fee before moving funds to your wallet.';
 }
 function renderBrokerChoice(){
+ window.scheduleExchangePicker?.();
  $('broker-panel').hidden=!brokerConfigured;if(!brokerConfigured)return;
- for(const o of $('exchange-currency').options)o.textContent=({BTC:'Bitcoin · BTC',USDC:'USDC',USDT:'USDT',XMR:'Monero · XMR'})[o.value]||o.textContent;
+ for(const o of $('exchange-currency').options)o.textContent=({BTC:'Bitcoin · BTC',USDC:'USDC',USDT:'USDT'})[o.value]||o.textContent;
  $('legacy-purchase-panel').hidden=true;$('two-way-panel').hidden=true;$('exchange-unavailable').hidden=true;
  const pair=brokerPair(),p=brokerSelected();$('exchange-summary').textContent=pair.from+' → '+pair.to;
  const swap=p?.capability==='deposit_swap';renderBrokerSwapFields();

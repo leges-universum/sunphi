@@ -1,0 +1,6 @@
+:root:is([data-theme=dark],[data-theme=graphite]) header .pq-signature-label svg path:first-child{fill:#f47b20}
+#exchange-hub .exchange-pair-field{display:grid;gap:6px;margin:16px 0;max-width:32rem}
+#exchange-hub .exchange-pair-field select{width:100%;min-height:40px;font:inherit}
+#exchange-hub.pairs-ready :is(#native-exchange-choice,#external-exchange-choice){display:none}
+#exchange-hub.board-selected #exchange-chooser,
+#exchange-hub.board-selected ~ :is(#legacy-purchase-panel,#two-way-panel,#broker-panel){display:none}
