@@ -1,6 +1,7 @@
 import {postPublicBoard} from './bank-deposits/public-board-transport.mjs';
 import {walletAddress as bankWalletAddress} from './indexed-wallet-payment.mjs';
 import {banks,bankTerms,openWalletBanks} from '../../bank-demo/sunphi-network-next/checkpoint-trial/bank-deposits/wallet-banks.mjs';
+import {homeFundedSwap} from './bank-deposits/home-funded-swap.mjs';
 let bankAccounts;
 import {hasPendingSignerChange,requestSignerChange,recoverSignerChange} from './indexed-home-rotation.mjs';
 import {registerFundedSigner} from '../research/pq-migration/funded-wallet-enrollment.mjs';
@@ -183,6 +184,13 @@ const server=createServer(async(req,res)=>{try{assert.equal(req.headers.host,`12
 
  if(req.url.startsWith('/wallet-bank/')){
    assert(wallet&&owner&&q.owner===owner,'Open the selected wallet first.');
+   if(req.url.startsWith('/wallet-bank/funded/')){
+     const session=()=>assert(wallet&&wallet.key.publicKey===q.owner&&sessionToken===token&&admittedEpoch===sessionEpoch&&!sessionDrain.pending,'Wallet session changed.');
+     session();
+     const result=await homeFundedSwap({route:req.url.slice('/wallet-bank/funded/'.length),q,config,
+       peers:connection.fundedPilotPeers,home,owner,session,unlock:p=>store.openVault(store.vault(activeId),p)});
+     session();res.setHeader('Content-Type','application/json');res.end(JSON.stringify(result));return;
+   }
    bankAccounts??=openWalletBanks(join(home,'simulated-bank-accounts'),config.chainId);
    const route=req.url.slice('/wallet-bank/'.length);
    const boardUrl=connection.exchangeBoardUrl||process.env.DUEBYTE_EXCHANGE_BOARD_URL;
