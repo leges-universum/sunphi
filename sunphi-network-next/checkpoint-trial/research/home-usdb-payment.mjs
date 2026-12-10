@@ -5,6 +5,10 @@ import {paymentEnvelope,walletAddress} from '../indexed-wallet-payment.mjs';
 import {paymentHeight,transferDecision,transferUSDB,paymentApproved,paymentId} from './working-usdb-payment.mjs';
 
 export async function homePayment({wallet,owner,withView,accounts,session,unlock,route,q}){
+ if(route==='payment-history'){
+  const {paymentActivity}=await import('./home-usdb-activity.mjs');
+  return paymentActivity({wallet,owner,withView,session,q});
+ }
  const {db}=wallet,config=wallet.client.config,network=hash(config);
  db.exec('CREATE TABLE IF NOT EXISTS usdb_wallet_outbox (network TEXT NOT NULL,owner TEXT NOT NULL,reference TEXT NOT NULL,wire TEXT NOT NULL,receipt TEXT,PRIMARY KEY(network,owner,reference))');
  const pending=()=>db.prepare('SELECT * FROM usdb_wallet_outbox WHERE network=? AND owner=? AND receipt IS NULL ORDER BY rowid LIMIT 1').get(network,owner);
