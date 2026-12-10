@@ -5,14 +5,15 @@ import {paymentEnvelope} from '../indexed-wallet-payment.mjs';
 import {rpc} from '../client.mjs';
 import {assertBoundedWalletView,boundedHttpQuery} from './bounded-wallet-view.mjs';
 import {verifyBoundedQuery} from './bounded-query.mjs';
-import {companyDecision,declareUSD,issueUSDB,approvedCompanyIssue} from './company-own-usd.mjs';
+import {companyDecision,declareUSD,issueUSDB,approvedCompanyIssue,pilotSeries} from './company-own-usd.mjs';
 import {reservePolicy} from './first-investor-reserve.mjs';
 
 export async function companyWallet({wallet,currentView,route,q,session,unlock}){
  const {config,bounded}=wallet.client,owner=wallet.key.publicKey,db=wallet.db;
- session();assert(bounded&&hash(config)===reservePolicy.configHash&&config.chainId===reservePolicy.network&&owner===reservePolicy.company,'Company wallet required.');
- db.exec('CREATE TABLE IF NOT EXISTS company_declaration_details(account TEXT PRIMARY KEY,salt TEXT NOT NULL,details TEXT NOT NULL); CREATE TABLE IF NOT EXISTS company_signed_instructions(ref TEXT PRIMARY KEY,wire TEXT NOT NULL,details TEXT NOT NULL)');
- db.exec('CREATE TABLE IF NOT EXISTS company_awaiting_confirmation(ref TEXT PRIMARY KEY,kind TEXT NOT NULL)');
+ session();assert(bounded&&hash(config)===reservePolicy.configHash&&config.chainId===reservePolicy.network,'Unsupported USDB network.');
+ const payment=route.startsWith('payment-');
+ const companyOnly=route!=='balance'&&!payment;
+ if(companyOnly)assert(owner===reservePolicy.company,'Company wallet required.');
  async function withView(read){
   session();
   const view=await currentView();
@@ -25,10 +26,29 @@ export async function companyWallet({wallet,currentView,route,q,session,unlock})
     const request={type,id},r=verifyBoundedQuery(await query(request,appHash),request,appHash,reservePolicy.configHash);
     assert(!r.isolatedIssuance&&r.height===appHeight);return r.data;
    }
-   assert(approvedCompanyIssue(await get(companyDecision,'operator-voting')),'Awaiting the verified company issuance rule.');
-   const result=await read(get);session();return result;
+   if(companyOnly)assert(approvedCompanyIssue(await get(companyDecision,'operator-voting')),'Awaiting the verified company issuance rule.');
+   const result=await read(get,appHeight);session();return result;
   });
  }
+ async function accounts(get){
+  const designation=await get('series','native-exchange');
+  const rows=[];
+  for(const series of new Set([pilotSeries,...(designation?[hex(designation.id)]:[])])){
+   const holder=await get('holder-'+hash([series,owner]),'native-exchange');
+   if(holder)assert(holder.owner===owner&&holder.series===series,'Unexpected USDB balance record.');
+   rows.push({series,availableCents:holder?integer(holder.availableCents):0,
+    feeCents:integer(designation?.id===series?(designation.paymentTariff?.feeCents??0):0)});
+  }
+  return rows;
+ }
+ async function addressBalance(get){return (await accounts(get)).reduce((sum,r)=>integer(sum+r.availableCents),0);}
+ if(payment){
+  const {homePayment}=await import('./home-usdb-payment.mjs');
+  return homePayment({wallet,owner,withView,accounts,session,unlock,route,q});
+ }
+ if(route==='balance')return withView(async get=>({owner,balanceCents:await addressBalance(get)}));
+ db.exec('CREATE TABLE IF NOT EXISTS company_declaration_details(account TEXT PRIMARY KEY,salt TEXT NOT NULL,details TEXT NOT NULL); CREATE TABLE IF NOT EXISTS company_signed_instructions(ref TEXT PRIMARY KEY,wire TEXT NOT NULL,details TEXT NOT NULL)');
+ db.exec('CREATE TABLE IF NOT EXISTS company_awaiting_confirmation(ref TEXT PRIMARY KEY,kind TEXT NOT NULL)');
  function local(ref){return db.prepare('SELECT * FROM company_signed_instructions WHERE ref=?').get(ref);}
  function depositDetails(ref){
   const row=local(ref),details=row?JSON.parse(row.details):{};
@@ -61,6 +81,7 @@ export async function companyWallet({wallet,currentView,route,q,session,unlock})
    const r=await get('issue-'+hex(q.ref));assert(r?.reference===q.ref&&r.owner===owner);return r;
   }
   if(route==='view'){
+   const balanceCents=await addressBalance(get);
    const deposits=[];
    const rows=head.reservedCents===head.issuedCents?[]:db.prepare('SELECT ref FROM company_signed_instructions WHERE json_extract(wire,\'$.body.action.type\')=? ORDER BY rowid DESC LIMIT 1000').all(declareUSD);
    for(const row of rows){
@@ -74,7 +95,7 @@ export async function companyWallet({wallet,currentView,route,q,session,unlock})
     confirmed.push(row);
     db.prepare('DELETE FROM company_awaiting_confirmation WHERE ref=?').run(row.ref);
    }
-   return {head,deposits,pending,confirmed};
+   return {head,deposits,pending,confirmed,balanceCents};
   }
   return head;
  });

@@ -118,7 +118,7 @@
   const companyPanel=el('section',null,'wallet-bank-controls'),companyAddress='dbq1_HxoKwFy3xcjo5AMx3miEC75vWBLFdvcTb4HPSeTu-es';
   companyPanel.classList.add('company-issue');
   css.append('.company-issue{padding:16px}.company-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:12px 16px}.company-issue details{padding:12px 16px}.company-issue summary{cursor:pointer}.company-issue input:focus-visible{outline:1px solid var(--accent);outline-offset:1px}.company-issue .wallet-bank-actions{align-items:end;margin:12px 0}.company-issue .wallet-bank-actions label{flex:1 1 10rem}');
-  companyPanel.append(el('h2','Company USDB issuance'));
+  companyPanel.append(el('h2','Credit USDB from company reserves'));
   const companyStatus=el('p'),step=el('p'),depositForm=el('details'),form=el('div',null,'company-form');
   step.setAttribute('role','status');
   depositForm.append(el('summary','1. Declare USD held in reserve'),form);
@@ -154,7 +154,22 @@
   issueStep.append(issueLine,issueHint);
   issueStep.hidden=true;depositForm.hidden=true;
   history.append(el('summary','Issuance history'),list,pager);
+  history.classList.add('issuance-register');
+  const postingDate=new Intl.DateTimeFormat('en-US',{timeZone:'UTC',year:'numeric',month:'2-digit',day:'2-digit'});
+  const postingTime=new Intl.DateTimeFormat('en-US',{timeZone:'UTC',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
   let companyView=null,companyPage=1,companyThrough=null,companyEpoch=0,companyRefreshing=false,companyRetry;
+  let balanceCheckedAt;
+  let userBalanceOwner=null,userBalanceAt,userBalanceCents=null,userBalanceRequest=0;
+  function drawCompanyBalance(){
+    const row=$('asset-cards').querySelector('[data-asset=DBUSD]');
+    const owner=current();
+    if(!row||!owner||lastStatus.network!=='duebyte-trial-fresh-20261109-v45')return;
+    const cents=owner===companyAddress?companyView?.balanceCents:userBalanceOwner===owner?userBalanceCents:null;
+    const verified=!lastStatus.error&&Number.isSafeInteger(cents)&&cents>=0;
+    row.querySelector('.asset-amount').textContent=verified?cash(cents):'—';
+    row.querySelector('.asset-status').textContent=verified?'Verified by DueByte':'Awaiting verified balance';
+    quote.textContent=verified?'Available balance · '+cash(cents)+' USDB':'Checking available USDB.';
+  }
   const cash=c=>(c/100).toFixed(2),available=d=>d.cents-d.used;
   let funding,waiting=null,continueDeposit=null;
   function updateAmount(){
@@ -191,7 +206,8 @@
     const epoch=companyEpoch;companyRefreshing=true;
     try{
       const view=await companyCall('view');companyView=view;
-      companyStatus.textContent='Declared reserve: '+cash(view.head.reservedCents)+' USD · Issued: '+cash(view.head.issuedCents)+' USDB · Available: '+cash(view.head.reservedCents-view.head.issuedCents)+' USD';
+      drawCompanyBalance();
+      companyStatus.textContent='Declared reserve: '+cash(view.head.reservedCents)+' USD · Issued: '+cash(view.head.issuedCents)+' USDB';
       const receipt=view.confirmed?.find(row=>row.kind==='issue')?.ref;
       waiting=view.pending??null;
       const canDeclare=view.head.reservedCents<1000,canIssue=view.deposits.length>0;
@@ -209,7 +225,7 @@
       if(history.open&&history.dataset.retry){delete history.dataset.retry;void loadHistory();}
       if(receipt){if(history.open)void loadHistory();await showCompanyReceipt(receipt);}
       else if(!waiting&&continueDeposit&&funding?.reference===continueDeposit&&!dialog.open){continueDeposit=null;reviewIssue();}
-    }catch(e){if(epoch===companyEpoch){companyStatus.textContent=e.message;companyView=null;issueStep.hidden=true;generate.disabled=true;
+    }catch(e){if(epoch===companyEpoch){companyStatus.textContent=e.message;companyView=null;drawCompanyBalance();issueStep.hidden=true;generate.disabled=true;
       step.textContent=waiting?'Checking the signed instruction.':'Waiting for verified reserve data.';
       if(waiting||/Waiting for a fresh verified network block|indexed query failed/i.test(e.message))companyRetry=setTimeout(refreshCompany,5000);
     }}
@@ -224,10 +240,25 @@
     if(!history.open||pageEpoch!==companyPage)return;
     companyThrough=r.through;list.replaceChildren();pager.replaceChildren();
     if(!r.through){list.textContent='No issuance records.';return;}
+    const table=el('table',null,'issuance-table'),thead=el('thead'),header=el('tr'),body=el('tbody');
+    const columns=['Posted (UTC)','Entry no.','Block','Credit (USDB)','Receipt'];
+    table.setAttribute('aria-label','Confirmed USDB credits');
+    for(const label of columns){const th=el('th',label);th.scope='col';header.append(th);}
+    thead.append(header);table.append(thead,body);list.append(table);
     for(const row of r.rows){
-      const line=el('div',null,'wallet-bank-actions');line.append(el('span',cash(row.cents)+' USDB · Block '+row.height));button(line,'View receipt',()=>showCompanyReceipt(row.reference));list.append(line);
+      const line=el('tr'),when=el('time'),instant=new Date(row.time*1000);
+      if(Number.isFinite(instant.getTime())){
+        when.dateTime=instant.toISOString();
+        when.append(postingDate.format(instant),el('small',postingTime.format(instant)));
+      }else when.textContent='—';
+      const cells=columns.map(label=>{const td=el('td');td.dataset.label=label;line.append(td);return td;});
+      cells[0].append(when);cells[1].textContent=row.sequence??'—';cells[2].textContent=row.height;
+      cells[3].textContent='+'+cash(row.cents);
+      button(cells[4],'View receipt',()=>showCompanyReceipt(row.reference));
+      body.append(line);
     }
     const pages=Math.ceil(r.through/5);pager.append(el('span','Operations '+((page-1)*5+1)+'–'+Math.min(page*5,r.through)+' of '+r.through));
+    if(pages===1)return;
     button(pager,'‹ Previous',()=>companyHistory(page-1)).disabled=page===1;
     for(const i of [...new Set([1,page-1,page,page+1,pages])].filter(i=>i>0&&i<=pages).sort((a,b)=>a-b)){
       const b=button(pager,String(i),()=>companyHistory(i));if(i===page)b.setAttribute('aria-current','page');
@@ -269,6 +300,22 @@
   const generate=button(issueLine,'Credit USDB',()=>{if(funding)reviewIssue();else reviewDeclaration();});
   css.append('.company-date-field{display:grid;align-content:start;gap:6px}.company-date{display:flex;align-items:stretch;gap:6px;position:relative}.company-date input[type=text]{min-width:0;flex:1}.company-date input[type=date]{position:absolute;right:0;bottom:0;opacity:0;pointer-events:none;width:1px;height:1px;padding:0}.company-date button{padding:0 10px}');
   css.append(`
+    .issuance-register{container-type:inline-size;min-width:0}
+    .company-issue .issuance-table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;margin-block:12px}
+    .issuance-table th,.issuance-table td{border-bottom:1px solid var(--border);text-align:start;padding:12px 8px;vertical-align:middle}
+    .issuance-table th{font-size:.82rem;color:var(--muted)}
+    .issuance-table small{display:block;color:var(--muted);margin-top:.2em}
+    .issuance-table :is(th,td):nth-child(n+4){text-align:end}
+    .issuance-table td:nth-child(4){font-weight:650}
+    .company-issue .issuance-register .wallet-bank-actions{align-items:center;flex-wrap:wrap}
+    .issuance-register .wallet-bank-actions>span:first-child{margin-inline-end:auto}
+    @container (max-width:36rem){
+      .issuance-table thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+      .issuance-table tbody,.issuance-table tr{display:block}
+      .issuance-table tbody tr{padding-block:8px;border-block-end:1px solid var(--border)}
+      .issuance-table tbody td{display:flex;justify-content:space-between;align-items:center;gap:12px;border:0;padding:4px 0;text-align:end}
+      .issuance-table td::before{content:attr(data-label);color:var(--muted);font-weight:400;text-align:start}
+    }
     .company-issue [hidden]{display:none!important}
     .company-issue .company-credit{container-type:inline-size;background:var(--surface);border:1px solid var(--border);padding:16px 20px}
     .company-credit-line{display:grid;grid-template-columns:minmax(0,1fr) minmax(15rem,20rem) 9rem;gap:12px 22px;align-items:center}
@@ -287,11 +334,30 @@
   const refreshBtn=el('div',null,'wallet-bank-actions');button(refreshBtn,'Refresh reserve',refreshCompany);
   companyPanel.append(companyStatus,step,refreshBtn,depositForm,issueStep,history);
   function drawCompany(){
+    const owner=current(),working=lastStatus?.network==='duebyte-trial-fresh-20261109-v45';
+    const user=working&&owner!==companyAddress?owner:null;
+    if(user!==userBalanceOwner){
+      userBalanceOwner=user;userBalanceAt=undefined;userBalanceCents=null;userBalanceRequest++;
+    }
+    if(user&&!lastStatus.error&&userBalanceAt!==(lastStatus.checkedAt??null)){
+      userBalanceAt=lastStatus.checkedAt??null;
+      const request=++userBalanceRequest;
+      void call('company-usdb/balance').then(result=>{
+        if(request===userBalanceRequest&&current()===user&&result.owner===user){
+          userBalanceCents=result.balanceCents;drawCompanyBalance();
+        }
+      }).catch(()=>{if(request===userBalanceRequest){userBalanceCents=null;drawCompanyBalance();}});
+    }
+    drawCompanyBalance();
     if(current()===companyAddress&&lastStatus.network==='duebyte-trial-fresh-20261109-v45'){
-      if(!companyPanel.isConnected){bank.prepend(companyPanel);companyStatus.textContent='Checking verified reserve…';generate.disabled=true;void refreshCompany();}
+      const opening=!companyPanel.isConnected;
+      if(opening){bank.prepend(companyPanel);companyStatus.textContent='Checking verified reserve…';generate.disabled=true;}
+      if(opening||(!companyRefreshing&&lastStatus.checkedAt!==balanceCheckedAt&&!lastStatus.error)){
+        balanceCheckedAt=lastStatus.checkedAt;void refreshCompany();
+      }
     }else if(companyPanel.isConnected){
       clearTimeout(companyRetry);delete history.dataset.retry;
-      companyEpoch++;companyPage++;companyView=null;companyRefreshing=false;companyPanel.remove();companyStatus.textContent='';
+      companyEpoch++;companyPage++;companyView=null;balanceCheckedAt=undefined;companyRefreshing=false;companyPanel.remove();companyStatus.textContent='';
       issueStep.hidden=true;depositForm.hidden=true;step.textContent='';waiting=null;funding=null;
       for(const i of Object.values(companyInputs))i.value='';
       continueDeposit=null;digits.textContent='';depositForm.open=false;history.open=false;list.replaceChildren();pager.replaceChildren();
@@ -772,9 +838,9 @@ return drawCompany;
   const offer=el('a','Read the bank’s public offer');offer.target='_blank';offer.rel='noopener';top.append(offer);
   const grid=el('div',null,'wallet-bank-grid');bank.append(grid);
   function card(title){const n=el('section');grid.append(n);n.append(el('h2',title));const body=el('div',null,'wallet-bank-controls');n.append(body);return body;}
-  const deposit=card('Deposit and receive USDB');
+  const deposit=card('Deposit USD and receive USDB');
   field(deposit,'Deposit currency',select(['USD']));
-  deposit.append(el('p','Minimum deposit · 1,000.00 USD. Review and save a demo invoice. USDB issuance requires confirmation from a connected bank.','hint'));
+  deposit.append(el('p','Bank API offline. You can review a test invoice. With a connected bank, each dollar of a confirmed USD deposit credits one USDB to this wallet.','hint'));
   const funding=field(deposit,'Amount · USD',input('text','0.00'));funding.inputMode='decimal';
   button(deposit,'Review deposit invoice',()=>review('invoice',funding));
   const account=card('My USD payout account');
@@ -792,7 +858,7 @@ return drawCompany;
     for(const b of tasks.children)b.setAttribute('aria-pressed',String(b.dataset.task===value));
     docs.previousElementSibling.textContent=value==='deposit'?'Deposit invoices':'Redemption applications';draw();
   }
-  for(const [key,label] of [['deposit','Deposit and receive USDB'],['redeem','Redeem USDB']]){
+  for(const [key,label] of [['deposit','Deposit USD and receive USDB'],['redeem','Redeem USDB']]){
     const b=button(tasks,label,()=>selectBankTask(key));b.dataset.task=key;b.setAttribute('aria-pressed',String(key==='deposit'));
   }
   account.parentElement.hidden=redeem.parentElement.hidden=true;
@@ -807,6 +873,55 @@ return drawCompany;
   }
   const send=assetSelector('send','Payment currency');const sf=el('div',null,'wallet-bank-controls');send.append(sf);
   const to=field(sf,'Recipient public address',input('text','DueByte wallet address')),payment=field(sf,'Amount · USDB',input('text','0.00')),quote=el('p',null,'hint');payment.inputMode='decimal';sf.append(quote);button(sf,'Review payment',()=>review('send',payment));
+  let watchingPayment=0;
+  const paymentRoute=(route,data={})=>call('company-usdb/payment-'+route,data);
+  function showConfirmed(receipt){
+    modal('USDB payment receipt',{'Amount':fmt(receipt.cents)+' USDB','Network fee':fmt(receipt.feeCents)+' USDB',
+      'Sending address':receipt.source,'Receiving address':receipt.recipient,'Payment reference':receipt.reference,
+      'Block':String(receipt.height),'Time (UTC)':new Date(receipt.time*1000).toISOString().replace('T',' ').slice(0,19),'Status':'Confirmed'});
+    payment.value='';void refresh();
+  }
+  async function trackPayment(reference){
+    const owner=current(),ticket=++watchingPayment;
+    modal('USDB payment',{'Payment reference':reference,'Status':'Awaiting network confirmation'});
+    button(actions,'Retry signed payment',async()=>{const result=await paymentRoute('retry',{reference});if(result.confirmed)showConfirmed(result.receipt);});
+    for(let i=0;i<60;i++){
+      if(ticket!==watchingPayment||current()!==owner||!dialog.open||title.textContent!=='USDB payment')return;
+      try{
+        const state=await paymentRoute('status',{reference});
+        if(state.confirmed&&ticket===watchingPayment&&dialog.open&&title.textContent==='USDB payment'){showConfirmed(state.receipt);return;}
+      }catch(e){if(ticket===watchingPayment&&dialog.open)error.textContent=e.message;}
+      await new Promise(resolve=>setTimeout(resolve,2000));
+    }
+  }
+  const lastDirectPayment=button(sf,'Last payment',async()=>{
+    const state=await paymentRoute('status');
+    if(state.confirmed)showConfirmed(state.receipt);
+    else if(state.reference)void trackPayment(state.reference);
+    else message('No signed USDB payments from this wallet on this device.');
+  });
+  async function reviewDirectPayment(){
+    const m=/^(\d+)(?:\.(\d{1,2}))?$/.exec(payment.value.trim());
+    const cents=m?Number(m[1])*100+Number((m[2]??'').padEnd(2,'0')):0;
+    if(!Number.isSafeInteger(cents)||cents<=0)throw Error('Enter a positive USDB amount with up to two decimal places.');
+    const p=await paymentRoute('review',{recipient:to.value.trim(),cents});
+    modal('Review USDB payment',{'Sending address':p.source,'Receiving address':p.recipient,Amount:fmt(p.cents)+' USDB',
+      'Network fee':fmt(p.feeCents)+' USDB','Available balance':fmt(p.availableCents)+' USDB'});
+    const password=field(confirm,'Wallet password',input('password',''));password.autocomplete='current-password';
+    button(actions,'Sign and send',async()=>{
+      if(current()!==p.source||!dialog.open)throw Error('Open the sending wallet again.');
+      try{
+        const result=await paymentRoute('submit',{...p,password:password.value});
+        if(result.confirmed)showConfirmed(result.receipt);else void trackPayment(p.reference);
+      }catch(e){
+        const state=await paymentRoute('status',{reference:p.reference}).catch(()=>null);
+        if(state?.confirmed)showConfirmed(state.receipt);
+        else if(state?.reference)void trackPayment(state.reference);
+        else error.textContent=e.message;
+      }finally{password.value='';}
+    });
+  }
+
   const receive=assetSelector('receive','Receiving currency');
   const receiveRow=el('div',null,'bank-receive-row');
   const address=el('p',null,'address');
@@ -861,6 +976,7 @@ return drawCompany;
   function assertReady(){if(!state||state.owner!==current()||state.offer.issuer!==issuer)throw Error('Wait for this wallet’s bank data.');}
   function download(blob,name){const a=el('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);}
   async function review(kind,i){
+    if(kind==='send'&&lastStatus.network==='duebyte-trial-fresh-20261109-v45')return reviewDirectPayment();
     const cents=amount(i),bankName=issuer,recipient=to.value.trim(),version=state.account?.version;
     if(kind==='send'){
       const p=await call('payment-preview',{recipient,cents});
@@ -911,7 +1027,6 @@ return drawCompany;
   }
   function drawHistory(){rows.replaceChildren();if(!state)return;const query=search.value.toLowerCase().trim();for(const e of state.history)if([labels[e.kind],e.issuer,e.ref,fmt(e.cents),e.owner,e.recipient].join(' ').toLowerCase().includes(query))listRow(rows,e);if(!rows.children.length)rows.append(el('li',query?'No matching operations.':'No USDB operations yet.'));}
   function draw(){
-    drawCompany();
     const s=state;address.textContent=current()||'—';offer.href='/wallet-bank/offer/'+1;offer.textContent='Test issuing bank · deposit and redemption terms';
     post.hidden=reload.hidden=!s?.boardAvailable;
     boardMessage.textContent=s?.boardAvailable?'Requests are open for 24 hours. Each exchange sets its own rate.':'Shared request board disconnected. No funded offers available.';
@@ -923,11 +1038,13 @@ return drawCompany;
       copy.type='button';
       copy.setAttribute('aria-label','Copy USDB public address');
       copy.onclick=()=>{const owner=current();if(owner)copyAddressButton(copy,owner,$('asset-message'),'USDB public address copied.');};
-      wrap.append(el('p',null,'address'),copy);cell.append(wrap);row.append(name,el('td',null,'asset-amount'),el('td','Awaiting bank issuance','asset-status'),cell);native.after(row);
+      wrap.append(el('p',null,'address'),copy);cell.append(wrap);row.append(name,el('td',null,'asset-amount'),el('td','Awaiting verified balance','asset-status'),cell);native.after(row);
     }
     receiveCopy.hidden=!current();
-    if(row){row.children[1].textContent=s?'0.00':'—';row.querySelector('.address').textContent=current()||'—';row.querySelector('.asset-copy').hidden=!current();}
-    quote.textContent='Available · 0.00 USDB. No issuing bank is connected.';
+    if(row){row.children[1].textContent='—';row.querySelector('.asset-status').textContent='Awaiting verified balance';row.querySelector('.address').textContent=current()||'—';row.querySelector('.asset-copy').hidden=!current();}
+    drawCompany();
+    lastDirectPayment.hidden=lastStatus?.network!=='duebyte-trial-fresh-20261109-v45';
+    quote.textContent=lastDirectPayment.hidden?'No issuing bank is connected.':row?.querySelector('.asset-status')?.textContent==='Verified by DueByte'?'Available balance · '+row.querySelector('.asset-amount').textContent+' USDB':'Checking available USDB.';
     const savedAccount=s?.account?s.account.bank+' · ending '+s.account.ending:null;
     accountHint.textContent=savedAccount?'Saved account: '+savedAccount+'. Enter new details to replace it.':'Save fictional account details for your redemption drafts.';
     destination.textContent='Minimum direct redemption · 500.00 USDB. '+(savedAccount?'Payout to '+savedAccount+'.':'Save a payout account before signing.');

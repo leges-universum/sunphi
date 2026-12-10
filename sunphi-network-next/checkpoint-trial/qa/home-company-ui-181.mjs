@@ -21,7 +21,9 @@ mkdirSync(out,{recursive:true});const browser=await chromium.launch({channel:'ch
   if(url.pathname==='/')return route.fulfill({contentType:'text/html',body:html});
   if(url.pathname==='/wallet-bank/state')return route.fulfill({contentType:'application/json',body:'null'});
   if(url.pathname.startsWith('/wallet-bank/company-usdb/')){
-   const op=url.pathname.split('/').at(-1),q=route.request().postDataJSON();assert.equal(q.owner,company);calls++;
+   const op=url.pathname.split('/').at(-1),q=route.request().postDataJSON();
+   if(op==='balance'){assert.equal(q.owner,investor);return route.fulfill({json:{owner:investor,balanceCents:275}});}
+   assert.equal(q.owner,company);calls++;
    if(op==='declare'||op==='issue'){
     assert.equal(q.cents,1000);assert.equal(q.password,'fixture');assert.equal(pending,null);
     if(op==='issue')assert.equal(q.deposit,'test-deposit');else assert.equal(q.valueDate,'2026-12-10');
@@ -30,22 +32,25 @@ mkdirSync(out,{recursive:true});const browser=await chromium.launch({channel:'ch
    }
    if(op==='receipt')return route.fulfill({json:receipt});
    if(op==='pdf')return route.fulfill({contentType:'application/pdf',body:issuancePdf(receipt)});
-   if(op==='history'){const total=reviewed?6:1,count=q.page===2?1:Math.min(5,total);return route.fulfill({json:{through:total,rows:Array.from({length:count},()=>({cents:1000,height:5,reference:'issue-1'}))}});}
+   if(op==='history'){const total=reviewed?6:1,count=q.page===2?1:Math.min(5,total);return route.fulfill({json:{through:total,rows:Array.from({length:count},(_,i)=>({cents:1000,height:254805,time:1796921381,sequence:total-(q.page-1)*5-i,reference:'issue-1'}))}});}
    assert.equal(op,'view');
    if(needsFreshView){needsFreshView=false;return route.fulfill({status:400,json:{error:'Waiting for a fresh verified network block.'}});}
    const confirmed=[];
    if(pending){if(pending.first)pending.first=false;else{confirmed.push({...pending});if(pending.kind==='declare')reserved=1000;else issued=1000;pending=null;}}
    const deposits=reserved>issued?[{reference:'test-deposit',height:2,details:{'Bank posting reference':'TEST-10'},cents:extraDeposit?300:reserved,used:0}]:[];
    if(extraDeposit)deposits.push({reference:'second',height:3,details:{'Bank posting reference':'SECOND'},cents:700,used:0});
-   return route.fulfill({json:{head:{reservedCents:reserved,issuedCents:issued},deposits,pending,confirmed}});
+   return route.fulfill({json:{head:{reservedCents:reserved,issuedCents:issued},balanceCents:issued,deposits,pending,confirmed}});
   }
   const target=join(root,url.pathname.slice(1));if(!existsSync(target)||!url.pathname.endsWith('.js'))return route.fulfill({status:404,body:''});
   return route.fulfill({contentType:'text/javascript',body:readFileSync(target)});
  });
  await p.goto('http://localhost:48763/');
- const select=async owner=>p.evaluate(({owner,network})=>{lastStatus={locked:false,owner,network};window.walletBankStatus();const el=document.querySelector('[data-screen="bankDeposits"]');for(let n=el;n;n=n.parentElement){n.hidden=false;n.style.display='block';}},{owner,network});
+ const select=async owner=>p.evaluate(({owner,network})=>{lastStatus={locked:false,owner,network};const assets=document.getElementById('asset-cards');if(!assets.querySelector('[data-asset="DUBYT"]')){const native=document.createElement('tr');native.dataset.asset='DUBYT';assets.append(native);}window.walletBankStatus();const el=document.querySelector('[data-screen="bankDeposits"]');for(let n=el;n;n=n.parentElement){n.hidden=false;n.style.display='block';}},{owner,network});
  await select(investor);const panel=p.locator('.company-issue');assert.equal(await panel.count(),0);assert.equal(calls,0);
+ const bankDeposit=p.getByRole('button',{name:'Deposit USD and receive USDB',exact:true});
+ await bankDeposit.waitFor();assert.equal(await p.getByText('Deposit and receive USDB',{exact:true}).count(),0);
  await select(company);await panel.getByText('Waiting for a fresh verified network block.').waitFor();
+ await bankDeposit.waitFor();await panel.getByRole('heading',{name:'Credit USDB from company reserves'}).waitFor();
  const picker=panel.getByRole('combobox',{name:'Reserve deposit'});
  assert.equal(await picker.count(),0);await panel.getByText(/Declared reserve: 0.00/).waitFor();
  const generate=panel.getByRole('button',{name:'Credit USDB',exact:true});
@@ -94,9 +99,21 @@ mkdirSync(out,{recursive:true});const browser=await chromium.launch({channel:'ch
  assert.equal(await picker.count(),0);assert.equal(await generate.count(),0);assert.equal(submitted,2);
  const download=p.waitForEvent('download');await dialog.getByRole('button',{name:'Save PDF'}).click();await (await download).saveAs(join(out,'receipt.pdf'));
  assert.equal(readFileSync(join(out,'receipt.pdf')).subarray(0,4).toString(),'%PDF');
- await dialog.getByRole('button',{name:'Close',exact:true}).click();reviewed=true;await panel.getByText('Issuance history',{exact:true}).click();
+ await dialog.getByRole('button',{name:'Close',exact:true}).click();
+ const balance=p.locator('[data-asset=DBUSD] .asset-amount');
+ assert.equal(await balance.textContent(),'10.00');
+ assert.equal(await panel.getByText(/Issued:.*Available:/).count(),0);
+ const summary=panel.getByText('Issuance history',{exact:true});await summary.click();
+ const register=panel.locator('.issuance-register');await register.getByText('+10.00',{exact:true}).waitFor();
+ assert.equal(await register.getByRole('button',{name:'Next ›'}).count(),0);
+ for(const [width,theme] of [[1200,'graphite'],[1200,'light'],[390,'graphite'],[320,'light']]){
+   await p.setViewportSize({width,height:900});await p.evaluate(t=>document.documentElement.dataset.theme=t,theme);
+   assert(await register.evaluate(n=>n.scrollWidth<=n.clientWidth+1));
+   await register.screenshot({path:join(out,'issuance-history-'+theme+'-'+width+'.png')});
+ }
+ await p.setViewportSize({width:1200,height:900});await summary.click();reviewed=true;await summary.click();
  await panel.getByRole('button',{name:'Next ›'}).click();await panel.getByText('Operations 6–6 of 6').waitFor();
  await panel.getByRole('button',{name:'View receipt'}).click();await dialog.getByText('Transaction hash').waitFor();
- await select(investor);await panel.waitFor({state:'detached'});assert.equal(await dialog.count(),0);assert.deepEqual(errors,[]);
+ await select(investor);await panel.waitFor({state:'detached'});await p.waitForFunction(()=>document.querySelector('[data-asset=DBUSD] .asset-amount')?.textContent==='2.75');assert.equal(await dialog.count(),0);assert.deepEqual(errors,[]);
  writeFileSync(join(out,'result.json'),JSON.stringify({noDropdown:true,automaticFunding:[0,1,2],automaticRetry:true,pendingConfirmation:true,roleGuard:true,twoSignatures:true,historyPages:2,pdf:true,screenWidths:[320,390,768,1200],themes:['graphite','light'],fixedGeometryAcrossAmounts:['10.00','999,999,999.99'],valueDate:'MM/DD/YYYY',backend:'UI fixture',testFundsOnly:true},null,2));
 }finally{await browser.close();}
