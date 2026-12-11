@@ -96,6 +96,35 @@ process.on('message',m=>{if(m?.command!=='prepare-update'||typeof m.request!=='s
 // only after password verification; GET / never reveals another client's token.
 let authWindow=Date.now(),authAttempts=0;const actionPermits=new Map();
 let presentation=null,verifiedHeight=null;
+import {reservePolicy as dashboardPolicy} from './research/first-investor-reserve.mjs';
+// Documented consensus replica placements, independent of the update monitor's service host.
+const placements=new Map([
+ ['043bb868101c4e81fc42ab986ff9cccb0bbc5ee0a29fd1e9ccb2f9cf6b488c6e','Helsinki, Finland (2026-12-11)'],
+ ['f1f3841c8c80d398e67b4d07e903061564c9fe58791daf02f36c0953efbc0efd','Nuremberg, Germany (2026-12-11)']
+]);
+let fleetRows=null,fleetCheck=0,fleetPending=null;
+async function readCompanyFleet(){
+ const res=await fetch(new URL('/server-versions',connection.rpc),{redirect:'error',signal:AbortSignal.timeout(3500)});
+ assert(res.ok);const parts=[];let size=0;
+ for await(const part of res.body){size+=part.length;assert(size<=262144);parts.push(part);}
+ const data=JSON.parse(Buffer.concat(parts)),rows=[];
+ for(const [id,r] of Object.entries(data)){
+   if(!/^[a-f0-9]{64}$/.test(id)||!Number.isSafeInteger(r?.checkedAt)||r.checkedAt<=0||r.checkedAt>Date.now()+30000)continue;
+   if(!['current','available','updating','waiting','paused','needs-review','waiting-quorum','check-failed','unreachable'].includes(r.state))continue;
+   rows.push({id,location:placements.get(id)||null,state:r.state,checkedAt:r.checkedAt});
+ }
+ return rows.length?rows.sort((a,b)=>a.id.localeCompare(b.id)):null;
+}
+function companyOverview(snapshot){
+ if(!fleetPending&&Date.now()-fleetCheck>=60000){
+   fleetCheck=Date.now();
+   fleetPending=readCompanyFleet().then(rows=>{fleetRows=rows;},()=>{fleetRows=null;}).finally(()=>{fleetPending=null;});
+ }
+ const roster=snapshot.state.authority?.bondedAdmission?.activeValidators;
+ const homes=snapshot.state.rewards?.homeRegistry?.count;
+ return {servers:fleetRows,validators:Array.isArray(roster)?roster.filter(v=>v.power>0).length:null,
+   registeredHomes:Number.isSafeInteger(homes)&&homes>=0?homes:null};
+}
 let analyticsRead=null,analyticsCache=null;
 async function networkPresentation(current,account){
  const root=current.certificate.appHash;
@@ -168,8 +197,10 @@ const server=createServer(async(req,res)=>{try{assert.equal(req.headers.host,`12
  if(req.method==='GET'&&req.url==='/backup'){assert(wallet,'unlock your wallet first');res.setHeader('Content-Type','application/json');res.end(JSON.stringify(store.backup(activeId),null,2));return;}
  if(req.method==='GET'&&req.url==='/status'){
   const snapshot=status(),epoch=sessionEpoch;
-  if(wallet&&bounded&&view&&req.headers['x-duebyte-analytics']==='1'){
-   snapshot.analytics=await networkPresentation(view,owner);
+  if(wallet&&view&&owner===dashboardPolicy.company&&hash(config)===dashboardPolicy.configHash&&req.headers['x-duebyte-analytics']==='1'){
+   snapshot.companyOverview=companyOverview(view);
+   if(bounded){
+   snapshot.analytics=await networkPresentation(view,owner);}
    assert.equal(sessionEpoch,epoch,'Wallet session changed.');
   }
   res.setHeader('Content-Type','application/json');res.end(JSON.stringify(snapshot));return;

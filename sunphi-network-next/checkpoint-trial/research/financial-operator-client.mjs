@@ -87,7 +87,25 @@ export async function operatorClient({route,q,wallet,session,unlock,registry,pay
   const routes=directory.routes.map(item=>verifyRoute(item,p,now()));
   if(route==='directory'){
     const head=await post(registry,'/v1/head',{operator:owner,direction:'operator'});session();
-    return {configured:true,routes,operator:!!head.operator};
+    const admission=head.operator;
+    let operatorExpires=0;
+    if(admission?.action==='connect' && admission.validUntil>now()){
+      let after=0;
+      do {
+        const page=await post(registry,'/v1/history',{operator:owner,after});session();
+        const proof=page.rows.find(row=>row.id===admission.id);
+        if(proof){
+          const d=proof.decision;checkDecision(d,p);
+          assert(d.operator===owner && d.direction==='operator' && d.action==='connect' &&
+            hash(d)===admission.id && verify(d,proof.signature,p.company),'Invalid operator admission.');
+          operatorExpires=d.validUntil;break;
+        }
+        if(page.next===null)break;
+        assert(Number.isSafeInteger(page.next)&&page.next>0&&(!after||page.next<after));
+        after=page.next;
+      }while(after);
+    }
+    return {configured:true,routes,operator:operatorExpires>now(),operatorExpires};
   }
   const item=routes.find(r=>r.operator===q.operator && r.direction===q.direction);
   assert(item,'Operator or direction unavailable.');

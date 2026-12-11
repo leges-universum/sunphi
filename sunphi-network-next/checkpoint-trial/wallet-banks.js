@@ -110,10 +110,7 @@
     if(requested!==current())throw Error('The open wallet changed.');
     return r.headers.get('content-type')?.includes('application/pdf')?r.blob():r.json();
   }
-  const tab=document.querySelector('[data-tab="loans"]');
-  tab.replaceChildren(tab.querySelector('.nav-icon'),document.createTextNode('Bank deposits'));tab.dataset.tab='bankDeposits';
-  screens.bankDeposits=['Bank deposits','USD deposits and USDB redemption. Test documents are stored on this device.'];
-  const bank=el('div',null,'screen');bank.hidden=true;bank.dataset.screen='bankDeposits';screen('loans').before(bank);tab.onclick=()=>selectTab('bankDeposits');
+  const bank=document.createDocumentFragment();
   const drawCompany=(()=>{
   const companyPanel=el('section',null,'wallet-bank-controls'),companyAddress='dbq1_HxoKwFy3xcjo5AMx3miEC75vWBLFdvcTb4HPSeTu-es';
   companyPanel.classList.add('company-issue');
@@ -351,7 +348,7 @@
     drawCompanyBalance();
     if(current()===companyAddress&&lastStatus.network==='duebyte-trial-fresh-20261109-v45'){
       const opening=!companyPanel.isConnected;
-      if(opening){bank.prepend(companyPanel);companyStatus.textContent='Checking verified reserve…';generate.disabled=true;}
+      if(opening){screen('networkManagement').append(companyPanel);companyStatus.textContent='Checking verified reserve…';generate.disabled=true;}
       if(opening||(!companyRefreshing&&lastStatus.checkedAt!==balanceCheckedAt&&!lastStatus.error)){
         balanceCheckedAt=lastStatus.checkedAt;void refreshCompany();
       }
@@ -695,7 +692,13 @@ return drawCompany;
       finally{submitting=false;exchange.disabled=!estimate;}
     };
     const desk=el('section');desk.id='financial-statements';desk.hidden=true;
-    desk.append(el('h2','Payment operator accounts'));hub.after(desk);
+    screen('financialOperations').append(desk);
+    const directions=el('p'),controls=el('div',null,'wallet-bank-actions');
+    desk.append(el('h2','Approved directions'),directions,controls);
+    button(controls,'Refresh statements',()=>{
+      stamp=0;window.scheduleExchangePicker();
+      for(const section of desk.querySelectorAll('details.financial-statement[open]'))section.ontoggle();
+    });
     const clientHistory=el('section');clientHistory.hidden=true;hub.after(clientHistory);
     const journalPanels=[];
     function bankDetails(parent,id,quote,title){
@@ -763,25 +766,40 @@ return drawCompany;
     journal(desk,'USDB received for fiat payouts','operator','payout');
     journal(desk,'Fiat deposits for USDB credit','operator','deposit');
 
+    let directoryNetwork=null;
+    function hideDesk(){
+      admittedOperator=null;syncRoleTabs();desk.hidden=true;directions.textContent='';
+      for(const section of desk.querySelectorAll('.financial-statement')){
+        section.open=false;section.lastElementChild.replaceChildren();
+      }
+    }
     const oldSchedule=window.scheduleExchangePicker;
     window.scheduleExchangePicker=()=>{
       oldSchedule?.();
-      const who=current();
-      if(owner!==who){
+      const who=current(),network=lastStatus?.network;
+      if(owner!==who||directoryNetwork!==network){
+        directoryNetwork=network;hideDesk();
         activeCard=null;if(cardDlg.open)cardDlg.close();
         owner=who;++request;entries=[];stamp=0;clearDetails();currencies();display();
         for(const id of ['pay','receive'])$('exchange-'+id+'-coin-address').value=who||'';
         if(confirmDialog.open)confirmDialog.close();
         desk.hidden=clientHistory.hidden=true;for(const panel of journalPanels)panel.open=false;
       }
-      if(!who||screen('exchange').hidden||Date.now()-stamp<15000)return;
+      if(admittedOperator&&!operatorAccess())hideDesk();
+      const interval=screen('exchange').hidden&&screen('financialOperations').hidden?60000:15000;
+      if(!who||Date.now()-stamp<interval)return;
       stamp=Date.now();const ticket=++request;
       client('directory').then(data=>{
-        if(ticket!==request||who!==current())return;
+        if(ticket!==request||who!==current()||network!==lastStatus?.network)return;
         const routes=Array.isArray(data.routes)?data.routes:[];
-        desk.hidden=!data.operator;clientHistory.hidden=!data.configured;
+        if(data.operator && data.operatorExpires>Date.now()/1000){
+          admittedOperator={owner:who,network,expires:data.operatorExpires};syncRoleTabs();desk.hidden=false;
+          const own=routes.filter(r=>r.operator===who).map(r=>r.direction.replace('/',' → '));
+          directions.textContent=own.length?own.join(' · '):'No approved exchange directions.';
+        }else hideDesk();
+        clientHistory.hidden=!data.configured;
         if(JSON.stringify(entries)!==JSON.stringify(routes)){entries=routes;currencies();display();}
-      }).catch(()=>{if(ticket===request&&entries.length){entries=[];currencies();display();}});
+      }).catch(()=>{if(ticket===request){hideDesk();if(entries.length){entries=[];currencies();display();}}});
     };
     new MutationObserver(()=>window.scheduleExchangePicker?.()).observe(screen('exchange'),{attributes:true,attributeFilter:['hidden']});
 
@@ -1385,7 +1403,7 @@ return drawCompany;
     }
   }
   async function refresh(){const gen=++generation,owner=current();if(!owner)return;try{const s=await call('state');if(gen===generation&&owner===current()){state=s;draw();}}catch(e){if(gen===generation&&owner===current()){state=null;draw();message(e.message);}}}
-  window.walletBankStatus=()=>{const owner=current();if(owner!==who){who=owner;generation++;invalidate();state=null;
+  window.walletBankStatus=()=>{syncRoleTabs();window.scheduleExchangePicker?.();const owner=current();if(owner!==who){who=owner;generation++;invalidate();state=null;
     management.open=false;management.hidden=true;operator.replaceChildren();providerFingerprint='';
     for(const n of [holder,bankName,routing,number,iban,bic,withdrawal,payment,funding,search,to,sale])n.value='';
 
@@ -1398,7 +1416,7 @@ return drawCompany;
   {
     const company='dbq1_HxoKwFy3xcjo5AMx3miEC75vWBLFdvcTb4HPSeTu-es';
     const panel=el('section',null,'wallet-bank-controls');
-    panel.hidden=true;screen('bankDeposits').append(panel);
+    panel.hidden=true;screen('networkManagement').append(panel);
     panel.append(el('h2','Financial operator admissions'));
     const status=el('p');status.setAttribute('role','status');panel.append(status);
     const form=el('div',null,'wallet-bank-controls');panel.append(form);
@@ -1453,14 +1471,14 @@ return drawCompany;
     });
     let seq=0;
     async function update(){
-      const ticket=++seq;panel.hidden=current()!==company||screen('bankDeposits').hidden;
+      const ticket=++seq;panel.hidden=!companyAccess()||screen('networkManagement').hidden;
       if(panel.hidden){if(dialog.open)dialog.close();return;}
       form.hidden=true;
       try{const r=await manage('status',{});if(ticket!==seq||current()!==company)return;
         form.hidden=!r.configured;status.textContent=r.configured?'':'The financial operator register is not connected.';}
       catch(e){if(ticket===seq)status.textContent=e.message;}
     }
-    new MutationObserver(update).observe(screen('bankDeposits'),{attributes:true,attributeFilter:['hidden']});
+    new MutationObserver(update).observe(screen('networkManagement'),{attributes:true,attributeFilter:['hidden']});
     update();
   }
 
