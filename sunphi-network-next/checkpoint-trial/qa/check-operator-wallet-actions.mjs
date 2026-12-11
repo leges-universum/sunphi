@@ -138,12 +138,12 @@ try{
   if(roles){
     assert(await page.locator('[data-screen="networkManagement"] .company-issue').isVisible());
     await page.evaluate(()=>renderCompanyOverview({...lastStatus,companyOverview:{servers:[
-      {id:'a'.repeat(64),state:'current',checkedAt:Date.now(),location:'Helsinki, Finland (2026-12-11)'},
-      {id:'b'.repeat(64),state:'current',checkedAt:Date.now()-1000000,location:null}
+      {id:'a'.repeat(64),state:'current',responding:true,source:'Replica RPC',checkedAt:Date.now(),location:'Helsinki, Finland (2026-12-11)'},
+      {id:'b'.repeat(64),state:'current',responding:true,source:'Server agent',checkedAt:Date.now()-1000000,location:null}
     ],registeredHomes:17,validators:4}}));
     assert.equal(await page.locator('#company-network-counts dd').first().innerText(),'1 of 2');
     const fleet=page.getByText('Monitored servers and replica locations',{exact:true});await fleet.click();
-    await page.getByRole('cell',{name:'Stale report',exact:true}).waitFor();
+    await page.getByRole('cell',{name:/^Stale report(?: · Server agent)?$/}).waitFor();
     await page.locator('[data-screen="networkManagement"]').screenshot({path:join(out,'company-network-overview.png')});
     await page.evaluate(()=>{lastStatus={...lastStatus,locked:true};window.walletBankStatus();selectTab('networkManagement');});
     assert.equal(await page.locator('nav [aria-current="page"]').getAttribute('data-tab'),'overview');

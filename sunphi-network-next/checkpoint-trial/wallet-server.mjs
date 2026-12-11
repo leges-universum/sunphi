@@ -102,18 +102,32 @@ const placements=new Map([
  ['043bb868101c4e81fc42ab986ff9cccb0bbc5ee0a29fd1e9ccb2f9cf6b488c6e','Helsinki, Finland (2026-12-11)'],
  ['f1f3841c8c80d398e67b4d07e903061564c9fe58791daf02f36c0953efbc0efd','Nuremberg, Germany (2026-12-11)']
 ]);
+function companyPlacements(){
+ const file=join(home,'company-node-placements.json');
+ if(!existsSync(file))return {};
+ try{
+   const data=JSON.parse(readFileSync(file,'utf8'));
+   if(data.network!==config.chainId||!data.nodes||Array.isArray(data.nodes))return {};
+   return data.nodes;
+ }catch{return {};}
+}
 let fleetRows=null,fleetCheck=0,fleetPending=null;
 async function readCompanyFleet(){
  const res=await fetch(new URL('/server-versions',connection.rpc),{redirect:'error',signal:AbortSignal.timeout(3500)});
  assert(res.ok);const parts=[];let size=0;
  for await(const part of res.body){size+=part.length;assert(size<=262144);parts.push(part);}
- const data=JSON.parse(Buffer.concat(parts)),rows=[];
+ const data=JSON.parse(Buffer.concat(parts)),rows=[],inventory=companyPlacements(),now=Date.now();
  for(const [id,r] of Object.entries(data)){
    if(!/^[a-f0-9]{64}$/.test(id)||!Number.isSafeInteger(r?.checkedAt)||r.checkedAt<=0||r.checkedAt>Date.now()+30000)continue;
    if(!['current','available','updating','waiting','paused','needs-review','waiting-quorum','check-failed','unreachable'].includes(r.state))continue;
-   rows.push({id,location:placements.get(id)||null,state:r.state,checkedAt:r.checkedAt});
+   const item=inventory[id],obs=r.replica;
+   const live=Number.isSafeInteger(obs?.checkedAt)&&obs.checkedAt>0&&obs.checkedAt<=now+30000&&typeof obs.responding==='boolean';
+   const number=Number.isSafeInteger(item?.number)&&item.number>=0?item.number:null;
+   const location=typeof item?.location==='string'&&item.location.length<=180?item.location:placements.get(id)||null;
+   rows.push({id,number,location,responding:live?obs.responding:r.state!=='unreachable',
+     source:live?'Replica RPC':'Server agent',checkedAt:live?obs.checkedAt:r.checkedAt});
  }
- return rows.length?rows.sort((a,b)=>a.id.localeCompare(b.id)):null;
+ return rows.length?rows.sort((a,b)=>(a.number??Infinity)-(b.number??Infinity)||a.id.localeCompare(b.id)):null;
 }
 function companyOverview(snapshot){
  if(!fleetPending&&Date.now()-fleetCheck>=60000){
