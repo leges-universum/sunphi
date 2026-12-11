@@ -39,7 +39,7 @@ const single=app.requestSingleInstanceLock({version:app.getVersion()});if(!singl
  session.defaultSession.setPermissionRequestHandler((_wc,_permission,callback)=>callback(false));
  session.defaultSession.setPermissionCheckHandler(()=>false);
  win=new BrowserWindow({width:1180,height:860,minWidth:800,minHeight:600,show:false,title:'DueByte '+app.getVersion()+' — Node',icon:join(here,'../desktop/brand/sunphi-windows.ico'),...(process.platform==='win32'?{titleBarStyle:'hidden',titleBarOverlay:{color:'#030305',symbolColor:'#f3f4f5',height:32}}:{}),webPreferences:{preload:toNamespacedPath(join(here,'consumer-preload.cjs')),contextIsolation:true,nodeIntegration:false,sandbox:true}});
- win.setMenuBarVisibility(false);win.webContents.setWindowOpenHandler(({url})=>{if(url==='https://sun-phi.com/'||allowedAccountUrl(url))void shell.openExternal(url).catch(()=>{});return {action:'deny'};});
+ win.setMenuBarVisibility(false);win.webContents.setWindowOpenHandler(({url})=>{if(url==='https://sun-phi.com/'||allowedAccountUrl(url)||(new URL(url).origin===`http://127.0.0.1:${profile.walletPort}`&&/^\/card-enrollment\/[a-f0-9]{64}$/.test(new URL(url).pathname)&&!new URL(url).search&&!new URL(url).hash&&!new URL(url).username&&!new URL(url).password))void shell.openExternal(url).catch(()=>{});return {action:'deny'};});
  ipcMain.on('duebyte-window-state',(event)=>{if(event.sender===win.webContents&&event.senderFrame===win.webContents.mainFrame)event.returnValue={...appearance};else event.returnValue=null;});
  win.webContents.on('will-navigate',(e,url)=>{if(url!==nodeURL&&url!==`http://127.0.0.1:${profile.walletPort}/`)e.preventDefault();});
  const autoStart=createAutoStart(app,{isolated:!!userDataDir});

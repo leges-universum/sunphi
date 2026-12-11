@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
+import {randomBytes} from 'node:crypto';
 import {canonical,hash,verify} from '../crypto.mjs';
 import {signPQConsent} from '../pq-owner-address.mjs';
 import {checkDecision} from './financial-operator-register.mjs';
 import {reservePolicy} from './first-investor-reserve.mjs';
+import {cardService} from './payout-card.mjs';
 const statementSessions=new WeakMap();
 
 async function post(origin,path,body,limit=1_048_576){
@@ -89,6 +91,13 @@ export async function operatorClient({route,q,wallet,session,unlock,registry,pay
   }
   const item=routes.find(r=>r.operator===q.operator && r.direction===q.direction);
   assert(item,'Operator or direction unavailable.');
+  const card=(route,fields)=>cardService({wallet,item,policy:p,route,q:fields,post,sign,session});
+  const cardBeneficiary=(ref,nonce)=>hash(['DUEBYTE_CARD_ORDER_BENEFICIARY_V1',p.network,item.operator,item.direction,owner,ref,nonce]);
+  if(route==='card-start')return card(route,q);
+  if(route==='card-status'){
+    const {status,last4}=await card(route,q);
+    return last4?{status,last4}:{status};
+  }
   if(route==='estimate'){
     assert(typeof q.inputMinor==='string' && /^[1-9]\d{0,14}$/.test(q.inputMinor));
     const result=await post(item.serviceOrigin,'/v1/duebyte/estimate',{...item,inputMinor:q.inputMinor,network:p.network,configHash:p.configHash},16384);
@@ -100,8 +109,14 @@ export async function operatorClient({route,q,wallet,session,unlock,registry,pay
   }
   if(route==='quote'){
     assert(typeof q.inputMinor==='string' && /^[1-9]\d{0,14}$/.test(q.inputMinor));
-    let beneficiaryRef;
-    if(q.direction.startsWith('USDB/')){
+    let beneficiaryRef,cardBinding;
+    if(q.enrollment){
+      const result=await card('card-status',{enrollment:q.enrollment});
+      assert.equal(result.status,'verified','Verify your payout card before exchanging.');
+      const nonce=randomBytes(32).toString('hex');
+      cardBinding={method:'card-token',methodRef:result.methodRef,cardNonce:nonce};
+      beneficiaryRef=cardBeneficiary(result.methodRef,nonce);
+    }else if(q.direction.startsWith('USDB/')){
       const {holder,account,bank}=q.beneficiary;
       for(const v of [holder,account,bank])assert(typeof v==='string'&&v.trim().length>=2&&v.length<=120,'Complete the beneficiary bank details.');
       const token=await post(item.serviceOrigin,'/v1/duebyte/beneficiary',{customer:owner,direction:item.direction,
@@ -110,16 +125,22 @@ export async function operatorClient({route,q,wallet,session,unlock,registry,pay
     }else beneficiaryRef=hash(['DUEBYTE_FIAT_DEPOSIT_BENEFICIARY_V1',p.network,item.operator,owner]);
     assert(typeof beneficiaryRef==='string' && /^[a-f0-9]{64}$/.test(beneficiaryRef),'Payment service did not confirm the beneficiary.');
     const result=await post(item.serviceOrigin,'/v1/duebyte/quote',{...item,customer:owner,inputMinor:q.inputMinor,
-      beneficiaryRef,network:p.network,configHash:p.configHash},32768);
+      beneficiaryRef,...cardBinding,network:p.network,configHash:p.configHash},32768);
     session();checkQuote(result,item,owner,p,now());
     assert(result.quote.inputMinor===q.inputMinor&&result.quote.beneficiaryRef===beneficiaryRef);
+    if(item.direction.startsWith('USDB/'))assert.equal(result.quote.method,q.enrollment?'card-token':'bank-account');
     const funding=item.direction.startsWith('USDB/')?await payment('payment-review',{recipient:item.operator,cents:Number(result.quote.inputMinor)}):null;
-    session();return {quote:result.quote,operatorSignature:result.operatorSignature,funding:funding?{series:funding.series,feeCents:funding.feeCents}:null};
+    session();return {quote:result.quote,operatorSignature:result.operatorSignature,...(cardBinding?{cardNonce:cardBinding.cardNonce}:{}),funding:funding?{series:funding.series,feeCents:funding.feeCents}:null};
   }
   assert.equal(route,'accept');
   checkQuote(q.offer,item,owner,p,nowSeconds);
   const id=hash(q.offer.quote),consent={type:'DUEBYTE_ACCEPT_FIAT_QUOTE_V1',network:p.network,configHash:p.configHash,order:id};
   const paysUSDB=item.direction.startsWith('USDB/');
+  if(paysUSDB&&q.offer.quote.method==='card-token'){
+    const result=await card('card-status',{enrollment:q.enrollment,password:q.password});
+    assert(typeof q.offer.cardNonce==='string'&&/^[a-f0-9]{64}$/.test(q.offer.cardNonce)&&result.status==='verified'&&
+      cardBeneficiary(result.methodRef,q.offer.cardNonce)===q.offer.quote.beneficiaryRef,'Payout card is no longer eligible.');
+  }
   if(paysUSDB){
     const funding=await payment('payment-review',{recipient:item.operator,cents:Number(q.offer.quote.inputMinor)});
     assert(funding.series===q.offer.funding?.series && funding.feeCents===q.offer.funding?.feeCents,'Payment fee or series changed. Review a fresh quote.');
