@@ -17,7 +17,10 @@ export function walletNodeOverview(s,owner){
   if(p)node.reservePayroll={...p,readiness:formatToken(p.readinessMicro,'1000000'),jobsTotal:formatToken(p.jobMicro,'1000000'),total:formatToken(p.totalMicro,'1000000')};
  }
  const bondSchedule=votingBondSchedule(s);
+ const voters=s.authority?.bondedAdmission?.activeValidators;
+ const weights=Array.isArray(voters)?new Map(voters.map(v=>[v.node,v.power])):null;
  for(const n of nodes)if(n.kind==='server'){
+  n.votingPower=weights?(weights.get(n.id)??0):null;
   n.votingBondNotice=votingBondNotice(s,n.id,owner,bondSchedule);
   n.participation=validatorParticipation(s,n.id,bondSchedule);
  }
