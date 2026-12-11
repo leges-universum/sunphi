@@ -498,71 +498,221 @@ return drawCompany;
     });
   }
   {
-    const hub=$('exchange-hub'),box=el('section'),heading=el('h3','Node exchanges');
-    const status=el('p',null,'hint'),table=el('table',null,'analytics-table'),body=el('tbody');
-    const quantity=field(box,'Amount to exchange',input('text','0.00'));
+    const hub=$('exchange-hub'),box=el('section');
+    box.className='indicative-directory';
+    box.append(el('h3','Exchange operators'));
+    const fields=el('div',null,'operator-fields');box.append(fields);hub.append(box);
+    const quantity=field(fields,'Amount to exchange',input('text','0.00'));
     quantity.id='native-exchange-amount';quantity.inputMode='decimal';
-    const head=el('thead'),line=el('tr');for(const title of ['Exchange wallet','Rate'])line.append(el('th',title));
-    head.append(line);table.append(head,body);status.setAttribute('role','status');
-    box.classList.add('indicative-directory');box.append(heading,status,table);hub.append(box);
-    const more=button(box,'More exchanges',()=>load(true)),refreshVenues=button(box,'Refresh exchanges',()=>load(false));
-    const exchange=button(box,'Exchange',()=>{});exchange.disabled=true;exchange.hidden=true;
-    let key='',pair='',owner='',serial=0,next=null,selected=null;
-    function preview(){
-      if(!selected)return;
-      if(selected.expires<=Date.now()){void load(false);return;}
-      const [from,to]=pair.split('/'),a=from==='USDB'?2:6,b=to==='USDB'?2:6;
-      const match=/^(\d{1,16})(?:\.(\d{1,6}))?$/.exec(quantity.value.trim());
-      let total='';
-      if(match&&(match[2]||'').length<=a){
-        const amount=BigInt(match[1]+(match[2]||'').padEnd(a,'0'));
-        const scale=10n**BigInt(b),output=amount*BigInt(selected.rate)*scale/(10n**BigInt(a)*1000000n);
-        total=' Indicative receipt: '+(output/scale)+'.'+String(output%scale).padStart(b,'0')+' '+to+'.';
-      }
-      status.textContent='Rate: '+micro(String(selected.rate))+' '+to+' per '+from+'.'+total+' Funded settlement awaits network activation.';
+    const picker=field(fields,'Exchange operator',select([]));
+    picker.add(new Option('No available operator',''));picker.disabled=true;
+    const exchange=button(fields,'Exchange',()=>{});exchange.disabled=true;
+    const payout=el('output','No executable offer is available for this pair.');
+    fields.append(payout);
+    const beneficiaries=el('div',null,'operator-fields');
+    box.append(beneficiaries);beneficiaries.hidden=true;
+    const holder=field(beneficiaries,'Account holder',input('text')),bankName=field(beneficiaries,'Beneficiary bank',input('text'));
+    const account=field(beneficiaries,'Account number or IBAN',input('text'));
+    const confirmDialog=el('dialog',null,'wallet-bank-dialog');
+    document.body.append(confirmDialog);
+    const pay=$('exchange-pay-coin'),receive=$('exchange-receive-coin');
+    const client=(route,data={})=>call('financial-operators/'+route,data);
+    const pair=()=>pay.value+'/'+receive.value;
+    const native=c=>c==='USDB'||c==='DUBYT';
+    const digits=c=>c==='USDB'?2:new Intl.NumberFormat('en',{style:'currency',currency:c}).resolvedOptions().maximumFractionDigits;
+    function asMinor(s,c){
+      const m=/^(\d{1,14})(?:\.(\d+))?$/.exec(s.trim()),n=digits(c);
+      if(!m||(m[2]||'').length>n)return null;
+      const a=BigInt(m[1]+(m[2]||'').padEnd(n,'0'));
+      return a>0n&&a<=999999999999999n?String(a):null;
     }
-    quantity.oninput=preview;
-    function reset(){
-      selected=null;exchange.hidden=true;exchange.disabled=true;body.replaceChildren();next=null;more.hidden=true;table.hidden=true;
+    function money(s,c){
+      const n=digits(c),v=String(s).padStart(n+1,'0');
+      return (n?v.slice(0,-n)+'.'+v.slice(-n):v)+' '+c;
     }
-    async function load(append){
-      const ticket=++serial;if(!append)reset();
-      more.disabled=true;refreshVenues.disabled=true;
-      try{
-        const data=await board('venues',{pair,...(append?{after:next}:{})});
-        if(ticket!==serial||current()!==owner)return;
-        for(const v of data.rows){
-          const row=el('tr'),address=el('td'),rate=el('td');
-          const hasRate=typeof v.id==='string'&&Number.isSafeInteger(v.rate)&&v.rate>0&&v.expires>Date.now();
-          rate.textContent=hasRate?micro(String(v.rate))+' '+pair.split('/')[1]+' / '+pair.split('/')[0]:'Rate not published';
-          if(hasRate){
-            const choose=el('button',v.owner,'address');choose.type='button';choose.setAttribute('aria-pressed','false');
-            choose.onclick=()=>{
-              if(v.expires<=Date.now()){void load(false);return;}
-              for(const b of body.querySelectorAll('button'))b.setAttribute('aria-pressed','false');
-              choose.setAttribute('aria-pressed','true');selected=v;
-              preview();
-              exchange.hidden=false;
-            };
-            row.onclick=e=>{if(e.target!==choose)choose.click();};address.append(choose);
-          }else address.textContent=v.owner;
-          row.append(address,rate);body.append(row);
+    let entries=[],rates=[],seq=0,timer,request=0,owner=null,stamp=0,estimate=null,submitting=false;
+    const clearDetails=()=>{for(const control of [holder,bankName,account])control.value='';};
+    function currencies(){
+      for(const [control,side] of [[pay,0],[receive,1]]){
+        const values=[...new Set(['DUBYT','USDB',...entries.map(r=>r.direction.split('/')[side])])];
+        const old=control.value,existing=[...control.options].map(o=>o.value);
+        if(values.join('|')!==existing.join('|')){
+          control.replaceChildren(...values.map(v=>new Option(v,v)));
+          control.value=values.includes(old)?old:control===pay?'USDB':'DUBYT';
         }
-        next=data.next;more.hidden=!next;table.hidden=!body.childElementCount;
-        if(!selected)status.textContent=body.childElementCount?'Choose an exchange by its address and rate.':'No registered exchanges on this page.';
-      }catch{
-        if(ticket!==serial)return;reset();status.textContent='The exchange directory is unavailable. Retry to check current rates.';
-      }finally{if(ticket===serial){more.disabled=false;refreshVenues.disabled=false;}}
+      }
+      if(pay.value===receive.value)receive.value=pay.value==='USDB'?'DUBYT':'USDB';
     }
-    window.updateNodeDirectory=(from,to)=>{
-      const visible=!screen('exchange').hidden&&current();
-      if(!visible){if(key){serial++;reset();key='';}return;}
-      const nextKey=JSON.stringify([current(),from,to]);
-      if(nextKey===key)return;
-      key=nextKey;owner=current();pair=from+'/'+to;status.textContent='Checking exchange rates…';void load(false);
+    function display(){
+      const ticket=++seq;clearTimeout(timer);estimate=null;rates=[];
+      const direction=pair(),fiat=!native(pay.value)||!native(receive.value);
+      hub.classList.toggle('fiat-route',fiat);
+      for(const [coin,id] of [[pay,'pay'],[receive,'receive']]){
+        const address=$('exchange-'+id+'-coin-address'),label=hub.querySelector('label[for="'+address.id+'"]');
+        if(fiat&&!address.readOnly)address.dataset.nativeValue=address.value;
+        if(!fiat&&address.readOnly){address.value=address.dataset.nativeValue??current()??'';delete address.dataset.nativeValue;}
+        address.readOnly=fiat;
+        if(fiat)address.value=current()||'';
+        address.hidden=label.hidden=fiat&&!native(coin.value);
+      }
+      exchange.disabled=picker.disabled=true;
+      picker.replaceChildren(new Option('No available operator',''));
+      beneficiaries.hidden=true;
+      payout.textContent=fiat?'Enter an amount to check operator quotes.':'No executable offer is available for this pair.';
+      if(!fiat)return;
+      const options=entries.filter(r=>r.direction===direction),minor=asMinor(quantity.value,pay.value);
+      if(!options.length){payout.textContent='No operator supports this direction.';return;}
+      if(!minor)return;
+      payout.textContent='Checking available rates…';
+      timer=setTimeout(async()=>{
+        const results=await Promise.allSettled(options.map(async r=>({...r,...await client('estimate',{operator:r.operator,direction,inputMinor:minor})})));
+        if(ticket!==seq)return;
+        rates=results.filter(r=>r.status==='fulfilled').map(r=>r.value);
+        picker.replaceChildren(new Option(rates.length?'Choose an operator':'No available operator',''));
+        for(const r of rates)picker.add(new Option(r.operator+' · '+money(r.outputMinor,receive.value),r.operator));
+        picker.disabled=!rates.length;
+        if(rates.length===1)picker.value=rates[0].operator;
+        chooseRate();
+      },300);
+    }
+    function chooseRate(){
+      clearDetails();estimate=rates.find(r=>r.operator===picker.value);
+      beneficiaries.hidden=!(estimate&&pay.value==='USDB');
+      exchange.disabled=!estimate||submitting;
+      payout.textContent=estimate?'You receive '+money(estimate.outputMinor,receive.value):rates.length?'Choose an operator.':'No available offer for this amount.';
+    }
+    picker.onchange=chooseRate;quantity.oninput=display;
+    const oldPay=pay.onchange,oldReceive=receive.onchange;
+    pay.onchange=()=>{if(native(pay.value)&&native(receive.value))oldPay?.();else if(!native(pay.value))receive.value='USDB';
+      else if(!entries.some(r=>r.direction===pair()))receive.value=pay.value==='USDB'?'DUBYT':'USDB';clearDetails();display();};
+    receive.onchange=()=>{if(native(receive.value)&&native(pay.value))oldReceive?.();else if(!native(receive.value))pay.value='USDB';
+      else if(!entries.some(r=>r.direction===pair()))pay.value=receive.value==='USDB'?'DUBYT':'USDB';clearDetails();display();};
+    exchange.onclick=async()=>{
+      const choice=estimate,ticket=seq,who=current();
+      if(!choice||submitting)return;
+      if(choice.expires<=Date.now()/1000){display();return;}
+      submitting=true;exchange.disabled=true;
+      try{
+        const beneficiary={holder:holder.value.trim(),account:account.value.trim(),bank:bankName.value.trim()};
+        const offer=await client('quote',{operator:choice.operator,direction:pair(),inputMinor:asMinor(quantity.value,pay.value),beneficiary});
+        if(ticket!==seq||estimate!==choice||who!==current())return;
+        const q=offer.quote,dl=el('dl',null,'issuer-record');
+        const data=[['Operator',q.operator],['You pay',money(q.inputMinor,pay.value)],['You receive',money(q.outputMinor,receive.value)],
+          ['Operator fee included in input',money(q.feeMinor,pay.value)],['Expires',new Date(q.expires*1000).toISOString()]];
+        if(offer.funding)data.push(['Network fee',money(offer.funding.feeCents,'USDB')],['Beneficiary',beneficiary.holder+' · '+beneficiary.bank+' · ending '+beneficiary.account.slice(-4)]);
+        for(const [k,v] of data)dl.append(el('dt',k),el('dd',v));
+        confirmDialog.replaceChildren(el('h2','Review exchange'),dl);
+        const password=field(confirmDialog,'Wallet password',input('password'));
+        const error=el('p');error.setAttribute('role','status');confirmDialog.append(error);
+        const actions=el('div',null,'wallet-bank-actions');confirmDialog.append(actions);
+        button(actions,'Sign exchange',async()=>{
+          if(ticket!==seq||estimate!==choice||who!==current()){confirmDialog.close();return;}
+          try{
+            const r=await client('accept',{operator:q.operator,direction:q.direction,offer,password:password.value});
+            confirmDialog.close();clearDetails();
+            const receipt={'Order':r.id,'Order status':r.state,'Paid amount requested':money(q.inputMinor,pay.value),
+              'Net amount quoted':money(q.outputMinor,receive.value),'Operator':q.operator,'Wallet':q.customer};
+            if(r.reference){receipt['Network payment reference']=r.reference;receipt['USDB funding']=r.funding?.confirmed?'Confirmed':'Awaiting verified credit';}
+            modal('Exchange order receipt',receipt);
+            if(pay.value!=='USDB'&&r.state==='awaiting-funds')bankDetails(dialog,r.id,q,'Deposit instructions');
+            button(dialog.querySelector('.wallet-bank-actions')||dialog,'Save receipt',()=>download(new Blob([JSON.stringify(receipt,null,2)],{type:'application/json'}),'DueByte-order-'+r.id+'.json'));
+          }catch(e){error.textContent=e.message;}finally{password.value='';}
+        });
+        button(actions,'Cancel',()=>confirmDialog.close());confirmDialog.onclose=()=>{password.value='';};
+        confirmDialog.showModal();password.focus();
+      }catch(e){if(ticket===seq)payout.textContent=e.message;}
+      finally{submitting=false;exchange.disabled=!estimate;}
+    };
+    const desk=el('section');desk.id='financial-statements';desk.hidden=true;
+    desk.append(el('h2','Payment operator accounts'));hub.after(desk);
+    const clientHistory=el('section');clientHistory.hidden=true;hub.after(clientHistory);
+    const journalPanels=[];
+    function bankDetails(parent,id,quote,title){
+      const section=el('details'),summary=el('summary',title),content=el('div');section.append(summary,content);parent.append(section);
+      let revision=0;
+      section.ontoggle=()=>{
+        const tick=++revision,who=current();content.replaceChildren();
+        if(!section.open)return;
+        const pass=field(content,'Wallet password',input('password')),status=el('p');status.setAttribute('role','status');
+        const open=button(content,'View bank details',async()=>{
+          const password=pass.value;pass.value='';open.disabled=true;
+          try{
+            const d=await client('bank-details',{order:id,quote,password});
+            if(tick!==revision||who!==current()||!section.isConnected||!section.open)return;
+            const record=el('dl',null,'issuer-record');
+            for(const [k,v] of [['Account holder',d.holder],['Bank',d.bank],['Account number or IBAN',d.account],['Payment reference',d.reference]])record.append(el('dt',k),el('dd',v));
+            content.replaceChildren(record);
+          }catch(e){if(tick===revision)status.textContent=e.message;}
+          finally{open.disabled=false;}
+        });content.append(status);
+      };
+    }
+    function journal(parent,title,role,direction){
+      const section=el('details',null,'financial-statement'),summary=el('summary',title),content=el('div');
+      parent.append(section);section.append(summary,content);journalPanels.push(section);
+      const stack=[0];let epoch=0;
+      async function draw(password){
+        const currentPage=stack.length,ticket=++epoch,who=current();
+        content.replaceChildren(el('p','Loading statement…'));
+        try{
+          const result=await client('statement',{role,direction,before:stack.at(-1),password});
+          if(ticket!==epoch||who!==current()||!section.open)return;
+          content.replaceChildren();
+          if(result.unlock){
+            const form=el('div',null,'wallet-bank-controls');content.append(form);
+            const password=field(form,'Wallet password',input('password'));
+            button(form,'Open private statement',()=>{const secret=password.value;password.value='';return draw(secret);});return;
+          }
+          if(!result.rows.length){content.append(el('p','No exchange orders.'));return;}
+          const scroll=el('div',null,'statement-scroll'),table=el('table'),head=table.createTHead().insertRow(),body=table.createTBody();
+          for(const h of ['Accepted (UTC)','Amount paid in','Net amount due','Beneficiary','Status','Receipt'])head.append(el('th',h));
+          for(const r of result.rows){
+            const q=r.quote,[from,to]=q.direction.split('/');
+            const state=({'awaiting-funds':'Awaiting funds',funded:'Funds received',settled:'Settled',refunded:'Refunded'})[r.state];
+            const recipient=to==='USDB'?q.customer:q.beneficiaryRef,stamp=new Date(r.accepted_at*1000).toISOString().replace('T',' ').slice(0,19);
+            const receipt={'Order':r.id,'Accepted (UTC)':stamp,'Status':state,'Input amount':money(q.inputMinor,from),
+              'Net output':money(q.outputMinor,to),'Operator':q.operator,'Customer wallet':q.customer,'Beneficiary reference':recipient};
+            const row=body.insertRow();
+            for(const v of [stamp,receipt['Input amount'],receipt['Net output'],recipient,state])row.insertCell().textContent=v;
+            if(role==='operator'&&from==='USDB')bankDetails(row.cells[3],r.id,q,'Beneficiary bank details');
+            if(role==='customer'&&from!=='USDB'&&r.state==='awaiting-funds')bankDetails(row.cells[3],r.id,q,'Deposit instructions');
+            button(row.insertCell(),'Open receipt',()=>{modal('Exchange order receipt',receipt);
+              button(dialog.querySelector('.wallet-bank-actions'),'Save receipt',()=>download(new Blob([JSON.stringify(receipt,null,2)],{type:'application/json'}),'DueByte-order-'+r.id+'.json'));});
+          }
+          scroll.append(table);content.append(scroll);
+          const nav=el('nav',null,'history-pagination'),buttons=el('div',null,'history-page-actions');nav.setAttribute('aria-label',title+' pages');
+          nav.append(el('p','Page '+currentPage),buttons);content.append(nav);
+          button(buttons,'‹ Previous',()=>{stack.pop();return draw();}).disabled=currentPage===1;
+          button(buttons,'Next ›',()=>{stack.push(result.next);return draw();}).disabled=!result.next;
+        }catch(e){if(ticket===epoch&&who===current())content.replaceChildren(el('p',e.message));}
+      }
+      section.ontoggle=()=>{epoch++;stack.splice(1);if(section.open)void draw();else content.replaceChildren();};
+    }
+    journal(clientHistory,'Fiat exchange history','customer','all');
+    journal(desk,'USDB received for fiat payouts','operator','payout');
+    journal(desk,'Fiat deposits for USDB credit','operator','deposit');
+
+    const oldSchedule=window.scheduleExchangePicker;
+    window.scheduleExchangePicker=()=>{
+      oldSchedule?.();
+      const who=current();
+      if(owner!==who){
+        owner=who;++request;entries=[];stamp=0;clearDetails();currencies();display();
+        for(const id of ['pay','receive'])$('exchange-'+id+'-coin-address').value=who||'';
+        if(confirmDialog.open)confirmDialog.close();
+        desk.hidden=clientHistory.hidden=true;for(const panel of journalPanels)panel.open=false;
+      }
+      if(!who||screen('exchange').hidden||Date.now()-stamp<15000)return;
+      stamp=Date.now();const ticket=++request;
+      client('directory').then(data=>{
+        if(ticket!==request||who!==current())return;
+        const routes=Array.isArray(data.routes)?data.routes:[];
+        desk.hidden=!data.operator;clientHistory.hidden=!data.configured;
+        if(JSON.stringify(entries)!==JSON.stringify(routes)){entries=routes;currencies();display();}
+      }).catch(()=>{if(ticket===request&&entries.length){entries=[];currencies();display();}});
     };
     new MutationObserver(()=>window.scheduleExchangePicker?.()).observe(screen('exchange'),{attributes:true,attributeFilter:['hidden']});
-    window.scheduleExchangePicker?.();
+
   }
 
   (() => {
@@ -598,15 +748,34 @@ return drawCompany;
     function control(p,label,node){const l=el('label',label);node.setAttribute('aria-label',label);l.append(node);p.append(l);return node;}
     function section(p,title){p.append(el('h3',title));const line=el('p',null,'hint');p.append(line);return line;}
     const pilot='Closed pilot · test balances';
-    const balance=section(pane,'Funded node exchanges'),opBalance=section(operator,'My exchange');
-    const offerTable=el('table'),thead=el('thead'),titles=el('tr'),tbody=el('tbody');
-    for(const title of ['Exchange wallet','Rate','Available'])titles.append(el('th',title));
-    thead.append(titles);offerTable.append(thead,tbody);pane.append(offerTable);
-    const choices=el('div',null,'funded-fields');pane.append(choices);
-    const qty=control(choices,'Amount to exchange',input('text','0.00'));qty.inputMode='decimal';
-    const quote=el('p');pane.append(quote);
-    const actions=el('div',null,'funded-actions');pane.append(actions);
-    const execute=addButton(actions,'Exchange',()=>review('fill'));addButton(actions,'Refresh offers',()=>refresh());
+    const balance=section(pane,'Exchange operators'),opBalance=section(operator,'My exchange');
+    const choices=el('div',null,'operator-fields');pane.append(choices);
+    const qty=control(choices,'Amount to exchange',input('text','0.00'));
+    qty.id='funded-exchange-amount';qty.inputMode='decimal';
+    const operatorPicker=control(choices,'Exchange operator',select([]));
+    const execute=addButton(choices,'Exchange',()=>review('fill'));
+    const quote=el('output');quote.setAttribute('aria-live','polite');choices.append(quote);
+    function drawOptions(){
+      const currency=pay(), digits=places(currency);
+      const parts=new RegExp('^(\\d{1,14})(?:\\.(\\d{1,'+digits+'}))?$').exec(qty.value.trim());
+      const amount=parts?BigInt(parts[1]+(parts[2]||'').padEnd(digits,'0')):null;
+      const now=Math.floor(Date.now()/1000);
+      const offers=(view?.offers||[]).filter(o=>{
+        if(o.pay!==currency||o.owner===who||o.expires<=now)return false;
+        if(amount===null)return qty.value.trim()==='';
+        const num=amount*BigInt(o.numerator),den=BigInt(o.denominator);
+        return amount>0n && amount>=BigInt(o.min) && amount<=BigInt(o.max) && num%den===0n && num/den<=BigInt(o.remaining);
+      });
+      const previous=selected?.id;
+      operatorPicker.replaceChildren(new Option(offers.length?'Choose an operator':'No available operator',''));
+      for(const o of offers)operatorPicker.add(new Option(o.owner+' · '+rate(o)+' '+other(currency)+' / '+currency,o.id));
+      selected=offers.find(o=>o.id===previous);
+      operatorPicker.disabled=!offers.length;operatorPicker.value=selected?.id||'';
+      operatorPicker.onchange=()=>{selected=offers.find(o=>o.id===operatorPicker.value);preview();};
+      preview();
+      if(!offers.length)quote.textContent='No available offer for this pair and amount.';
+    }
+
     const opFields=el('div',null,'funded-fields');operator.append(opFields);
     const side=control(opFields,'Customer pays',select(['USDB','DUBYT']));
     const price=control(opFields,'Rate · units received per unit paid',input('text','1.00'));
@@ -627,6 +796,7 @@ return drawCompany;
        ['Fee paid by sender',value(r.feeCents,'USDB')],['Sending address',r.source],['Receiving address',r.recipient],['Exchange wallet',r.operator],
        ['Order',r.order||r.digest],['Signed offer',r.offer]];
       for(const [k,v] of rows)dl.append(el('dt',k),el('dd',v));
+      addButton(receipt,'Save receipt',()=>download(new Blob([JSON.stringify(Object.fromEntries(rows),null,2)],{type:'application/json'}),'DueByte-exchange-'+r.height+'.json'));
       const close=addButton(receipt,'Close',()=>receipt.close());receipt.showModal();close.focus();
     }
     function history(parent){
@@ -677,17 +847,12 @@ return drawCompany;
       quote.textContent='You receive '+value(n/d,other(pay()))+' · Fee '+value(view.fee,'USDB');
       execute.disabled=false;
     }
-    qty.oninput=preview;
+    qty.oninput=drawOptions;
     function draw(){
       publish.disabled=false;
       const line=pilot+' · Available: '+value(view.dubyt,'DUBYT')+' / '+value(view.usdb,'USDB');
       opBalance.textContent=balance.textContent=line;operator.hidden=!view.node;pane.hidden=false;hub.classList.add('funded-active');
-      const offers=view.offers.filter(o=>o.pay===pay()&&o.owner!==who);
-      selected=offers.find(o=>o.id===selected?.id);tbody.replaceChildren();
-      for(const o of offers){const tr=el('tr'),td=el('td'),b=addButton(td,o.owner,()=>{selected=o;draw();});
-        b.setAttribute('aria-pressed',String(selected?.id===o.id));tr.onclick=e=>{if(e.target!==b)b.click();};
-        tr.append(td,el('td',rate(o)+' '+other(o.pay)+' / '+o.pay),el('td',value(o.remaining,other(o.pay))));tbody.append(tr);}
-      offerTable.hidden=!offers.length;preview();if(!offers.length)quote.textContent='No funded offers for this pair.';
+      drawOptions();
       opRecords.replaceChildren();records.replaceChildren();
       for(const o of view.ownOffers)opRecords.append(el('p','Signed offer · '+rate(o)+' '+other(o.pay)+' / '+o.pay+' · Reserved '+value(o.remaining,other(o.pay))+' of '+value(o.limit,other(o.pay))));
       if(view.latest){const r=view.latest,mine=r.source===who,box=r.operator===who?opRecords:records;
@@ -862,7 +1027,7 @@ return drawCompany;
     const b=button(tasks,label,()=>selectBankTask(key));b.dataset.task=key;b.setAttribute('aria-pressed',String(key==='deposit'));
   }
   account.parentElement.hidden=redeem.parentElement.hidden=true;
-  button(redeem,'Exchange for DUBYT',()=>{selectTab('exchange');const pay=$('exchange-pay-coin');pay.value='USDB';pay.dispatchEvent(new Event('change'));const amount=$('native-exchange-amount');amount.value=withdrawal.value;amount.focus();});
+  button(redeem,'Exchange for DUBYT',()=>{selectTab('exchange');const pay=$('exchange-pay-coin');pay.value='USDB';pay.dispatchEvent(new Event('change'));const amount=$('exchange-hub').classList.contains('funded-active')?$('funded-exchange-amount'):$('native-exchange-amount');amount.value=withdrawal.value;amount.dispatchEvent(new Event('input'));amount.focus();});
   function assetSelector(name,title){
     const wrap=el('div',null,'wallet-bank-controls'),s=field(wrap,title,select(['DUBYT','DBUSD']));currency[name]=s;
     const native=name==='send'?$('payment'):name==='receive'?$('receive-address').closest('section'):$('wallet-activity');
@@ -989,7 +1154,7 @@ return drawCompany;
     const minimum=kind==='invoice'?state.minimums.depositCents:state.minimums.redemptionCents;
     if(cents<minimum){
       modal(label,{'Issuing bank':issuer,Amount:fmt(cents)+' '+units,Minimum:fmt(minimum)+' '+units,Shortfall:fmt(minimum-cents)+' '+units});
-      if(kind==='redeem')button(actions,'Exchange for DUBYT',()=>{dialog.close();selectTab('exchange');const pay=$('exchange-pay-coin');pay.value='USDB';pay.dispatchEvent(new Event('change'));const amount=$('native-exchange-amount');amount.value=i.value;amount.focus();});return;
+      if(kind==='redeem')button(actions,'Exchange for DUBYT',()=>{dialog.close();selectTab('exchange');const pay=$('exchange-pay-coin');pay.value='USDB';pay.dispatchEvent(new Event('change'));const amount=$('exchange-hub').classList.contains('funded-active')?$('funded-exchange-amount'):$('native-exchange-amount');amount.value=i.value;amount.dispatchEvent(new Event('input'));amount.focus();});return;
     }
     if(issuer!==bankName)return;
     modal(label,{'Issuing bank':issuer,Amount:fmt(cents)+' '+units,Wallet:current(),...(account?{'Account holder':account.holder,'Receiving bank':account.bank,...(account.iban?{IBAN:account.iban,BIC:account.bic}:{'Routing number':account.routing,'Account number':account.number})}:kind==='redeem'?{'USD payout account':'No payout account saved'}:{}),Status:'Local draft · Not submitted to a bank'});
@@ -1158,6 +1323,75 @@ return drawCompany;
   new MutationObserver(()=>{if(!$('asset-cards').querySelector('[data-asset=DBUSD]'))draw();}).observe($('asset-cards'),{childList:true});
   new MutationObserver(()=>{drawRewards();drawExchanges();}).observe($('nodes-list'),{childList:true});
   document.addEventListener('click',e=>{if(current()&&e.target.closest('[data-tab],[data-go]'))void refresh();});
+  {
+    const company='dbq1_HxoKwFy3xcjo5AMx3miEC75vWBLFdvcTb4HPSeTu-es';
+    const panel=el('section',null,'wallet-bank-controls');
+    panel.hidden=true;screen('bankDeposits').append(panel);
+    panel.append(el('h2','Financial operator admissions'));
+    const status=el('p');status.setAttribute('role','status');panel.append(status);
+    const form=el('div',null,'wallet-bank-controls');panel.append(form);
+    const operator=field(form,'Operator wallet address',input('text'));
+    const scope=field(form,'Scope',select(['Operator','Payout direction','Deposit direction']));
+    const currency=field(form,'Fiat currency code',input('text','PHP'));
+    const origin=field(form,'Tested payment service (HTTPS origin)',input('url','https://'));
+    const action=field(form,'Decision',select(['Connect','Disconnect']));
+    const expiry=field(form,'Admission valid until (UTC, inclusive)',input('date'));
+    const evidence=label=>field(form,label,input('file'));
+    const licence=evidence('Verified licence record'),test=evidence('Passed sandbox test report'),reason=evidence('Violation case record');
+    function visible(){
+      const connecting=action.value==='Connect';
+      currency.parentElement.hidden=scope.value==='Operator';
+      origin.parentElement.hidden=!connecting||scope.value==='Operator';
+      for(const c of [expiry,licence,test])c.parentElement.hidden=!connecting;
+      reason.parentElement.hidden=connecting;
+    }
+    scope.onchange=action.onchange=visible;visible();
+    const dialog=el('dialog',null,'wallet-bank-dialog');document.body.append(dialog);
+    async function digest(control){
+      const file=control.files[0];if(!file||!file.size||file.size>16*1024*1024)throw Error('Choose an evidence file up to 16 MiB.');
+      const bytes=await crypto.subtle.digest('SHA-256',await file.arrayBuffer());
+      return [...new Uint8Array(bytes)].map(b=>b.toString(16).padStart(2,'0')).join('');
+    }
+    const manage=(name,data)=>call('financial-operators/'+name,data);
+    button(form,'Review decision',async()=>{
+      const connecting=action.value==='Connect', fiat=currency.value.trim().toUpperCase();
+      const direction=scope.value==='Operator'?'operator':scope.value==='Payout direction'?'USDB/'+fiat:fiat+'/USDB';
+      const {decision:d}=await manage('review',{operator:operator.value.trim(),direction,action:connecting?'connect':'disconnect',
+        serviceOrigin:connecting&&direction!=='operator'?origin.value.trim():null,
+        validUntil:connecting?Math.floor(Date.parse(expiry.value+'T00:00:00Z')/1000)+86400:0,
+        licenceDigest:connecting?await digest(licence):null,testDigest:connecting?await digest(test):null,reasonDigest:connecting?null:await digest(reason)});
+      const lines=el('dl',null,'issuer-record');
+      for(const [k,v] of [['Operator',d.operator],['Scope',d.direction],['Decision',d.action],['Expires (UTC)',d.validUntil?new Date(d.validUntil*1000).toISOString():null],
+        ['Payment service',d.serviceOrigin],['Licence evidence',d.licenceDigest],['Sandbox evidence',d.testDigest],['Violation record',d.reasonDigest]])if(v)lines.append(el('dt',k),el('dd',v));
+      dialog.replaceChildren(el('h2','Review operator decision'),lines);
+      if(!connecting)dialog.append(el('p',direction==='operator'?'This closes all directions for new orders. Existing obligations remain on record.':'This closes this direction for new orders. Existing obligations remain on record.'));
+      const password=field(dialog,'Management wallet password',input('password'));
+      const feedback=el('p');feedback.setAttribute('role','status');dialog.append(feedback);
+      const actions=el('div',null,'wallet-bank-actions');dialog.append(actions);
+      const submit=button(actions,connecting?'Sign admission':'Sign disconnection',async()=>{
+        submit.disabled=true;
+        try{const result=await manage('submit',{decision:d,password:password.value});
+          status.textContent=result.current?'Decision recorded · '+result.id:'This decision was already superseded.';
+          dialog.close();}
+        catch(e){feedback.textContent=e.message;}
+        finally{password.value='';submit.disabled=false;}
+      });
+      button(actions,'Cancel',()=>dialog.close());dialog.onclose=()=>{password.value='';};
+      dialog.showModal();password.focus();
+    });
+    let seq=0;
+    async function update(){
+      const ticket=++seq;panel.hidden=current()!==company||screen('bankDeposits').hidden;
+      if(panel.hidden){if(dialog.open)dialog.close();return;}
+      form.hidden=true;
+      try{const r=await manage('status',{});if(ticket!==seq||current()!==company)return;
+        form.hidden=!r.configured;status.textContent=r.configured?'':'The financial operator register is not connected.';}
+      catch(e){if(ticket===seq)status.textContent=e.message;}
+    }
+    new MutationObserver(update).observe(screen('bankDeposits'),{attributes:true,attributeFilter:['hidden']});
+    update();
+  }
+
   bankSelects.forEach(enhanceWalletSelect);
   window.walletBankStatus();
 })();

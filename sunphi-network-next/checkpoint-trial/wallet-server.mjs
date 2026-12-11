@@ -185,6 +185,18 @@ const server=createServer(async(req,res)=>{try{assert.equal(req.headers.host,`12
 
  if(req.url.startsWith('/wallet-bank/')){
    assert(wallet&&owner&&q.owner===owner,'Open the selected wallet first.');
+   if(req.url.startsWith('/wallet-bank/financial-operators/')){
+     const active=wallet, session=()=>assert(active===wallet && owner===q.owner && sessionToken===token && sessionEpoch===admittedEpoch && !sessionDrain.pending,'Wallet session changed.');
+     const route=req.url.slice('/wallet-bank/financial-operators/'.length);
+     const unlock=p=>store.openVault(store.vault(activeId),p);
+     const currentView=async()=>{session();assert(view?.certificate&&!error&&checkedAt&&Date.now()-checkedAt<=60000&&hash(view.certificate)===active.client.verifiedServiceCertificate,'Waiting for a fresh verified network block.');return view;};
+     const payment=(route,fields)=>companyWallet({wallet:active,currentView,route,q:{...fields,owner},session,unlock});
+     const handler=['directory','estimate','quote','accept','statement','funding-status','bank-details'].includes(route)?
+       (await import('./research/financial-operator-client.mjs')).operatorClient:(await import('./research/home-financial-operators.mjs')).manageOperator;
+     const result=await handler({route,q,wallet:active,session,unlock,payment,
+       registry:JSON.parse(readFileSync(new URL('./financial-operator-service.json',import.meta.url),'utf8')).origin});
+     session();res.setHeader('Content-Type','application/json');res.end(JSON.stringify(result));return;
+   }
    if(req.url.startsWith('/wallet-bank/company-usdb/')){
      const active=wallet,session=()=>assert(wallet===active&&owner===q.owner&&sessionToken===token&&admittedEpoch===sessionEpoch&&!sessionDrain.pending,'Wallet session changed.');
      const currentView=async()=>{
