@@ -16,6 +16,7 @@
     const confirmDialog=el('dialog',null,'wallet-bank-dialog');
     document.body.append(confirmDialog);
     const pay=$('exchange-pay-coin'),receive=$('exchange-receive-coin');
+    const syncPayMenu=enhanceWalletSelect(pay),syncReceiveMenu=enhanceWalletSelect(receive);
     const client=(route,data={})=>call('financial-operators/'+route,data);
     const pair=()=>pay.value+'/'+receive.value;
     const native=c=>c==='USDB'||c==='DUBYT';
@@ -44,6 +45,7 @@
       if(pay.value===receive.value)receive.value=pay.value==='USDB'?'DUBYT':'USDB';
     }
     function display(){
+      syncPayMenu();syncReceiveMenu();
       const ticket=++seq;clearTimeout(timer);estimate=null;rates=[];
       const direction=pair(),fiat=!native(pay.value)||!native(receive.value);
       hub.classList.toggle('fiat-route',fiat);

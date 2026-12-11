@@ -1,5 +1,7 @@
 #duebyte-wallet [aria-labelledby="reserve-access-title"] { display:none }
-#duebyte-wallet > header, #duebyte-wallet > footer { scrollbar-gutter:stable }
+#duebyte-wallet:has([data-tab="exchange"][aria-current="page"]) #screen-help { max-width:none }
+#duebyte-wallet > :is(header,main,footer) { scrollbar-gutter:stable }
+#duebyte-wallet > :is(header,footer) { overflow-y:hidden }
 #duebyte-wallet > footer { display:flex; align-items:center; flex-wrap:wrap; gap:8px 16px }
 #duebyte-wallet > footer .pq-signature-label {
   display:inline-flex; flex:none; align-items:center; gap:5px; margin-inline-start:auto;
