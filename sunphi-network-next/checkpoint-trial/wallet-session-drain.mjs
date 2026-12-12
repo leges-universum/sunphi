@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 
+export class WalletLaneTimeout extends Error {}
+
 // Reserve the next foreground operation while the verifier finishes.
 export class WalletPaymentLane {
  active=false;
@@ -14,7 +16,7 @@ export class WalletPaymentLane {
    try{
     while(this.active||this.queue[0]!==ticket){
      assert(valid(),'Wallet session changed. Reopen the proposal in the current wallet.');
-     assert(now()<end,timeoutMessage);
+     if(now()>=end)throw new WalletLaneTimeout(timeoutMessage);
      await pause(50);
     }
    }finally{this.queue.splice(this.queue.indexOf(ticket),1);}
@@ -23,7 +25,7 @@ export class WalletPaymentLane {
   try{
    while(busy()){
     assert(valid(),'Wallet session or confirmation changed. Review again.');
-    assert(now()<end,timeoutMessage);
+    if(now()>=end)throw new WalletLaneTimeout(timeoutMessage);
     await pause(50);
    }
    assert(valid(),'Wallet session or confirmation changed. Review again.');

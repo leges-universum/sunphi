@@ -31,8 +31,9 @@ import {delayedPaymentsEnabled} from './authority.mjs';
 import {WalletStore} from './wallet-store.mjs';
 import {envelope} from './core.mjs';
 import {candidateConsent,seatMandate,servingExperts,seatsAt,walletBallotActions,EARLY_CLOSE,earlyCloseAction,procedureTerms} from './research/operator-ballots.mjs';
-import {WalletSessionDrain,WalletPaymentLane} from './wallet-session-drain.mjs';
+import {WalletSessionDrain,WalletPaymentLane,WalletLaneTimeout} from './wallet-session-drain.mjs';
 const sessionDrain=new WalletSessionDrain(),paymentLane=new WalletPaymentLane();
+let reviewedWallet=null, foregroundUntil=0;
 import {RewardWorker} from './reward-worker.mjs';
 import {homeAdmissionClient} from './home-admission-service.mjs';
 import {verificationTraffic} from './verification-traffic.mjs';
@@ -181,11 +182,13 @@ async function refresh(){if(working||sessionDrain.pending||paymentLane.pending)r
   nodeActivity={points:verifierActivity.points,visible:verifierActivity.visible,revision:verifierActivity.revision,mode:'verification'};
   process.send?.({verification,nodeActivity});
  }
+ if(paymentLane.pending)return;
  try{rewardStatus=await rewardWorker.tick(next);}catch{rewardStatus={...rewardStatus,message:'Reward synchronisation will retry automatically. Saved earnings are retained.'};}publishRewards();
- if(active){if(collateral?.wallet!==active){collateral?.clear();collateral=new WalletFunding(active);}if(collateral.needsSync())await collateral.sync();active.recoverPending(view);try{await approval?.sync();approvalError=null;}catch{approvalError='Sun\u00b7Phi approval is pending. Your wallet will retry without bypassing the required signature.';}let processed=0,nextPaymentNotice=null;for(const row of active.db.prepare('SELECT pid,body FROM outgoing ORDER BY pid').all()){const status=outgoingStatus(view.state,JSON.parse(row.body).body.action.signed.intent);if(status!=='SETTLED'&&status!=='EXPIRED'&&status!=='CANCELLED'&&status!=='NOT_SUBMITTED'&&status!=='HISTORY_UNAVAILABLE'&&status!=='REVIEW_REQUIRED'&&(status!=='SCHEDULED'||active.db.prepare('SELECT 1 FROM cancellations WHERE pid=?').get(row.pid))){if(processed++>=16)break;try{await active.resume(row.pid);}catch(e){if(e instanceof WalletWorkError)nextPaymentNotice=e.message;else error=userError(e);}}}paymentNotice=nextPaymentNotice;}}catch(e){if(epoch===sessionEpoch)error=userError(e);}finally{walletBusy=false;working=false;}}
+ if(paymentLane.pending)return;
+ if(active){if(collateral?.wallet!==active){collateral?.clear();collateral=new WalletFunding(active);}if(collateral.needsSync())await collateral.sync();active.recoverPending(view);try{await approval?.sync();approvalError=null;}catch{approvalError='Sun\u00b7Phi approval is pending. Your wallet will retry without bypassing the required signature.';}let processed=0,nextPaymentNotice=null;for(const row of active.db.prepare('SELECT pid,body FROM outgoing ORDER BY pid').all()){const status=outgoingStatus(view.state,JSON.parse(row.body).body.action.signed.intent);if(status!=='SETTLED'&&status!=='EXPIRED'&&status!=='CANCELLED'&&status!=='NOT_SUBMITTED'&&status!=='HISTORY_UNAVAILABLE'&&status!=='REVIEW_REQUIRED'&&(status!=='SCHEDULED'||active.db.prepare('SELECT 1 FROM cancellations WHERE pid=?').get(row.pid))){if(paymentLane.pending||processed++>=16)break;try{await active.resume(row.pid);}catch(e){if(e instanceof WalletWorkError)nextPaymentNotice=e.message;else error=userError(e);}}}paymentNotice=nextPaymentNotice;}}catch(e){if(epoch===sessionEpoch)error=userError(e);}finally{walletBusy=false;working=false;}}
 const withHostResources=createWalletResourceView();
 function status(){if(wallet&&view&&!ruleReviewSessions.has(wallet))ruleReviewSessions.set(wallet,new WalletRuleReviews(wallet));if(view&&(presentation?.source!==view||presentation?.owner!==owner))presentation={source:view,owner,value:summarize(view),nodes:owner?walletNodeOverview(view.state,owner):null};return {preparationFeedback:wallet&&view?ruleReviewSessions.get(wallet).preparationFeedback(view.state):null,nodeActivity,recovery:recoveryPresentation(recoveryProgress),trialOnly:true,network:config.chainId,locked:!wallet,hasVault:store.list().length>0,wallets:store.list(),selectedWallet:store.selected()?.id??null,activeWallet:activeId,signingCredential:wallet?.key?.credential?{algorithm:wallet.key.credential.algorithm,generation:wallet.key.credential.generation}:null,owner,working,paymentPending:paymentLane.pending,checkedAt,error,paymentNotice,height:verifiedHeight,unitScale:view?String(unitScale(view.state)):null,balance:view&&owner?{...balances(view.state,owner),display:displayAmounts(balances(view.state,owner),String(unitScale(view.state)))}:null,analytics:presentation?.value??null,nodesSnapshot:wallet&&owner&&view&&presentation?.owner===owner?withHostResources(presentation.nodes):null,payments:records(),validatorEnrollments:collateral?.wallet===wallet&&wallet?collateral.enrollment.records().map(r=>collateral.enrollment.present(r,view?.state)):[],collateralRequests:collateral?.wallet===wallet?collateral.rows().map(r=>collateral.present(r)):[],indexedHistory:indexedHistory(),rewards:rewardStatus,sunphi:activeId?{...sunphi.view(activeId,view?spendPolicy(view.state,owner):null),requests:approval?.rows()??[],message:approvalError}:null,corporateAccount:wallet&&view?.state.companyRegistry?{decision:view.state.companyRegistry.decision,registrarKey:view.state.companyRegistry.key,registrarId:view.state.companyRegistry.institution,mandate:view.state.companyMandates?.[owner]??null,accountDecision:view.state.companyRegistry.accounts[owner]?.decision??null}:null,features:{corporateRegistry:!!view?.state.companyRegistry,twoWayExchange:!!config.exchangeLab,...(config.exchangeLab?.policy.reserve?.nativeOnly?{nativeSeriesOnly:true}:{}),...(config.exchangeLab?.policy.reserve?.settlement?{settlementAsset:config.exchangeLab.policy.reserve.settlement}:{}),sunphiNotifications:true,sunphiApproval:!!view&&protectionEnabled(view.state),delayedPayments:!!view&&delayedPaymentsEnabled(view.state),spendProtection:!!view&&protectionEnabled(view.state)},paymentTariff:view?paymentTariffStatus(view.state.money):null,networkTime:view?.state.money.time??null};}
-const server=createServer(async(req,res)=>{try{assert.equal(req.headers.host,`127.0.0.1:${port}`,'host');res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+const server=createServer(async(req,res)=>{let beforeSend=req.url==='/send';try{assert.equal(req.headers.host,`127.0.0.1:${port}`,'host');res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
 
  if(req.method==='GET'&&/^\/card-enrollment\/[a-f0-9]{64}$/.test(req.url)){
    const {takeCardEnrollmentURL}=await import('./research/payout-card.mjs');
@@ -502,13 +505,14 @@ const server=createServer(async(req,res)=>{try{assert.equal(req.headers.host,`12
   assert(active&&checkedAt&&!error&&view,'Wait for verified wallet data before preparing a payment.');
   if(req.url==='/cancel-payment')assert(Object.keys(q).length===1&&typeof q.pid==='string','payment reference required');
   else requestedRecipientDelay(q);
-  const result=await paymentLane.run({busy:()=>working||walletBusy,valid:()=>wallet===active&&sessionEpoch===admittedEpoch&&!sessionDrain.pending&&!res.destroyed&&(actionExpires===null||Date.now()<=actionExpires),execute:async()=>{
+  const result=await paymentLane.run({busy:()=>working||walletBusy,timeoutMs:req.url==='/send'?25000:10000,valid:()=>wallet===active&&sessionEpoch===admittedEpoch&&!sessionDrain.pending&&!res.destroyed&&(actionExpires===null||Date.now()<=actionExpires),execute:async()=>{
    assert(checkedAt&&!error&&view,'Verification failed. No new payment was created.');
    if(q.delayed)assert(delayedPaymentsEnabled(view.state),'Delayed sending is not enabled on this network.');
    working=true;walletBusy=true;
    try{
-    if(req.url==='/quote'){const quote=await active.quote(q.value,q.unitScale);assert(wallet===active&&sessionEpoch===admittedEpoch,'Wallet session changed.');return quote;}
-    if(req.url==='/send'){const p=await active.prepareTokens(q),outcome=await active.resume(p.pid);if(outcome.status==='AWAITING_APPROVAL')await approval.payment(p.pid);}
+    if(req.url==='/quote'){const quote=await active.quote(q.value,q.unitScale);assert(wallet===active&&sessionEpoch===admittedEpoch,'Wallet session changed.');reviewedWallet=active;foregroundUntil=Date.now()+30000;return quote;}
+    if(req.url==='/send'){beforeSend=false;foregroundUntil=0;
+     const p=await active.prepareTokens(q),outcome=await active.resume(p.pid);if(outcome.status==='AWAITING_APPROVAL')await approval.payment(p.pid);}
     else await active.cancel(q.pid);
     return null;
    }finally{working=false;walletBusy=false;}
@@ -861,8 +865,17 @@ const server=createServer(async(req,res)=>{try{assert.equal(req.headers.host,`12
  }
  else if(req.url==='/refresh')void refresh();else assert.fail('unknown action');
  res.setHeader('Content-Type','application/json');res.end(JSON.stringify(status()));
- }catch(e){res.writeHead(400,{'Content-Type':'application/json'});res.end(JSON.stringify({error:e.message,...(e instanceof WalletPreparationError?{paymentOutcome:e.paymentOutcome,code:e.code}:{})}));}});
-server.requestTimeout=15000;server.listen(port,'127.0.0.1',()=>{console.log(`DueByte wallet: http://127.0.0.1:${port}`);process.send?.({ready:port});publishRewards();void refresh();});const timer=setInterval(()=>void refresh(),5000);
+ }catch(e){
+  const failure=req.url==='/send'&&e instanceof WalletLaneTimeout
+   ?new WalletPreparationError('Verification is still running. You can retry this payment.','VERIFICATION_BUSY')
+   :beforeSend&&!(e instanceof WalletPreparationError)?new WalletPreparationError(e.message):e;
+  res.writeHead(400,{'Content-Type':'application/json'});
+  res.end(JSON.stringify({error:failure.message,...(failure instanceof WalletPreparationError?{paymentOutcome:failure.paymentOutcome,code:failure.code}:{})}));
+ }});
+server.requestTimeout=15000;server.listen(port,'127.0.0.1',()=>{console.log(`DueByte wallet: http://127.0.0.1:${port}`);process.send?.({ready:port});publishRewards();void refresh();});const timer=setInterval(()=>{
+ if(wallet&&reviewedWallet===wallet&&Date.now()<foregroundUntil&&checkedAt&&Date.now()-checkedAt<30000)return;
+ void refresh();
+},5000);
 const sellerTimer=setInterval(()=>void seller?.tick(),2000);
 process.on('SIGTERM',()=>{seller?.close();clearInterval(sellerTimer);clearInterval(timer);server.close(()=>{bankAccounts?.close();wallet?.close();store.close();client.close();process.exit(0);});});
 import {readWalletProfile} from './wallet-profile.mjs';
