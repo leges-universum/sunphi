@@ -151,8 +151,13 @@ async function readQuery(url,{method='GET',timeout=10000,budget=32*1048576}={}){
 export function boundedHttpQuery(endpoint,lease=null){
  const base=new URL(endpoint);assert(base.protocol==='http:'&&base.hostname==='127.0.0.1'&&base.pathname==='/'&&!base.username&&!base.password&&!base.search&&!base.hash,'local indexed endpoint required');
  const query=async(request,root)=>{
-  const page=['paid-admission-page','reward-owner-page','wallet-page','worker-page','reward-page','payment-events','reward-planning'].includes(request.type),id=['reward-owner-page','wallet-page','approval-context'].includes(request.type)?request.id.owner:['paid-admission-page','payment-capacity','worker-page','reward-page','payment-events','reward-planning'].includes(request.type)||request.id===null?'summary':request.id;
-  const u=new URL('/v1/'+request.type+'/'+encodeURIComponent(id),base);u.searchParams.set('root',root);if(page){if(request.type==='wallet-page')u.searchParams.set('kind',request.id.kind);u.searchParams.set('offset',String(request.id.offset));u.searchParams.set('limit',String(request.id.limit));}
+  const page=['paid-admission-page','reward-owner-page','wallet-page','worker-page','reward-page','payment-events','reward-planning'].includes(request.type),id=['native-hedge','reward-owner-page','wallet-page','approval-context'].includes(request.type)?request.id.owner:['paid-admission-page','payment-capacity','worker-page','reward-page','payment-events','reward-planning'].includes(request.type)||request.id===null?'summary':request.id;
+  const u=new URL('/v1/'+request.type+'/'+encodeURIComponent(id),base);u.searchParams.set('root',root);
+  if(request.type==='native-hedge'){
+   const field=Object.hasOwn(request.id,'receipt')?'receipt':'offset';
+   u.searchParams.set(field,String(request.id[field]));
+  }
+  if(page){if(request.type==='wallet-page')u.searchParams.set('kind',request.id.kind);u.searchParams.set('offset',String(request.id.offset));u.searchParams.set('limit',String(request.id.limit));}
   if(request.type==='approval-context')u.searchParams.set('pid',request.id.pid??'none');
   if(request.type==='payment-capacity'){u.searchParams.set('value',request.id.value);u.searchParams.set('unitScale',request.id.unitScale);}
   if(request.type==='wallet-page'&&Object.hasOwn(request.id,'through'))u.searchParams.set('through',String(request.id.through));
