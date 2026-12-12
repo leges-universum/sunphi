@@ -1,0 +1,335 @@
+{
+  "title": "DueByte network decision: eleven-node warm-up collateral allocation",
+  "status": "Qualified implementation before working-network execution",
+  "decision": "3175e916d20469c1a55261109bde6966782c5f1f000eda871f86612824ce4719",
+  "sourceBlock": {
+    "height": 268553,
+    "hash": "B23FB32C65F24C8A1FE43CABD005502C12CA5885A62BDA952E2FA2FD980D4537",
+    "stateRoot": "fc84c3b69dae8acd6bf35e6652c19f96f4c8ce80b1f495dfdede5bcc2986d60e"
+  },
+  "implementation": {
+    "managedLinuxServer": "0.3.191",
+    "manifestSHA256": "e8f712ae7b741f26d391cfa5214bbc1c98b19ef912e8756d67c4b37221ab67d2",
+    "predecessorManifestSHA256": "e998020d2f9b00324802ce2de5400269a383875fbb3844f6aedd6dc788960c4d",
+    "installationBundleSHA256": "730338996ff289fcc63a2c2928d0b6916aa9c25464ece360dcdb8ea2bfe77d7a"
+  },
+  "units": "One DUBYT equals 1,000,000 micro-DUBYT.",
+  "beneficiaries": [
+    {
+      "node": "043bb868101c4e81fc42ab986ff9cccb0bbc5ee0a29fd1e9ccb2f9cf6b488c6e",
+      "wallet": "H4HoFRvZ_2D_M45E5_rWgS8gEOvTYahBJw10HbZExpM",
+      "additionalCollateralMicro": "500000000000",
+      "observedStakeMicro": "120000000"
+    },
+    {
+      "node": "1546ec55959c147c6881ffd3d33a1b5283df86c09262d88689ac69b26c76b27b",
+      "wallet": "H4HoFRvZ_2D_M45E5_rWgS8gEOvTYahBJw10HbZExpM",
+      "additionalCollateralMicro": "500000000000",
+      "observedStakeMicro": "120000000"
+    },
+    {
+      "node": "16c6fac7839dcfde6052da524c85a1cee6d8bdc962bda90d7762bd5b5ea0e8f7",
+      "wallet": "H4HoFRvZ_2D_M45E5_rWgS8gEOvTYahBJw10HbZExpM",
+      "additionalCollateralMicro": "500000000000",
+      "observedStakeMicro": "120000000"
+    },
+    {
+      "node": "2512acd844f217803ec4229f9e3c1a4fb1d836db23f9f87b9f6af4a82c7cb958",
+      "wallet": "H4HoFRvZ_2D_M45E5_rWgS8gEOvTYahBJw10HbZExpM",
+      "additionalCollateralMicro": "500000000000",
+      "observedStakeMicro": "120000000"
+    },
+    {
+      "node": "3c7442db6e5df2048d8a3a3aa434ecbaed54e7b521a10515499e83956d111ead",
+      "wallet": "H4HoFRvZ_2D_M45E5_rWgS8gEOvTYahBJw10HbZExpM",
+      "additionalCollateralMicro": "500000000000",
+      "observedStakeMicro": "120000000"
+    },
+    {
+      "node": "6d9f77719490288e103081abb3fd921628a143a2291c427e2dcb4d8d2dc8f937",
+      "wallet": "H4HoFRvZ_2D_M45E5_rWgS8gEOvTYahBJw10HbZExpM",
+      "additionalCollateralMicro": "500000000000",
+      "observedStakeMicro": "120000000"
+    },
+    {
+      "node": "b0438eee06c1052796ced96fef2f526da07a3fa75e8fda3dafb4ecddba6648c5",
+      "wallet": "H4HoFRvZ_2D_M45E5_rWgS8gEOvTYahBJw10HbZExpM",
+      "additionalCollateralMicro": "500000000000",
+      "observedStakeMicro": "120000000"
+    },
+    {
+      "node": "c39ac208a61b7869e2d09cdb472e7e406f298272ba2c88946b2b41465335ea99",
+      "wallet": "8NPs9FAr2XxzkUEz1vtbKgP8DWoTBHT8UTqmWULljYQ",
+      "additionalCollateralMicro": "500000000000",
+      "observedStakeMicro": "120000000"
+    },
+    {
+      "node": "c5a8d2d638408ce0a636f74cff45661870f23c9c6caa0607de8cc97581660db2",
+      "wallet": "H4HoFRvZ_2D_M45E5_rWgS8gEOvTYahBJw10HbZExpM",
+      "additionalCollateralMicro": "500000000000",
+      "observedStakeMicro": "120000000"
+    },
+    {
+      "node": "e631423f225fbace6c0a6c3738fe835b2779b10d86fa61e46f0f1f3355228619",
+      "wallet": "H4HoFRvZ_2D_M45E5_rWgS8gEOvTYahBJw10HbZExpM",
+      "additionalCollateralMicro": "500000000000",
+      "observedStakeMicro": "120000000"
+    },
+    {
+      "node": "f1f3841c8c80d398e67b4d07e903061564c9fe58791daf02f36c0953efbc0efd",
+      "wallet": "H4HoFRvZ_2D_M45E5_rWgS8gEOvTYahBJw10HbZExpM",
+      "additionalCollateralMicro": "500000000000",
+      "observedStakeMicro": "120000000"
+    }
+  ],
+  "consents": {
+    "original": 33,
+    "currentBeneficiaryApprovals": 11,
+    "algorithm": "ML-DSA-44 for current beneficiary approvals"
+  },
+  "warmupFund": {
+    "cap": "10000000000000",
+    "grant": "5500000000000",
+    "pilot": "9000000000",
+    "spent": "4808340000",
+    "reserved": "4000000000",
+    "newIssue": "4491000000000",
+    "freePilot": "191660000",
+    "uncommitted": "4491191660000",
+    "reconciliation": "Recompute uncommitted pilot custody at the cutover. Protect accrued, reserved and previously released sums. Add future mint once. Use differences of rounded cumulative values over UTC intervals.",
+    "years": [
+      {
+        "fromUTC": "2027-01-01T00:00:00.000Z",
+        "untilUTC": "2028-01-01T00:00:00.000Z",
+        "newlyIssuedAllowanceMicro": "1197600000000",
+        "uncommittedAllowanceAtObservedStateMicro": "1197651109333"
+      },
+      {
+        "fromUTC": "2028-01-01T00:00:00.000Z",
+        "untilUTC": "2029-01-01T00:00:00.000Z",
+        "newlyIssuedAllowanceMicro": "1047900000000",
+        "uncommittedAllowanceAtObservedStateMicro": "1047944720667"
+      },
+      {
+        "fromUTC": "2029-01-01T00:00:00.000Z",
+        "untilUTC": "2030-01-01T00:00:00.000Z",
+        "newlyIssuedAllowanceMicro": "898200000000",
+        "uncommittedAllowanceAtObservedStateMicro": "898238332000"
+      },
+      {
+        "fromUTC": "2030-01-01T00:00:00.000Z",
+        "untilUTC": "2031-01-01T00:00:00.000Z",
+        "newlyIssuedAllowanceMicro": "748500000000",
+        "uncommittedAllowanceAtObservedStateMicro": "748531943333"
+      },
+      {
+        "fromUTC": "2031-01-01T00:00:00.000Z",
+        "untilUTC": "2032-01-01T00:00:00.000Z",
+        "newlyIssuedAllowanceMicro": "598800000000",
+        "uncommittedAllowanceAtObservedStateMicro": "598825554667"
+      }
+    ],
+    "dayBoundariesTested": 1826
+  },
+  "paymentPenaltyOrder": "Charge the free personal stake first and the remaining grant second. Preserve existing obligations and third-party support.",
+  "tests": {
+    "environment": "Two independent Linux hosts executed the release against separate disposable authenticated stores. Payment and retirement keys were test fixtures. Each host replayed three canonical pre-activation blocks and compared all rehearsal roots after reopening.",
+    "openingHeight": 268392,
+    "openingRoot": "c9ca6b32d657949dc616293e65a9c93078b30306ac086456b79754fd03817b50",
+    "checks": [
+      "invalid last witness rolled back",
+      "all eleven credited",
+      "repeat rejected after reopen",
+      "923 payment tier preserved",
+      "personal-first penalty calculation",
+      "registered retirement",
+      "frozen beneficiary",
+      "partial release preserves consensus bond",
+      "duplicate payout rejected",
+      "unavailable principal rejected",
+      "1,000 DUBYT payment reserved and settled with three test worker signatures and a test payer",
+      "January issuance and proportional five-year allowance reconciled"
+    ],
+    "events": [
+      {
+        "test": "posting",
+        "height": 268393,
+        "root": "80063056f2dec6be263e4889b7980bf318c914ee9967e943debf3bf0f57432eb",
+        "balances": [
+          "500120000000",
+          "500120000000",
+          "500120000000",
+          "500120000000",
+          "500120000000",
+          "500120000000",
+          "500120000000",
+          "500120000000",
+          "500120000000",
+          "500120000000",
+          "500120000000"
+        ]
+      },
+      {
+        "test": "partial retirement",
+        "height": 268395,
+        "root": "2dedea2d86d0fb37f6dfa1a8ddad5b0fa1232ed671d86ef5d3576d2325bbe64f",
+        "payout": {
+          "beneficiary": "8NPs9FAr2XxzkUEz1vtbKgP8DWoTBHT8UTqmWULljYQ",
+          "block": "4ddef9c28ffa59ed410ef80710e9ba1fbb6250cf6d7246e40e2611761c38fc61",
+          "consensusHeld": "100000000",
+          "grantLoss": "0",
+          "height": 268395,
+          "held": "100000000",
+          "node": "c39ac208a61b7869e2d09cdb472e7e406f298272ba2c88946b2b41465335ea99",
+          "outputs": [
+            {
+              "output": "803b0ebc17f89d56aef9df4417930fd0f268f1c2cfb4fdfd065d8b7246b35160",
+              "owner": "8NPs9FAr2XxzkUEz1vtbKgP8DWoTBHT8UTqmWULljYQ",
+              "source": "operator",
+              "value": "20000000"
+            },
+            {
+              "output": "0dc729bf105d31b3058f4836542f186850184a3c3b88ae45bccda5cf3928e098",
+              "owner": "8NPs9FAr2XxzkUEz1vtbKgP8DWoTBHT8UTqmWULljYQ",
+              "source": "grant",
+              "value": "500000000000"
+            }
+          ],
+          "reference": "42a04f4b989fbca6b760121c5550150160e09c67eb16dc9a1f60621d616c6210",
+          "remainingGrant": "0",
+          "source": "3175e916d20469c1a55261109bde6966782c5f1f000eda871f86612824ce4719",
+          "stakeAfter": "100000000",
+          "stakeBefore": "500120000000",
+          "taskHeld": "0",
+          "thirdParty": "0"
+        }
+      },
+      {
+        "test": "signed payment settled from released collateral",
+        "pid": "d0714d26baab9a4b5d6a6dc6c53f12b8d2357854b761a7a14b46a5fdfb833d6b",
+        "recipient": "udJ0ovekkhfFWUm66QWYH9Eoyig65qOgmbVRWUJcggE",
+        "valueMicro": "1000000000",
+        "workers": [
+          "043bb868101c4e81fc42ab986ff9cccb0bbc5ee0a29fd1e9ccb2f9cf6b488c6e",
+          "1546ec55959c147c6881ffd3d33a1b5283df86c09262d88689ac69b26c76b27b",
+          "16c6fac7839dcfde6052da524c85a1cee6d8bdc962bda90d7762bd5b5ea0e8f7"
+        ],
+        "reservationHeight": 268396,
+        "reserved": "b3ca4bdc2dd88663c0d8cd672c104b985724ad4ee52823ed290fd88181c44e93",
+        "faultRoot": "7e74b0e3d3b02dee449fe43264cd070721990df343fdbc5d0ffe44ef7b089765",
+        "penaltyMicro": "100000000",
+        "personalLossMicro": "10000000",
+        "grantLossMicro": "90000000",
+        "settlementHeight": 268398,
+        "root": "d0bf82878c09d23bf8c200208376d60dac26202bdf765e89e94fc9861d9a5ca3"
+      },
+      {
+        "test": "January launch and five-year schedule",
+        "root": "04f1a38d8ea2cfe67dd13cd95820d46080db8d918b1c8055ca818846ca40807c",
+        "warmupNewMicro": "4491000000000"
+      }
+    ],
+    "linuxRuns": [
+      {
+        "stand": 1,
+        "manifest": "e8f712ae7b741f26d391cfa5214bbc1c98b19ef912e8756d67c4b37221ab67d2",
+        "fixture": "1cb1b164b58f0d8b521fe40691399129a4abaf777c0b6ba5f6375d9234e6914e",
+        "opening": "c9ca6b32d657949dc616293e65a9c93078b30306ac086456b79754fd03817b50",
+        "canonical": [
+          {
+            "height": 268393,
+            "root": "cde3d738f4bb4d7d64e770c2a921510f5e15c2c3266f7a2421a1686052168b49"
+          },
+          {
+            "height": 268394,
+            "root": "bd591ec98fc2c6bf71208f918698f12f53b8cf44d5f91a4475100b959d2b04b2"
+          },
+          {
+            "height": 268395,
+            "root": "88b9c661935bef6563dd7f3d09b60cff3bf39eca39d638579519ae30b05375f7"
+          }
+        ],
+        "confirmed": [
+          {
+            "height": 268393,
+            "root": "80063056f2dec6be263e4889b7980bf318c914ee9967e943debf3bf0f57432eb"
+          },
+          {
+            "height": 268394,
+            "root": "07087c0e0cc8ce2195d374904f17c986dcda48d9efc527395a39426468764110"
+          },
+          {
+            "height": 268395,
+            "root": "2dedea2d86d0fb37f6dfa1a8ddad5b0fa1232ed671d86ef5d3576d2325bbe64f"
+          },
+          {
+            "height": 268396,
+            "root": "b3ca4bdc2dd88663c0d8cd672c104b985724ad4ee52823ed290fd88181c44e93"
+          },
+          {
+            "height": 268397,
+            "root": "7e74b0e3d3b02dee449fe43264cd070721990df343fdbc5d0ffe44ef7b089765"
+          },
+          {
+            "height": 268398,
+            "root": "d0bf82878c09d23bf8c200208376d60dac26202bdf765e89e94fc9861d9a5ca3"
+          },
+          {
+            "height": 268399,
+            "root": "04f1a38d8ea2cfe67dd13cd95820d46080db8d918b1c8055ca818846ca40807c"
+          }
+        ]
+      },
+      {
+        "stand": 2,
+        "manifest": "e8f712ae7b741f26d391cfa5214bbc1c98b19ef912e8756d67c4b37221ab67d2",
+        "fixture": "1cb1b164b58f0d8b521fe40691399129a4abaf777c0b6ba5f6375d9234e6914e",
+        "opening": "c9ca6b32d657949dc616293e65a9c93078b30306ac086456b79754fd03817b50",
+        "canonical": [
+          {
+            "height": 268393,
+            "root": "cde3d738f4bb4d7d64e770c2a921510f5e15c2c3266f7a2421a1686052168b49"
+          },
+          {
+            "height": 268394,
+            "root": "bd591ec98fc2c6bf71208f918698f12f53b8cf44d5f91a4475100b959d2b04b2"
+          },
+          {
+            "height": 268395,
+            "root": "88b9c661935bef6563dd7f3d09b60cff3bf39eca39d638579519ae30b05375f7"
+          }
+        ],
+        "confirmed": [
+          {
+            "height": 268393,
+            "root": "80063056f2dec6be263e4889b7980bf318c914ee9967e943debf3bf0f57432eb"
+          },
+          {
+            "height": 268394,
+            "root": "07087c0e0cc8ce2195d374904f17c986dcda48d9efc527395a39426468764110"
+          },
+          {
+            "height": 268395,
+            "root": "2dedea2d86d0fb37f6dfa1a8ddad5b0fa1232ed671d86ef5d3576d2325bbe64f"
+          },
+          {
+            "height": 268396,
+            "root": "b3ca4bdc2dd88663c0d8cd672c104b985724ad4ee52823ed290fd88181c44e93"
+          },
+          {
+            "height": 268397,
+            "root": "7e74b0e3d3b02dee449fe43264cd070721990df343fdbc5d0ffe44ef7b089765"
+          },
+          {
+            "height": 268398,
+            "root": "d0bf82878c09d23bf8c200208376d60dac26202bdf765e89e94fc9861d9a5ca3"
+          },
+          {
+            "height": 268399,
+            "root": "04f1a38d8ea2cfe67dd13cd95820d46080db8d918b1c8055ca818846ca40807c"
+          }
+        ]
+      }
+    ]
+  }
+}
