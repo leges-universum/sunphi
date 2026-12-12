@@ -56,7 +56,9 @@ export class Wallet{
   return JSON.parse(read.get(id).wire);
  }
  terminalRecords(){return Object.fromEntries(this.db.prepare('SELECT pid,body FROM observed_terminal').all().map(r=>[r.pid,JSON.parse(r.body)]));}
- async view({rewardIds=[],payment=null}={}){const checkpoint=await (typeof this.checkpoint==='function'?this.checkpoint():this.checkpoint);const requestIds=this.client.bounded?this.db.prepare('SELECT pid FROM outgoing WHERE pid NOT IN (SELECT pid FROM observed_terminal) ORDER BY pid LIMIT 257').all().map(r=>r.pid):[];assert(requestIds.length<=256,'pending outbox verification budget');return this.client.sync(checkpoint,this.url,{owner:this.key?.publicKey,requestIds,payment,rewardIds:[...new Set([...this.rewardIds,...rewardIds])]});}
+ async view({rewardIds=[],payment=null}={}){const checkpoint=await (typeof this.checkpoint==='function'?this.checkpoint():this.checkpoint);const requestIds=this.client.bounded?this.db.prepare('SELECT pid FROM outgoing WHERE pid NOT IN (SELECT pid FROM observed_terminal) ORDER BY pid LIMIT 257').all().map(r=>r.pid):[];assert(requestIds.length<=256,'pending outbox verification budget');return this.client.sync(checkpoint,this.url,{owner:this.key?.publicKey,requestIds,payment,
+ signerFromHeight:this.key?.enrollment&&this.client.config.chainId===walletHandover.certificate.body.network?walletHandover.certificate.body.updateHeight:null,
+ rewardIds:[...new Set([...this.rewardIds,...rewardIds])]});}
  recoverPending({state,certificate},limit=16){
   assert(Number.isInteger(limit)&&limit>0&&limit<=32);if(isBoundedWalletView(state))assertBoundedWalletView(state,certificate,this.client.config,this.key.publicKey);else assert.equal(stateHash(state,this.client.config),certificate.appHash);assert.equal(state.height,certificate.appHeight);
   const recovered=[];this.db.exec('BEGIN IMMEDIATE');try{
@@ -101,7 +103,13 @@ export class Wallet{
    if(resourceLimitsEnabled(state))intent.pid=resourcePaymentId(intent,state.configHash);
    if(beforeSign)await beforeSign(intent,state);
    const signed={intent,signature:this.signPaymentIntent(intent)};wire=this.paymentEnvelope({type:sendDelay?'SCHEDULE_PAYMENT_V1':'RESERVE',signed},this.key);
-  }catch(e){throw e instanceof WalletPreparationError?e:new WalletPreparationError(e.message);}
+  }catch(e){
+   if(e.retryIndexedRead){
+    console.warn('Payment verification paused',e.indexRead?.kind,e.indexRead?.status);
+    throw new WalletPreparationError('The node could not provide a current verified snapshot. You can retry this review.','VERIFICATION_BUSY');
+   }
+   throw e instanceof WalletPreparationError?e:new WalletPreparationError(e.message);
+  }
   // Persistence errors stay uncertain: an outgoing record might already exist.
   this.db.exec('SAVEPOINT wallet_payment_prepared');
   try{

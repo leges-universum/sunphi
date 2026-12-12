@@ -136,7 +136,15 @@ export async function loadBoundedWalletView(query,{root,height,configHash,owner,
 }
 async function readQuery(url,{method='GET',timeout=10000,budget=32*1048576}={}){
  for(let attempt=0;attempt<2;attempt++)try{
-  const response=await fetch(url,{method,signal:AbortSignal.timeout(timeout),...(attempt?{headers:{Connection:'close'}}:{})});assert(response.ok,response.status===409?'indexed root advanced; retry verification':'indexed query failed');let size=0;const parts=[];
+  const response=await fetch(url,{method,signal:AbortSignal.timeout(timeout),...(attempt?{headers:{Connection:'close'}}:{})});
+  if(!response.ok){
+   const kind=url.pathname.split('/')[2],status=response.status;
+   await response.body?.cancel();
+   const error=new Error(status===409?'indexed root advanced; retry verification':'indexed query failed');
+   error.retryIndexedRead=status===409||status===429||status>=500||(status===400&&kind==='read-lease');
+   error.indexRead={kind,status};throw error;
+  }
+  let size=0;const parts=[];
   for await(const b of response.body){size+=b.length;assert(size<=budget,'indexed response budget');parts.push(b);}return JSON.parse(Buffer.concat(parts));
  }catch(e){if(attempt||!['ECONNRESET','EPIPE','UND_ERR_SOCKET'].includes(e.cause?.code??e.code))throw e;}
 }

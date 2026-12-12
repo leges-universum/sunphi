@@ -76,10 +76,18 @@ export class VerifiedClient{
   const startedAt=Date.now();let latest={height:0,target:0};
   const progress=p=>{latest={...latest,...p,startedAt,updatedAt:Date.now()};try{this.onProgress?.(latest);}catch{/* Presentation must not interrupt verification or retain the sync lock. */}};
   progress({phase:'checkpoint'});
-  try{const result=await this.syncOnce(doc,url,{...options,onProgress:progress});progress({phase:'complete',height:result.certificate.height,target:result.certificate.height});return result;}
+  try{
+   const verify=()=>this.syncOnce(doc,url,{...options,onProgress:progress});
+   let result;
+   try{result=await verify();}catch(error){
+    if(!options.payment||!error.retryIndexedRead)throw error;
+    await new Promise(resolve=>setTimeout(resolve,350));
+    result=await verify();
+   }
+   progress({phase:'complete',height:result.certificate.height,target:result.certificate.height});return result;}
   catch(e){progress({phase:'retry'});throw e;}finally{this.syncing=false;}
  }
- async syncOnce(doc,url,{window=256,onWindow=()=>{},onProgress=()=>{},owner,requestIds=[],service=false,rewardIds=[],payment=null}={}){
+ async syncOnce(doc,url,{window=256,onWindow=()=>{},onProgress=()=>{},owner,requestIds=[],service=false,rewardIds=[],payment=null,signerFromHeight=null}={}){
   assert(typeof service==='boolean');assert(!service||!owner,'service scope cannot claim a wallet');
   const retained=this.book.current;
   const supplied=doc;
@@ -141,10 +149,20 @@ export class VerifiedClient{
   };
   const result=await recoverPath({binary:this.binary,genesisFile:this.genesisFile,url:historyUrl,file:join(this.home,'candidate-headers.json'),anchor,target:latest,requirements,progress,save,window,onWindow,onProgress,adaptive:true,refreshTarget});
   onProgress({phase:'state',height:result.verified.height,target:result.verified.height});
-  const v=result.verified;let state,history;
+  const v=result.verified;let state,history,signerProof;
   if(transition){
    assert(v.appHeight>=transition.activationHeight,'indexed activation not yet certified');
-   const view=await boundedHttpQuery(this.bounded.url).withLease(v.appHash,query=>(service?loadBoundedServiceView:loadBoundedWalletView)(query,{root:v.appHash,height:v.appHeight,configHash:hash(this.config),owner,requestIds,rewardIds,payment}));
+   const view=await boundedHttpQuery(this.bounded.url).withLease(v.appHash,async query=>{
+    const configHash=hash(this.config);
+    const view=await (service?loadBoundedServiceView:loadBoundedWalletView)(query,{root:v.appHash,height:v.appHeight,configHash,owner,requestIds,rewardIds,payment});
+    if(owner&&Number.isSafeInteger(signerFromHeight)&&v.appHeight>=signerFromHeight){
+     const request={type:'wallet-signer',id:owner};
+     const proof=verifyBoundedQuery(await query(request,v.appHash),request,v.appHash,configHash);
+     assert.equal(proof.height,v.appHeight);assert(!proof.isolatedIssuance);
+     signerProof={owner,root:v.appHash,data:proof.data};
+    }
+    return view;
+   });
    verifyBoundedViewAnchor(view.anchor,transition);state=view.state;history=view.history;
   }else{
    state=await snapshot(historyUrl,v.appHeight);
@@ -166,6 +184,7 @@ export class VerifiedClient{
   // service reads to that exact consensus-verified result, never to a caller's
   // claimed root or to the older checkpoint root.
   this.verifiedServiceCertificate=hash(v);
+  this.#signerProof=signerProof;
   return {state,certificate:v,checkpointId:hash(doc.body),...(history?{history}:{}),recovery:{windows:result.windows,bytes:result.totalBytes}};
  }
  async networkTotals(view,owner){
@@ -195,7 +214,10 @@ export class VerifiedClient{
   assert(this.bounded&&(key==='meta/blockHead'||/^nodes\/[a-f0-9]{64}$/.test(key)||/^payment-events\/(0|[1-9][0-9]*)$/.test(key)));const request=key==='meta/blockHead'?{type:'block-head',id:null}:key.startsWith('payment-events/')?{type:'payment-events',id:{offset:Number(key.slice(15)),limit:1}}:{type:'node',id:key.slice(6)};
   return boundedHttpQuery(this.bounded.url).withLease(root,async query=>{const response=await query(request,root);verifyBoundedQuery(response,request,root,hash(this.config));const proof=response.proofs.find(p=>p.key===key);assert(proof?.found);return proof;});
  }
+ #signerProof;
  async walletSigner(root,owner){
+  const proof=this.#signerProof;
+  if(proof&&proof.root===root&&proof.owner===owner)return structuredClone(proof.data);
   const request={type:'wallet-signer',id:owner};
   return boundedHttpQuery(this.bounded.url).withLease(root,async query=>verifyBoundedQuery(await query(request,root),request,root,hash(this.config)).data);
  }
