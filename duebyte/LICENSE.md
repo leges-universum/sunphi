@@ -10,6 +10,14 @@ I, Vadym Zakrevskiy, in my personal capacity, grant each recipient a non-exclusi
 | DueByte Home wallet, desktop interface and Home-specific code | GPL-3.0-only | [GNU General Public License, version 3](LICENSES/GPL-3.0-only.txt) |
 | Independent DueByte integration utilities and examples identified below | Apache-2.0 | [Apache License, version 2.0](LICENSES/Apache-2.0.txt) |
 
+### Personal declarations by component
+
+Published 13 December 2026 by Vadym Zakrevskiy in his personal capacity. The declarations identify the applicable grants and their source boundaries for the named releases and review code.
+
+- [DueByte Server and shared network rules](declarations/server.md)
+- [DueByte Home and wallet interface](declarations/home.md)
+- [Standalone integration and verification tools](declarations/tools.md)
+
 ## Source and release coverage
 
 The grant covers the first-party software in the [published review tree](released-source/), the corresponding code in the named Home and Server distributions documented there, and the first-party application code in [DueByte 0.3.193](https://github.com/leges-universum/sunphi/tree/de53823388918b6eb84c4e3a8f83f218fb13b435) and its matching Home and Server distributions. A later release may incorporate this notice by reference. Use the following rules in order to identify the license of a file.
