@@ -46,7 +46,7 @@ def wallet_overlay(data, patch_file="settlement-wallet-151.patch"):
             raise ValueError("Unexpected wallet change")
     return "".join(output + source[cursor:]).encode()
 
-def build(prior, out, rcedit, copy=False, *, version=VERSION, pins=PINS, wallet_patch="settlement-wallet-151.patch", replacements=None, new_files=None):
+def build(prior, out, rcedit, copy=False, *, version=VERSION, pins=PINS, wallet_patch="settlement-wallet-151.patch", replacements=None, new_files=None, archive_dir=None, windows_root_replacements=None, intro_note=b""):
     edition, platform = prior["edition"], prior["platform"]
     previous, archive = Path(prior["folder"]), Path(prior["archive"])
     assert digest(archive) == pins[edition, platform]
@@ -64,12 +64,19 @@ def build(prior, out, rcedit, copy=False, *, version=VERSION, pins=PINS, wallet_
     if not win:
         versioned.append("install.sh")
     replacements = replacements or {}
+    root_files = windows_root_replacements or {}
+    for name in root_files:
+        if not win or name not in {p.name for p in previous.iterdir() if p.is_file()}:
+            raise ValueError(f"Expected an existing Windows package file: {name}")
     changed = {str(inner / f) for f in versioned + list(replacements) + ["manifest.json"]} | {"START-HERE.txt", "DueByte.exe"}
+    changed.update(root_files)
     def copyfile(src, dest):
         if copy or str(Path(src).relative_to(previous)) in changed:
             return shutil.copy2(src, dest)
         return os.link(src, dest)
     shutil.copytree(previous, folder, copy_function=copyfile)
+    for name, source in root_files.items():
+        shutil.copyfile(source, folder / name)
     for name in versioned:
         file = root / name
         data = file.read_bytes()
@@ -100,11 +107,11 @@ def build(prior, out, rcedit, copy=False, *, version=VERSION, pins=PINS, wallet_
     info = intro.read_bytes().replace(old.encode(), version.encode())
     if edition == "server" and version == VERSION:
         info += b"\nFor native invoice reconciliation, see integrations/tryton/README.md.\n"
-    intro.write_bytes(info)
+    intro.write_bytes(info + intro_note)
     manifest["version"] = version
     mf = root / "manifest.json"
     mf.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf8",newline="\n")
-    result = out / (folder.name + (".zip" if win else ".tar.gz"))
+    result = (archive_dir or out) / (folder.name + (".zip" if win else ".tar.gz"))
     if win:
         assert digest(rcedit) == "e2df7b664db830f159d0dc6b3da8a95442cca175b9577f2d19952646d37ac32f"
         subprocess.run([rcedit, folder/"DueByte.exe", "--set-file-version",version,"--set-product-version",version],check=True)

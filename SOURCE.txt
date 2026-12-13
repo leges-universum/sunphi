@@ -1,1 +1,1 @@
-Additional Server and wallet source and build scripts: https://github.com/leges-universum/sunphi/tree/416cf46f052d95861235f1cfd1fdd59fe009b362/duebyte/financial-partners
+Windows Home uses the Microsoft Windows SDK Redist x64 dxil.dll from the Windows SDK 10.0.26100.7705 package. See https://aka.ms/WinSDKLicenseURL for Microsoft terms. The application includes an offline copy.
