@@ -18,6 +18,10 @@ Published 13 December 2026 by Vadym Zakrevskiy in his personal capacity. The dec
 - [DueByte Home and wallet interface](declarations/home.md)
 - [Standalone integration and verification tools](declarations/tools.md)
 
+### DueByte 0.3.194
+
+I apply the same component licenses to my original contributions in the [0.3.194 Home and Server release](https://github.com/leges-universum/sunphi/releases/tag/duebyte-v0.3.194). The file-level rules below apply to this release. The [release source](https://github.com/leges-universum/sunphi/tree/935d2ef33873af8fd92d9d716b904da57b0ccd79) and its [additional source reference](https://github.com/leges-universum/sunphi/blob/935d2ef33873af8fd92d9d716b904da57b0ccd79/SOURCE.txt) identify the versions used for this release. The standalone tools declaration identifies the four independently published tools by file.
+
 ## Source and release coverage
 
 The grant covers the first-party software in the [published review tree](released-source/), the corresponding code in the named Home and Server distributions documented there, and the first-party application code in [DueByte 0.3.193](https://github.com/leges-universum/sunphi/tree/de53823388918b6eb84c4e3a8f83f218fb13b435) and its matching Home and Server distributions. A later release may incorporate this notice by reference. Use the following rules in order to identify the license of a file.

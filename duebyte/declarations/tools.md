@@ -14,3 +14,7 @@ The [original component notice](https://github.com/leges-universum/sunphi/blob/1
 Additional standalone tools fall within this category when they carry an explicit Apache-2.0 notice. The node or wallet code inspected by a tool keeps its own license. When redistributing the tools, retain the license and applicable notices and identify modified files as required by section 4.
 
 Copyright © 2026 Vadym Zakrevskiy.
+
+### Release 0.3.194
+
+For users and integrators of DueByte 0.3.194, I confirm the Apache-2.0 grant for my original contributions to the four independently published verification tools linked above. Their license applies when they are used to inspect this release. The [component notice](../LICENSE.md#duebyte-03194) identifies the separate grants for the Home and Server code they inspect.
