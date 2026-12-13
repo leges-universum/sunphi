@@ -1,5 +1,15 @@
 # Governance, integration and cutover
 
+### Executing a Council stop on Stabilization Fund sales (proposed)
+
+In the company wallet, **Pause fund sales** opens a review of the Council decision, affected fund, venues, scope, evidence, signatures and current network status. It submits the signed instruction through a relay. Council members sign with their separate governance credentials. A company employee, company wallet key or software publisher alone cannot pause, resume, move inventory or change limits. Any authorised quorum decision can also be relayed without the company wallet. No eligible Council or delegation means the control is unavailable.
+
+Bind each decision to the chain, fund, active delegation and key epoch, scope, action, monotonic sequence, prior state, validity window and evidence commitment. Verify distinct eligible signatures and the voted quorum in consensus. Reject stale, replayed, superseded, unauthorised or conflicting decisions. Publish the committed height and decision hash. The wallet shows submission pending until a committed receipt and shows each venue's cancellation or reconciliation status separately.
+
+Apply the committed stop before admitting a new fund sell order, releasing inventory, submitting a venue instruction or retrying an outstanding instruction. Check at execution as well as order intake. For operations in one block, use canonical consensus order. Disable affected venue routes on stale or uncertain pause status. Immediately request cancellation of unfilled external orders, obtain venue acknowledgements and reconcile actual fills, including fills racing cancellation. Exchange fills cannot be reversed by a native pause. Honour or refund pre-existing funded obligations under their terms. A restart, wallet outage, expiry or change of partner must preserve the stop. Resume requires a separately signed, later decision, verified recovery and reconciliation.
+
+Keep ordinary user transfers, secondary-market sales, exercise of funded lots, issuer-funded corporate orders and direct redemption outside a fund-sale stop. Retain their own applicable safety controls. Acceptance requires a two-node rehearsal of missing quorum, duplicate relay, ordering against a release, a venue outage during cancellation, partial external execution and recovery. The current candidate checks a previously settled fund payment during protected issuance. A mandatory inventory gate before spending and enforceable venue controls are prerequisites for enabling the button.
+
 ### Appointment and succession
 
 1. Kraken or another institution submits a nomination using the [role sheet](institutional-terms.md). Review legal entities, activity-specific permissions, territories, signed contracts, the issuer's obligation to every holder and direct access to USD. Deliver confidential evidence off-chain with access controls. Only public identities, public keys, limits and commitments belong in the ballot.
