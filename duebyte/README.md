@@ -1,5 +1,7 @@
 # DueByte protocol and verification
 
+[Component licenses and copyright holder](LICENSE.md)
+
 ## Verify the stable release
 
 Use the named archive from the [edition table](../README.md#review-the-stable-release). Extract it to a fresh directory. From this repository run the matching command with Node.js 24. Replace the last two arguments with your extracted application directory and the original downloaded file.
