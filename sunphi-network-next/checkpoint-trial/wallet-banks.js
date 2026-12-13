@@ -478,20 +478,72 @@ return drawCompany;
   let providerFingerprint='',lastVerification=null;
   const venueCoins=['DUBYT','USDB'];
   function venueTerms(form,n){
-    const panel=el('fieldset');panel.append(el('legend','Rates by currency pair'));form.prepend(panel);
-    const from=field(panel,'Customer pays',select(venueCoins)),to=field(panel,'Customer receives',select(venueCoins));
+    const panel=el('fieldset',null,'venue-rate-panel');
+    panel.append(el('legend','Rates by currency pair'));
+    form.prepend(panel);
+    const pair=el('div',null,'venue-rate-grid'),rates=el('div',null,'venue-rate-grid');
+    panel.append(pair,rates);
+    function currency(label,key){
+      const control=select(venueCoins),name=el('label',label),group=el('div',null,'bank-select-field');
+      control.id='venue-'+n.id+'-'+key;
+      name.htmlFor=control.id;
+      group.append(name,control);pair.append(group);
+      return control;
+    }
+    const from=currency('Customer pays','from'),to=currency('Customer receives','to');
     to.value='USDB';
-    from.onchange=()=>{to.value=venueCoins.find(c=>c!==from.value);};
-    to.onchange=()=>{from.value=venueCoins.find(c=>c!==to.value);};
-    const price=field(panel,'Units received per unit paid',input('text','0.000000'));price.inputMode='decimal';
-    button(panel,'Publish rate',async()=>{
-      if(from.value===to.value)throw Error('Choose two different coins.');
-      const v=price.value.trim();if(!/^\d{1,7}(\.\d{1,6})?$/.test(v))throw Error('Enter a positive rate with up to six decimal places.');
-      const [w,f='']=v.split('.'),rateMicro=Number(w)*1000000+Number(f.padEnd(6,'0'));
-      if(!rateMicro)throw Error('The rate must be positive.');
-      await board('register-venue',{node:n.id});
-      await board('set-pair-rate',{node:n.id,pair:from.value+'/'+to.value,rateMicro});
-      message('Rate published for 24 hours.');
+    const editors=new Map();
+    function editor(paid,received,heading){
+      const key=paid+'/'+received;
+      if(!editors.has(key)){
+        const card=el('div',null,'venue-rate-editor'),title=el('strong'),price=input('text','0.000000');
+        price.inputMode='decimal';
+        card.append(title);
+        field(card,received+' per 1 '+paid,price);
+        const result=el('output');
+        let publishing=false;
+        const cursor=BigInt('0x'+n.id);
+        const after=cursor>0n?{after:(cursor-1n).toString(16).padStart(64,'0')}:{};
+        void board('venues',{pair:key,...after}).then(({rows})=>{
+          const quote=rows.find(row=>row.node===n.id&&row.rate>0&&row.expires>Date.now());
+          if(publishing||!quote)return;
+          const value=String(quote.rate/1000000);
+          if(!price.value)price.value=value;
+          result.textContent='Current rate: '+value+' '+received+' per '+paid+'.';
+        }).catch(()=>{if(!publishing)result.textContent='Current rate unavailable.';});
+        button(card,'Publish '+paid+' → '+received,async()=>{
+          const value=price.value.trim();
+          if(!/^\d{1,7}(?:\.\d{1,6})?$/.test(value))throw Error('Enter a positive rate with up to six decimal places.');
+          const [whole,fraction='']=value.split('.');
+          const rateMicro=Number(whole)*1000000+Number(fraction.padEnd(6,'0'));
+          if(rateMicro<=0)throw Error('The rate must be positive.');
+          publishing=true;
+          await board('register-venue',{node:n.id});
+          await board('set-pair-rate',{node:n.id,pair:key,rateMicro});
+          result.textContent='Published for 24 hours: '+value+' '+received+' per '+paid+'.';
+        });
+        card.append(result);editors.set(key,{card,title});
+      }
+      const {card,title}=editors.get(key);title.textContent=heading;
+      return card;
+    }
+    let syncFrom,syncTo;
+    function draw(changed,opposite){
+      if(changed.value===opposite.value)opposite.value=venueCoins.find(c=>c!==changed.value);
+      syncFrom?.();syncTo?.();
+      rates.replaceChildren(editor(from.value,to.value,'Customer sells '+from.value),
+        editor(to.value,from.value,'Customer buys '+from.value));
+    }
+    from.onchange=()=>draw(from,to);to.onchange=()=>draw(to,from);draw(from,to);
+    queueMicrotask(()=>{
+      if(!form.isConnected)return;
+      const lifetime=new AbortController();
+      syncFrom=enhanceWalletSelect(from,{signal:lifetime.signal});
+      syncTo=enhanceWalletSelect(to,{signal:lifetime.signal});
+      const observer=new MutationObserver(()=>{
+        if(!form.isConnected){lifetime.abort();observer.disconnect();}
+      });
+      observer.observe(form.parentElement.parentElement,{childList:true});
     });
   }
   {
@@ -586,13 +638,298 @@ return drawCompany;
     }
     let entries=[],rates=[],seq=0,timer,request=0,owner=null,stamp=0,estimate=null,submitting=false;
     const clearDetails=()=>{for(const control of [holder,bankName,account])control.value='';};
+// Inserted inside the Home wallet exchange controller.
+    let purchaseRows=[],purchaseOwner=null,purchaseNetwork=null,loadGeneration=0;
+    let purchaseHeight=null,purchasePending=false,nativePolicy=null,hedgeQuote=null,signingHedge=false;
+    const routeStyle=el('style');routeStyle.textContent='#exchange-hub.purchase-protection #funded-exchange{display:none!important}#exchange-hub.purchase-protection .indicative-directory{display:block!important}';
+    routeStyle.textContent+='#exchange-hub.native-pairs > #exchange-chooser{display:none!important}';
+    document.head.append(routeStyle);
+    function decimals(value,places){
+      const s=String(value).padStart(places+1,'0'),fraction=s.slice(-places).replace(/0+$/,'');
+      return s.slice(0,-places)+(fraction?'.'+fraction:'');
+    }
+    function rateLabel(lot){
+      const numerator=BigInt(lot.rateNumeratorCents)*10000n,denominator=BigInt(lot.rateDenominatorMicro);
+      let n=numerator,d=denominator;while(d){const r=n%d;n=d;d=r;}
+      const rate=numerator*1000000n/denominator;
+      return numerator*1000000n%denominator===0n?decimals(rate,6):String(numerator/n)+'/'+String(denominator/n);
+    }
+    const lotValue=lot=>'protected/'+lot.posting;
+    const lotName=lot=>'USDB · '+decimals(lot.remainingMicro,6)+' DUBYT at '+rateLabel(lot)+' USDB/DUBYT · '+lot.asset;
+    function selectedLot(){return purchaseOwner===current()&&pay.value==='DUBYT'&&purchaseRows.find(r=>lotValue(r)===receive.value);}
+    function showProtection(){
+      hedgeQuote=null;
+      const lot=selectedLot();hub.classList.toggle('purchase-protection',!!lot);
+      if(!lot)return false;
+      for(const side of ['pay','receive']){
+        const addr=$('exchange-'+side+'-coin-address');addr.value=current();addr.readOnly=true;
+      }
+      const match=/^(0|[1-9]\d{0,14})(?:\.(\d{1,6}))?$/.exec(quantity.value.trim());
+      const q=match?BigInt(match[1])*1000000n+BigInt((match[2]||'').padEnd(6,'0')):0n;
+      const total=BigInt(lot.purchasedMicro),remaining=BigInt(lot.remainingMicro),opened=BigInt(lot.rateNumeratorCents);
+      const cents=q>0n&&q<=remaining?(total-remaining+q)*opened/total-(total-remaining)*opened/total:0n;
+      payout.textContent=cents>0n?'You receive '+decimals(cents,2)+' USDB.':
+        'Enter an available quantity worth at least 0.01 USDB.';
+      picker.replaceChildren(new Option('Personal hedge pool',''));
+      picker.disabled=true;exchange.disabled=!(cents>0n&&lot.native&&nativePolicy);beneficiaries.hidden=cardRow.hidden=true;
+      if(!exchange.disabled)hedgeQuote={offset:lot.offset,lot:lot.id,previousUsed:lot.used,quantity:String(q),minCents:Number(cents),policy:nativePolicy.policy,destination:nativePolicy.returnInventory};
+      return true;
+    }
+    function reviewHedge(){
+      if(!hedgeQuote||signingHedge)return;
+      const quote={...hedgeQuote},who=current(),generation=loadGeneration;
+      const valid=()=>who===current()&&generation===loadGeneration;
+      confirmDialog.replaceChildren(el('h2','Review hedge exchange'),
+        el('p','Return '+decimals(quote.quantity,6)+' DUBYT for '+decimals(quote.minCents,2)+' USDB.'),
+        el('p','USDB receiving wallet: '+who),el('p','DUBYT return address: '+quote.destination));
+      const password=field(confirmDialog,'Wallet password',input('password')),status=el('p'),actions=el('div',null,'wallet-bank-actions');
+      status.setAttribute('role','status');confirmDialog.append(status,actions);
+      button(actions,'Confirm exchange',async()=>{
+        if(signingHedge||!valid()||!password.value)return;
+        if(!hedgeQuote||JSON.stringify(quote)!==JSON.stringify(hedgeQuote)){status.textContent='The lot changed. Review the new amount.';return;}
+        signingHedge=true;const secret=password.value;password.value='';
+        try{
+          let result=await api('/reserve/native/exercise',{...quote,password:secret});
+          for(let i=0;valid()&&!result.receipt&&i<15;i++){
+            status.textContent='Checking the network receipt…';await new Promise(resolve=>setTimeout(resolve,1000));
+            const reply=await api('/reserve/native/receipt',{reference:result.reference});result={...result,...reply};
+          }
+          if(!valid())return;
+          if(!result.receipt){status.textContent='Awaiting confirmation. Reference: '+result.reference;return;}
+          const r=result.receipt;confirmDialog.close();quantity.value='';purchaseHeight=null;await refreshPurchaseRows(true);
+          if(valid())modal('Hedge exchange receipt',{'USDB credited':decimals(r.cents,2)+' USDB','DUBYT returned':decimals(r.quantity,6)+' DUBYT','Remaining in lot':decimals(r.remaining,6)+' DUBYT · '+decimals(r.availableCents,2)+' USDB','Block':String(r.height),'Reference':result.reference});
+        }catch(e){if(valid())status.textContent=e.message;}finally{signingHedge=false;}
+      });
+      button(actions,'Back',()=>confirmDialog.close());confirmDialog.onclose=()=>{password.value='';};confirmDialog.showModal();password.focus();
+    }
+    const latestExercise=el('p');latestExercise.hidden=true;screen('activity').append(latestExercise);
+    let activityRead=0;
+    async function restoreHedgeReceipt(){
+      const tag=++activityRead,who=current();latestExercise.hidden=true;latestExercise.textContent='';
+      if(!who||screen('activity').hidden)return;
+      try{
+        const {reference,receipt:r}=await api('/reserve/native/latest',{});
+        if(tag!==activityRead||current()!==who||screen('activity').hidden||!reference)return;
+        latestExercise.textContent=r?'Hedge exchange · '+decimals(r.quantity,6)+' DUBYT → '+decimals(r.cents,2)+' USDB · Block '+r.height+' · '+reference:'Hedge exchange awaiting confirmation · '+reference;
+        latestExercise.hidden=false;
+      }catch{/* The regular Activity feed remains available during a peer outage. */}
+    }
+    new MutationObserver(()=>void restoreHedgeReceipt()).observe(screen('activity'),{attributes:true,attributeFilter:['hidden']});
+    async function refreshPurchaseRows(force){
+      const who=current(),network=lastStatus?.network,height=String(lastStatus?.height??lastStatus?.checkedAt??'');
+      if(who!==purchaseOwner||network!==purchaseNetwork){
+        ++loadGeneration;purchaseOwner=who;purchaseNetwork=network;purchaseRows=[];nativePolicy=null;
+        void restoreHedgeReceipt();
+        purchasePending=false;purchaseHeight=null;
+      }
+      if(!who||screen('exchange').hidden||purchasePending||(!force&&purchaseHeight===height))return;
+      const generation=loadGeneration;purchasePending=true;
+      try{
+        let cursor='',rows=[],native=null;
+        if(who.startsWith('dbq1_')){
+          try{native=await api('/reserve/native/page',{offset:0});}catch{/* Older peers still support the preview. */}
+        }
+        if(generation!==loadGeneration||who!==current())return;
+        const previousPolicy=nativePolicy?.policy;
+        nativePolicy=native?.active?{policy:native.policy,returnInventory:native.returnInventory}:null;
+        if(nativePolicy){
+          let offset=0;
+          for(;;){
+            if(!native.active||native.policy!==nativePolicy.policy)throw Error('Network policy changed.');
+            rows.push(...native.lots.filter(l=>l.beneficiary===who&&l.availableCents>0).map(l=>({...l,offset,native:true})));
+            if(native.next===null)break;
+            if(!Number.isSafeInteger(native.next)||native.next<=offset)throw Error('Invalid purchase page.');
+            offset=native.next;native=await api('/reserve/native/page',{offset});
+            if(generation!==loadGeneration||who!==current())return;
+          }
+        }else do{
+          const data=await api('/reserve/purchases',{scope:'lots',after:cursor});
+          if(generation!==loadGeneration||who!==current()||network!==lastStatus?.network)return;
+          rows.push(...data.lots.filter(l=>l.beneficiary===who&&BigInt(l.remainingMicro)>0n&&l.availableCents>0));
+          cursor=data.next;
+        }while(cursor);
+        purchaseHeight=height;
+        if(previousPolicy===nativePolicy?.policy&&JSON.stringify(rows)===JSON.stringify(purchaseRows))return;
+        const trigger=$('exchange-receive-coin-picker'),open=trigger.getAttribute('aria-expanded')==='true';
+        purchaseRows=rows;display();
+        if(open&&!screen('exchange').hidden&&trigger.getAttribute('aria-expanded')==='false')trigger.click();
+      }catch(error){
+        if(generation===loadGeneration){
+          purchaseHeight=null;nativePolicy=null;
+          if(purchaseRows.length){purchaseRows=[];display();}
+        }
+        throw error;
+      }finally{if(generation===loadGeneration)purchasePending=false;}
+    }
+    const reloadLots=(force=true)=>{void refreshPurchaseRows(force).catch(()=>{});};
+    new MutationObserver(()=>{if(!screen('exchange').hidden)reloadLots();}).observe(screen('exchange'),{attributes:true,attributeFilter:['hidden']});
+    const treasuryPanel=el('section',null,'wallet-bank-controls'),treasuryStatus=el('div');
+    const treasuryRead=el('button','Read reserve balances and postings'),older=el('button','Earlier Ethereum transfers');
+    older.hidden=true;
+    treasuryPanel.append(el('h2','Reserve balances and USDB allocations'),treasuryRead,treasuryStatus,older);
+    screen('networkManagement').append(treasuryPanel);
+    let historyCursor=null,treasuryGeneration=0;
+    async function readTreasury(past){
+      if(!companyAccess())return;
+      const who=current(),gen=++treasuryGeneration;
+      treasuryRead.disabled=older.disabled=true;
+      if(!past){historyCursor=null;older.hidden=true;treasuryStatus.replaceChildren();}
+      function active(){return gen===treasuryGeneration&&who===current()&&companyAccess()&&!screen('networkManagement').hidden;}
+      function line(s){if(active())treasuryStatus.append(el('p',s));}
+      try{
+        if(!past){
+          try{
+            const balance=await api('/reserve/purchases',{scope:'balances'});
+            for(const row of balance.balances)line(row.asset+' · '+decimals(row.units,6)+' · '+row.account+' · Ethereum block '+balance.height);
+          }catch{line('Current external reserve balances unavailable.');}
+          let after='';
+          do{
+            if(!active())return;
+            const data=await api('/reserve/purchases',{scope:'company',after});
+            if(!data.active)line('Personal purchase protection is awaiting network activation.');
+            else if(!after&&!data.lots.length)line('No confirmed reserve postings.');
+            for(const lot of data.lots){
+              line(lot.posting+' · '+decimals(lot.netUnits,lot.asset==='USD'?2:6)+' '+lot.asset+' · From '+(lot.sender||'unidentified source')+' to '+lot.reserveAccount+
+                (lot.issueRef?' · '+decimals(lot.fundCents??lot.companyCents,2)+' USDB to '+(lot.fundAccount?'the Stabilization Fund':lot.companyWallet)+' · '+decimals(lot.rateNumeratorCents,2)+' USDB to '+lot.escrow+
+                 ' for '+lot.beneficiary+' · '+decimals(lot.releasedCents,2)+' USDB released to that wallet.':' · Awaiting issuance.'));
+            }
+            after=data.next;
+          }while(after);
+        }
+        if(!active())return;
+        const data=await api('/reserve/purchases',{scope:'incoming',...(past?{through:historyCursor}:{})});
+        if(!active())return;
+        line('Ethereum transfers · blocks '+data.fromBlock+'–'+data.throughBlock);
+        if(!data.incoming.length)line('No incoming transfers in this range.');
+        for(const row of data.incoming)line(decimals(row.units,6)+' '+row.asset+' · From '+row.from+' to '+row.account+' · '+row.posting);
+        historyCursor=data.nextThrough;older.hidden=!historyCursor;
+      }catch{line('Reserve history unavailable. Retry this range.');}
+      finally{if(gen===treasuryGeneration)treasuryRead.disabled=older.disabled=false;}
+    }
+    treasuryRead.onclick=()=>void readTreasury(false);older.onclick=()=>void readTreasury(true);
+    function clearTreasury(){++treasuryGeneration;treasuryRead.disabled=older.disabled=false;older.hidden=true;historyCursor=null;treasuryStatus.replaceChildren();}
+    new MutationObserver(()=>{if(screen('networkManagement').hidden)clearTreasury();}).observe(screen('networkManagement'),{attributes:true,attributeFilter:['hidden']});
+    const buyBox=el('details',null,'wallet-bank-controls');
+    buyBox.append(el('summary','Protected purchase through Leges Universum LLC'));
+    const ordinaryBox=el('details',null,'wallet-bank-controls'),marketState=el('p'),marketLinks=el('div',null,'actions');
+    const checkMarkets=el('button','Check Kraken markets');checkMarkets.type='button';marketState.setAttribute('role','status');
+    ordinaryBox.append(el('summary','Buy or sell DUBYT on Kraken'),el('p','Trade from your own Kraken account at market or limit prices. Personal purchase protection applies only to the separate company route.'),checkMarkets,marketState,marketLinks);
+    async function refreshMarkets(){
+      checkMarkets.disabled=true;marketLinks.replaceChildren();marketState.textContent='Checking Kraken…';
+      try{
+        const data=await api('/reserve/buy/markets',{});
+        for(const {quote,url} of data.markets){
+          if(!['USD','USDC','USDT'].includes(quote)||url!=='https://pro.kraken.com/app/trade/dubyt-'+quote.toLowerCase())continue;
+          const link=el('a','Trade DUBYT/'+quote+' on Kraken');link.href=url;link.target='_blank';link.rel='noopener noreferrer';marketLinks.append(link);
+        }
+        marketState.textContent=marketLinks.childElementCount?'Choose an available market.':'Kraken currently lists no online DUBYT market for USD, USDC or USDT.';
+      }catch{marketState.textContent='Kraken market availability could not be verified.';}
+      finally{checkMarkets.disabled=false;}
+    }
+    checkMarkets.onclick=()=>void refreshMarkets();ordinaryBox.ontoggle=()=>{if(ordinaryBox.open&&!checkMarkets.disabled)void refreshMarkets();};
+    const buyForm=el('form',null,'wallet-bank-controls'),buyStatus=el('p'),buyHistory=el('div');
+    buyStatus.setAttribute('role','status');
+    const buyField=(title,control)=>{const label=el('label',title);label.append(control);buyForm.append(label);return control;};
+    const settlement=buyField('Payment asset',el('select'));
+    for(const a of ['USD','USDC','USDT'])settlement.add(new Option(a,a));
+    const buyQty=buyField('DUBYT quantity',el('input')),buyLimit=buyField('Maximum total payment including fees',el('input'));
+    for(const input of [buyQty,buyLimit]){input.required=true;input.inputMode='decimal';}
+    const reviewBuy=el('button','Review request');reviewBuy.type='submit';buyForm.append(reviewBuy);
+    const reviewBox=el('div',null,'wallet-bank-controls'),summary=el('p');
+    const pwLabel=el('label','Wallet password'),pw=el('input');pw.type='password';pw.autocomplete='current-password';pwLabel.append(pw);
+    const approve=el('button','Sign and save request'),change=el('button','Edit request');
+    reviewBox.append(summary,pwLabel,approve,change);reviewBox.hidden=true;
+    buyBox.append(el('p','Sign a purchase request and export it for the company. Exchange execution requires an approved institutional route.'),buyForm,reviewBox,buyStatus,buyHistory);
+    hub.after(ordinaryBox,buyBox);
+    const intake=el('details',null,'wallet-bank-controls'),intakeStatus=el('div'),fileInput=el('input'),importLabel=el('label','Signed purchase request file');
+    fileInput.type='file';fileInput.accept='.json,application/json';importLabel.append(fileInput);
+    intake.append(el('summary','Company purchase requests'),importLabel,intakeStatus);screen('networkManagement').append(intake);
+    async function showInbox(){
+      const who=current(),epoch=buyEpoch;if(!companyAccess())return;
+      const data=await api('/reserve/buy/inbox',{});
+      if(epoch!==buyEpoch||who!==current()||!companyAccess())return;
+      intakeStatus.replaceChildren();for(const {intent:i} of data.requests){
+        const expired=i.expires<=Date.now()/1000;
+        intakeStatus.append(el('p',i.id+' · '+decimals(i.quantityMicro,6)+' DUBYT · up to '+
+          decimals(i.maxDebitUnits,i.asset==='USD'?2:6)+' '+i.asset+' · '+i.wallet+' · '+(expired?'Expired':'Received for review')));
+        if(!expired){const native=i.domain==='BUY_DUBYT_WITH_NATIVE_HEDGE_LOCK_V1',prepare=el('button',native?'Export signed purchase for settlement':'Export for network registration');prepare.type='button';intakeStatus.append(prepare);
+          prepare.onclick=async()=>{try{const draft=await api('/reserve/buy/prepare',{id:i.id});
+            if(epoch!==buyEpoch||!companyAccess())return;downloadBuyFile(draft,(native?'DueByte-settlement-':'DueByte-registration-')+i.id);
+          }catch{if(epoch===buyEpoch)intakeStatus.textContent='Could not prepare the request. Refresh the inbox.';}};}
+      }
+      if(!data.requests.length)intakeStatus.textContent='No requests received.';
+    }
+    intake.ontoggle=()=>{if(intake.open)void showInbox().catch(()=>{});};
+    fileInput.onchange=async()=>{const epoch=buyEpoch,file=fileInput.files[0];fileInput.value='';
+      if(!file||!companyAccess())return;
+      try{if(file.size>12000)throw Error('Invalid request size.');const packet=JSON.parse(await file.text());
+        if(epoch!==buyEpoch||!companyAccess())return;await api('/reserve/buy/import',{packet});await showInbox();
+      }catch{if(epoch===buyEpoch)intakeStatus.textContent='Import failed. Check the signature, wallet network and expiry.';}};
+    let reviewed=null,buyEpoch=0,buyBusy=false;
+    function clearBuyForm(){++buyEpoch;reviewed=null;pw.value=buyQty.value=buyLimit.value='';settlement.selectedIndex=0;reviewBox.hidden=true;buyForm.hidden=false;buyHistory.replaceChildren();buyStatus.textContent='';intakeStatus.replaceChildren();fileInput.value='';}
+    function asBuyUnits(raw,scale){
+      const m=/^(0|[1-9]\d{0,19})(?:\.(\d+))?$/.exec(raw.trim());
+      if(!m||(m[2]||'').length>scale)throw Error('Enter a positive amount with the supported precision.');
+      const units=BigInt(m[1])*10n**BigInt(scale)+BigInt((m[2]||'').padEnd(scale,'0'));
+      if(units<=0n||units>18446744073709551615n)throw Error('Amount outside the supported range.');
+      return String(units);
+    }
+    function downloadBuyFile(data,name){
+      const href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'})),a=el('a');
+      a.href=href;a.download=name+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(href),1000);
+    }
+    function showPacket(packet){
+      const line=el('p','Saved locally · '+packet.intent.id+' · '+decimals(packet.intent.quantityMicro,6)+' DUBYT');
+      const download=el('button','Export signed request');download.type='button';
+      download.onclick=()=>{if(packet.intent.wallet!==current()||packet.intent.network!==lastStatus?.network)return;
+        downloadBuyFile(packet,'DueByte-buy-'+packet.intent.id);};
+      buyHistory.append(line,download);
+    }
+    async function loadBuyHistory(){
+      const who=current(),epoch=buyEpoch;if(!who)return;
+      const data=await api('/reserve/buy/latest',{});
+      if(epoch!==buyEpoch||who!==current())return;
+      buyHistory.replaceChildren();for(const packet of data.packets)showPacket(packet);
+    }
+    buyBox.ontoggle=()=>{if(buyBox.open)void loadBuyHistory().catch(()=>{});else pw.value='';};
+    buyForm.onsubmit=e=>{
+      e.preventDefault();const wallet=current();if(!wallet)return;
+      try{
+        const now=Math.floor(Date.now()/1000),asset=settlement.value;
+        reviewed={domain:nativePolicy?'BUY_DUBYT_WITH_NATIVE_HEDGE_LOCK_V1':'REGISTER_PROTECTED_BUY_REQUEST_V1',...(nativePolicy?{reservePolicy:nativePolicy.policy}:{}),network:lastStatus.network,venue:'Kraken',route:'company_account',wallet,id:crypto.randomUUID(),asset,
+          quantityMicro:asBuyUnits(buyQty.value,6),maxDebitUnits:asBuyUnits(buyLimit.value,asset==='USD'?2:6),created:now,expires:now+(nativePolicy?300:86400)};
+        summary.textContent='Buy '+decimals(reviewed.quantityMicro,6)+' DUBYT for up to '+decimals(reviewed.maxDebitUnits,asset==='USD'?2:6)+' '+asset+
+          ', including fees. Execution through Leges Universum LLC. Receiving wallet: '+wallet+'. Expires '+new Date(reviewed.expires*1000).toISOString()+'.';
+        if(nativePolicy)summary.textContent+=' The delivered DUBYT will be locked in this purchase lot. Exercising the lot returns DUBYT for 95% of its purchase value in USDB.';
+        buyStatus.textContent='';buyForm.hidden=true;reviewBox.hidden=false;pw.focus();
+      }catch(error){buyStatus.textContent=error.message;}
+    };
+    change.onclick=()=>{reviewed=null;pw.value='';reviewBox.hidden=true;buyForm.hidden=false;};
+    approve.onclick=async()=>{
+      const intent=reviewed,epoch=buyEpoch;if(buyBusy||!intent||intent.wallet!==current()||!pw.value)return;
+      buyBusy=true;approve.disabled=change.disabled=true;
+      const password=pw.value;pw.value='';
+      try{
+        const {packet}=await api('/reserve/buy/sign',{intent,password});
+        if(epoch!==buyEpoch||intent.wallet!==current())return;
+        clearBuyForm();showPacket(packet);buyStatus.textContent='Signed and saved locally. No order sent to Kraken.';
+        void loadBuyHistory().catch(()=>{});
+      }catch(error){if(epoch===buyEpoch)buyStatus.textContent=error.message;}
+      finally{buyBusy=false;approve.disabled=change.disabled=false;}
+    };
+
     function currencies(){
       for(const [control,side] of [[pay,0],[receive,1]]){
         const values=side===0?[...new Set(['DUBYT','USDB',...entries.map(r=>r.direction.split('/')[0])])]:
           [...new Set([...(native(pay.value)?['DUBYT','USDB']:[]),...entries.filter(r=>r.direction.split('/')[0]===pay.value).map(r=>r.direction.split('/')[1])])];
+        if(nativePolicy){
+          if(side===0){for(const asset of ['USD','USDC','USDT'])if(!values.includes(asset))values.push(asset);}
+          else if(['USD','USDC','USDT'].includes(pay.value)&&!values.includes('DUBYT'))values.unshift('DUBYT');
+        }
+        if(side===1&&pay.value==='DUBYT'&&purchaseOwner===current())values.splice(values.indexOf('USDB')+1,0,...purchaseRows.map(lotValue));
         const old=control.value,existing=[...control.options].map(o=>o.value);
-        if(values.join('|')!==existing.join('|')){
-          control.replaceChildren(...values.map(v=>new Option(v,v)));
+        if(values.join('|')!==existing.join('|')||(side===1&&purchaseRows.some(l=>[...control.options].some(o=>o.value===lotValue(l)&&o.textContent!==lotName(l))))){
+          control.replaceChildren(...values.map(v=>{const lot=purchaseRows.find(l=>lotValue(l)===v);return new Option(lot?lotName(lot):v,v);}));
           control.value=values.includes(old)?old:values[0]||'';
         }
       }
@@ -601,7 +938,7 @@ return drawCompany;
     function display(){
       currencies();syncPayMenu();syncReceiveMenu();
       const ticket=++seq;clearTimeout(timer);estimate=null;rates=[];
-      const direction=pair(),fiat=!native(pay.value)||!native(receive.value);
+      const direction=pair(),fiat=!selectedLot()&&(!native(pay.value)||!native(receive.value));
       hub.classList.toggle('fiat-route',fiat);
       for(const [coin,id] of [[pay,'pay'],[receive,'receive']]){
         const address=$('exchange-'+id+'-coin-address'),label=hub.querySelector('label[for="'+address.id+'"]');
@@ -613,6 +950,11 @@ return drawCompany;
         address.hidden=label.hidden=false;
         if(fiat&&!native(coin.value)){label.textContent=pay.value==='USDB'?'Operator wallet receiving USDB':'Operator wallet';address.value='';}
       }
+      const buying=Boolean(nativePolicy&&receive.value==='DUBYT'&&['USD','USDC','USDT'].includes(pay.value));
+      buyBox.hidden=Boolean(nativePolicy)&&!buying;
+      if(buying){settlement.value=pay.value;settlement.disabled=true;buyBox.open=true;}
+      else settlement.disabled=false;
+      if(showProtection())return;
       exchange.disabled=picker.disabled=true;
       picker.replaceChildren(new Option('No available operator',''));
       beneficiaries.hidden=true;cardRow.hidden=!(pay.value==='USDB'&&!native(receive.value)&&entries.some(r=>r.direction===pair()));
@@ -652,9 +994,9 @@ return drawCompany;
     const oldPay=pay.onchange,oldReceive=receive.onchange;
     pay.onchange=()=>{if(native(pay.value)&&native(receive.value))oldPay?.();else if(!native(pay.value))currencies();
       else if(!entries.some(r=>r.direction===pair()))receive.value=pay.value==='USDB'?'DUBYT':'USDB';clearDetails();display();};
-    receive.onchange=()=>{if(native(receive.value)&&native(pay.value))oldReceive?.();else if(!native(receive.value))pay.value='USDB';
+    receive.onchange=()=>{if(selectedLot()){clearDetails();display();return;}if(nativePolicy&&receive.value==='DUBYT'&&['USD','USDC','USDT'].includes(pay.value)){clearDetails();display();return;}if(native(receive.value)&&native(pay.value))oldReceive?.();else if(!native(receive.value))pay.value='USDB';
       else if(!entries.some(r=>r.direction===pair()))pay.value=receive.value==='USDB'?'DUBYT':'USDB';clearDetails();display();};
-    exchange.onclick=async()=>{
+    exchange.onclick=async()=>{if(selectedLot()){reviewHedge();return;}
       const choice=estimate,ticket=seq,who=current();
       if(!choice||submitting)return;
       if(choice.expires<=Date.now()/1000){display();return;}
@@ -780,11 +1122,12 @@ return drawCompany;
       if(owner!==who||directoryNetwork!==network){
         directoryNetwork=network;hideDesk();
         activeCard=null;if(cardDlg.open)cardDlg.close();
-        owner=who;++request;entries=[];stamp=0;clearDetails();currencies();display();
+        owner=who;clearBuyForm();clearTreasury();reloadLots();++request;entries=[];stamp=0;clearDetails();currencies();display();
         for(const id of ['pay','receive'])$('exchange-'+id+'-coin-address').value=who||'';
         if(confirmDialog.open)confirmDialog.close();
         desk.hidden=clientHistory.hidden=true;for(const panel of journalPanels)panel.open=false;
       }
+      reloadLots(false);
       if(admittedOperator&&!operatorAccess())hideDesk();
       const interval=screen('exchange').hidden&&screen('financialOperations').hidden?60000:15000;
       if(!who||Date.now()-stamp<interval)return;
@@ -965,6 +1308,7 @@ return drawCompany;
     async function review(kind){
       if(busy||!view)return;busy=true;
       try{
+        if(kind==='fill'&&$('exchange-receive-coin').value.startsWith('protected/'))return;
         const fields=kind==='offer'?{kind,pay:side.value,rate:price.value.trim(),limit:limit.value.trim()}:
           {kind,pay:pay(),offer:selected.id,amount:qty.value.trim(),source:$('exchange-pay-coin-address').value.trim(),
            recipient:$('exchange-receive-coin-address').value.trim(),order:Array.from(crypto.getRandomValues(new Uint8Array(32)),n=>n.toString(16).padStart(2,'0')).join('')};

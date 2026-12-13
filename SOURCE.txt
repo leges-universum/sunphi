@@ -1,0 +1,1 @@
+Additional Server and wallet source and build scripts: https://github.com/leges-universum/sunphi/tree/416cf46f052d95861235f1cfd1fdd59fe009b362/duebyte/financial-partners

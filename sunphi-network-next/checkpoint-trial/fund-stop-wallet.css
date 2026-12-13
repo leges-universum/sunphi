@@ -1,0 +1,26 @@
+#wallet-fund-control>.fund-control{grid-column:1/-1;box-sizing:border-box;width:100%;min-width:0;max-width:none;background:var(--surface);color:var(--ink);border:1px solid var(--border);border-radius:4px;margin:0 0 20px;overflow:hidden}
+.fund-search{border-top:1px solid var(--border);padding:16px 20px}
+/* Explorer search occupies 5/9 of its two-column hero after the gap.
+   The public shell uses 72px of margins and a 10px scrollbar gutter. */
+.fund-search>div{display:flex;gap:12px;align-items:stretch;flex-wrap:wrap;width:min(100%,calc((min(1280px,100vw - 82px) - clamp(32px,5vw,72px))*5/9))}
+.fund-search input{box-sizing:border-box;flex:1 1 200px;width:auto;min-width:0;margin:0}
+.fund-search button{box-sizing:border-box;flex:0 0 137.55px;max-width:100%}
+.fund-search label{display:block;margin:0 0 8px}
+@media(max-width:720px){.fund-search>div{width:min(100%,calc(100vw - 46px))}}
+.fund-search output{display:block;overflow-wrap:anywhere;color:var(--muted);margin-top:8px}
+.fund-control header,.fund-control footer{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px 18px;padding:16px 20px}
+.fund-control h2,.fund-control h3,.fund-control p{margin:0}
+.fund-control h2{font-size:1.2rem}.fund-control h3{font-size:1rem}
+.fund-control header strong{border:1px solid currentColor;border-radius:3px;padding:4px 9px;font-size:.85rem}
+.fund-control[data-state=paused] header strong{color:#f1a7a7}.fund-control[data-state=open] header strong{color:#85c9ab}
+html[data-theme=light] .fund-control[data-state=paused] header strong{color:#8c3034}
+html[data-theme=light] .fund-control[data-state=open] header strong{color:#226449}
+.fund-control>div,.fund-control footer{border-top:1px solid var(--border);padding:16px 20px}
+.fund-control dl{display:grid;grid-template-columns:9rem minmax(0,1fr);gap:10px 16px;margin:14px 0 0}
+.fund-control dt{color:var(--muted)}.fund-control dd{margin:0;overflow-wrap:anywhere;white-space:pre-wrap}
+.fund-control a{text-underline-offset:3px;color:inherit}
+.fund-control footer{justify-content:flex-start}.fund-control button{min-height:40px;margin:0;padding:8px 14px}
+.fund-control [hidden],.fund-error:empty{display:none!important}.fund-control .fund-error:not(:empty){padding:12px 20px}
+@media(max-width:600px){.fund-control dl{grid-template-columns:minmax(0,1fr);gap:3px}.fund-control dd+dt{margin-top:9px}.fund-control footer button{flex:1 1 11rem}}
+
+#wallet-fund-control{grid-column:1/-1;min-width:0} #wallet-fund-control[hidden]{display:none}

@@ -47,14 +47,14 @@ html:root:is([data-theme=dark],[data-theme=graphite]) .desktop-caption{backgroun
 html:root:is([data-theme=dark],[data-theme=graphite]) body.consumer .dashboard-grid>.action-card{background:var(--surface-adjacent)}
 html:root:is([data-theme=dark],[data-theme=graphite]) .reward-accounting{background:var(--section)}
 html:root:is([data-theme=dark],[data-theme=graphite]) .reward-wallet-row:is(:hover,.selected){background:var(--section)}
-html:root:is([data-theme=dark],[data-theme=graphite]) body.consumer #details{background:var(--surface)}
+html:root:is([data-theme=dark],[data-theme=graphite]) body.consumer :is(#details,#storage-panel:where(:not([open]))){background:var(--surface)}
 html:root:is([data-theme=dark],[data-theme=graphite]) input:not([type=checkbox]):not([type=radio]){background:var(--page)}
 html:root:is([data-theme=dark],[data-theme=graphite]) dialog{background:var(--raised)}
 html:root:is([data-theme=dark],[data-theme=graphite]) .chart-grid{stroke:#303740}
 /* The expanded disclosure rises above its card instead of disappearing into black. */
-html:root:is([data-theme=dark],[data-theme=graphite]) body.consumer .node-dashboard #details>summary:hover{background:var(--section);color:var(--ink)}
+html:root:is([data-theme=dark],[data-theme=graphite]) body.consumer .node-dashboard :is(#details,#storage-panel:where(:not([open])))>summary:hover{background:var(--section);color:var(--ink)}
 html:root:is([data-theme=dark],[data-theme=graphite]) body.consumer .node-dashboard #details[open]>summary{background:var(--section);color:var(--ink)}
-html:root:is([data-theme=dark],[data-theme=graphite],[data-theme=light]) body.consumer .node-dashboard #details>summary:focus-visible{background:var(--surface);color:var(--ink);box-shadow:none;outline:1px solid var(--muted);outline-offset:-4px}
+html:root:is([data-theme=dark],[data-theme=graphite],[data-theme=light]) body.consumer .node-dashboard :is(#details,#storage-panel:where(:not([open])))>summary:focus-visible{background:var(--surface);color:var(--ink);box-shadow:none;outline:1px solid var(--muted);outline-offset:-4px}
 html:root:is([data-theme=dark],[data-theme=graphite]) body.consumer .node-dashboard #details[open]>summary{border-bottom:1px solid var(--strong)}
 html:root:is([data-theme=dark],[data-theme=graphite]) body.consumer .node-dashboard button:not(:disabled):is(:hover,:active,:focus-visible),
 html:root[data-theme=graphite] body>main button:not(:disabled):is(:hover,:active,:focus-visible){background:var(--raised);color:var(--ink);border-color:var(--strong)}
@@ -67,7 +67,7 @@ html:root[data-theme=graphite] select:focus{border-color:var(--accent)}
 /* Light depth follows the Market Intelligence reference: white cards, pale
    inset fields and a grey supporting plane, with red reserved for actions. */
 html:root[data-theme=light] body.consumer>header{background:var(--surface)}
-html:root[data-theme=light] body.consumer .node-dashboard :is(.dashboard-grid,.reward-destinations,.home-updates,#details),
+html:root[data-theme=light] body.consumer .node-dashboard :is(.dashboard-grid,.reward-destinations,.home-updates,#details,#storage-panel:where(:not([open]))),
 html:root[data-theme=light] body:not(.consumer) main section{border-color:#8a919b}
 html:root[data-theme=light] body.consumer .dashboard-grid>.action-card{background:var(--page)}
 html:root[data-theme=light] input:not([type=checkbox]):not([type=radio]),
@@ -138,7 +138,7 @@ html body #history-heading:focus{outline:none}
  html body details[open]::details-content{block-size:auto;opacity:1}
  html body details{transition:padding-block-end .24s cubic-bezier(.2,.7,.2,1),background-color .18s ease,border-color .18s ease}
 }
-html body.consumer .node-dashboard #details>summary{border-bottom:1px solid transparent}
+html body.consumer .node-dashboard :is(#details,#storage-panel:where(:not([open])))>summary{border-bottom:1px solid transparent}
 html body .verification-details{padding:12px 16px;border:1px solid var(--border)}
 @media(prefers-reduced-motion:reduce){html body details,html body details::details-content{transition:none}}
 
