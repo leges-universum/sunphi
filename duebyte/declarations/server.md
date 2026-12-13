@@ -14,4 +14,6 @@ Copyright © 2026 Vadym Zakrevskiy.
 
 ### Release 0.3.194
 
+The [third-party license register for Home and Server 0.3.194](../THIRD-PARTY-NOTICES-0.3.194.md) identifies upstream terms, cryptographic implementations and binary evidence for the distributions.
+
 I apply AGPL-3.0-only to my original contributions to the Server and shared network rules in DueByte 0.3.194, including the rules that validate decisions to suspend or resume Stabilization Fund sales. The shared rules retain this license wherever they are distributed. See the [Server rule implementation](https://github.com/leges-universum/sunphi/blob/416cf46f052d95861235f1cfd1fdd59fe009b362/duebyte/financial-partners/interim-fund-control.mjs) and the [component notice for this release](../LICENSE.md#duebyte-03194).

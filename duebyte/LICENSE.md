@@ -20,6 +20,8 @@ Published 13 December 2026 by Vadym Zakrevskiy in his personal capacity. The dec
 
 ### DueByte 0.3.194
 
+See the [Home and Server third-party license register](THIRD-PARTY-NOTICES-0.3.194.md) for upstream component licenses, original notices and release-specific cryptographic and multimedia build evidence.
+
 I apply the same component licenses to my original contributions in the [0.3.194 Home and Server release](https://github.com/leges-universum/sunphi/releases/tag/duebyte-v0.3.194). The file-level rules below apply to this release. The [release source](https://github.com/leges-universum/sunphi/tree/935d2ef33873af8fd92d9d716b904da57b0ccd79) and its [additional source reference](https://github.com/leges-universum/sunphi/blob/935d2ef33873af8fd92d9d716b904da57b0ccd79/SOURCE.txt) identify the versions used for this release. The standalone tools declaration identifies the four independently published tools by file.
 
 ## Source and release coverage

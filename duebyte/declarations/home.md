@@ -14,4 +14,6 @@ Copyright © 2026 Vadym Zakrevskiy.
 
 ### Release 0.3.194
 
+The [third-party license register for Home and Server 0.3.194](../THIRD-PARTY-NOTICES-0.3.194.md) identifies upstream terms, cryptographic implementations and binary evidence for the distributions.
+
 I apply GPL-3.0-only to my original contributions to the DueByte Home wallet and desktop interface in release 0.3.194. These include the [wallet interface](https://github.com/leges-universum/sunphi/blob/935d2ef33873af8fd92d9d716b904da57b0ccd79/sunphi-network-next/checkpoint-trial/wallet.html) and the [Stabilization Fund panel](https://github.com/leges-universum/sunphi/blob/935d2ef33873af8fd92d9d716b904da57b0ccd79/sunphi-network-next/checkpoint-trial/home-fund-panel.js). The [component notice](../LICENSE.md#duebyte-03194) identifies the separately licensed shared network rules and third-party software in the distribution.
