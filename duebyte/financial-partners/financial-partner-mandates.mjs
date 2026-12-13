@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import assert from 'node:assert/strict';
 import {canonical, exact, hash, hex, integer, publicKey} from '../crypto.mjs';
+import {walletAddress} from '../indexed-wallet-payment.mjs';
 
 export const partnerBook = 'financial-partners/v1/';
 export const mandateAction = 'RECORD_FINANCIAL_PARTNER_MANDATE_V1';
@@ -17,7 +18,16 @@ function label(value) {
   assert(typeof value === 'string' && value.length <= 100 && value.trim() === value && value.length > 0 && !/[\x00-\x1f\x7f]/.test(value), 'Invalid public identifier');
 }
 export function mandateTerms(m) {
-  exact(m,['network','series','seriesReference','predecessor','servicePredecessor','mode','height','parties','scope','evidence','inventory','issueLimitCents']);
+  const fields=['network','series','seriesReference','predecessor','servicePredecessor','mode','height','parties','scope','evidence','inventory','issueLimitCents'];
+  if(Object.hasOwn(m,'fundControl')){
+    fields.push('fundControl');
+    const c=m.fundControl;exact(c,['fund','members','quorum','trigger','from','until']);
+    walletAddress(c.fund);label(c.trigger);integer(c.from,1);integer(c.until,c.from+1);
+    assert(Array.isArray(c.members)&&c.members.length>=2&&c.members.length<=16);
+    assert.equal(new Set(c.members).size,c.members.length);c.members.forEach(publicKey);
+    assert(integer(c.quorum,2)<=c.members.length);
+  }
+  exact(m,fields);
   label(m.network); label(m.seriesReference); label(m.scope);
   for (const field of ['predecessor','servicePredecessor']) if (m[field] !== null) hex(m[field]);
   assert(['open','suspend','service'].includes(m.mode));

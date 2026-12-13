@@ -39,11 +39,13 @@ edit("research/bounded-network-interpreter.mjs", "cf320b323f68f49f3ba8a8089ca325
     ("function auditNamespaces(records,config){auditReserve(records);", "function auditNamespaces(records,config){auditFinancialBook(records);auditReserve(records);"),
     ("if(auditVotingKey(records,key)||", "if(key.startsWith(partnerBook)||auditVotingKey(records,key)||"),
     ("_action(s,t,rules,tx){let a=", "_action(s,t,rules,tx,parent){let a="),
+    ("checkCompanyAction(s,accountConfig(s,this.config),a,author);", "guardFundStop(s,a,author,tx);checkCompanyAction(s,accountConfig(s,this.config),a,author);"),
+    ("if(r.status==='SCHEDULED'&&r.executeAt<=s.money.time)", "if(r.status==='SCHEDULED'&&r.executeAt<=s.money.time&&!fundDebitBlocked(tx.get,s.height,s.money.requests[pid]?.intent?.sender))"),
     ("if(tx.get(ballotHead))requireOperationalAction(s,a);", """if(tx.get(ballotHead))requireOperationalAction(s,a);
   if(a.type===mandateAction||a.type===partnerAction)return financialAction(s,a,author,this.config,tx,walletSigner,parent);"""),
     ("this._action(s,item.tx,rules,tx),item.tx.body.action", "this._action(s,item.tx,rules,tx,{get:guarded.get,anchor:{root:expectedRoot,configHash:this.configHash,height:head.height,at:incomeTime}}),item.tx.body.action"),
     ("return this._action(s,t,rules,tx);},t.body.action,null,previous)", "return this._action(s,t,rules,tx,{get,anchor:{root,configHash:this.configHash,height:previous,at:section({get},'meta/money').time}});},t.body.action,null,previous)"),
-], GOV.replace(", partnerQuery", "") + SERVICE.replace(", financialRecord", ""))
+], "import {guardFundStop,fundDebitBlocked} from './fund-sale-stop.mjs';\n" + GOV.replace(", partnerQuery", "") + SERVICE.replace(", financialRecord", ""))
 edit("research/native-node-service-income.mjs", "6a89f006ac184e61a1a8198f94dec48a2c5b6d6b91e9c5bd8cff93931477cb55", [
     (" requireServiceActivation(get,p,height);\n // Preserve", """ requireServiceActivation(get,p,height);
  return distributeApprovedPending(tx,p,anchor,get,height,now);
@@ -70,7 +72,7 @@ def build(source, destination):
                 raise SystemExit(f"Ambiguous integration point: {name}")
             text = text.replace(before, after)
         changed[name] = (prefix + text).encode("utf-8")
-    for name in ["financial-partner-service.mjs", "financial-partner-mandates.mjs"]:
+    for name in ["financial-partner-service.mjs", "financial-partner-mandates.mjs", "fund-sale-stop.mjs"]:
         changed["research/" + name] = (HERE / name).read_bytes()
     shutil.copytree(source, destination)
     for name, contents in changed.items():

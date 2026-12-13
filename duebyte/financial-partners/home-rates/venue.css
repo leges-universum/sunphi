@@ -1,0 +1,12 @@
+.venue-rate-panel{min-width:0;margin:0;border:1px solid var(--border);padding:16px;background:var(--surface)}
+.venue-rate-panel legend{padding:0 6px;font-weight:600}
+.venue-rate-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+.venue-rate-grid+.venue-rate-grid{margin-top:20px;border-top:1px solid var(--border);padding-top:16px}
+.venue-rate-grid .bank-select-field,.venue-rate-editor,.venue-rate-editor label{display:grid;gap:8px;min-width:0;margin:0}
+.venue-rate-panel :is(.theme-select,input){box-sizing:border-box;width:100%;min-width:0;margin:0}
+.venue-rate-editor button{justify-self:start;margin-top:4px}
+html:root #duebyte-wallet .venue-rate-editor button:not(:disabled){background:var(--surface);color:var(--ink);border:1px solid var(--strong);opacity:1}
+html:root #duebyte-wallet .venue-rate-editor button:not(:disabled):is(:hover,:focus-visible){background:var(--ink);color:var(--surface)}
+.venue-rate-editor output{font-size:.875em;color:var(--muted)}
+.venue-rate-editor output:empty{display:none}
+@media(max-width:600px){.venue-rate-grid{grid-template-columns:minmax(0,1fr)}}

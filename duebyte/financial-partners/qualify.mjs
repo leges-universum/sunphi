@@ -27,12 +27,15 @@ const buyer=keys().publicKey,pq=generateKeyPairSync('ml-dsa-44');
 const signingKey=pq.publicKey.export({format:'der',type:'spki'}).toString('base64');
 const credential={configHash,algorithm:'ml-dsa-44',generation:0,key:signingKey};
 const parties=Object.fromEntries(roles.map(role=>[role,keys()]));
+const stopTest=process.argv.includes('--fund-stop');
+const council=stopTest?Array.from({length:3},()=>keys()):[];
 const terms={network:trialNetwork,seriesReference:'qualification only',predecessor:null,servicePredecessor:null,
   mode:'open',height:10,scope:'Synthetic test only',inventory,issueLimitCents:10000,
   parties:Object.fromEntries(roles.map(r=>[r,{entity:'Example '+r,registration:'test-'+r,key:parties[r].publicKey,mandate:hash(r)}])),
   evidence:Object.fromEntries(['terms','reserveAgreement','redemptionTerms','continuityPlan','legalOpinion','acceptanceTests','implementationDigest'].map(k=>[k,hash(k)]))};
 function series(t){return hash(['DueByte financial series v1',t.network,t.parties.issuer.registration,t.seriesReference]);}
 terms.series=series(terms);
+if(stopTest)terms.fundControl={fund:treasury,members:council.map(k=>k.publicKey),quorum:2,trigger:'market-liquidity',from:10,until:1000};
 const id=hash(terms),reference=hash('personal order'),order=hash([id,buyer,reference]);
 function evidence(t,type,body,which,keyset=parties){
   return Object.fromEntries(which.map(role=>[role,sign({domain:'DueByte financial evidence v1',network:t.network,
@@ -105,6 +108,11 @@ async function run(asset,database){
   assert.equal(balance(),1900);assert.deepEqual(q('lots:'+id+':'+buyer+':0').lots[0],
     {lot,remainingMicro:'60000000',availableCents:2850,rateCents:4750,perMicro:'100000000'});
   const request={reference:hash('claim ref'),cents:1900,payoutInstruction:hash('private payout details')};
+  if(stopTest){
+    const {testFundStop}=await import('./fund-stop-qualification.mjs');
+    return testFundStop({tree:process.argv[2],config,terms,id,council,rows,state,request,purchase,body,issue,
+      buyer,pq,treasury,inventory,parties,evidence,signingKey,database,load});
+  }
   op('claim',request);assert.equal(balance(),0);assert.throws(()=>op('claim',request));
   const claim=hash([terms.series,buyer,request.reference]),paid={claim,cents:1900,payment:hash('final bank credit'),
     payoutInstruction:request.payoutInstruction,asOf:now,reserveCents:3100,cashCents:3100,evidence:hash('dedicated bank reconciliation')};
@@ -157,7 +165,8 @@ async function run(asset,database){
 }
 const folder=mkdtempSync(resolve(tmpdir(),'duebyte-financial-qualification-'));
 try{
-  for(const asset of ['USD','USDC','USDT']){
+  if(stopTest)await run('USD',resolve(folder,'fund-stop.sqlite'));
+  else for(const asset of ['USD','USDC','USDT']){
     const first=await run(asset,resolve(folder,asset+'-a.sqlite'));
     const second=await run(asset,resolve(folder,asset+'-b.sqlite'));
     assert.deepEqual(first,second);console.log(JSON.stringify({...first,matchingReplicas:2}));

@@ -7,7 +7,7 @@ Kraken and other venues can review native DUBYT spot admission, refer licensed i
 | Start here | Intended reader |
 | --- | --- |
 | [Nomination form and legal terms for discussion](institutional-terms.md) | Listings, legal, safeguarding, issuer, banking and market operations |
-| [Proposed network rule for fund sales and corporate settlement orders](fund-sales-and-settlement-issuance.md) | Text for a network vote. Both future routes start with zero allowance and require separate activation. |
+| [Adopted network rule for fund sales and corporate settlement orders](fund-sales-and-settlement-issuance.md) | The network adopted the text at block 276503. Both future routes start with zero allowance and require separate activation. |
 | [Governance, integration and cutover](integration.md) | Network operators, wallet and exchange engineers, release and compliance teams |
 | [Executable qualification](qualify.mjs) | Partner engineering, audit and acceptance teams |
 
@@ -34,4 +34,18 @@ node qualify.mjs /tmp/duebyte-partner-candidate
 node prepare-ballot.mjs /tmp/duebyte-partner-candidate framework
 ```
 
-The builder checks seven integration modules against their release hashes before writing a separate source tree. The output is for review and qualification. Each run generates fresh local test credentials, so compare the two replica roots within the same run. Source in this package is licensed under [AGPL-3.0-only](../LICENSE.md), copyright Vadym Zakrevskiy.
+The builder checks the release hashes before writing a separate source tree. Each qualification generates fresh local test credentials. Compare replica roots within a single run.
+
+### Council decision and wallet qualification
+
+The network adopted the [standing policy](fund-sales-and-settlement-issuance.md) at [block 276503](https://explorer.duebyte.com/block/276503). Initial sale and issuance limits are zero. The [public guide and participant map](https://duebyte.com/documentation.html#fund-rules) describe the decisions still required before activation. The [guide source](public-guide/) includes its HTML fragment, stylesheet and diagram generator.
+
+The candidate looks up a signed Council decision by its source block, verifies its mandate and quorum and records the block where the pause or resumption takes effect. The local wallet exercise checks both node stores, the Fund wallet notice, direct USDB redemption during a pause, rejection of duplicate payouts and independent forward and reverse exchange quotes.
+
+For the wallet exercise, extract the Windows Home 0.3.193 release. Set `DUEBYTE_HOME_SOURCE` to its `resources/app/sunphi-network-next/checkpoint-trial` directory. Install Playwright and its Chrome channel. Alternatively, set `DUEBYTE_PLAYWRIGHT_MODULE` to a local Playwright module entry point. Set `DUEBYTE_STOP_EVIDENCE` to a new directory to keep the receipt and screenshots. Run:
+
+```sh
+node qualify.mjs /path/to/candidate --fund-stop
+```
+
+The exercise uses synthetic reserve, Council and wallet data and loopback services. The candidate does not activate production sales or publish a Home update. The [component notice](../LICENSE.md) covers the first-party code. The Home wallet modules and rate form use GPL-3.0-only. The node, interpreter, qualification harness and its build scripts use AGPL-3.0-only. Copyright © 2026 Vadym Zakrevskiy.

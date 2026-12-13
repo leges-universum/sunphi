@@ -7,6 +7,7 @@ import {partnerBook as base, mandateAt, mandateAction, applyMandate, mandateTerm
 import {bookProtectedIssue, disposeNativeLot, distributeApprovedPending, disposeLot, serviceBook} from './native-node-service-income.mjs';
 import {holderKey} from './working-native-exchange.mjs';
 import {ownerLots} from './native-hedge-view.mjs';
+import {registerDecision,recordFundStop,stopKey,sourceKey,latestSource} from './fund-sale-stop.mjs';
 
 export const partnerAction='FINANCIAL_PARTNER_OPERATION_V1';
 const refKey=(kind,id)=>base+kind+'/'+hex(id);
@@ -102,6 +103,10 @@ export function financialAction(s,a,owner,config,tx,signer,parent) {
   const id=hex(a.mandate), row=tx.get(refKey('mandate',id)),m=row?.mandate;
   assert(m && m.network===config.chainId && s.height>=m.height,'Unavailable mandate');
   const b=a.payload;
+  if(a.operation==='council-register'){registerDecision(s,tx,id,b);return s;}
+  if(['council-pause','council-resume'].includes(a.operation)){
+    recordFundStop(s,tx,id,b,a.operation);return s;
+  }
   if(a.operation==='order'||a.operation==='issue') {
     assert(m.mode==='open' && mandateAt(tx.get,null,s.height)?.id===id,'New business closed for this mandate');
     if(a.operation==='order')openPurchase(s,tx,row,owner,b);
@@ -138,6 +143,10 @@ export function financialAction(s,a,owner,config,tx,signer,parent) {
 }
 export function financialRecord(get,id) {
   assert(typeof id==='string');
+  if(id==='fund-sale-stop')return get(stopKey)??null;
+  if(id==='fund-council-latest')return get(latestSource)??null;
+  if(/^fund-council-block:[1-9]\d*$/.test(id))return get(sourceKey(Number(id.split(':')[1])))??null;
+  if(id.startsWith('fund-decision:'))return get(base+'fund-sale-decision/'+hex(id.slice('fund-decision:'.length)))??null;
   const [kind,ref,extra,...tail]=id.split(':');hex(ref);
   if(kind==='lots'){
     walletAddress(extra);assert(tail.length===1 && /^(0|[1-9][0-9]{0,9})$/.test(tail[0]));
@@ -164,7 +173,16 @@ export function auditFinancialBook(records) {
   for(const [key,row] of records) {
     if(!key.startsWith(base))continue;
     const path=key.slice(base.length), [kind,id]=path.split('/');
-    if(kind==='programme'||kind==='service') {
+    if(kind==='fund-council-block'){
+      assert(row.sourceHeight===Number(id)&&row.decisionId===hash(row.packet.decision));
+      assert(records.get(base+'fund-council-id/'+row.decisionId)?.height===row.sourceHeight);
+    }else if(key===latestSource||kind==='fund-council-id'){
+      assert(records.get(sourceKey(row.height))?.decisionId===(key===latestSource?row.decisionId:id));
+    }else if(key===stopKey||kind==='fund-sale-decision'){
+      assert(row.paused===(row.decision.operation==='pause')&&row.decisionId===hash(row.decision)&&row.fund===row.decision.fund);
+      if(row.sourceHeight!==undefined)assert(records.get(sourceKey(row.sourceHeight))?.decisionId===row.decisionId);
+      assert.deepEqual(records.get(base+'fund-sale-decision/'+row.decisionId),row);
+    } else if(kind==='programme'||kind==='service') {
       if(kind==='service')hex(id);
       const next=records.get(refKey('mandate',row.next));
       assert(next?.mandate.height===integer(row.height,1));

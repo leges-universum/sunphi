@@ -1,0 +1,4 @@
+#fund-rules figure { margin: 1.25rem 0; }
+#fund-rules .fund-role-map { display: block; width: 100%; height: auto; border: 1px solid var(--border, #879197); box-sizing: border-box; }
+#fund-rules h3 { margin-block-start: 1.6rem; }
+#fund-rules p, #fund-rules li { text-align: justify; text-align-last: start; hyphens: auto; }
