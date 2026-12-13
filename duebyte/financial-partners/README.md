@@ -7,6 +7,7 @@ Kraken and other venues can review native DUBYT spot admission, refer licensed i
 | Start here | Intended reader |
 | --- | --- |
 | [Nomination form and legal terms for discussion](institutional-terms.md) | Listings, legal, safeguarding, issuer, banking and market operations |
+| [Proposed network rule for fund sales and corporate settlement orders](fund-sales-and-settlement-issuance.md) | Text for a network vote. Both future routes start with zero allowance and require separate activation. |
 | [Governance, integration and cutover](integration.md) | Network operators, wallet and exchange engineers, release and compliance teams |
 | [Executable qualification](qualify.mjs) | Partner engineering, audit and acceptance teams |
 
