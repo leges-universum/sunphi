@@ -2,6 +2,8 @@
 import assert from 'node:assert/strict';
 import {exact,hash,hex,integer,verify} from '../crypto.mjs';
 import {partnerBook,mandateAt} from './financial-partner-mandates.mjs';
+import {zeroLimit} from './interim-fund-control.mjs';
+import {periodTerms} from './fund-period-controller.mjs';
 
 export const stopKey=partnerBook+'fund-sale-stop';
 export const stopDomain='DueByte Council fund sale decision v1';
@@ -67,6 +69,12 @@ export function recordFundStop(s,tx,mandate,reference,operation){
   tx.set(history,record);tx.set(stopKey,record);
 }
 
+export function inventorySpendBlocked(get,height,intent){
+  if(intent?.sender!==periodTerms.company||!intent.inputs?.length)return false;
+  if(!intent.inputs.some(id=>get(partnerBook+'fund-output/'+hex(id))))return false;
+  return get(stopKey)?.paused===true||zeroLimit(get,height);
+}
+
 export function fundDebitBlocked(get,height,sender){
   const stop=get(stopKey);
   if(!sender||!stop?.paused)return false;
@@ -75,9 +83,14 @@ export function fundDebitBlocked(get,height,sender){
 }
 
 export function guardFundStop(s,a,author,tx){
-  if(!tx.get(stopKey)?.paused)return;
+  const stopped=tx.get(stopKey)?.paused;
+  const intent=a.signed?.intent??(a.type==='FINALIZE'?s.money.requests[a.pid]?.intent:null);
+  if(inventorySpendBlocked(tx.get,s.height,intent))throw Error('Fund inventory release is closed');
+  const sale=legacySales.has(a.type)||(a.type==='FINANCIAL_PARTNER_OPERATION_V1'&&['order','issue'].includes(a.operation));
+  if(sale&&(stopped||zeroLimit(tx.get,s.height)))throw Error(stopped?stoppedMessage:'Stabilization Fund sale and issuance limits are zero');
+  if(!stopped)return;
   if(a.type==='FINANCIAL_PARTNER_OPERATION_V1'&&['council-register','council-pause','council-resume'].includes(a.operation))return;
-  if(legacySales.has(a.type)||(a.type==='FINANCIAL_PARTNER_OPERATION_V1'&&['order','issue'].includes(a.operation)))throw Error(stoppedMessage);
+  if(a.type==='FINANCIAL_PARTNER_OPERATION_V1'&&['claim','paid','exercise','transfer','dispose'].includes(a.operation))return;
   if(['EXPIRE','CANCEL_SCHEDULED_PAYMENT_V1'].includes(a.type))return;
   const sender=a.signed?.intent?.sender??(a.type==='FINALIZE'?s.money.requests[a.pid]?.intent?.sender:null);
   if(fundDebitBlocked(tx.get,s.height,author)||fundDebitBlocked(tx.get,s.height,sender))throw Error(stoppedMessage);

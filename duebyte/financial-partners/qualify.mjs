@@ -20,7 +20,8 @@ const {createBoundedApi}=await load('research/bounded-api.mjs');
 const {AuthenticatedRecordStore}=await load('research/authenticated-record-store.mjs');
 const {verifyBoundedQuery}=await load('research/bounded-query.mjs');
 const {BOUNDED_DOMAIN}=await load('research/bounded-schema.mjs');
-const config={chainId:trialNetwork},configHash=hash(config),now=1800000000,day=now-now%86400;
+const interimTest=process.argv.includes('--interim');
+const config={chainId:trialNetwork,...(interimTest?{control:true}:{})},configHash=hash(config),now=1800000000,day=now-now%86400;
 const node=hash('working node'),payee=keys().publicKey,treasury=keys().publicKey,inventory=keys().publicKey;
 const source=hash('fund payment'),output=hash('fund output'),delivery=hash('buyer delivery');
 const buyer=keys().publicKey,pq=generateKeyPairSync('ml-dsa-44');
@@ -108,6 +109,10 @@ async function run(asset,database){
   assert.equal(balance(),1900);assert.deepEqual(q('lots:'+id+':'+buyer+':0').lots[0],
     {lot,remainingMicro:'60000000',availableCents:2850,rateCents:4750,perMicro:'100000000'});
   const request={reference:hash('claim ref'),cents:1900,payoutInstruction:hash('private payout details')};
+  if(interimTest){
+    const {testInterim}=await import('./qualify-interim.mjs');
+    return testInterim({config,configHash,terms,id,rows,state,request,buyer,pq,signingKey,database,load,evidence});
+  }
   if(stopTest){
     const {testFundStop}=await import('./fund-stop-qualification.mjs');
     return testFundStop({tree:process.argv[2],config,terms,id,council,rows,state,request,purchase,body,issue,
@@ -165,7 +170,8 @@ async function run(asset,database){
 }
 const folder=mkdtempSync(resolve(tmpdir(),'duebyte-financial-qualification-'));
 try{
-  if(stopTest)await run('USD',resolve(folder,'fund-stop.sqlite'));
+  if(interimTest)await run('USD',resolve(folder,'interim.sqlite'));
+  else if(stopTest)await run('USD',resolve(folder,'fund-stop.sqlite'));
   else for(const asset of ['USD','USDC','USDT']){
     const first=await run(asset,resolve(folder,asset+'-a.sqlite'));
     const second=await run(asset,resolve(folder,asset+'-b.sqlite'));

@@ -8,6 +8,8 @@ import {bookProtectedIssue, disposeNativeLot, distributeApprovedPending, dispose
 import {holderKey} from './working-native-exchange.mjs';
 import {ownerLots} from './native-hedge-view.mjs';
 import {registerDecision,recordFundStop,stopKey,sourceKey,latestSource} from './fund-sale-stop.mjs';
+import {fundPolicy, executeInterim} from './interim-fund-control.mjs';
+import {fundControlRecord} from './fund-control-read.mjs';
 
 export const partnerAction='FINANCIAL_PARTNER_OPERATION_V1';
 const refKey=(kind,id)=>base+kind+'/'+hex(id);
@@ -98,8 +100,17 @@ function issue(s,tx,active,payload,parent) {
 }
 export function financialAction(s,a,owner,config,tx,signer,parent) {
   assert(signer?.algorithm==='ml-dsa-44' && signer.configHash===s.configHash && signer.key===a.signingKey);
-  if(a.type===mandateAction)return applyMandate(s,a,config,tx);
+  if(a.type===mandateAction){
+    // This release implements the adopted zero allowances. The earlier mandate
+    // format has no DUBYT sale budget and cannot implement a positive launch.
+    if(a.mandate?.mode==='open' && tx.get('operator-ballots/'+fundPolicy)?.status==='adopted')
+      throw Error('Opening financial business requires the voted sale and issuance limits');
+    return applyMandate(s,a,config,tx);
+  }
   exact(a,['type','signingKey','mandate','operation','payload']);assert.equal(a.type,partnerAction);
+  if(a.mandate===fundPolicy && ['council-pause','council-resume'].includes(a.operation)){
+    executeInterim(s,tx,config,a.payload,a.operation);return s;
+  }
   const id=hex(a.mandate), row=tx.get(refKey('mandate',id)),m=row?.mandate;
   assert(m && m.network===config.chainId && s.height>=m.height,'Unavailable mandate');
   const b=a.payload;
@@ -143,10 +154,7 @@ export function financialAction(s,a,owner,config,tx,signer,parent) {
 }
 export function financialRecord(get,id) {
   assert(typeof id==='string');
-  if(id==='fund-sale-stop')return get(stopKey)??null;
-  if(id==='fund-council-latest')return get(latestSource)??null;
-  if(/^fund-council-block:[1-9]\d*$/.test(id))return get(sourceKey(Number(id.split(':')[1])))??null;
-  if(id.startsWith('fund-decision:'))return get(base+'fund-sale-decision/'+hex(id.slice('fund-decision:'.length)))??null;
+  if(id.startsWith('fund-'))return fundControlRecord(get,id);
   const [kind,ref,extra,...tail]=id.split(':');hex(ref);
   if(kind==='lots'){
     walletAddress(extra);assert(tail.length===1 && /^(0|[1-9][0-9]{0,9})$/.test(tail[0]));
@@ -173,9 +181,13 @@ export function auditFinancialBook(records) {
   for(const [key,row] of records) {
     if(!key.startsWith(base))continue;
     const path=key.slice(base.length), [kind,id]=path.split('/');
-    if(kind==='fund-council-block'){
+    if(kind==='fund-output'){
+      const period=records.get('fund-period/'+integer(row.day,1));
+      assert(period?.closed && period.output===hex(id));
+    }else if(kind==='fund-council-block'){
       assert(row.sourceHeight===Number(id)&&row.decisionId===hash(row.packet.decision));
-      assert(records.get(base+'fund-council-id/'+row.decisionId)?.height===row.sourceHeight);
+      if(row.ballotId)assert(records.get('operator-ballots/'+hex(row.ballotId))?.status==='adopted');
+      else assert(records.get(base+'fund-council-id/'+row.decisionId)?.height===row.sourceHeight);
     }else if(key===latestSource||kind==='fund-council-id'){
       assert(records.get(sourceKey(row.height))?.decisionId===(key===latestSource?row.decisionId:id));
     }else if(key===stopKey||kind==='fund-sale-decision'){

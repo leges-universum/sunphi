@@ -7,6 +7,7 @@ const load=n=>import(new URL(n+'.mjs',base));
 const {AuthenticatedRecordStore}=await load('research/authenticated-record-store');
 const {BoundedNetworkInterpreter}=await load('research/bounded-network-interpreter');
 const {decodeIndexedPayment,trialNetwork}=await load('indexed-wallet-payment');
+const {parseBoundedTx}=await load('research/bounded-century-context');
 const {hash}=await load('crypto');
 const {createBoundedApi}=await load('research/bounded-api');
 let db,state,config,server,initialHeight;
@@ -20,7 +21,7 @@ process.on('message',async m=>{
    server=createBoundedApi({store:db,get root(){return db.root},networkHeader:()=>({})});
    await new Promise((ok,no)=>server.once('error',no).listen(0,'127.0.0.1',ok));
   }else if(m.op==='apply'){
-   const t=decodeIndexedPayment(Buffer.from(JSON.stringify(m.wire)),config,()=>assert.fail('Indexed envelope required'));
+   const t=decodeIndexedPayment(Buffer.from(JSON.stringify(m.wire)),config,parseBoundedTx);
    const next=structuredClone(state);next.height++;
    const root=db.root,configHash=hash(config);
    db.transact(root,{tx:hash(m.wire),height:next.height},tx=>{

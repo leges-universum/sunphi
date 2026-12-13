@@ -26,6 +26,7 @@ edit("research/reviewed-financial-rules.mjs", "88a72547a260c818b961965d5ca3dba4e
 ])
 edit("research/bounded-api.mjs", "79de33693150bfafcc88640d0336a12c366567b6bbbc5cc13d9f797d684e636a", [
     ("!['native-hedge','wallet-signer'", "!['financial-mandate','financial-record','native-hedge','wallet-signer'"),
+    ("const id=type==='native-hedge'", "const id=type==='financial-record'?parts[3].replace(/%3a/gi,':'):type==='native-hedge'"),
 ])
 edit("research/working-reserve-assets.mjs", "a1843e2bc9dde2b2afb8774211b6e8b8b0e22290f6e24fbee7498d9a0efe5c53", [
     ("const i=pay.intent;assert(i.pid===a.payment", "assert(!tx.get('financial-partners/v1/used-inventory/'+a.payment),'Inventory allocated to a future series');\n  const i=pay.intent;assert(i.pid===a.payment"),
@@ -35,17 +36,25 @@ edit("research/bounded-query.mjs", "6bfad80641435092bcf87e9ca6d6b9bdcccad4fb31dd
  else if(request.type==='financial-record')data=financialRecord(get,request.id);
  else if(request.type==='native-hedge')"""),
 ], "import {partnerQuery} from './financial-partner-mandates.mjs';\nimport {financialRecord} from './financial-partner-service.mjs';\n")
+edit("research/fund-period-controller.mjs", "774df915f8ffa2c94adc707ec5280b7138282ad26544dfff0c4911ae5a33fe85", [
+    ("tx.set(key,{...r,closed:s.height,day", "if(total)tx.set('financial-partners/v1/fund-output/'+output,{day});\n tx.set(key,{...r,closed:s.height,day"),
+])
 edit("research/bounded-network-interpreter.mjs", "cf320b323f68f49f3ba8a8089ca325ea44af91ea80dd61e70939e7778659dd35", [
+    ("if(governanceActions.includes(a.type))return operatorBallotAction(s,a,author,tx,this.config);", """if(governanceActions.includes(a.type)){
+    const next=operatorBallotAction(s,a,author,tx,this.config);
+    if(a.type==='CONSENT_TO_EARLY_BALLOT_CLOSE_V1'||a.type==='FINISH_OPERATOR_BALLOT_V1')indexInterimClosure(next,tx,this.config,a.id);
+    return next;
+  }"""),
     ("function auditNamespaces(records,config){auditReserve(records);", "function auditNamespaces(records,config){auditFinancialBook(records);auditReserve(records);"),
     ("if(auditVotingKey(records,key)||", "if(key.startsWith(partnerBook)||auditVotingKey(records,key)||"),
     ("_action(s,t,rules,tx){let a=", "_action(s,t,rules,tx,parent){let a="),
     ("checkCompanyAction(s,accountConfig(s,this.config),a,author);", "guardFundStop(s,a,author,tx);checkCompanyAction(s,accountConfig(s,this.config),a,author);"),
-    ("if(r.status==='SCHEDULED'&&r.executeAt<=s.money.time)", "if(r.status==='SCHEDULED'&&r.executeAt<=s.money.time&&!fundDebitBlocked(tx.get,s.height,s.money.requests[pid]?.intent?.sender))"),
+    ("if(r.status==='SCHEDULED'&&r.executeAt<=s.money.time)", "if(r.status==='SCHEDULED'&&r.executeAt<=s.money.time&&!inventorySpendBlocked(tx.get,s.height,s.money.requests[pid]?.intent)&&!fundDebitBlocked(tx.get,s.height,s.money.requests[pid]?.intent?.sender))"),
     ("if(tx.get(ballotHead))requireOperationalAction(s,a);", """if(tx.get(ballotHead))requireOperationalAction(s,a);
   if(a.type===mandateAction||a.type===partnerAction)return financialAction(s,a,author,this.config,tx,walletSigner,parent);"""),
     ("this._action(s,item.tx,rules,tx),item.tx.body.action", "this._action(s,item.tx,rules,tx,{get:guarded.get,anchor:{root:expectedRoot,configHash:this.configHash,height:head.height,at:incomeTime}}),item.tx.body.action"),
     ("return this._action(s,t,rules,tx);},t.body.action,null,previous)", "return this._action(s,t,rules,tx,{get,anchor:{root,configHash:this.configHash,height:previous,at:section({get},'meta/money').time}});},t.body.action,null,previous)"),
-], "import {guardFundStop,fundDebitBlocked} from './fund-sale-stop.mjs';\n" + GOV.replace(", partnerQuery", "") + SERVICE.replace(", financialRecord", ""))
+], "import {indexInterimClosure} from './interim-fund-control.mjs';\nimport {guardFundStop,fundDebitBlocked,inventorySpendBlocked} from './fund-sale-stop.mjs';\n" + GOV.replace(", partnerQuery", "") + SERVICE.replace(", financialRecord", ""))
 edit("research/native-node-service-income.mjs", "6a89f006ac184e61a1a8198f94dec48a2c5b6d6b91e9c5bd8cff93931477cb55", [
     (" requireServiceActivation(get,p,height);\n // Preserve", """ requireServiceActivation(get,p,height);
  return distributeApprovedPending(tx,p,anchor,get,height,now);
@@ -72,7 +81,7 @@ def build(source, destination):
                 raise SystemExit(f"Ambiguous integration point: {name}")
             text = text.replace(before, after)
         changed[name] = (prefix + text).encode("utf-8")
-    for name in ["financial-partner-service.mjs", "financial-partner-mandates.mjs", "fund-sale-stop.mjs"]:
+    for name in ["financial-partner-service.mjs", "financial-partner-mandates.mjs", "fund-sale-stop.mjs", "interim-fund-control.mjs", "fund-control-read.mjs"]:
         changed["research/" + name] = (HERE / name).read_bytes()
     shutil.copytree(source, destination)
     for name, contents in changed.items():
