@@ -331,11 +331,11 @@ const server=createServer(async(req,res)=>{let beforeSend=req.url==='/send';try{
  if(['/reserve/native/page','/reserve/native/receipt','/reserve/native/latest','/reserve/native/exercise'].includes(req.url)){
   const active=wallet,session=()=>assert(active&&wallet===active&&owner===active.key.publicKey&&token===sessionToken&&admittedEpoch===sessionEpoch&&!sessionDrain.pending,'Wallet session changed.');
   session();
-  const {readHedge,hedgeExercise,latestHedge}=await import('./research/home-native-hedge.mjs');
+  const {readHedge,hedgeExercise,latestHedge,hedgeReceipt}=await import('./research/home-native-hedge.mjs');
   const read=async id=>{session();assert(view?.certificate&&!error&&checkedAt&&Date.now()-checkedAt<=60000,'Refresh the verified wallet view.');const data=await readHedge(active,view,id);session();return data;};
   let result;
   if(req.url.endsWith('/page')){exact(q,['offset']);result=await read({owner,offset:q.offset});}
-  else if(req.url.endsWith('/receipt')){exact(q,['reference']);result={receipt:await read({owner,receipt:q.reference})};}
+  else if(req.url.endsWith('/receipt')){exact(q,['reference']);result={receipt:await hedgeReceipt(join(store.directory(activeId),'native-hedge.sqlite'),owner,q.reference,read)};}
   else if(req.url.endsWith('/latest')){exact(q,[]);result=await latestHedge(join(store.directory(activeId),'native-hedge.sqlite'),owner,read);}
   else result=await hedgeExercise({wallet:active,session,read,file:join(store.directory(activeId),'native-hedge.sqlite'),unlock:pw=>store.openVault(store.vault(activeId),pw)},q);
   session();res.setHeader('Cache-Control','no-store');res.setHeader('Content-Type','application/json');res.end(JSON.stringify(result));return;

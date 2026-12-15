@@ -4,7 +4,9 @@ import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-const terms = join(import.meta.dirname, 'Windows-SDK-License.rtf');
+// Keep the native dialog and its RTF close to the package root on Windows.
+const sdkDirectory = join(app.getAppPath(), 'sdk');
+const terms = join(sdkDirectory, 'Windows-SDK-License.rtf');
 const agreement = 'windows-sdk-d3d-x64-v1';
 const digest = 'dd07eb178e00c6bba4148457fc00ff77cd4887eb521d504186fe59c9ec8bbe62';
 const profile = app.commandLine.hasSwitch('user-data-dir')
@@ -26,7 +28,7 @@ function review() {
   if (accepted()) return true;
   const args = [String(process.pid)];
   if (app.commandLine.hasSwitch('duebyte-update-ticket')) args.push('update');
-  const result = spawnSync(join(import.meta.dirname, 'ReviewSdkTerms.exe'), args, { windowsHide: false });
+  const result = spawnSync(join(sdkDirectory, 'ReviewSdkTerms.exe'), args, { windowsHide: false });
   if (result.error) throw result.error;
   if (result.status === 10) return false;
   if (result.status !== 20) throw Error('The Microsoft license review window could not finish.');

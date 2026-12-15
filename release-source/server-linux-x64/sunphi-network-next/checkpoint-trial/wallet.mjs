@@ -53,14 +53,33 @@ export class Wallet{
   return JSON.parse(read.get(id).wire);
  }
  terminalRecords(){return Object.fromEntries(this.db.prepare('SELECT pid,body FROM observed_terminal').all().map(r=>[r.pid,JSON.parse(r.body)]));}
+ // A slower verified read may finish after another worker recorded finality.
+ observedPayment(pid,current){
+  const row=this.db.prepare('SELECT body FROM observed_terminal WHERE pid=?').get(pid);
+  if(!row)return current;
+  const saved=JSON.parse(row.body);
+  assert.equal(saved.intent.pid,pid);
+  assert(['SETTLED','EXPIRED','CANCELLED'].includes(saved.status),'Invalid saved payment status.');
+  if(current){
+   assert.equal(hash(current.intent),hash(saved.intent),'Payment intent differs from the verified record.');
+   if(['SETTLED','EXPIRED','CANCELLED'].includes(current.status))
+    assert.equal(hash(current),hash(saved),'Conflicting final payment records.');
+  }
+  return saved;
+ }
  async view({rewardIds=[],payment=null}={}){const checkpoint=await (typeof this.checkpoint==='function'?this.checkpoint():this.checkpoint);const requestIds=this.client.bounded?this.db.prepare('SELECT pid FROM outgoing WHERE pid NOT IN (SELECT pid FROM observed_terminal) ORDER BY pid LIMIT 257').all().map(r=>r.pid):[];assert(requestIds.length<=256,'pending outbox verification budget');return this.client.sync(checkpoint,this.url,{owner:this.key?.publicKey,requestIds,payment,rewardIds:[...new Set([...this.rewardIds,...rewardIds])]});}
  recoverPending({state,certificate},limit=16){
   assert(Number.isInteger(limit)&&limit>0&&limit<=32);if(isBoundedWalletView(state))assertBoundedWalletView(state,certificate,this.client.config,this.key.publicKey);else assert.equal(stateHash(state,this.client.config),certificate.appHash);assert.equal(state.height,certificate.appHeight);
   const recovered=[];this.db.exec('BEGIN IMMEDIATE');try{
-   for(const [pid,r]of Object.entries(state.money.requests))if(['SETTLED','EXPIRED','CANCELLED'].includes(r.status)&&(r.intent.sender===this.key.publicKey||r.intent.recipient===this.key.publicKey))this.db.prepare('INSERT OR IGNORE INTO observed_terminal VALUES(?,?)').run(pid,JSON.stringify(r));
+   for(const [pid,r]of Object.entries(state.money.requests))if(['SETTLED','EXPIRED','CANCELLED'].includes(r.status)&&(r.intent.sender===this.key.publicKey||r.intent.recipient===this.key.publicKey)){
+    this.observedPayment(pid,r);
+    this.db.prepare('INSERT OR IGNORE INTO observed_terminal VALUES(?,?)').run(pid,JSON.stringify(r));
+   }
    for(const [pid,r] of Object.entries(state.money.requests).sort(([a],[b])=>a.localeCompare(b))){
     if(recovered.length>=limit)break;
     if(!['RESERVED','SCHEDULED'].includes(r.status)||r.intent.sender!==this.key.publicKey||this.db.prepare('SELECT 1 FROM outgoing WHERE pid=?').get(pid))continue;
+    // A restored profile may have final history without its original outgoing row.
+    if(this.observedPayment(pid,r)!==r)continue;
     assert.equal(r.intent.pid,pid);assert.equal(hash(r.intent),r.digest);
     const signed={intent:r.intent,signature:this.signPaymentIntent(r.intent)},wire=this.paymentEnvelope({type:scheduled(r.intent)?'SCHEDULE_PAYMENT_V1':'RESERVE',signed},this.key);
     this.db.prepare('INSERT INTO outgoing VALUES(?,?)').run(pid,JSON.stringify(wire));recovered.push(pid);
@@ -113,16 +132,23 @@ export class Wallet{
   return {pid,status:'APPROVED'};
  }
  async broadcast(wire){try{const r=await rpc(this.url,'broadcast_tx_sync',{tx:Buffer.from(JSON.stringify(wire)).toString('base64')});assert.equal(r.code,0,'transaction rejected; refresh confirmed state');return {admitted:true};}catch(e){if(e.message.includes('tx already exists in cache'))return {admitted:true};throw e;}}
- async resume(pid){const row=this.db.prepare('SELECT body FROM outgoing WHERE pid=?').get(pid);assert(row,'unknown local payment');const wire=JSON.parse(row.body),{state}=await this.view(),r=state.money.requests[pid];if(!r){const cached=this.db.prepare('SELECT body FROM observed_terminal WHERE pid=?').get(pid);if(cached)return {status:JSON.parse(cached.body).status,pid};const status=outgoingStatus(state,wire.body.action.signed.intent);if(['NOT_SUBMITTED','HISTORY_UNAVAILABLE','REVIEW_REQUIRED'].includes(status))return {status,pid};if(spendPolicy(state,this.key.publicKey)?.enabled||this.db.prepare('SELECT 1 FROM approval_guard WHERE pid=?').get(pid)){if(!wire.body.action.approval)return {status:'AWAITING_APPROVAL',pid};try{checkApproval(state,wire.body.action.signed.intent,wire.body.action.approval);}catch{return {status:'APPROVAL_REQUIRED',pid};}}await this.broadcast(wire);return {status:'RESERVATION_SUBMITTED',pid};}if(['SETTLED','EXPIRED','CANCELLED'].includes(r.status))return {status:r.status,pid};
+ async resume(pid){
+  const row=this.db.prepare('SELECT body FROM outgoing WHERE pid=?').get(pid);
+  assert(row,'unknown local payment');
+  const wire=JSON.parse(row.body),{state}=await this.view();
+  const r=this.observedPayment(pid,state.money.requests[pid]);
+  if(!r){const status=outgoingStatus(state,wire.body.action.signed.intent);if(['NOT_SUBMITTED','HISTORY_UNAVAILABLE','REVIEW_REQUIRED'].includes(status))return {status,pid};if(spendPolicy(state,this.key.publicKey)?.enabled||this.db.prepare('SELECT 1 FROM approval_guard WHERE pid=?').get(pid)){if(!wire.body.action.approval)return {status:'AWAITING_APPROVAL',pid};try{checkApproval(state,wire.body.action.signed.intent,wire.body.action.approval);}catch{return {status:'APPROVAL_REQUIRED',pid};}}await this.broadcast(wire);return {status:'RESERVATION_SUBMITTED',pid};}if(['SETTLED','EXPIRED','CANCELLED'].includes(r.status))return {status:r.status,pid};
   const cancellation=this.db.prepare('SELECT body FROM cancellations WHERE pid=?').get(pid);
   if(cancellation){if(r.executeAt&&state.money.time>=r.executeAt)return {status:'CANCELLATION_WINDOW_CLOSED',pid};await this.broadcast(JSON.parse(cancellation.body));return {status:'CANCELLATION_SUBMITTED',pid};}
   if(r.status==='SCHEDULED')return {status:'SCHEDULED',pid};
   if(paymentClock(state.money,r.intent,state.money.height+1)>r.intent.deadline){await this.broadcast(this.paymentEnvelope({type:'EXPIRE',pid,request:r.digest},this.key));return {status:'REFUND_SUBMITTED',pid};}
   const receipts=await collectWorkReceipts({state,pid,routes:this.routes,gateway:this.url,configHash:hash(this.client.config)});
+  const latest=this.observedPayment(pid,r);
+  if(['SETTLED','EXPIRED','CANCELLED'].includes(latest.status))return {status:latest.status,pid};
   await this.broadcast(this.paymentEnvelope({type:'FINALIZE',pid,request:r.digest,receipts},this.key));return {status:'SETTLEMENT_SUBMITTED',pid};
  }
  async cancel(pid){
-  const view=await this.view(),r=view.state.money.requests[pid];
+  const view=await this.view(),r=this.observedPayment(pid,view.state.money.requests[pid]);
   assert(r&&scheduled(r.intent)&&r.intent.sender===this.key.publicKey,'Only the sender can cancel this scheduled payment.');
   if(r.status==='CANCELLED')return {status:'CANCELLED',pid};
   assert(['RESERVED','SCHEDULED'].includes(r.status),'This payment can no longer be cancelled.');
