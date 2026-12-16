@@ -26,7 +26,7 @@ export async function homePayment({wallet,owner,withView,accounts,session,unlock
    db.prepare('UPDATE usdb_wallet_outbox SET receipt=? WHERE network=? AND owner=? AND reference=? AND receipt IS NULL').run(JSON.stringify(receipt),network,owner,a.reference);
    const retained=JSON.parse(byRef(a.reference).receipt);
    assert(['source','recipient','series','cents','feeCents','reference','height','time'].every(k=>retained[k]===receipt[k]),
-    'USDB payment receipt conflict. Check the node before continuing.');
+    'USDRM payment receipt conflict. Check the node before continuing.');
    return {confirmed:true,receipt};
   }
   assert(byRef(a.reference).receipt===null,'The current view is missing a previously verified receipt. Wait for the node to synchronise.');
@@ -53,12 +53,12 @@ export async function homePayment({wallet,owner,withView,accounts,session,unlock
  if(route==='payment-submit'){
   const row=byRef(hex(q.reference));if(row)return existing(row);
  }
- const outstanding=pending();if(outstanding){const state=await inspect(outstanding);assert(state.confirmed,'Check your pending USDB payment before signing another.');}
+ const outstanding=pending();if(outstanding){const state=await inspect(outstanding);assert(state.confirmed,'Check your pending USDRM payment before signing another.');}
  const selected=await withView(async(get,height)=>{
-  assert(height>=paymentHeight&&paymentApproved(await get(transferDecision,'operator-voting')),'Direct USDB payments open at block '+paymentHeight+'.');
+  assert(height>=paymentHeight&&paymentApproved(await get(transferDecision,'operator-voting')),'Direct USDRM payments open at block '+paymentHeight+'.');
   const rows=await accounts(get);
   const account=rows.find(r=>(route==='payment-review'||r.series===q.series)&&r.availableCents>=integer(q.cents+r.feeCents));
-  assert(account,'Insufficient available USDB in the payment series.');return account;
+  assert(account,'Insufficient available USDRM in the payment series.');return account;
  });
  if(route==='payment-review')return {...selected,reference:randomBytes(32).toString('hex'),source:owner,recipient:q.recipient,cents:q.cents};
  const concurrent=byRef(q.reference);if(concurrent)return existing(concurrent);

@@ -64,7 +64,7 @@ export function openWalletBanks(dir,network){
         const node=exchanges().find(n=>n.id===data.node&&n.enabled);assert(node,'Enable the exchange on your linked server first.');
         if(kind==='offer'||kind==='publish-rate'){
           assert(node.terms?.rateMicro===data.rateMicro,'Review the current purchase rate first.');
-          assert(node.terms.issuers.length===1&&node.terms.issuers[0]===banks[0],'Save current USDB bank terms before publishing.');
+          assert(node.terms.issuers.length===1&&node.terms.issuers[0]===banks[0],'Save current USDRM bank terms before publishing.');
           data.issuers=[banks[0]];
         }
       }
@@ -84,7 +84,7 @@ export function openWalletBanks(dir,network){
         const {rateMicro,batchCents,issuers}=q;
         assert(Number.isSafeInteger(rateMicro)&&rateMicro>0,'Enter a positive DUBYT rate with up to six decimal places.');
         assert(amount(batchCents)>=bankMinimums.redemptionCents,'The batch must meet the bank redemption minimum.');
-        assert(Array.isArray(issuers)&&issuers.length===1&&issuers[0]===banks[0],'USDB requires its designated issuing bank.');
+        assert(Array.isArray(issuers)&&issuers.length===1&&issuers[0]===banks[0],'USDRM requires its designated issuing bank.');
         db.prepare('UPDATE exchanges SET terms=? WHERE network=? AND owner=? AND node=? AND sequence=?')
           .run(JSON.stringify({rateMicro,batchCents,issuers}),network,owner,node.id,node.sequence);
       }
@@ -95,7 +95,7 @@ export function openWalletBanks(dir,network){
       return {asset:'DBUSD',sender:owner,recipient:q.recipient,cents:amount(q.cents),available:0,canBroadcast:false};
     }
     const historicalRead=['receipt','application','invoice-pdf','redemption-pdf'].includes(route);
-    if(!historicalRead)assert.equal(issuer,banks[0],'This operation requires the designated USDB issuing bank.');
+    if(!historicalRead)assert.equal(issuer,banks[0],'This operation requires the designated USDRM issuing bank.');
     const {text,offer}=bankTerms(issuer);
     if(route==='state')return {owner,offer,banks:[banks[0]],boardAvailable:!!ctx.boardAvailable,minimums:bankMinimums,exchanges:exchanges(),history:samples.filter(sample=>sample.issuer===issuer),fee:10,account:profiles.summary(owner),
       documents:db.prepare('SELECT issuer,ref,kind,cents FROM documents WHERE owner=? ORDER BY seq DESC').all(owner)};
@@ -116,7 +116,7 @@ export function openWalletBanks(dir,network){
       const copy={...details,account,status:'Draft saved on this device · Not submitted',consent:redemptionConsent,offerText:text,url:new URL(offer.path,ctx.origin).href};
       return route==='application'?copy:import('./portable-redemption.mjs').then(m=>m.redemptionPdf(copy));
     }
-    assert(['invoice','redeem'].includes(route),'USDB issuance, transfer and payout are unavailable until a bank is connected.');
+    assert(['invoice','redeem'].includes(route),'USDRM issuance, transfer and payout are unavailable until a bank is connected.');
     assert(q.accepted===true&&q.offer===offer.sha256,'Read and accept the issuing bank’s public offer.');
     const cents=amount(q.cents);
     if(existing){
@@ -125,7 +125,7 @@ export function openWalletBanks(dir,network){
       return {ref};
     }
     assert(cents>=(route==='invoice'?bankMinimums.depositCents:bankMinimums.redemptionCents),
-      route==='invoice'?'Minimum deposit is 1,000.00 USD.':'Minimum direct redemption is 500.00 USDB.');
+      route==='invoice'?'Minimum deposit is 1,000.00 USD.':'Minimum direct redemption is 500.00 USDRM.');
     const key=ctx.unlock(q.password);
     assert(key?.publicKey===owner&&key.signer,'Open a wallet with a post-quantum payment key.');
     const publicKey=createPublicKey(key.signer),algorithm=publicKey.asymmetricKeyType;

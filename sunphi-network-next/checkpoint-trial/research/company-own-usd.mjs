@@ -45,7 +45,7 @@ export function companyIssuance(s,a,owner,config,tx,credential){
   hex(a.deposit);const depositKey=pilotHead+'/deposit/'+a.deposit,d=tx.get(depositKey);
   assert(d&&d.used+a.cents<=d.cents&&h.issuedCents+a.cents<=limit,'Insufficient unused declared USD.');
   const designated=tx.get('usdb/issuing-series');
-  assert(!designated||designated.id===pilotSeries,'A different USDB issuing series is active.');
+  assert(!designated||designated.id===pilotSeries,'A different USDRM issuing series is active.');
   const holder=tx.get(pilotHolder)??{series:pilotSeries,owner,availableCents:0,exchangeEligible:false};
   assert(holder.series===pilotSeries&&holder.owner===owner);integer(holder.availableCents);
   const receipt={digest,reference:a.reference,deposit:a.deposit,cents:a.cents,owner,series:pilotSeries,

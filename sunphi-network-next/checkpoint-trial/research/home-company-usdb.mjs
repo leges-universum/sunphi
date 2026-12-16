@@ -10,7 +10,7 @@ import {reservePolicy} from './first-investor-reserve.mjs';
 
 export async function companyWallet({wallet,currentView,route,q,session,unlock}){
  const {config,bounded}=wallet.client,owner=wallet.key.publicKey,db=wallet.db;
- session();assert(bounded&&hash(config)===reservePolicy.configHash&&config.chainId===reservePolicy.network,'Unsupported USDB network.');
+ session();assert(bounded&&hash(config)===reservePolicy.configHash&&config.chainId===reservePolicy.network,'Unsupported USDRM network.');
  const payment=route.startsWith('payment-');
  const companyOnly=route!=='balance'&&!payment;
  if(companyOnly)assert(owner===reservePolicy.company,'Company wallet required.');
@@ -35,7 +35,7 @@ export async function companyWallet({wallet,currentView,route,q,session,unlock})
   const rows=[];
   for(const series of new Set([pilotSeries,...(designation?[hex(designation.id)]:[])])){
    const holder=await get('holder-'+hash([series,owner]),'native-exchange');
-   if(holder)assert(holder.owner===owner&&holder.series===series,'Unexpected USDB balance record.');
+   if(holder)assert(holder.owner===owner&&holder.series===series,'Unexpected USDRM balance record.');
    rows.push({series,availableCents:holder?integer(holder.availableCents):0,
     feeCents:integer(designation?.id===series?(designation.paymentTariff?.feeCents??0):0)});
   }
@@ -56,7 +56,7 @@ export async function companyWallet({wallet,currentView,route,q,session,unlock})
   return details;
  }
  async function document(r){
-  const fields={'Amount':(r.cents/100).toFixed(2)+' USDB','Issued to':r.owner,'Reserve evidence':'Company-signed declaration',
+  const fields={'Amount':(r.cents/100).toFixed(2)+' USDRM','Issued to':r.owner,'Reserve evidence':'Company-signed declaration',
    'Deposit reference':r.deposit,'Instruction reference':r.reference,'Block':String(r.height),'Time (UTC)':new Date(r.time*1000).toISOString().replace(/^(\d{4})-(\d{2})-(\d{2})T(.*)Z$/,'$2/$3/$1 $4')};
   const details=depositDetails(r.deposit);Object.assign(fields,details);
   const block=await rpc(wallet.url,'block',{height:String(r.height)});

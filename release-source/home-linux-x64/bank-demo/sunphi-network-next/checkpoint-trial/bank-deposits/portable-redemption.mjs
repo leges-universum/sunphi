@@ -4,7 +4,7 @@ const {jsPDF}=createRequire(import.meta.url)('./jspdf.cjs');
 export function redemptionPdf(data){
   const doc=new jsPDF({unit:'pt',format:'a4',compress:true});
   doc.addFileToVFS('Plex.ttf',readFileSync(new URL('./IBMPlexMono-Regular.ttf',import.meta.url)).toString('base64'));
-  doc.addFont('Plex.ttf','Plex','normal');doc.setFont('Plex');doc.setProperties({title:'USDB redemption application'});
+  doc.addFont('Plex.ttf','Plex','normal');doc.setFont('Plex');doc.setProperties({title:'USDRM redemption application'});
   let y=44;
   function line(value,size=10,space=8,link=null){
     doc.setFontSize(size);
@@ -15,9 +15,9 @@ export function redemptionPdf(data){
     y+=space;
   }
   function field(name,value){line(name,8,1);line(value);}
-  line('DueByte  /  Bank demo',12);line('USDB redemption application',20);line('Signed copy · Simulated funds');
+  line('DueByte  /  Bank demo',12);line('USDRM redemption application',20);line('Signed copy · Simulated funds');
   field('APPLICATION REFERENCE',data.ref);
-  field('REDEMPTION AND USD PAYOUT',(data.cents/100).toFixed(2)+' USDB / '+(data.cents/100).toFixed(2)+' USD');
+  field('REDEMPTION AND USD PAYOUT',(data.cents/100).toFixed(2)+' USDRM / '+(data.cents/100).toFixed(2)+' USD');
   field('ISSUING BANK',data.issuer);field('SIGNING WALLET',data.wallet);
   const a=data.account;field('ACCOUNT HOLDER',a.holder);field('RECEIVING BANK',a.bank);
   if(a.rail==='US_ACH'){field('US ACH ROUTING NUMBER',a.routing);field('USD ACCOUNT NUMBER',a.number);}
@@ -32,8 +32,8 @@ export function redemptionPdf(data){
 export function issuancePdf(fields){
   const doc=new jsPDF({unit:'pt',format:'a4',compress:true});
   doc.addFileToVFS('Plex.ttf',readFileSync(new URL('./IBMPlexMono-Regular.ttf',import.meta.url)).toString('base64'));
-  doc.addFont('Plex.ttf','Plex','normal');doc.setFont('Plex');doc.setProperties({title:'DueByte | USDB issuance receipt'});
-  doc.setFontSize(22);doc.text('USDB issuance receipt',44,54);
+  doc.addFont('Plex.ttf','Plex','normal');doc.setFont('Plex');doc.setProperties({title:'DueByte | USDRM issuance receipt'});
+  doc.setFontSize(22);doc.text('USDRM issuance receipt',44,54);
   doc.setFontSize(10);doc.text('DueByte  /  Company-declared USD reserve',44,78);
   let y=112;
   for(const [label,value] of Object.entries(fields)){

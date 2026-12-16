@@ -61,7 +61,7 @@ export async function homeFundedSwap({route,q,config,peers,home,owner,unlock,ses
    const limit=units(q.limit,b),numerator=units(q.rate,8)*10n**BigInt(b),denominator=10n**BigInt(8+a);
    const gcd=(x,y)=>y?gcd(y,x%y):x,d=gcd(numerator,denominator);
    const min=denominator/d,max=(limit/(numerator/d))*min;assert(max>=min,'Limit is below one exact fill.');
-   if(to==='USDB')assert(BigInt(view.usdb)>=limit,'Insufficient available USDB.');
+   if(to==='USDB')assert(BigInt(view.usdb)>=limit,'Insufficient available USDRM.');
    return {kind:'offer',node:view.node.id,sequence:view.node.sequence,revision:(view.revisions[pay]??0)+1,pay,
     numerator:String(numerator/d),denominator:String(min),min:String(min),max:String(max),limit:String(limit),
     expires:view.time+86400,inputs:to==='DUBYT'?inputs(view,limit):[]};
@@ -73,7 +73,7 @@ export async function homeFundedSwap({route,q,config,peers,home,owner,unlock,ses
   const input=units(q.amount,a),n=input*BigInt(o.numerator),d=BigInt(o.denominator),out=n/d;
   assert(n%d===0n,'Amount cannot be exchanged exactly at this rate.');
   assert(input>=BigInt(o.min)&&input<=BigInt(o.max)&&out<=BigInt(o.remaining),'Amount exceeds the offer limits.');
-  assert(BigInt(view.usdb)>=(pay==='USDB'?input:0n)+BigInt(view.fee),'Insufficient USDB including the fee.');
+  assert(BigInt(view.usdb)>=(pay==='USDB'?input:0n)+BigInt(view.fee),'Insufficient USDRM including the fee.');
   return {kind:'fill',order:hex(q.order),offer:o.id,source:owner,recipient:q.recipient,input:String(input),output:String(out),
    feeCents:view.fee,inputs:pay==='DUBYT'?inputs(view,input):[]};
  }

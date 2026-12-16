@@ -69,7 +69,7 @@ export async function paymentActivity({wallet,owner,withView,session,q}){
  }
  const search=String(q.search??'').slice(0,160).trim().toLowerCase();
  const where=`FROM usdb_activity_receipts WHERE chain=? AND owner=? AND instr(lower(hash||' '||height||' '||details||' '||
-   printf('%.2f',json_extract(details,'$.cents')/100.0)||' USDB '||
+   printf('%.2f',json_extract(details,'$.cents')/100.0)||' USDRM USDB '||
    CASE WHEN json_extract(details,'$.source')=owner THEN 'Sent' ELSE 'Received' END),?)>0`;
  const count=db.prepare('SELECT count(*) AS n '+where).get(chain,owner,search).n;
  const page=Math.min(Math.max(1,Number.isSafeInteger(q.page)?q.page:1),Math.max(1,Math.ceil(count/pageSize)));
