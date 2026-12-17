@@ -692,30 +692,49 @@ html:root #duebyte-wallet .venue-rate-editor button:not(:disabled):is(:hover,:fo
 #payouts .pay-head,#payouts .pay-footer{display:flex;align-items:center;justify-content:space-between;gap:12px 20px;flex-wrap:wrap}
 #payouts h2,#payouts p,#payouts dl,#payouts dd{margin:0}
 #payouts .pay-badge{font-weight:600;line-height:1.4;font-size:11px;text-transform:uppercase;letter-spacing:1.4px;padding:5px 9px;border:1px solid var(--strong);border-radius:4px}
-#payouts .pay-caption,#payouts #pay-note,#payouts .pay-footer span{color:var(--muted);font-size:13px;line-height:1.6}
+#payouts .pay-caption,#payouts #pay-note,#payouts .pay-footer span{color:var(--muted);font-size:12px;line-height:1.5}
 #payouts .pay-caption{margin:6px 0 18px}
 #payouts .pay-paths,#payouts #pay-terms{display:grid;gap:12px;grid-template-columns:repeat(3,minmax(0,1fr))}
-#duebyte-wallet #payouts button[data-pay]{height:auto;min-width:0;display:flex;gap:12px;align-items:center;white-space:normal;text-align:left;justify-content:flex-start;border:1px solid var(--strong);background:transparent;color:var(--ink);padding:15px 14px;line-height:1.4;font-size:14px;border-radius:6px}
+#duebyte-wallet #payouts button[data-pay]{height:auto;min-width:0;display:flex;gap:12px;align-items:center;white-space:normal;text-align:left;justify-content:flex-start;padding:15px 14px}
 #payouts button[data-pay] small{display:block;margin-top:4px;font-weight:400;font-size:12px}
 #payouts svg{flex:none;width:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
-#duebyte-wallet #payouts button[data-pay]:is(:hover,[aria-pressed=true]){background:var(--ink)!important;color:var(--section)!important;border-color:var(--ink)}
+:root:not([data-theme=graphite]) #duebyte-wallet #payouts button[data-pay]:is(:hover,[aria-pressed=true]){background:var(--ink)!important;color:var(--section)!important;border-color:var(--ink)}
 #payouts button[data-pay][aria-pressed=true] svg{stroke:#ed3044}
+:root:not([data-theme=graphite]) #duebyte-wallet #payouts button[data-pay]{border:1px solid var(--strong);background:transparent;color:var(--ink);line-height:1.4;border-radius:6px}
+:root:not([data-theme=graphite]) #duebyte-wallet #payouts #pay-start{font-weight:600}
+:root:not([data-theme=graphite]) #duebyte-wallet #payouts #pay-start:not(:hover,:active){background:var(--action-primary)}
+:root[data-theme=graphite] #duebyte-wallet #payouts button[data-pay][aria-pressed=true] svg{stroke:currentColor}
 #duebyte-wallet #payouts .pay-paths button[data-pay] small{color:inherit!important;opacity:.87}
-#duebyte-wallet #payouts button[data-pay]:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
-#duebyte-wallet #payouts #pay-start{min-height:44px;padding:10px 18px;font-size:14px}
-#duebyte-wallet #payouts .pay-head h2{font-size:20px;font-weight:600}
+:root:not([data-theme=graphite]) #duebyte-wallet #payouts button[data-pay]:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+#duebyte-wallet #payouts #pay-start{min-height:44px;padding:10px 18px;font-size:12px}
 #duebyte-wallet #payouts button[data-pay] span{min-width:0;overflow-wrap:anywhere}
 #duebyte-wallet #payouts #pay-amount:focus{box-shadow:none!important}
+#payouts #pay-destination[hidden]{display:none!important}
+#payouts #pay-destination{margin-bottom:0}
+#duebyte-wallet #payouts #pay-destination strong{display:block;margin:5px 0 0;width:100%;min-width:0;color:var(--ink);font:inherit}
+#duebyte-wallet #payouts #pay-destination select{width:100%;margin-top:5px;background:var(--section);height:42px;border:1px solid var(--strong);border-radius:5px;padding:0 10px}
+#duebyte-wallet #payouts #pay-destination select:focus-visible{outline:2px solid var(--action-focus);outline-offset:2px}
+#duebyte-wallet #payouts #pay-destination [hidden]{display:none!important}
 #payouts .pay-figures{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin:20px 0 16px}
-#payouts .pay-figures>*{font-size:13px;line-height:1.5;color:var(--muted);margin:0;min-width:0}
-#payouts .pay-input,#payouts output{display:flex;align-items:center;min-height:54px;margin-top:7px;gap:8px;color:var(--ink);font-weight:600;font-size:clamp(18px,3.6cqw,26px)}
+#payouts .pay-figures>*{font-size:12px;font-weight:500;line-height:1.5;margin:0;min-width:0}
+#payouts .pay-input,#payouts output{display:flex;align-items:center;min-height:44px;margin-top:7px;gap:8px;color:var(--ink);font-weight:500;font-size:18px}
 #payouts .pay-input{border:1px solid var(--strong);padding:0 14px;border-radius:5px}
 #payouts .pay-input:focus-within{outline:2px solid var(--ink);outline-offset:2px}
 #duebyte-wallet #payouts #pay-amount{width:100%;min-width:0;padding:0;outline:none;background:transparent;border:none;font:inherit;color:inherit;margin:0}
-#payouts b{font-size:14px}
+#payouts b{font-size:12px;font-weight:550}
+#duebyte-wallet [data-screen="exchange"] :is(input[inputmode="decimal"],#pay-net,#pay-terms dd,#exchange-summary,#exchange-prices td:nth-child(2),.financial-number),
+#duebyte-wallet #payouts :is(#pay-amount,#pay-net,#pay-terms dd){
+ font-family:ui-monospace,Consolas,monospace;font-variant-numeric:tabular-nums lining-nums;letter-spacing:0
+}
+#payouts #pay-terms dd{overflow-wrap:anywhere}
+#duebyte-wallet [data-screen="exchange"] :is(#exchange-hub input[inputmode="decimal"],#payouts #pay-amount,#payouts #pay-net){
+ font-size:18px;font-weight:500;line-height:1.4
+}
+#duebyte-wallet [data-screen="exchange"] #exchange-hub input[inputmode="decimal"]{min-height:40px}
+#duebyte-wallet [data-screen="exchange"] #exchange-hub input[inputmode="decimal"]::placeholder{font:inherit}
 #payouts #pay-terms{padding:16px 0;border-block:1px solid var(--pay-line)}
 #payouts #pay-terms dt{color:var(--muted);font-size:12px}
-#payouts #pay-terms dd{font-size:13px;line-height:1.55;font-weight:600;margin-top:5px}
+#payouts #pay-terms dd{font-size:13px;line-height:1.5;font-weight:500;margin-top:5px}
 #payouts #pay-warning{padding-bottom:14px;color:var(--ink)}
 #payouts #pay-note{margin:14px 0 18px}
 #payouts .pay-footer{justify-content:flex-start}
@@ -770,17 +789,21 @@ html:root #duebyte-wallet .venue-rate-editor button:not(:disabled):is(:hover,:fo
  <p class="pay-caption">Explore sample rates and fees. No real money moves.</p>
  <div class="pay-paths" role="group" aria-label="Choose a simulation">
   <button type="button" data-pay="exchange" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h17l-4-4m5 14H4l4 4"/></svg><span>Convert to USDC<small>USDRM → Stellar USDC</small></span></button>
-  <button type="button" data-pay="card" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/></svg><span>Transfer to card<small>USDRM → PHP</small></span></button>
-  <button type="button" data-pay="cash" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h18L12 3 3 9Zm3 3v6m6-6v6m6-6v6M3 21h18"/></svg><span>Cash pickup<small>Stellar USDC → PHP</small></span></button>
+  <button type="button" data-pay="card" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/></svg><span>Transfer to card<small>USDRM → Card currency</small></span></button>
+  <button type="button" data-pay="cash" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h18L12 3 3 9Zm3 3v6m6-6v6m6-6v6M3 21h18"/></svg><span>Cash pickup<small>Stellar USDC → Local currency</small></span></button>
+ </div>
+ <div class="pay-figures" id="pay-destination" hidden>
+  <div><label for="pay-country">Payout country</label><div id="pay-country-field" hidden><select id="pay-country"></select></div><strong id="pay-country-only"></strong></div>
+  <div><label for="pay-currency">Payout currency</label><div id="pay-currency-field" hidden><select id="pay-currency"></select></div><strong id="pay-currency-only"></strong></div>
  </div>
  <div class="pay-figures">
   <label for="pay-amount">You send<span class="pay-input"><input type="text" inputmode="decimal" id="pay-amount" value="100" maxlength="15" autocomplete="off" aria-describedby="pay-warning pay-terms"><b id="pay-unit">USDRM</b></span></label>
-  <div class="pay-result">You receive<output for="pay-amount" id="pay-net" aria-live="polite"></output></div>
+  <div class="pay-result">You receive<output for="pay-amount pay-country pay-currency" id="pay-net" aria-live="polite"></output></div>
  </div>
  <div id="pay-warning" role="status" hidden></div>
  <dl id="pay-terms"><div><dt>Fee included</dt><dd id="pay-fee"></dd></div><div><dt>Example rate</dt><dd id="pay-rate"></dd></div><div><dt>Network fee (extra)</dt><dd id="pay-gas"></dd></div></dl>
  <p id="pay-note"></p>
- <div class="pay-footer"><button class="primary" type="button" id="pay-start">Open simulator ↗</button><span>Separate test profile · No bank details</span></div>
+ <div class="pay-footer"><button type="button" id="pay-start">Open simulator ↗</button><span>Separate test profile · No bank details</span></div>
 </section>
 
 <section hidden aria-labelledby="reserve-access-title">
@@ -1027,7 +1050,7 @@ html:root #duebyte-wallet .venue-rate-editor button:not(:disabled):is(:hover,:fo
 <div class="actions"><button id="bond-export" hidden>Save request for server signatures</button><button id="bond-sign" class="primary" hidden>Sign bond authorization</button><button id="bond-recover" hidden>Save signed authorization</button><button id="bond-back">Close</button></div></dialog>
 <dialog id="collateral-review-dialog" aria-labelledby="collateral-review-title"><small class="eyebrow">Server collateral</small><h2 id="collateral-review-title">Review your contribution</h2><p id="collateral-review-node" class="address"></p><dl id="collateral-review-values"></dl><p id="collateral-review-expiry" class="hint"></p><p class="hint">Confirming sends this exact request to the server operator. After operator approval, this wallet submits the deposit automatically while unlocked. A deposit is complete only after network confirmation.</p><p id="collateral-error" role="alert"></p><div class="actions"><button id="collateral-confirm" class="primary">Confirm contribution</button><button id="collateral-back">Back</button></div></dialog>
 <dialog id="node-link-dialog" aria-labelledby="node-link-title"><small class="eyebrow">Node connection</small><h2 id="node-link-title">Confirm in two places</h2><p id="node-link-summary" class="address"></p><p class="hint">1. Sign and download this request. 2. Open it with the server approval command and compare the code. 3. Import the server approval here. No private key is shared.</p><p id="node-link-code" class="sunphi-code"></p><p id="node-link-warning" role="status"></p><p id="node-link-error" role="alert"></p><div class="actions"><button id="node-link-confirm" class="primary">Sign &amp; download request</button><button id="node-link-cancel">Back</button></div></dialog>
-</main><footer><span>DueByte · DUBYT · USDRM · 0.3.199</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a><span class="pq-signature-label">
+</main><footer><span>DueByte · DUBYT · USDRM · 0.3.200</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a><span class="pq-signature-label">
   <svg viewBox="0 0 22 27" aria-hidden="true" focusable="false"><path fill="#eb102a" d="M11 0 22 4.4V11c0 8-5 13-11 16C5 24 0 19 0 11V4.4Z"/><path d="m6.1 13.3 3.6 3.4 6.6-6.9" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
   <span>Post-quantum signatures<br>ML-DSA-44</span>
 </span></footer>
@@ -1451,7 +1474,7 @@ function syncRoleTabs(){
     if(!allowed && tab.hasAttribute('aria-current'))selectTab('overview');
   }
 }
-let lastPaymentWallet;function initPaymentPreview(){
+let lastPaymentWallet;function initPaymentPreview(demo=null){
  const choices=[...document.querySelectorAll('[data-pay]')];
  const amount=$('pay-amount'),start=$('pay-start'),warning=$('pay-warning');
  const terms={
@@ -1467,41 +1490,76 @@ let lastPaymentWallet;function initPaymentPreview(){
  return {input:String(input),output:String(output),fee:String(fee),rate:route==='exchange'?'0.995':'56.00'};
 }
 
+ const country=$('pay-country'),currency=$('pay-currency');
+ const names=new Intl.DisplayNames(['en'],{type:'region'});
+ const money=new Intl.DisplayNames(['en'],{type:'currency'});
+ // The wallet only gets the registry route. Extra rows exist solely in the offline UI example.
+ const routes=demo?.routes??Object.fromEntries(['card','cash'].map(k=>[k,[terms[k]]]));
  const notes={
   exchange:'Your test USDC goes to your Stellar account. Cash pickup requires a separate quote and confirmation.',
-  card:'Philippines · Transfer to an eligible card in your own name. Verify the test card before confirming. No conversion to USDC is needed.',
-  cash:'Philippines · MoneyGram pickup example. Use Stellar USDC and allow for the XLM fee. Wait for Ready for pickup before visiting an agent.'
+  card:'Transfer to an eligible card in your own name. Verify the test card before confirming. No conversion to USDC is needed.',
+  cash:'Use Stellar USDC and allow for the XLM fee. Wait for Ready for pickup before visiting an agent.'
  };
  let route='exchange',pending=false,revision=0;
  const fmt=(n,s)=>{const str=String(n).padStart(s+1,'0');return str.slice(0,-s)+'.'+str.slice(-s)};
+ function options(field,values,label,prompt){
+  field.replaceChildren();
+  if(values.length!==1)field.add(new Option(prompt,''));
+  for(const value of values)field.add(new Option(label(value),value));
+  const only=$(field.id+'-only');
+  $(field.id+'-field').hidden=values.length<=1;
+  only.hidden=values.length>1;
+  only.textContent=values.length===1?label(values[0]):'—';
+ }
+ function currencies(){
+  const codes=routes[route].filter(d=>d.country===country.value).map(d=>d.target);
+  options(currency,codes,c=>c+' · '+money.of(c),'Choose a currency');
+ }
+ function destination(){
+  $('pay-destination').hidden=route==='exchange';
+  if(route==='exchange')return;
+  options(country,[...new Set(routes[route].map(d=>d.country))],c=>names.of(c),'Choose a country');
+  currencies();
+ }
+ country.onchange=()=>{currencies();render()};
+ currency.onchange=()=>render();
  function render(){
   const def=terms[route],unit=route==='cash'?'USDC':'USDRM';
+  const row=route==='exchange'?def:routes[route].find(d=>d.country===country.value&&d.target===currency.value);
   const value=amount.value.trim().replace(',','.');
   const [whole,frac='']=value.split('.');
   const valid=/^(0|[1-9]\d{0,2})(\.\d+)?$/.test(value)&&frac.length<=def.scale;
   let q=null;
-  if(valid)try{q=paymentTerms(route,BigInt(whole+frac.padEnd(def.scale,'0')),def)}catch{}
+  if(valid&&row)try{
+   const input=BigInt(whole+frac.padEnd(def.scale,'0'));
+   q=demo&&route!=='exchange'?demo.terms(input,def,row):paymentTerms(route,input,def);
+  }catch{}
+  const target=row?.target;
   $('pay-unit').textContent=unit;
   $('pay-fee').textContent=fmt(def.fee,def.scale)+' '+unit;
-  $('pay-net').textContent=q?fmt(q.output,route==='exchange'?7:2)+' '+def.target:'—';
-  $('pay-rate').textContent=q?'1 '+unit+' = '+q.rate+' '+def.target:'—';
+  $('pay-net').textContent=q?fmt(q.output,route==='exchange'?7:2)+' '+target:'—';
+  $('pay-rate').textContent=q?'1 '+unit+' = '+q.rate+' '+target:'—';
   $('pay-gas').textContent=route==='cash'?'0.0000100 XLM':'None';
-  $('pay-note').textContent=notes[route];
-  warning.hidden=!!q;amount.setAttribute('aria-invalid',String(!q));
-  warning.textContent=q?'':'Enter '+(route==='cash'?'1.0001786':route==='card'?'1.01':'0.51')+' to 500 '+unit+' with up to '+def.scale+' decimal places.';
+  $('pay-note').textContent=row?notes[route]:country.value?'Select a payout currency to see the example rate.':'Select a country to see its payout currencies.';
+  if(!row)$('pay-fee').textContent='—';
+  warning.hidden=!row||!!q;amount.setAttribute('aria-invalid',String(!!row&&!q));
+  warning.textContent=!row||q?'':demo?'Use up to '+def.scale+' decimal places and send at most 500 '+unit+'. The payout after fees must be at least '+(route==='exchange'?'0.0000001':'0.01')+' '+target+'.':'Enter '+(route==='cash'?'1.0001786':route==='card'?'1.01':'0.51')+' to 500 '+unit+' with up to '+def.scale+' decimal places.';
   start.disabled=!q||pending;
-  return q?value:null;
+  return q?{value,row}:null;
  }
  function select(next){
-  route=next;
+  if(route!==next){route=next;destination()}
   for(const b of choices)b.setAttribute('aria-pressed',String(b.dataset.pay===route));
   render();
  }
  for(const b of choices)b.onclick=()=>select(b.dataset.pay);
  amount.oninput=render;
  start.onclick=async()=>{
-  const value=render();
-  if(!value||pending||lastStatus?.locked!==false)return;
+  const quote=render();
+  if(!quote||pending)return;
+  const {value,row}=quote;
+  if(demo){demo.review(route,row);return}
+  if(row!==terms[route]||lastStatus?.locked!==false)return;
   const request=++revision,session=token,selected=route;
   pending=true;start.disabled=true;amount.disabled=true;for(const b of choices)b.disabled=true;
   try{
