@@ -5,15 +5,20 @@ import {randomBytes} from 'node:crypto';
 import assert from 'node:assert/strict';
 import {definitions} from './registry.mjs';
 import {units} from './vault.mjs';
-import {paymentTerms} from './terms.mjs';
+import {paymentTerms,destinationFor} from './terms.mjs';
 
 let instance,ticket;
-export function issueDemo(route,amount,epoch){
+export function issueDemo(route,amount,epoch,country,currency){
  assert(typeof route==='string'&&Object.hasOwn(definitions,route));
  const def=definitions[route];
- paymentTerms(route,units(amount,def.scale),def);
+ const params={route,amount};
+ if(country!==undefined||currency!==undefined){
+  destinationFor(route,country,currency);
+  Object.assign(params,{country,currency});
+ }
+ paymentTerms(route,units(amount,def.scale),country?{...def,country,target:currency}:def);
  const url='/payments-lab/'+randomBytes(32).toString('hex');
- ticket={url,epoch,until:Date.now()+60000,intent:new URLSearchParams({route,amount}).toString()};
+ ticket={url,epoch,until:Date.now()+60000,intent:new URLSearchParams(params).toString()};
  return {url};
 }
 export async function claimLab(path,dir=join(homedir(),'.duebyte-isolated-test-198'),epoch){

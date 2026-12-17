@@ -55,3 +55,43 @@ iframe{width:100%;height:88px;border:1px solid #dbe1e6;border-radius:9px}
 #balance-hint{font-size:12px;margin:6px 0 14px}
 button:focus-visible,summary:focus-visible{outline:3px solid #487799;outline-offset:3px}
 @media(prefers-reduced-motion:no-preference){#review,#screen,#quote,#home{animation:appear .16s ease-out}@keyframes appear{from{opacity:0}to{opacity:1}}}
+
+#receipt{width:min(38rem,94vw);max-width:94vw;max-height:88dvh;padding:0;border:1px solid #cdd6de;border-radius:12px;color:inherit;background:#fff;overflow:auto;font-variant-numeric:tabular-nums}
+#receipt::backdrop{background:rgb(11 23 36 / 55%)}
+body:has(#receipt[open]){overflow:hidden}
+#receipt .sheet{padding:18px 24px 0}
+#receipt .brand,#receipt .total{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+#receipt .brand{padding-bottom:12px;border-bottom:1px solid #dbe1e6;margin-bottom:16px}
+#receipt img{width:148px;height:auto;margin-left:-13px}
+#receipt h2{font-size:21px}
+#receipt .total{background:#edf3f6;padding:14px;border-radius:7px;margin-bottom:10px}
+#receipt .total span{font-size:13px;color:#46596a}
+#receipt .total strong{font-size:23px;color:#172b3b}
+#receipt dl{margin:0 0 14px}
+#receipt dl div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:8px 14px;border-bottom:1px solid #dbe1e6;padding:7px 0}
+#receipt dd{margin:0;text-align:right;font-size:14px}
+#receipt summary{padding:7px 0}
+#receipt .refs div{display:block}
+#receipt .refs dd{text-align:left;font:12px/1.45 monospace;margin-top:4px}
+#receipt .actions{padding:14px 24px;border-top:1px solid #dbe1e6;margin:0;position:sticky;bottom:0;background:white}
+#receipt-close{margin-left:auto}
+#receipt-error{color:#922c27;padding:0 24px}
+@media(max-width:480px){
+ #receipt .sheet{padding:12px 14px 0}
+ #receipt .actions{padding:12px;gap:8px}
+ #receipt .actions button{padding:9px 10px}
+ #receipt .brand img{width:124px}
+ #receipt dd,#receipt dt{font-size:13px}
+}
+@media print{
+ @page{margin:14mm}
+ body:has(#receipt[open]){overflow:visible;background:white}
+ body:has(#receipt[open])>:not(#receipt),#receipt .actions,#receipt summary,#receipt-error{display:none!important}
+ #receipt[open]{position:static;width:100%;max-width:none;max-height:none;height:auto;overflow:visible;border:0;margin:0;padding:0}
+ #receipt::backdrop{background:transparent}
+ #receipt .sheet{padding:0}
+ #receipt .pill{border:1px solid currentColor}
+ #receipt dl div{padding:4px 0;break-inside:avoid}
+ #receipt .refs dd{font-size:10pt}
+ #receipt details::details-content{content-visibility:visible;display:block}
+}

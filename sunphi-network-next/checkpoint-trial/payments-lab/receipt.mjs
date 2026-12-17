@@ -1,0 +1,25 @@
+export const labels={reserved:'Awaiting reconciliation',submitted:'Submitted',funds_received:'Funds received',completed:'Ready for pickup',paid_out:'Cash collected',processing:'Processing',credited:'Credited to card',delivered:'USDC received',refund_pending:'Refund pending',refund_failed:'Refund failed',refunded:'Refunded',returned:'Returned',partial_return:'Partial return',disputed:'Disputed',failed:'Failed',cancelled:'Cancelled',resolved:'Resolved'};
+const titles={card:'Card payout receipt',cash:'Cash pickup receipt',exchange:'Conversion receipt'};
+const names=new Intl.DisplayNames(['en'],{type:'region'});
+export function receiptFor(o){
+ const received=['paid_out','credited','delivered'].includes(o.state);
+ const status=labels[o.state]||'Unknown status';
+ const note=o.state==='completed'?'Cash has not been collected. No usable pickup code exists.':
+  o.state==='reserved'?'Reconciliation is pending. Do not repeat this instruction.':
+  received?'Test funds only. No real money moved.':'The amount shown is from the original quote. No real money moved.';
+ const rows=[
+  ['Source amount',o.debit],
+  ['Service fee included',o.fee],
+  ['Exchange rate','1 '+o.debit.split(' ')[1]+' = '+o.rate+' '+o.currency],
+  ['Network fee (extra)',o.route==='cash'?o.networkFee:'None'],
+  ['Payout country',o.country&&names.of(o.country)],
+  ['Destination card',o.route==='card'?o.to:null],
+  ['Returned so far',o.returned],
+  ['Order reference',o.id.slice(0,12)]
+ ].filter(([,value])=>value);
+ const references=[
+  ['Order ID',o.id],['Transfer ID',o.transfer],['Provider ID',o.providerId],
+  ['Test pickup ID',o.mgiTransactionId],['Stellar destination',o.route!=='card'?o.to:null]
+ ].filter(([,value])=>value);
+ return {title:titles[o.route],caption:received?'Amount received':'Quoted amount',net:o.net,status,note,rows,references};
+}

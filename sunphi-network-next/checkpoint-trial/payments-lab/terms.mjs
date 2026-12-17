@@ -1,7 +1,45 @@
+// Offline examples only. Rates are in minor payout units per whole source unit.
+const destinations=Object.freeze([
+ {country:'PH',target:'PHP',minor:5600},
+ {country:'PH',target:'USD',minor:100},
+ {country:'CA',target:'CAD',minor:135},
+ {country:'CA',target:'USD',minor:100},
+ {country:'DE',target:'EUR',minor:92},
+ {country:'GB',target:'GBP',minor:79}
+].map(Object.freeze));
+export const examples=Object.freeze({card:destinations,cash:destinations});
+export function destinationFor(route,country,currency){
+ if(!Object.hasOwn(examples,route))throw Error('Unsupported payout method');
+ if(country===undefined&&currency===undefined)return examples[route][0];
+ const row=examples[route].find(r=>r.country===country&&r.target===currency);
+ if(!row)throw Error('Unsupported payout destination');
+ return row;
+}
 export function paymentTerms(route,input,def){
  const fee=BigInt(def.fee);
  const amount=input-fee;
- const output=route==='exchange'?amount*99500n:amount*56n*100n/10n**BigInt(def.scale);
+ const minor=route==='exchange'?null:destinationFor(route,def.country,def.target).minor;
+ const output=minor===null?amount*99500n:amount*BigInt(minor)/10n**BigInt(def.scale);
  if(input<=fee||input>BigInt(def.limit)||output<=0n)throw Error('Amount outside test limits');
- return {input:String(input),output:String(output),fee:String(fee),rate:route==='exchange'?'0.995':'56.00'};
+ return {input:String(input),output:String(output),fee:String(fee),rate:minor===null?'0.995':(minor/100).toFixed(2)};
+}
+export function payoutMenus(country,currency,onChange){
+ const names=new Intl.DisplayNames(['en'],{type:'region'});
+ const money=new Intl.DisplayNames(['en'],{type:'currency'});
+ let rows=[];
+ function currencies(value){
+  const options=rows.filter(d=>d.country===country.value);
+  currency.replaceChildren(...options.map(d=>new Option(d.target+' · '+money.of(d.target),d.target)));
+  if(options.length>1)currency.prepend(new Option('Choose a currency',''));
+  currency.value=value??(options.length===1?options[0].target:'');
+ }
+ country.onchange=()=>{currencies();onChange()};
+ currency.onchange=onChange;
+ return (route,row=destinationFor(route))=>{
+  rows=examples[route];
+  const codes=[...new Set(rows.map(d=>d.country))].sort((a,b)=>names.of(a).localeCompare(names.of(b),'en'));
+  country.replaceChildren(...codes.map(c=>new Option(names.of(c),c)));
+  country.value=row.country;
+  currencies(row.target);
+ };
 }

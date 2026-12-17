@@ -42,7 +42,6 @@ function notify(key,event,now){
  const signed=key.sign(Buffer.concat([Buffer.from(now+'.'+host+'.'),raw]));
  return {header:'t='+now+', s='+Buffer.from(signed).toString('base64'),raw};
 }
-function quoteMath(route,input){return paymentTerms(route,input,definitions[route])}
 function account(db,asset){
  const row=db.prepare('SELECT units FROM balance WHERE asset=?').get(asset);
  assert(row);return BigInt(row.units);
@@ -110,22 +109,22 @@ export class Lab{
  requireClearSequence(){
   assert(!this.db.prepare("SELECT id FROM orders WHERE state='reserved' AND json_extract(offer,'$.q.route')='cash'").get(),'Reconcile the previous Stellar transfer first');
  }
- async quote(route,value,enrollment=null){
+ async quote(route,value,enrollment=null,country,currency){
   assert(Object.hasOwn(definitions,route));
   assert(this.profile!=='business','Business payouts are unavailable in this simulation');
   const amount=units(value,definitions[route].scale);
-  const {id:admission,body:r}=this.registry.require(route,amount);
+  const {id:admission,body:r}=this.registry.payout(route,amount,country,currency);
   if(route==='cash')this.requireClearSequence();
   assert(account(this.db,r.source)>=amount,'Insufficient test funds');
   let card=null;
   if(route==='card'){
-   const check=await this.card.check(enrollment);
+   const check=await this.card.check(enrollment,r.country,r.target);
    assert(check.status==='verified','Select an eligible test card');
    card={enrollment,methodRef:check.methodRef,last4:check.last4};
   }
   const q={type:'DUEBYTE_OFFLINE_ORDER_V2',route,admission,operator:r.operator,owner:this.keys.customer.publicKey,
    source:r.source,target:r.target,environment:'simulation',origin:r.origin,method:r.method,country:r.country,
-   nonce:id(),expires:this.now()+300,...quoteMath(route,amount),card,
+   nonce:id(),expires:this.now()+300,...paymentTerms(route,amount,r),card,
    stellar:route==='card'?null:stellarScope(this.keys.stellar.publicKey()),
    to:route==='card'?hash(card):route==='cash'?this.keys.provider.publicKey():this.keys.stellar.publicKey(),
    memo:route==='cash'?randomBytes(8).readBigUInt64BE().toString():null,
@@ -143,16 +142,16 @@ export class Lab{
  }
  async eligible(q){
   if(q.route!=='card')return;
-  const check=await this.card.check(q.card.enrollment);
+  const check=await this.card.check(q.card.enrollment,q.country,q.target);
   assert(check.status==='verified'&&check.methodRef===q.card.methodRef&&check.last4===q.card.last4,'Card no longer eligible');
  }
  validate(q){
   assert(this.profile!=='business','Business payouts are unavailable in this simulation');
-  const {id:admission,body:r}=this.registry.require(q.route,BigInt(q.input));
+  const {id:admission,body:r}=this.registry.payout(q.route,BigInt(q.input),...(q.route==='exchange'?[]:[q.country,q.target]));
   assert(q.operator===r.operator&&q.admission===admission&&q.owner===this.keys.customer.publicKey,'Admission changed');
   assert(Number.isSafeInteger(q.expires)&&q.expires>this.now()&&q.expires<=this.now()+300,'Quote expired');
   for(const k of ['source','target','method','country','environment','origin'])assert(q[k]===r[k],'Wrong route');
-  for(const [k,v] of Object.entries(quoteMath(q.route,BigInt(q.input))))assert(q[k]===v,'Quote changed');
+  for(const [k,v] of Object.entries(paymentTerms(q.route,BigInt(q.input),r)))assert(q[k]===v,'Quote changed');
   assert.equal(q.networkFee,q.route==='cash'?'100':'0');
   assert.deepEqual(q.stellar,r.asset);
   assert.equal(q.to,q.route==='card'?hash(q.card):q.route==='cash'?this.keys.provider.publicKey():this.keys.stellar.publicKey());

@@ -21,7 +21,9 @@
 <p class="step" id="phase">01 / Details</p><h2 id="task-title">New instruction</h2>
 <div id="screen" hidden><p>Isolated test screen. Return within one minute to continue.</p><div id="frame"></div><button id="back">Cancel</button></div>
 <form id="quote">
-<label>Route<select id="route"><option value="cash">Cash pickup · Philippines</option><option value="card">Payout to my card · Philippines</option><option value="exchange">Convert USDRM to Stellar USDC</option></select></label>
+<label>Route<select id="route"><option value="cash">Cash pickup</option><option value="card">Payout to my card</option><option value="exchange">Convert USDRM to Stellar USDC</option></select></label>
+<div id="destination"><label>Payout country<select required id="country"></select></label>
+<label>Payout currency<select required id="currency"></select></label></div>
 <p id="guide"></p>
 <div hidden id="cards"><label>Test card response<select id="mode"><option value="eligible">Eligible for credits</option><option value="wrong-holder">Different holder</option><option value="purchases-only">Purchases only</option><option value="declined">Declined</option><option value="expired">Expired</option><option value="offline">Processor unavailable</option></select></label>
 <button type="button" id="enroll">Verify test card</button><p id="check" role="status"></p></div>
@@ -39,4 +41,18 @@
 </section></div>
 <details><summary>Simulator administration</summary><p>Pausing a route blocks new commitments. Submitted orders can still settle or return. Renewing test admission pauses all routes until they are enabled again.</p>
 <label>Test customer<select id="profile"><option value="personal">Personal account</option><option value="business">Company account · unavailable</option></select></label><div class="actions" id="routes"></div><button id="renew">Renew test admission</button></details>
-</div></main></body></html>
+</div></main>
+<dialog id="receipt" aria-labelledby="receipt-title" aria-describedby="receipt-note">
+ <div class="sheet">
+  <div class="brand"><img src="/letterhead.png" alt="DueByte"><span class="pill">SIMULATION</span></div>
+  <h2 id="receipt-title"></h2>
+  <div class="total"><div><span id="receipt-caption"></span><strong id="receipt-net"></strong></div><b id="receipt-status"></b></div>
+  <p id="receipt-note"></p>
+  <dl id="receipt-lines"></dl>
+  <details id="receipt-references"><summary>Test references</summary><dl class="refs" id="receipt-ids"></dl></details>
+ </div>
+ <p id="receipt-error" role="alert" hidden></p>
+ <div class="actions"><button type="button" id="receipt-save" class="primary">Save PDF</button>
+ <button type="button" id="receipt-print">Print</button><button type="button" id="receipt-close" autofocus>Close</button></div>
+</dialog>
+</body></html>

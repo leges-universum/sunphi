@@ -1,3 +1,4 @@
+import {examples,destinationFor} from './terms.mjs';
 import assert from 'node:assert/strict';
 import {FinancialOperatorRegister,decisionType,signDecision,atomic} from '../research/financial-operator-register.mjs';
 import * as crypto from '../crypto.mjs';
@@ -18,8 +19,29 @@ export class Registry{
   this.base=new FinancialOperatorRegister(db,this.policy);
   db.exec('CREATE TABLE IF NOT EXISTS capabilities(id TEXT PRIMARY KEY, route TEXT, body TEXT, signature TEXT)');
   if(!this.base.latest(this.operator)){
-   this.v1('operator',true);this.v1('USDB/PHP',true);
+   this.v1('operator',true);this.cardDirections();
    for(const route of Object.keys(definitions))this.toggle(route,true);
+  }else{
+   // Extend only active, unchanged 0.3.200 test permissions. Never unpause or renew a route here.
+   const parent=this.base.latest(this.operator);
+   if(parent.action==='connect'&&parent.validUntil>this.now()){
+    for(const route of Object.keys(examples)){
+     const prior=this.latest(route)?.body;
+     if(!prior||prior.destinations||prior.operatorAdmission!==parent.id)continue;
+     if(route==='card'&&!this.base.active(this.operator,'USDB/PHP',this.now()))continue;
+     const {previous,...old}=prior;
+     const {destinations,...legacy}=this.scope(route,prior.enable);
+     if(hash(old)!==hash(legacy))continue;
+     if(route==='card')this.cardDirections(true);
+     this.toggle(route,prior.enable);
+    }
+   }
+  }
+ }
+ cardDirections(missingOnly=false){
+  for(const target of new Set(examples.card.map(row=>row.target))){
+   const dir='USDB/'+target;
+   if(!missingOnly||!this.base.latest(this.operator,dir))this.v1(dir,true);
   }
  }
  v1(direction,enable){
@@ -48,6 +70,7 @@ export class Registry{
   const direction=route==='card'?this.base.active(this.operator,'USDB/PHP',this.now()):null;
   if(route==='card')assert(direction&&this.base.latest(this.operator,'USDB/PHP').serviceOrigin===definitions.card.origin);
   return {type:'DUEBYTE_TEST_CAPABILITY_V2',route,enable,...definitions[route],...this.policy,
+   ...(route==='exchange'?{}:{destinations:examples[route]}),
    environment:'simulation',operator:this.operator,operatorAdmission:operator.id,validUntil:operator.validUntil,
    fiatDirection:direction?.directionAdmission??null,asset:route==='card'?null:stellarScope(this.keys.stellar.publicKey())};
  }
@@ -65,6 +88,22 @@ export class Registry{
    return id;
   });
  }
+ payout(route,amount,country,currency){
+  const row=this.require(route,amount);
+  if(route==='exchange'){
+   assert(country===undefined&&currency===undefined);
+   return row;
+  }
+  const selected=destinationFor(route,country,currency);
+  const body={...row.body,country:selected.country,target:selected.target};
+  if(route==='card'){
+   const dir='USDB/'+selected.target;
+   const revision=this.base.active(this.operator,dir,this.now());
+   assert(revision&&this.base.latest(this.operator,dir).serviceOrigin===body.origin,'Refresh admission');
+   body.fiatDirection=revision.directionAdmission;
+  }
+  return {id:hash([row.id,body.country,body.target,body.fiatDirection]),body};
+ }
  require(route,amount=undefined){
   const row=this.latest(route);
   assert(row?.body.enable,'Route paused');
@@ -80,21 +119,21 @@ export function simulatedCards(reg){
  db.exec('CREATE TABLE IF NOT EXISTS enrollments(id TEXT PRIMARY KEY,context TEXT,mode TEXT)');
  const wallet={key:keys.customer};
  db.exec('CREATE TABLE IF NOT EXISTS card_windows(id TEXT PRIMARY KEY,expires INTEGER NOT NULL)');
- async function call(start,enrollment){
-  const current=reg.require('card'),origin=current.body.origin,direction='USDB/PHP';
+ async function call(start,enrollment,country,currency){
+  const current=reg.payout('card',undefined,country,currency),origin=current.body.origin,direction='USDB/'+current.body.target;
   const item={operator,direction,directionAdmission:current.body.fiatDirection,serviceOrigin:origin};
   const post=createCardVerification({operator,origin,...policy,crypto,now:reg.now,sign:keys.operator.sign,
-   admitted:async(op,dir,rev)=>op===operator&&dir===direction&&reg.require('card').body.fiatDirection===rev,
+   admitted:async(op,dir,rev)=>op===operator&&dir===direction&&reg.payout('card',undefined,country,currency).body.fiatDirection===rev,
    processor:{
     async start(context,grant){
      const id=hash([context,grant]);
-     db.prepare("INSERT OR IGNORE INTO enrollments VALUES(?,?,'pending')").run(id,hash(context));
+     db.prepare("INSERT OR IGNORE INTO enrollments VALUES(?,?,'pending')").run(id,hash([context,current.body.country]));
      db.prepare('INSERT OR IGNORE INTO card_windows VALUES(?,?)').run(id,reg.now()+600);
      return {enrollment:id,url:origin+'/enroll/'+id};
     },
     async lookup(id,context){
      const row=db.prepare('SELECT * FROM enrollments WHERE id=?').get(id);
-     assert(row?.context===hash(context),'Invalid card owner or direction');
+     assert(row?.context===hash([context,current.body.country]),'Invalid card owner or direction');
      const until=db.prepare('SELECT expires FROM card_windows WHERE id=?').get(id)?.expires;
      if(!until||until<=reg.now())row.mode='expired';
      if(row.mode==='offline')throw Error('Test processor unavailable');
@@ -107,7 +146,7 @@ export function simulatedCards(reg){
   if(start)assert.equal(takeCardEnrollmentURL(wallet,result.launch.split('/').pop()),origin+'/enroll/'+result.enrollment);
   return result;
  }
- return {start:()=>call(true,null),check:id=>call(false,id),set(id,mode){
+ return {start:(country,currency)=>call(true,null,country,currency),check:(id,country,currency)=>call(false,id,country,currency),set(id,mode){
   assert(['eligible','wrong-holder','purchases-only','offline','revoked','declined','expired'].includes(mode));
   assert.equal(db.prepare('UPDATE enrollments SET mode=? WHERE id=?').run(mode,id).changes,1);
  }};
