@@ -209,7 +209,19 @@ const server=createServer(async(req,res)=>{let beforeSend=req.url==='/send';try{
    res.setHeader('Content-Type','text/plain; charset=utf-8');res.end(bankTerms(banks[Number(offerRoute[1])-1]).text);return;
  }
  if(req.method==='GET'&&req.url==='/activity-plots.js'){res.setHeader('Content-Type','text/javascript');res.end(readFileSync(join(import.meta.dirname,'activity-plots.js')));return;}
- if(req.method==='GET'&&req.url==='/'){res.setHeader('Content-Type','text/html; charset=utf-8');res.end(readFileSync(join(import.meta.dirname,'wallet.html'),'utf8'));return;}
+ if(process.env.DUEBYTE_PAYMENT_LAB==='1'&&req.method==='GET'&&/^\/payments-lab\/[a-f0-9]{64}$/.test(req.url)){
+  const {claimLab}=await import('./payments-lab/entry.mjs');
+  const next=await claimLab(req.url);
+  res.setHeader('Referrer-Policy','no-referrer');
+  if(!next){res.writeHead(410);res.end('Test link expired. Reopen the wallet to try again.');return;}
+  res.writeHead(303,{Location:next});res.end();return;
+ }
+ if(req.method==='GET'&&req.url==='/'){if(process.env.DUEBYTE_PAYMENT_LAB==='1'){
+  const {openLab}=await import('./payments-lab/entry.mjs');
+  const html=readFileSync(join(import.meta.dirname,'wallet.html'),'utf8');
+  res.setHeader('Content-Type','text/html; charset=utf-8');
+  res.end(await openLab(html));return;
+ }res.setHeader('Content-Type','text/html; charset=utf-8');res.end(readFileSync(join(import.meta.dirname,'wallet.html'),'utf8'));return;}
  if(req.method==='GET'&&req.url.startsWith('/brand/')){const name=req.url.slice(7);assert(['sunphi-windows.png','sunphi-mark.svg','sunphi-mark-light.svg','duebyte-window.css','duebyte-app.png','duebyte-brand.css','duebyte-coin.css','duebyte-coin-v1.png','duebyte-coin-v2.png','duebyte-coin-back-v1.png','duebyte-coin-relief-front.svg','duebyte-coin-relief-back.svg','duebyte-coin-light-front.png','duebyte-coin-light-back.png','duebyte-light-v1.png','duebyte-dark-v1.png','duebyte-wordmark-dark-20261103.png','duebyte-wordmark-light-20261103.png','inter.woff2'].includes(name));res.setHeader('Content-Type',name.endsWith('.css')?'text/css':name.endsWith('.png')?'image/png':name.endsWith('.svg')?'image/svg+xml':'font/woff2');res.end(readFileSync(join(import.meta.dirname,'../desktop/brand',name)));return;}
  const token=req.headers['x-duebyte-token'];assert(typeof token==='string'&&/^[a-f0-9]{64}$/.test(token),'local session');if(req.headers.origin)assert.equal(req.headers.origin,`http://127.0.0.1:${port}`,'origin');
  assert(!req.headers['sec-fetch-site']||['same-origin','none'].includes(req.headers['sec-fetch-site']),'cross-site request');

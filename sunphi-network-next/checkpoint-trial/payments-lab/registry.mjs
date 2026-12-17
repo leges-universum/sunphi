@@ -1,0 +1,110 @@
+import assert from 'node:assert/strict';
+import {FinancialOperatorRegister,decisionType,signDecision,atomic} from '../research/financial-operator-register.mjs';
+import * as crypto from '../crypto.mjs';
+import {stellarScope,issuer} from './vault.mjs';
+import {cardService,takeCardEnrollmentURL} from '../research/payout-card.mjs';
+import {createCardVerification} from './card-verification.mjs';
+const {hash,verify}=crypto;
+export const definitions=Object.freeze({
+ card:{source:'USDB',target:'PHP',method:'card-token',country:'PH',origin:'https://card.duebyte.invalid',scale:2,fee:100,limit:50000},
+ cash:{source:'USDC',target:'PHP',method:'cash-pickup',country:'PH',origin:'https://cash.duebyte.invalid',scale:7,fee:10000000,limit:5000000000},
+ exchange:{source:'USDB',target:'USDC',method:'stellar-credit',country:'PH',origin:'https://exchange.duebyte.invalid',scale:2,fee:50,limit:50000}
+});
+export class Registry{
+ constructor(db,keys,now){
+  this.db=db;this.keys=keys;this.now=now;
+  this.policy={company:keys.company.publicKey,network:'duebyte-offline-test-v2',configHash:hash(['test',keys.company.publicKey,issuer])};
+  this.operator=keys.operator.publicKey;
+  this.base=new FinancialOperatorRegister(db,this.policy);
+  db.exec('CREATE TABLE IF NOT EXISTS capabilities(id TEXT PRIMARY KEY, route TEXT, body TEXT, signature TEXT)');
+  if(!this.base.latest(this.operator)){
+   this.v1('operator',true);this.v1('USDB/PHP',true);
+   for(const route of Object.keys(definitions))this.toggle(route,true);
+  }
+ }
+ v1(direction,enable){
+  const operator=this.operator;
+  const d={type:decisionType,...this.policy,sender:this.policy.company,operator,direction,
+   action:enable?'connect':'disconnect',previous:this.base.latest(operator,direction)?.id??null,
+   operatorAdmission:direction==='operator'?null:this.base.latest(operator).id,
+   licenceDigest:enable?hash('synthetic licence only'):null,testDigest:enable?hash('synthetic QA only'):null,
+   reasonDigest:enable?null:hash('paused in lab'),serviceOrigin:enable&&direction!=='operator'?definitions.card.origin:null,
+   validUntil:enable?this.now()+86400:0};
+  delete d.company;
+  if(enable&&direction!=='operator')d.validUntil=this.base.latest(operator).validUntil;
+  return this.base.apply(d,signDecision(d,this.policy,this.keys.company),this.now());
+ }
+ latest(route){
+  const row=this.db.prepare('SELECT * FROM capabilities WHERE route=? ORDER BY rowid DESC LIMIT 1').get(route);
+  if(!row)return null;
+  const body=JSON.parse(row.body);
+  assert(body.route===route&&hash(body)===row.id&&verify(body,row.signature,this.policy.company),'Invalid capability signature');
+  return {id:row.id,body};
+ }
+ scope(route,enable){
+  assert(Object.hasOwn(definitions,route),'Unsupported payment method');
+  const operator=this.base.latest(this.operator);
+  assert(operator?.action==='connect'&&operator.validUntil>this.now(),'Operator is suspended or expired');
+  const direction=route==='card'?this.base.active(this.operator,'USDB/PHP',this.now()):null;
+  if(route==='card')assert(direction&&this.base.latest(this.operator,'USDB/PHP').serviceOrigin===definitions.card.origin);
+  return {type:'DUEBYTE_TEST_CAPABILITY_V2',route,enable,...definitions[route],...this.policy,
+   environment:'simulation',operator:this.operator,operatorAdmission:operator.id,validUntil:operator.validUntil,
+   fiatDirection:direction?.directionAdmission??null,asset:route==='card'?null:stellarScope(this.keys.stellar.publicKey())};
+ }
+ toggle(route,enable){
+  const d={...this.scope(route,enable),previous:this.latest(route)?.id??null};
+  return this.apply(d,this.keys.company.sign(d));
+ }
+ apply(d,signature){
+  return atomic(this.db,()=>{
+   assert(typeof d.enable==='boolean'&&verify(d,signature,this.policy.company),'Management signature required');
+   const id=hash(d),prior=this.latest(d.route)?.id??null;
+   if(prior===id)return id;
+   assert.deepEqual(d,{...this.scope(d.route,d.enable),previous:prior},'Stale or unsupported route');
+   this.db.prepare('INSERT INTO capabilities VALUES(?,?,?,?)').run(id,d.route,JSON.stringify(d),signature);
+   return id;
+  });
+ }
+ require(route,amount=undefined){
+  const row=this.latest(route);
+  assert(row?.body.enable,'Route paused');
+  const {previous,...scope}=row.body;
+  assert.deepEqual(scope,this.scope(route,true),'Refresh admission');
+  if(amount!==undefined)assert(amount>BigInt(scope.fee)&&amount<=BigInt(scope.limit),'Amount outside test limits');
+  return row;
+ }
+}
+// Wire the shipped Home card client to the reference operator contract. No PAN fields.
+export function simulatedCards(reg){
+ const {keys,operator,policy,db}=reg;
+ db.exec('CREATE TABLE IF NOT EXISTS enrollments(id TEXT PRIMARY KEY,context TEXT,mode TEXT)');
+ const wallet={key:keys.customer};
+ async function call(start,enrollment){
+  const current=reg.require('card'),origin=current.body.origin,direction='USDB/PHP';
+  const item={operator,direction,directionAdmission:current.body.fiatDirection,serviceOrigin:origin};
+  const post=createCardVerification({operator,origin,...policy,crypto,now:reg.now,sign:keys.operator.sign,
+   admitted:async(op,dir,rev)=>op===operator&&dir===direction&&reg.require('card').body.fiatDirection===rev,
+   processor:{
+    async start(context,grant){
+     const id=hash([context,grant]);
+     db.prepare("INSERT OR IGNORE INTO enrollments VALUES(?,?,'pending')").run(id,hash(context));
+     return {enrollment:id,url:origin+'/enroll/'+id};
+    },
+    async lookup(id,context){
+     const row=db.prepare('SELECT * FROM enrollments WHERE id=?').get(id);
+     assert(row?.context===hash(context),'Invalid card owner or direction');
+     if(row.mode==='offline')throw Error('Test processor unavailable');
+     return {...context,enrollment:id,checkedAt:reg.now(),status:['eligible','wrong-holder','purchases-only'].includes(row.mode)?'completed':row.mode,
+      last4:'4242',accountVerified:true,holderMatched:row.mode!=='wrong-holder',creditEligible:row.mode!=='purchases-only',methodRef:hash(['test-method',id])};
+    }
+   }});
+  const result=await cardService({wallet,item,policy,route:start?'card-start':'card-status',q:{enrollment,password:true},
+   post:(_origin,path,data)=>{assert.equal(_origin,origin);return post(path,data)},sign:keys.customer.sign,session:()=>{}});
+  if(start)assert.equal(takeCardEnrollmentURL(wallet,result.launch.split('/').pop()),origin+'/enroll/'+result.enrollment);
+  return result;
+ }
+ return {start:()=>call(true,null),check:id=>call(false,id),set(id,mode){
+  assert(['eligible','wrong-holder','purchases-only','offline','revoked','declined','expired'].includes(mode));
+  assert.equal(db.prepare('UPDATE enrollments SET mode=? WHERE id=?').run(mode,id).changes,1);
+ }};
+}
