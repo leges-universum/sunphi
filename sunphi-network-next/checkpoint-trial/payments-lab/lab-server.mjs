@@ -57,7 +57,11 @@ export function startLab(directory,{interval=5000,idle=600000}={}){
   if(a.op==='backup')return JSON.parse(readFileSync(path,'utf8'));
   let review,ticket;
   if(['quote','enroll','route','renew','cancel'].includes(a.op)){clearScreen();offer=null}
-  if(a.op==='enroll'){
+  if(a.op==='profile'){
+   assert(['personal','business'].includes(a.profile));
+   clearScreen();offer=null;enrollment=null;card=null;current.profile=a.profile;
+  }else if(a.op==='enroll'){
+   assert(current.profile!=='business','Business payouts are unavailable in this simulation');
    offer=null;card=null;
    enrollment=(await current.card.start()).enrollment;
    current.card.set(enrollment,a.mode);
@@ -104,9 +108,11 @@ export function startLab(directory,{interval=5000,idle=600000}={}){
   const snapshot=current.summary(40);
   const orders=snapshot.orders.map(o=>{
    const {q}=current.order(o.id);
-   return {...o,...display(q),providerId:q.providerId,mgiTransactionId:q.mgiTransactionId};
+   return {...o,...display(q),to:q.card?'Test card •••• '+q.card.last4:q.to,
+    returned:o.state==='partial_return'?decimal(BigInt(q.input)/2n,2)+' USDRM':null,providerId:q.providerId,mgiTransactionId:q.mgiTransactionId};
   });
-  return {...snapshot,orders,issuer,review,card,errors,ticket};
+  if(current.profile==='business')snapshot.routes=[];
+  return {...snapshot,profile:current.profile||'personal',orders,issuer,review,card,errors,ticket};
  }
  let expectedUntil=0;
  function reviewOf(q){
@@ -137,7 +143,7 @@ export function startLab(directory,{interval=5000,idle=600000}={}){
    res.end(JSON.stringify(await serial(()=>action(key,data))));
   }catch(e){
    res.statusCode=400;
-   const safe=['Insufficient test funds','Amount outside test limits','Enter a decimal amount','Too many decimal places',
+   const safe=['Business payouts are unavailable in this simulation','Card no longer eligible','Insufficient test funds','Amount outside test limits','Enter a decimal amount','Too many decimal places',
     'Select an eligible test card','Test processor unavailable','Incorrect test password or damaged backup',
     'Test journal missing','Mismatched test journal pair','Quote expired','Test processor unavailable',
     'Review the signed quote again','Route paused','Refresh admission','Reconcile the previous Stellar transfer first'];

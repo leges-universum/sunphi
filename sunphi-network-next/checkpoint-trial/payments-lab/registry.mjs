@@ -79,6 +79,7 @@ export function simulatedCards(reg){
  const {keys,operator,policy,db}=reg;
  db.exec('CREATE TABLE IF NOT EXISTS enrollments(id TEXT PRIMARY KEY,context TEXT,mode TEXT)');
  const wallet={key:keys.customer};
+ db.exec('CREATE TABLE IF NOT EXISTS card_windows(id TEXT PRIMARY KEY,expires INTEGER NOT NULL)');
  async function call(start,enrollment){
   const current=reg.require('card'),origin=current.body.origin,direction='USDB/PHP';
   const item={operator,direction,directionAdmission:current.body.fiatDirection,serviceOrigin:origin};
@@ -88,11 +89,14 @@ export function simulatedCards(reg){
     async start(context,grant){
      const id=hash([context,grant]);
      db.prepare("INSERT OR IGNORE INTO enrollments VALUES(?,?,'pending')").run(id,hash(context));
+     db.prepare('INSERT OR IGNORE INTO card_windows VALUES(?,?)').run(id,reg.now()+600);
      return {enrollment:id,url:origin+'/enroll/'+id};
     },
     async lookup(id,context){
      const row=db.prepare('SELECT * FROM enrollments WHERE id=?').get(id);
      assert(row?.context===hash(context),'Invalid card owner or direction');
+     const until=db.prepare('SELECT expires FROM card_windows WHERE id=?').get(id)?.expires;
+     if(!until||until<=reg.now())row.mode='expired';
      if(row.mode==='offline')throw Error('Test processor unavailable');
      return {...context,enrollment:id,checkedAt:reg.now(),status:['eligible','wrong-holder','purchases-only'].includes(row.mode)?'completed':row.mode,
       last4:'4242',accountVerified:true,holderMatched:row.mode!=='wrong-holder',creditEligible:row.mode!=='purchases-only',methodRef:hash(['test-method',id])};

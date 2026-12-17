@@ -1,3 +1,5 @@
+import {paymentTerms} from './terms.mjs';
+import {cashState,wireEvent} from './cash-status.mjs';
 import assert from 'node:assert/strict';
 import {randomBytes} from 'node:crypto';
 import {existsSync} from 'node:fs';
@@ -25,7 +27,7 @@ const allowed={
  funds_received:['refund_pending','failed'],completed:['refund_pending'],
  failed:['refund_pending','refunded'],quote_expired:['refund_pending','refunded'],
  refund_pending:['refund_failed','refunded'],refund_failed:['refund_pending','refunded'],
- credited:['returned','disputed'],disputed:['returned','resolved'],resolved:['returned']
+ credited:['partial_return','returned','disputed'],partial_return:['returned'],disputed:['returned','resolved'],resolved:['returned']
 };
 export function readNotification(header,raw,publicKey,now){
  assert(Buffer.isBuffer(raw)&&raw.length<=16384&&typeof header==='string');
@@ -40,14 +42,7 @@ function notify(key,event,now){
  const signed=key.sign(Buffer.concat([Buffer.from(now+'.'+host+'.'),raw]));
  return {header:'t='+now+', s='+Buffer.from(signed).toString('base64'),raw};
 }
-function quoteMath(route,input){
- const def=definitions[route],fee=BigInt(def.fee);
- const amount=input-fee;
- // Illustrations only. USDRM -> USDC uses 0.995, not parity.
- const output=route==='exchange'?amount*99500n:amount*56n*100n/10n**BigInt(def.scale);
- assert(output>0n);
- return {input:String(input),output:String(output),fee:String(fee),rate:route==='exchange'?'0.995':'56.00'};
-}
+function quoteMath(route,input){return paymentTerms(route,input,definitions[route])}
 function account(db,asset){
  const row=db.prepare('SELECT units FROM balance WHERE asset=?').get(asset);
  assert(row);return BigInt(row.units);
@@ -112,10 +107,16 @@ export class Lab{
   return {sequence:account(this.db,'seq').toString(),xlm:account(this.db,'XLM'),reserve:15000000n,trustline:true,
    balances:[{...stellarScope(this.keys.stellar.publicKey()),units:String(account(this.db,'USDC'))}]};
  }
+ requireClearSequence(){
+  assert(!this.db.prepare("SELECT id FROM orders WHERE state='reserved' AND json_extract(offer,'$.q.route')='cash'").get(),'Reconcile the previous Stellar transfer first');
+ }
  async quote(route,value,enrollment=null){
   assert(Object.hasOwn(definitions,route));
+  assert(this.profile!=='business','Business payouts are unavailable in this simulation');
   const amount=units(value,definitions[route].scale);
   const {id:admission,body:r}=this.registry.require(route,amount);
+  if(route==='cash')this.requireClearSequence();
+  assert(account(this.db,r.source)>=amount,'Insufficient test funds');
   let card=null;
   if(route==='card'){
    const check=await this.card.check(enrollment);
@@ -146,6 +147,7 @@ export class Lab{
   assert(check.status==='verified'&&check.methodRef===q.card.methodRef&&check.last4===q.card.last4,'Card no longer eligible');
  }
  validate(q){
+  assert(this.profile!=='business','Business payouts are unavailable in this simulation');
   const {id:admission,body:r}=this.registry.require(q.route,BigInt(q.input));
   assert(q.operator===r.operator&&q.admission===admission&&q.owner===this.keys.customer.publicKey,'Admission changed');
   assert(Number.isSafeInteger(q.expires)&&q.expires>this.now()&&q.expires<=this.now()+300,'Quote expired');
@@ -167,7 +169,7 @@ export class Lab{
    const consent=this.keys.customer.sign({type:'DUEBYTE_TEST_ACCEPT_V2',orderId});
    let proof;
    if(q.route==='cash'){
-    assert(!this.db.prepare("SELECT id FROM orders WHERE state='reserved' AND json_extract(offer,'$.q.route')='cash'").get(),'Reconcile the previous Stellar transfer first');
+    this.requireClearSequence();
     const event=request===undefined?{origin:q.origin,data:signRequest(q,orderId)}:request;
     proof=signReviewedCash(this.keys.stellar,q,event,this.position(),this.now());
    }else{
@@ -256,7 +258,7 @@ export class Lab{
   const event={...this.binding(o),state,version};
   const body=str(event),sig=Buffer.from(this.keys.provider.sign(Buffer.from(body))).toString('base64');
   p.prepare('INSERT INTO events VALUES(?,?,?,?)').run(orderId,version,body,sig);
-  return {event,sig,...notify(this.keys.provider,event,this.now())};
+  return {event,sig,...notify(this.keys.provider,wireEvent(o.q.route,event),this.now())};
  }
  simulate(orderId,state,offline=false){
   const o=this.order(orderId);
@@ -275,7 +277,16 @@ export class Lab{
   assert(typeof to==='string'&&((index>=0&&path[index+1]===to)||exception),'Unexpected status transition');
  }
  receive({header,raw,sig}){
-  const event=readNotification(header,raw,this.keys.provider.publicKey(),this.now());
+  const msg=readNotification(header,raw,this.keys.provider.publicKey(),this.now());
+  let event=msg;
+  if(msg.source){
+   const {source,status,direction,...rest}=msg;
+   assert(this.order(rest.orderId).q.route==='cash');
+   event={...rest,state:cashState(source,direction,status)};
+   // The simulated provider signs the canonical event separately for history replay.
+   event={...this.binding(this.order(rest.orderId)),state:event.state,version:rest.version};
+   assert.deepEqual(rest,{...this.binding(this.order(rest.orderId)),version:rest.version});
+  }
   return this.apply(event,sig);
  }
  apply(event,sig){
@@ -294,7 +305,9 @@ export class Lab{
     adjust(this.db,'XLM',-BigInt(o.q.networkFee));adjust(this.db,'seq',1n);
    }
    if(state==='delivered')adjust(this.db,'USDC',BigInt(o.q.output));
-   if(state==='refunded'||state==='returned')adjust(this.db,o.q.source,BigInt(o.q.input));
+   const debit=BigInt(o.q.input);
+   if(state==='partial_return')adjust(this.db,o.q.source,debit/2n);
+   if(state==='refunded'||state==='returned')adjust(this.db,o.q.source,debit-(o.state==='partial_return'?debit/2n:0n));
    this.db.prepare('INSERT INTO history VALUES(?,?,?,?)').run(o.id,version,str(event),sig);
    this.db.prepare('INSERT INTO signed_events VALUES(?,?,?)').run(hash(event),o.id,this.now());
    this.db.prepare('UPDATE orders SET state=?,version=? WHERE id=?').run(state,version,o.id);

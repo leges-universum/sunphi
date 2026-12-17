@@ -14,9 +14,9 @@ function showScreen(ticket){
 $('back').onclick=()=>run('cancel');
 const routes={cash:'Cash pickup',card:'Card payout',exchange:'Conversion'};
 const steps={cash:['funds_received','completed','paid_out'],card:['processing','credited'],exchange:['processing','delivered']};
-const labels={reserved:'Awaiting reconciliation',submitted:'Submitted',funds_received:'Funds received',completed:'Ready for pickup',paid_out:'Cash collected',processing:'Processing',credited:'Credited to card',delivered:'USDC received',refund_pending:'Refund pending',refund_failed:'Refund failed',refunded:'Refunded',returned:'Returned',disputed:'Disputed',failed:'Failed',cancelled:'Cancelled',resolved:'Resolved'};
-const faults={submitted:['failed'],processing:['failed'],failed:['refund_pending'],funds_received:['refund_pending'],completed:['refund_pending'],refund_pending:['refunded','refund_failed'],refund_failed:['refund_pending'],credited:['disputed','returned'],disputed:['resolved','returned'],resolved:['returned']};
-const scenario={processing:'Start processing',credited:'Credit card',disputed:'Open dispute',returned:'Return funds',resolved:'Resolve dispute',failed:'Fail instruction',refund_pending:'Start refund',refund_failed:'Fail refund',refunded:'Complete refund',delivered:'Credit USDC',funds_received:'Confirm receipt',completed:'Mark ready for pickup',paid_out:'Confirm collection'};
+const labels={reserved:'Awaiting reconciliation',submitted:'Submitted',funds_received:'Funds received',completed:'Ready for pickup',paid_out:'Cash collected',processing:'Processing',credited:'Credited to card',delivered:'USDC received',refund_pending:'Refund pending',refund_failed:'Refund failed',refunded:'Refunded',returned:'Returned',partial_return:'Partial return',disputed:'Disputed',failed:'Failed',cancelled:'Cancelled',resolved:'Resolved'};
+const faults={submitted:['failed'],processing:['failed'],failed:['refund_pending'],funds_received:['refund_pending'],completed:['refund_pending'],refund_pending:['refunded','refund_failed'],refund_failed:['refund_pending'],credited:['disputed','returned','partial_return'],partial_return:['returned'],disputed:['resolved','returned'],resolved:['returned']};
+const scenario={processing:'Start processing',credited:'Credit card',disputed:'Open dispute',returned:'Return funds',partial_return:'Return half',resolved:'Resolve dispute',failed:'Fail instruction',refund_pending:'Start refund',refund_failed:'Fail refund',refunded:'Complete refund',delivered:'Credit USDC',funds_received:'Confirm receipt',completed:'Mark ready for pickup',paid_out:'Confirm collection'};
 const key=Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join('');
 let busy=false,snapshot,review,rendered='',checked=false;
 function element(tag,content){const el=document.createElement(tag);el.textContent=content;return el}
@@ -28,10 +28,13 @@ function details(title,items){
 function routeUI(){
  const r=$('route').value;
  const enabled=snapshot.routes.includes(r);
+ $('task-title').textContent={cash:'Collect cash',exchange:'Convert to USDC',card:'Transfer to card'}[r];
+ $('phase').textContent=review?'02 / Review':$('screen').hidden?'01 / Details':'01 / Verification';
+ $('balance-hint').textContent='Test balance · '+(r==='cash'?snapshot.USDC+' USDC':snapshot.USDRM+' USDRM');
  $('cards').hidden=r!=='card';
  $('check').textContent=checked&&snapshot.card?'Verified test card •••• '+snapshot.card:'An eligible card in your own name is required.';
  $('amountLabel').textContent='Debit in '+(r==='cash'?'USDC':'USDRM')+' · Maximum 500';
- $('guide').textContent=!enabled?'This route is paused.':{
+ $('guide').textContent=snapshot.profile==='business'?'Personal accounts only. Switch the test customer below.':!enabled?'This route is paused.':{
   cash:'MoneyGram Ramps simulation. Use Stellar USDC. Convert USDRM separately if needed. Ready for pickup means the cash is still uncollected.',
   card:'A simulated payout to an existing card that accepts incoming credits. No card number is required.',
   exchange:'This is a separate trade. If a later cash quote expires, your test USDC stays in your account.'
@@ -41,14 +44,17 @@ function routeUI(){
 }
 function showReview(q){
  review=q;
+ $('review-net').textContent=q?.net||'';
+ $('validity').textContent='';
+ if(q)queueMicrotask(()=>$('review-head').focus());
  $('quote').hidden=!!q;$('review').hidden=!q;
  $('terms').replaceChildren();$('fault').value='normal';
  if(!q)return;
  for(const [k,v] of [
-  ['Route',routes[q.route]],['Test operator',q.origin],['Total debit',q.debit],['Service fee included',q.fee],['Rate',q.rate],
-  ['Additional network fee',q.networkFee],['Net proceeds',q.net],['Destination',q.to],['Memo ID',q.memo],
+  ['You send',q.debit],['Service fee included',q.fee],['Rate',q.rate],
+  ['Additional network fee',q.networkFee],['Destination',q.to],['Memo ID',q.memo],
   ['Stellar test issuer',q.route==='card'?null:snapshot.issuer],['Valid until',new Date(q.expires*1000).toLocaleString()],
-  ['Order ID',q.id]
+  ['Test operator',q.origin],['Order ID',q.id]
  ])if(v)$('terms').append(element('dt',k),element('dd',v));
  $('accept').disabled=false;
 }
@@ -60,9 +66,16 @@ function draw(o){
  for(const state of [idx>=0?path[idx+1]:null,...(faults[o.state]||[])].filter(Boolean)){
   actions.append(button(scenario[state],()=>run('simulate',{id:o.id,state,drop:$('drop').checked})));
  }
+ if(o.returned)row.append(element('p','Returned so far · '+o.returned));
+ if(o.state==='completed')row.append(element('p','Ready for collection in this simulation. No usable cash code exists.'));
+ if(o.state==='delivered')actions.append(button('Use USDC for pickup',()=>{
+   if(!$('screen').hidden||review||busy)return;
+   $('route').value='cash';$('amount').value=o.net.split(' ')[0];routeUI();$('amount').focus();
+ }));
+ if(o.state==='reserved')row.append(element('p','Checking the original instruction. Do not send it again.'));
  row.append(actions,details('History and test references',[
   ['Reserved',...o.steps.map(s=>labels[s]||s),o.state==='cancelled'?'Cancelled':null].filter(Boolean).join(' → '),
-  'Order '+o.id,'Transfer '+o.transfer,'Provider '+o.providerId,o.mgiTransactionId&&'Cash reference '+o.mgiTransactionId
+  'Order '+o.id,'Transfer '+o.transfer,'Provider '+o.providerId,o.mgiTransactionId&&'MoneyGram transaction ID '+o.mgiTransactionId,'Destination '+o.to,'Service fee '+o.fee,'Network fee '+o.networkFee
  ]));
  return row;
 }
@@ -72,10 +85,15 @@ function update(data,op){
  if(data.locked){
   checked=false;rendered='';showScreen(null);showReview(null);
   for(const k of ['orders','routes','rm','dc','xl','account','issuer','issue','check'])$(k).replaceChildren();
+  $('amount').value='100';$('mode').value='eligible';
+  $('balance-hint').textContent='';$('error').hidden=true;
   $('welcome').textContent=data.exists?'Unlock test profile':'Create test profile';
   $('restoreLabel').hidden=$('restoreNote').hidden=data.exists;
   return;
  }
+ $('profile').value=data.profile;
+ $('intent').hidden=true;
+ if(op==='profile')checked=false;
  if(op==='enroll'||op==='return')checked=!!data.card;
  if(op==='renew')checked=false;
  if(!['status','recover','simulate'].includes(op)){showReview(data.review);showScreen(data.ticket)}
@@ -113,6 +131,7 @@ async function perform(op,fields={}){
    link.download='duebyte-test-keys.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
   }else update(data,op);
  }catch(e){
+  if(op==='enroll'||op==='return'||op==='accept'&&review?.route==='card'){checked=false;routeUI()}
   if(['accept','return'].includes(op)){showScreen(null);showReview(null)}
   $('error').textContent=e.message||'Request failed. Reconcile before trying again.';$('error').hidden=false;
  }finally{busy=false}
@@ -128,6 +147,7 @@ $('unlock').onsubmit=async e=>{
 $('lock').onclick=()=>run('lock');
 $('export').onclick=()=>run('backup');
 $('route').onchange=routeUI;
+$('profile').onchange=()=>run('profile',{profile:$('profile').value});
 $('mode').onchange=()=>{checked=false;routeUI()};
 $('enroll').onclick=()=>{checked=false;routeUI();run('enroll',{mode:$('mode').value})};
 $('quote').onsubmit=e=>{e.preventDefault();run('quote',{route:$('route').value,amount:$('amount').value})};
@@ -135,7 +155,16 @@ $('cancel').onclick=()=>showReview(null);
 $('accept').onclick=()=>{if(!review)return;$('accept').disabled=true;run('accept',{id:review.id,mode:$('fault').value})};
 $('recover').onclick=()=>run('recover');
 $('renew').onclick=()=>run('renew');
+const intent=new URLSearchParams(location.hash.slice(1));
+if(location.hash)history.replaceState(null,'',location.pathname);
 await run('status');
+const selected=intent.get('route'),sample=intent.get('amount');
+if(Object.hasOwn(routes,selected)&&/^(0|[1-9]\d{0,2})(\.\d{1,7})?$/.test(sample)){
+ $('route').value=selected;$('amount').value=sample;
+ $('intent').textContent=routes[selected]+' · '+sample+(selected==='cash'?' USDC':' USDRM')+' · Test funds only';
+ $('intent').hidden=false;
+}
+setInterval(()=>{if(review)$('validity').textContent='Quote expires in '+Math.max(0,Math.ceil(review.expires-Date.now()/1000))+' seconds'},1000);
 setInterval(()=>{
  if(review&&review.expires*1000<=Date.now()){
   $('accept').disabled=true;

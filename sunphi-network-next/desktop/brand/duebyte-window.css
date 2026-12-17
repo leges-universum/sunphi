@@ -233,3 +233,55 @@ html:root:is([data-theme=graphite],[data-theme=dark]) body :is(.theme-select,#wa
 #exchange-hub.pairs-ready~#broker-panel :is(label[for=broker-receive-address],#broker-receive-address,label[for=broker-refund-address],#broker-refund-address),
 #exchange-hub.pairs-ready~#legacy-purchase-panel :is(label[for=purchase-refund],#purchase-refund),
 #exchange-hub.pairs-ready~#two-way-panel :is(label[for=two-way-address],#two-way-address){display:none}
+
+/* Reserve one gutter in the shared frame, never a second one on the document. */
+html:root:has(body#duebyte-wallet){scrollbar-gutter:auto}
+@media(min-width:701px){
+ body.consumer .node-dashboard .dashboard-grid,#duebyte-wallet #entry{
+  box-sizing:border-box;
+  height:clamp(546px,calc(100dvh - 211px),680px);
+  overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;
+  align-content:start
+ }
+ body.consumer .node-dashboard,#duebyte-wallet #entry-layout{
+  grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);column-gap:36px;align-items:start
+ }
+ body.consumer .node-dashboard .dashboard-grid{display:flex;flex-direction:column}
+ body.consumer .node-dashboard .dashboard-grid>.panel{flex:none}
+ body.consumer .node-dashboard .dashboard-grid>.action-card{flex:1 0 auto}
+ #duebyte-wallet #entry{padding:20px 24px}
+ #duebyte-wallet #entry #entry-title{margin:0 0 12px}
+ #duebyte-wallet #entry #entry-copy{margin:12px 0;line-height:1.45}
+ #duebyte-wallet #entry #saved-wallet{margin:0 0 12px;padding:0;border:0}
+ #duebyte-wallet #entry .wallet-picker{margin:5px 0}
+ #duebyte-wallet #entry #password-help{margin:0 0 8px}
+ #duebyte-wallet #entry #form-message{min-height:1.4em;margin:6px 0}
+ #duebyte-wallet #entry .actions{margin-top:6px}
+ #duebyte-wallet #entry details{margin-top:12px;padding:10px 12px}
+ #duebyte-wallet #entry #open-panel>.hint{margin:10px 0}
+ #duebyte-wallet #entry #entry-loading{min-height:0;padding-top:18px}
+}
+@media(min-width:701px) and (max-width:900px){
+ body.consumer .node-dashboard,#duebyte-wallet #entry-layout{grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);column-gap:24px}
+}
+@media(max-width:700px){
+ body.consumer .node-dashboard .dashboard-grid,#duebyte-wallet #entry{height:clamp(510px,calc(100dvh - 220px),710px);box-sizing:border-box;overflow:auto}
+ body.consumer main:has(.node-dashboard),#duebyte-wallet>main:has(#entry-layout:not([hidden])){padding-block-start:20px}
+ body.consumer>header,html:root body#duebyte-wallet>header{box-sizing:border-box;min-height:116px!important}
+ body.consumer .node-dashboard>#network-panel,#duebyte-wallet #entry{order:-1;grid-row:1;min-width:0}
+ body.consumer main:has(.node-dashboard) #notice-lane:has(#notice[hidden]){height:0;padding:0}
+}
+@media(prefers-reduced-motion:no-preference){
+ @keyframes duebyte-enter{from{opacity:0}to{opacity:1}}
+ #duebyte-wallet :is([data-screen],#entry-layout,#funds,#open-panel,#restore-panel):not([hidden]),
+ body.consumer .node-dashboard>.intro,body.consumer .dashboard-grid>.panel,
+ #duebyte-wallet #entry-layout>#entry-intro,#duebyte-wallet #entry>*:not([hidden]){
+  animation:duebyte-enter 160ms ease-out
+ }
+ #duebyte-wallet #entry-layout:not([hidden]){animation:none}
+ #duebyte-wallet #entry-layout #open-panel:not([hidden]){animation:duebyte-enter 160ms ease-out}
+ #duebyte-wallet [data-tab]{transition:background-color 150ms,color 150ms}
+}
+@media(prefers-reduced-motion:reduce){
+ #duebyte-wallet :is([data-screen],#entry,#entry *,#funds,[data-tab]){animation:none!important;transition:none!important}
+}

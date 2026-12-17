@@ -6,7 +6,7 @@
 <button id="lock" hidden>Lock</button></nav></header>
 <main><h1>Payments and cards</h1>
 <p>Test funds only. No real payments, collection codes or card details. All rates and fees are examples.</p>
-<p id="error" role="alert" hidden></p>
+<p class="intent" id="intent" hidden></p><p id="error" role="alert" hidden></p>
 <form id="unlock" hidden><h2 id="welcome"></h2><p>Use a separate test password. Never enter your Home password or import a real wallet.</p>
 <label>Test password<input required minlength="12" maxlength="256" type="password" autocomplete="off" id="password" placeholder="At least 12 characters"></label>
 <label id="restoreLabel">Optional encrypted test keys<input type="file" accept=".json" id="restore"></label>
@@ -18,7 +18,7 @@
 <p id="account"></p><p id="issuer"></p><p>Only test keys are exported. Keep the local journal for order history.</p>
 <button id="export">Save encrypted test keys</button></details>
 <div class="grid"><section>
-<h2>New instruction</h2>
+<p class="step" id="phase">01 / Details</p><h2 id="task-title">New instruction</h2>
 <div id="screen" hidden><p>Isolated test screen. Return within one minute to continue.</p><div id="frame"></div><button id="back">Cancel</button></div>
 <form id="quote">
 <label>Route<select id="route"><option value="cash">Cash pickup · Philippines</option><option value="card">Payout to my card · Philippines</option><option value="exchange">Convert USDRM to Stellar USDC</option></select></label>
@@ -26,17 +26,17 @@
 <div hidden id="cards"><label>Test card response<select id="mode"><option value="eligible">Eligible for credits</option><option value="wrong-holder">Different holder</option><option value="purchases-only">Purchases only</option><option value="declined">Declined</option><option value="expired">Expired</option><option value="offline">Processor unavailable</option></select></label>
 <button type="button" id="enroll">Verify test card</button><p id="check" role="status"></p></div>
 <label><span id="amountLabel">Amount</span><input id="amount" inputmode="decimal" required value="100" maxlength="20"></label>
-<button id="preview" class="primary">Review quote</button>
+<p id="balance-hint"></p><button id="preview" class="primary">Review quote</button>
 </form>
-<div id="review" hidden><h3>Review test instruction</h3><dl id="terms"></dl>
+<div id="review" hidden><div id="review-head" tabindex="-1"><span>Recipient gets</span><strong id="review-net"></strong><p id="validity"></p></div><dl id="terms"></dl>
 <details><summary>Delivery test</summary><label>Simulated interruption<select id="fault"><option value="normal">None</option><option value="lost-reply">Drop the first reply</option><option value="before-send">Stop before dispatch</option></select></label></details>
 <p>Confirming reserves the test funds and signs this instruction locally.</p>
 <div class="actions"><button class="primary" id="accept">Confirm test instruction</button><button id="cancel">Edit</button></div></div>
 </section>
 <section><h2>Activity</h2><p>Simulate provider actions on the latest 40 orders. The simulator checks for missed replies every five seconds while unlocked.</p>
 <div class="actions"><button id="recover">Reconcile now</button><label class="inline"><input type="checkbox" id="drop"> Drop test notification</label></div>
-<p id="issue" role="status"></p><div id="orders"></div>
+<p id="issue" role="status"></p><div id="orders" aria-live="polite"></div>
 </section></div>
 <details><summary>Simulator administration</summary><p>Pausing a route blocks new commitments. Submitted orders can still settle or return. Renewing test admission pauses all routes until they are enabled again.</p>
-<div class="actions" id="routes"></div><button id="renew">Renew test admission</button></details>
+<label>Test customer<select id="profile"><option value="personal">Personal account</option><option value="business">Company account · unavailable</option></select></label><div class="actions" id="routes"></div><button id="renew">Renew test admission</button></details>
 </div></main></body></html>
