@@ -1,0 +1,195 @@
+// Local fixtures only. The operator's books are independent of the test customer's balance.
+import assert from 'node:assert/strict';
+import {hash} from '../crypto.mjs';
+import {examples} from './terms.mjs';
+import {decimal} from './vault.mjs';
+
+const cardStatus=state=>({submitted:'CONFIRMED',credited:'COMPLETED',returned:'REVERSED',failed:'REJECTED'}[state]??state.toUpperCase());
+const partners={cash:'Pickup desk',mobile:'Wallet desk',card:'Card desk'};
+const names=['Contractor A','Contractor B'];
+const key=(route,country,target,kind)=>[route,country,target,kind].join('/');
+const dest=(q)=>key(q.route,q.country,q.target,q.company?'B2C':'personal');
+const error='Operator statement needs review';
+const money=(n,iso)=>decimal(BigInt(n),2)+' '+iso;
+export const sourceAccount=q=>q.company?'B2C-TEST':q.source;
+
+export class Desk{
+ constructor(lab){
+  this.lab=lab;
+  const {db,provider,keys}=lab;
+  this.db=db;this.provider=provider;
+  db.exec(`CREATE TABLE IF NOT EXISTS directory(k TEXT PRIMARY KEY,revision INTEGER,expires INTEGER,policy TEXT);
+   CREATE TABLE IF NOT EXISTS contracts(credit TEXT PRIMARY KEY,payee TEXT,authority INTEGER,rev INTEGER,used TEXT UNIQUE);
+   CREATE TABLE IF NOT EXISTS treasury(currency TEXT PRIMARY KEY,opening INTEGER);
+   CREATE TABLE IF NOT EXISTS funds(id TEXT PRIMARY KEY,external TEXT UNIQUE,currency TEXT,held INTEGER,paid INTEGER,returned INTEGER);
+   CREATE TABLE IF NOT EXISTS cash_draft(id TEXT PRIMARY KEY,owner TEXT,expires INTEGER,offer TEXT);
+   INSERT OR IGNORE INTO balance VALUES('B2C-TEST','40000');`);
+  provider.exec(`CREATE TABLE IF NOT EXISTS payout_requests(external TEXT PRIMARY KEY,kind TEXT,review TEXT UNIQUE,token TEXT,currency TEXT,amount TEXT,status TEXT);
+   CREATE TABLE IF NOT EXISTS statement(id TEXT,ver INTEGER,entry TEXT,PRIMARY KEY(id,ver));`);
+  for(const payee of names)db.prepare('INSERT OR IGNORE INTO contracts VALUES(?,?,1,1,NULL)').run(hash(['Demo Works',keys.customer.publicKey,payee,'200.00']),payee);
+  for(const [route,rows] of Object.entries(examples)){
+   for(const row of rows){
+    db.prepare('INSERT OR IGNORE INTO treasury VALUES(?,?)').run(row.target,100000000);
+    for(const kind of route==='mobile'?['personal','B2C']:['personal']){
+     const rule={operator:partners[route],route,kind,country:row.country,currency:row.target,enabled:true,
+      precision:2,increment:1,min:1,max:100000000,memo:route==='cash'?'id':null};
+     db.prepare('INSERT OR IGNORE INTO directory VALUES(?,1,?,?)').run(key(route,row.country,row.target,kind),lab.now()+86400,JSON.stringify(rule));
+    }
+   }
+  }
+ }
+ // A revision may narrow a signed route. It cannot introduce another country, method or asset.
+ revise(k,patch){
+  const row=this.db.prepare('SELECT policy FROM directory WHERE k=?').get(k);
+  assert(row&&Object.keys(patch).every(n=>['enabled','min','max','precision','increment','memo'].includes(n)));
+  const rule={...JSON.parse(row.policy),...patch};
+  assert(typeof rule.enabled==='boolean'&&[0,1,2].includes(rule.precision));
+  assert([rule.min,rule.max,rule.increment].every(n=>Number.isSafeInteger(n)&&n>0&&n<=100000000)&&rule.min<=rule.max);
+  assert(rule.route==='cash'?['id','none'].includes(rule.memo):rule.memo===null);
+  this.db.prepare('UPDATE directory SET revision=revision+1,expires=?,policy=? WHERE k=?').run(this.lab.now()+86400,JSON.stringify(rule),k);
+ }
+ rule(q){
+  const k=dest(q),row=this.db.prepare('SELECT * FROM directory WHERE k=?').get(k);
+  assert(row&&row.expires>this.lab.now(),'Refresh the test catalogue');
+  const r=JSON.parse(row.policy);
+  assert(r.enabled&&key(r.route,r.country,r.currency,r.kind)===k&&r.operator===partners[q.route],'Provider route unavailable');
+  if(q.output){
+   const n=BigInt(q.output);
+   assert(n>=r.min&&n<=r.max&&n%BigInt(r.increment)===0n&&n%10n**BigInt(2-r.precision)===0n,'Check payout limits and increment');
+  }
+  return {...r,revision:row.revision,k};
+ }
+ list(){
+  return this.db.prepare('SELECT * FROM directory ORDER BY k').all().map(row=>({...JSON.parse(row.policy),k:row.k,version:row.revision,stale:row.expires<=this.lab.now()}));
+ }
+ contracts(){
+  return this.db.prepare('SELECT credit,payee,authority,rev,used IS NOT NULL AS used FROM contracts ORDER BY payee').all();
+ }
+ grant(credit,enable){
+  assert(typeof enable==='boolean');
+  assert.equal(this.db.prepare('UPDATE contracts SET authority=?,rev=rev+1 WHERE credit=? AND (used IS NULL OR used IN (SELECT id FROM orders WHERE state=\'reserved\' AND id NOT IN (SELECT order_id FROM attempts)))').run(+enable,credit).changes,1);
+ }
+ company(credit,payee,used=null){
+  const c=this.db.prepare('SELECT * FROM contracts WHERE credit=?').get(credit);
+  assert(c&&c.payee===payee&&c.authority===1&&c.used===used,'Check the contractor, credit and authority');
+  return {credit,payee,revision:c.rev,company:'Demo Works',representative:'Test manager',amount:'20000',asset:'USDRM',kind:'B2C'};
+ }
+ available(currency){
+  const row=this.db.prepare('SELECT opening-COALESCE((SELECT SUM(held+paid-returned) FROM funds WHERE currency=?),0) AS amount FROM treasury WHERE currency=?').get(currency,currency);
+  assert(row&&Number.isSafeInteger(row.amount)&&row.amount>=0,error);
+  return BigInt(row.amount);
+ }
+ check(q,orderId){
+  const rule=this.rule(q);
+  assert.deepEqual(rule,q.policy,'Operator terms changed');
+  if(q.company){
+   assert(q.route==='mobile'&&q.country==='PH'&&q.target==='PHP'&&q.input==='20000'&&!q.wallet);
+   assert.deepEqual(this.company(q.company.credit,q.company.payee,orderId??null),q.company);
+  }
+  if(q.route==='cash')assert(rule.memo==='none'?q.memo===null:typeof q.memo==='string'&&/^[0-9]+$/.test(q.memo));
+  if(!orderId)assert(this.available(q.target)>=BigInt(q.output),'Insufficient operator funding');
+  else{
+   const row=this.db.prepare('SELECT * FROM funds WHERE id=?').get(orderId);
+   assert(row&&row.currency===q.target&&BigInt(row.held)===BigInt(q.output)&&row.external===q.providerId,error);
+   this.available(q.target);
+  }
+  if(q.route==='card')this.checkCard(q);
+ }
+ reserve(q,id){
+  if(!q.policy)return;
+  this.check(q);
+  if(q.company)assert.equal(this.db.prepare('UPDATE contracts SET used=? WHERE credit=? AND used IS NULL').run(id,q.company.credit).changes,1);
+  this.db.prepare('INSERT INTO funds VALUES(?,?,?,?,0,0)').run(id,q.providerId,q.target,BigInt(q.output));
+ }
+ release(q,id){
+  if(!q.policy)return;
+  this.db.prepare('DELETE FROM funds WHERE id=? AND paid=0').run(id);
+  if(q.company)this.db.prepare('UPDATE contracts SET used=NULL WHERE used=?').run(id);
+ }
+ createCard(q){
+  const request={external_id:q.providerId,payer:q.policy.operator,kind:'card',token:q.card.methodRef,amount:q.output,currency:q.target};
+  assert(/^[a-f0-9]{64}$/.test(request.token));
+  this.provider.prepare("INSERT INTO payout_requests VALUES(?,?,?,?,?,?,'CREATED')").run(request.external_id,request.kind,hash(q),request.token,request.currency,request.amount);
+ }
+ lookup(o){
+  const q=o.q;
+  const e=this.provider.prepare('SELECT body,sig FROM events WHERE id=? ORDER BY version DESC LIMIT 1').get(o.id);
+  assert(e&&this.lab.keys.provider.verify(Buffer.from(e.body),Buffer.from(e.sig,'base64')),error);
+  const event=JSON.parse(e.body);
+  assert(event.orderId===o.id&&event.providerId===q.providerId&&event.version>=o.version,error);
+  this.checkCard(q,cardStatus(event.state));
+  return cardStatus(event.state);
+ }
+ checkCard(q,status='CREATED'){
+  const r=this.provider.prepare('SELECT * FROM payout_requests WHERE external=?').get(q.providerId);
+  assert(r&&r.status===status&&r.review===hash(q)&&r.kind==='card'&&r.currency===q.target&&r.token===q.card.methodRef&&r.amount===q.output,'Card request changed');
+ }
+ confirmCard(q){
+  this.checkCard(q);
+  assert.equal(this.provider.prepare("UPDATE payout_requests SET status='CONFIRMED' WHERE external=? AND status='CREATED'").run(q.providerId).changes,1);
+ }
+ // The local operator records cumulative settlement in payout minor units.
+ line(q,event){
+  const {orderId,version,state}=event;
+  let prior={paid:0,returned:0,held:Number(q.output)};
+  if(version>1){
+   const row=this.provider.prepare('SELECT entry FROM statement WHERE id=? AND ver=?').get(orderId,version-1);
+   assert(row,error);prior=JSON.parse(row.entry);
+  }
+  const row={external:q.providerId,currency:q.target,amount:q.output,source:q.input,asset:q.source,fee:q.fee,feeAsset:q.source,networkFee:q.networkFee,networkAsset:q.route==='cash'?'XLM':null,creditId:q.company?.credit??null,conversion:q.conversion??null,
+   transfer:event.transfer,state,paid:prior.paid,returned:prior.returned,held:prior.held};
+  if(state==='credited'||state==='paid_out'){row.paid=Number(q.output);row.held=0}
+  if(['returned','refunded'].includes(state)){row.returned=row.paid;row.held=0}
+  if(state==='partial_return'){
+   const previous=this.provider.prepare('SELECT body FROM events WHERE id=? AND version<?').all(orderId,version);
+   const total=previous.reduce((n,r)=>n+BigInt(JSON.parse(r.body).credit?.amount??0),BigInt(event.credit.amount));
+   row.returned=Number(BigInt(row.paid)*total/BigInt(q.input));
+  }
+  return row;
+ }
+ record(q,event){
+  if(!q.policy)return;
+  this.provider.prepare('INSERT INTO statement VALUES(?,?,?)').run(event.orderId,event.version,JSON.stringify(this.line(q,event)));
+  if(q.route==='card'){
+   const status=cardStatus(event.state);
+   assert.equal(this.provider.prepare('UPDATE payout_requests SET status=? WHERE external=? AND review=?').run(status,q.providerId,hash(q)).changes,1);
+  }
+ }
+ evidence(o,version){
+  const row=this.provider.prepare('SELECT entry FROM statement WHERE id=? AND ver=?').get(o.id,version);
+  assert(row,error);
+  const s=JSON.parse(row.entry),q=o.q;
+  assert(s.external===q.providerId&&s.transfer===(o.proof.reference??o.proof.txHash)&&s.amount===q.output&&s.currency===q.target&&s.asset===q.source&&s.source===q.input&&s.fee===q.fee&&s.feeAsset===q.source&&s.networkFee===q.networkFee&&s.networkAsset===(q.route==='cash'?'XLM':null)&&s.creditId===(q.company?.credit??null)&&s.conversion===(q.conversion??null),error);
+  return s;
+ }
+ post(o,event){
+  if(!o.q.policy)return;
+  const s=this.evidence(o,event.version);
+  const held=this.db.prepare('SELECT * FROM funds WHERE id=?').get(o.id);
+  assert(held&&held.external===o.q.providerId&&held.currency===o.q.target&&s.state===event.state,error);
+  const paid=['credited','paid_out'].includes(event.state)?Number(o.q.output):held.paid;
+  const terminal=['returned','refunded'].includes(event.state);
+  const returned=terminal?paid:event.state==='partial_return'?Number(BigInt(paid)*this.db.prepare('SELECT amount FROM reversals WHERE orderId=?').all(o.id).reduce((n,r)=>n+BigInt(r.amount),0n)/BigInt(o.q.input)):held.returned;
+  assert(s.paid===paid&&s.returned===returned&&s.held===(paid||terminal?0:Number(o.q.output)),error);
+  this.db.prepare('UPDATE funds SET held=?,paid=?,returned=? WHERE id=?').run(s.held,paid,returned,o.id);
+ }
+ auditHistory(o){
+  if(!o.q.policy)return;
+  const rows=this.db.prepare('SELECT * FROM history WHERE id=? ORDER BY version').all(o.id);
+  assert(rows.length===o.version,error);
+  for(const [i,row] of rows.entries()){
+   const e=JSON.parse(row.body);
+   assert(e.orderId===o.id&&e.version===i+1&&this.lab.keys.provider.verify(Buffer.from(row.body),Buffer.from(row.sig,'base64')),error);
+   assert.deepEqual(this.evidence(o,i+1),this.line(o.q,e),error);
+  }
+ }
+ audit(o){
+  if(!o.q.policy||!o.version)return;
+  const s=this.evidence(o,o.version);
+  const f=this.db.prepare('SELECT * FROM funds WHERE id=?').get(o.id);
+  assert(f&&f.currency===s.currency&&f.external===s.external&&s.state===o.state&&f.held===s.held&&f.paid===s.paid&&f.returned===s.returned,error);
+ }
+ report(){
+  return this.db.prepare('SELECT currency FROM treasury ORDER BY currency').all().map(({currency})=>money(this.available(currency),currency));
+ }
+}

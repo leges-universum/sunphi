@@ -3,12 +3,26 @@ document.body.removeAttribute('data-msg');
 if(parent!==window){
  const card=data.type==='TEST_CARD_RETURN';
  document.body.append(document.createTextNode(card?'Card processor simulation · ':'Cash pickup simulation · '));
- if(!card&&data.session){
+ const view=data.type==='TEST_VIEW_ONLY';
+ if(view){
+  const status={completed:'Ready for pickup',paid_out:'Cash collected'}[data.state]||data.state.replaceAll('_',' ');
+  document.body.append(document.createTextNode('View only · '+status+' · '+(data.reference||'No pickup reference')+' '));
+ }else if(!card&&data.session){
   const s=data.session;
   document.body.append(document.createTextNode(s.amount+' USDC → '+s.destinationCurrency+' · '+(s.destinationSubdivision||s.destinationCountry)+' · Test identity only '));
- }else if(card)document.body.append(document.createTextNode('Use a simulated card in your name. '));
+ }else if(card)document.body.append(document.createTextNode('Test card selection · '+data.currency+' · '+(data.alternate?'Choose a card':'Eligibility test')+' '));
+ let selected=data;
+ if(card&&data.alternate){
+  const {alternate,...primary}=data;
+  const choices=[primary,alternate],select=document.createElement('select');
+  select.setAttribute('aria-label','Test card');
+  select.replaceChildren(...choices.map((c,i)=>new Option(c.choice==='second'?'Card B':'Card A',String(i))));
+  selected=primary;
+  select.onchange=()=>{selected=choices[select.selectedIndex]};
+  document.body.append(select,document.createTextNode(' '));
+ }
  const b=document.createElement('button');
- b.textContent=card?'Return to Home':'Review in Home';
- b.onclick=()=>{b.disabled=true;parent.postMessage({nonce,data},origin)};
+ b.textContent=view?'Return to activity':card?'Select and check eligibility':'Review in Home';
+ b.onclick=()=>{b.disabled=true;parent.postMessage({nonce,data:selected},origin)};
  document.body.append(b);
 }

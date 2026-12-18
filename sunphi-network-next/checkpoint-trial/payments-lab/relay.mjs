@@ -3,7 +3,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {hash} from '../crypto.mjs';
 import {Keypair} from './stellar-base.mjs';
 import {readNotification} from './journal.mjs';
-import {wireEvent} from './cash-status.mjs';
+import {matchNotice} from './ramps.mjs';
 import assert from 'node:assert/strict';
 import {existsSync} from 'node:fs';
 
@@ -35,7 +35,7 @@ export function drain(provider,now){
    assert.deepEqual(JSON.parse(original.configuration),widget.session);
    const {state,version:revision,credit,...binding}=status;
    assert.equal(provider.prepare('SELECT binding FROM dispatch WHERE id=?').get(id).binding,hash(binding));
-   assert.deepEqual(hint,wireEvent('cash',status));
+   matchNotice(hint,status);
    accepted+=provider.prepare('INSERT OR IGNORE INTO confirmed VALUES(?,?,?)').run(id,version,hash(status)).changes;
   }catch{rejected++}
  }

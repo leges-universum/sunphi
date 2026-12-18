@@ -111,3 +111,6 @@ input[aria-invalid=true]{border-color:#a52828}
 #check{margin-block:10px 16px}
 #cards{margin-block:16px}
 #saved-box #forget{margin-top:4px}
+
+#pending:not(:empty),#permissions,#routes,#screen .actions{margin:14px 0}
+#funding,#limits{overflow-wrap:anywhere}

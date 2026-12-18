@@ -1,3 +1,4 @@
+import {pending,reopen,view} from './ramps.mjs';
 import {totals} from './settlement.mjs';
 import {createServer} from 'node:http';
 import {mkdirSync,readFileSync,writeFileSync,existsSync} from 'node:fs';
@@ -15,15 +16,15 @@ const assets=new Map([['/','text/html'],['/receipt.mjs','text/javascript'],['/le
 const routeLabel=r=>r==='cash'?'USDC':'USDRM';
 function display(q){
  const input=x=>decimal(BigInt(x),definitions[q.route].scale)+' '+routeLabel(q.route);
- return {country:q.route==='exchange'?null:q.country,currency:q.target,debit:input(q.input),fee:input(q.fee),rate:q.rate,networkFee:decimal(BigInt(q.networkFee),7)+' XLM',
+ return {company:q.company,desk:q.policy?.operator,country:q.route==='exchange'?null:q.country,currency:q.target,debit:input(q.input),fee:input(q.fee),rate:q.rate,networkFee:decimal(BigInt(q.networkFee),7)+' XLM',
   net:decimal(BigInt(q.output),q.route==='exchange'?7:2)+' '+q.target};
 }
 export function startLab(directory,{interval=5000,idle=600000}={}){
  mkdirSync(directory,{mode:0o700,recursive:true});
  const path=join(directory,'test-keys.json'),db=join(directory,'test.db');
  let current,session,offer,enrollment,card,errors=[],last=0,queue=Promise.resolve(),closed=false;
- let wallet,offline=false,shared=false,screen,expected,ready,cardCountry,cardCurrency;
- function clearScreen(){screen?.clear();expected=null;ready=null}
+ let alternate,wallet,offline=false,shared=false,screen,expected,ready,cardCountry,cardCurrency;
+ function clearScreen(){screen?.clear();alternate=null;expected=null;ready=null}
  function serial(fn){
   const next=queue.then(()=>{assert(!closed);return fn()});
   queue=next.catch(()=>{});return next;
@@ -31,10 +32,10 @@ export function startLab(directory,{interval=5000,idle=600000}={}){
  function lock(){
   clearScreen();current?.close();current=null;wallet=null;offline=false;shared=false;session=null;offer=null;enrollment=null;card=null;errors=[];
  }
- async function sync(){
+ async function sync(full=false){
   if(!current)return;
   if(Date.now()-last>idle)return lock();
-  if(!offline)errors=await current.recover();
+  if(!offline)errors=await current.recover(full||errors.length>0);
  }
  const timer=setInterval(()=>serial(sync).catch(()=>{}),interval);
  timer.unref();
@@ -50,21 +51,36 @@ export function startLab(directory,{interval=5000,idle=600000}={}){
    const lab=new Lab(db,keys);
    try{if(fresh)writeFileSync(path,JSON.stringify({format:backup.format,blob:backup.blob}),{flag:'wx',mode:0o600})}
    catch(e){lab.close();throw e}
-   current=lab;session=token;last=Date.now();await sync();
+   current=lab;session=token;last=Date.now();await sync(true);
   }
   if(!current||session!==token||Date.now()-last>idle)return {locked:true,exists:existsSync(path)};
   if(a.op!=='status')last=Date.now();
   if(a.op==='lock'){lock();return {locked:true,exists:true}}
   if(a.op==='backup')return JSON.parse(readFileSync(path,'utf8'));
   let review,ticket;
-  if(['quote','enroll','route','renew','cancel'].includes(a.op)){clearScreen();offer=null}
-  if(offline&&['check','quote','accept','select','enroll','return','mobile'].includes(a.op))throw Error('Reconnect before continuing');
-  if(errors.length&&['quote','accept'].includes(a.op))throw Error('Reconcile the original order first');
+  if(a.op==='cancel'&&offer?.q.route==='cash')current.db.prepare('DELETE FROM cash_draft WHERE id=?').run(hash(offer.q));
+  if(['refreshAll','dismiss','resume','discard','catalogue','grant','view','quote','enroll','route','renew','cancel'].includes(a.op)){clearScreen();offer=null}
+  if(offline&&['resume','view','check','quote','accept','select','enroll','return','mobile'].includes(a.op))throw Error('Reconnect before continuing');
+  if(errors.length&&['resume','quote','accept'].includes(a.op))throw Error('Reconcile the original order first');
   if(a.op==='offline'){
    assert(typeof a.enabled==='boolean');
    clearScreen();offer=null;
    offline=a.enabled;
    if(!offline)await sync();
+  }else if(a.op==='refreshAll'){
+   for(const row of current.desk.list())current.desk.revise(row.k,{});
+  }else if(a.op==='catalogue'){
+   current.desk.revise(a.k,a.refresh?{}:{enabled:a.enable});
+  }else if(a.op==='grant'){
+   current.desk.grant(a.credit,a.enable);
+  }else if(a.op==='discard'){
+   current.db.prepare('DELETE FROM cash_draft WHERE id=? AND owner=?').run(a.id,current.keys.customer.publicKey);
+  }else if(a.op==='view'){
+   const original=current.order(a.id);
+   assert(original.q.route==='cash'&&original.version>0);
+   await current.reconcile(a.id);
+   expected=view(current,a.id);
+   ticket=screen.issue(expected);
   }else if(a.op==='profile'){
    assert(['personal','business'].includes(a.profile));
    clearScreen();offer=null;enrollment=null;card=null;current.profile=a.profile;wallet=null;
@@ -84,6 +100,7 @@ export function startLab(directory,{interval=5000,idle=600000}={}){
   }else if(a.op==='mobile'){
    assert(!offline);
    clearScreen();offer=null;wallet=null;
+   assert(current.profile!=='business');
    if(a.eligible===true)wallet=current.mobileWallet();
   }else if(a.op==='enroll'){
    assert(current.profile!=='business','Business payouts are unavailable in this simulation');
@@ -91,12 +108,24 @@ export function startLab(directory,{interval=5000,idle=600000}={}){
    cardCountry=a.country;cardCurrency=a.currency;
    enrollment=(await current.card.start(cardCountry,cardCurrency)).enrollment;
    current.card.set(enrollment,a.mode);
-   expected={type:'TEST_CARD_RETURN',enrollment};
-   ticket=screen.issue(expected);
+   expected={type:'TEST_CARD_RETURN',enrollment,currency:cardCurrency,choice:a.mode};
+   if(['eligible','second'].includes(a.mode)){
+    const extra=await current.card.start(cardCountry,cardCurrency);
+    const choice=a.mode==='eligible'?'second':'eligible';
+    current.card.set(extra.enrollment,choice);
+    alternate={...expected,enrollment:extra.enrollment,choice};
+   }
+   ticket=screen.issue(alternate?{...expected,alternate}:expected);
   }else if(a.op==='return'){
-   assert(expected&&Date.now()<=expectedUntil&&hash(expected)===hash(a.data));
+   assert(expected&&Date.now()<=expectedUntil);
+   if(alternate&&hash(alternate)===hash(a.data))expected=alternate;
+   alternate=null;
+   assert(hash(expected)===hash(a.data));
    const result=expected;expected=null;
-   if(result.type==='TEST_CARD_RETURN'){
+   if(result.type==='TEST_VIEW_ONLY'){
+    assert(result.order&&view(current,result.order).order===result.order);
+   }else if(result.type==='TEST_CARD_RETURN'){
+    enrollment=result.enrollment;
     const check=await current.card.check(enrollment,cardCountry,cardCurrency);
     if(check.status==='verified'){
      card=check.last4;
@@ -109,10 +138,10 @@ export function startLab(directory,{interval=5000,idle=600000}={}){
     ready={origin:offer.q.origin,data:request};
     review=reviewOf(offer.q);
    }
-  }else if(a.op==='quote'){
+  }else if(a.op==='quote'||a.op==='resume'){
    offer=null;
    assert(a.route!=='card'||card,'Select an eligible test card');
-   offer=await current.quote(a.route,a.amount,enrollment,a.country,a.currency,{region:a.region,conversion:a.conversion,wallet,plan:a.plan});
+   offer=a.op==='resume'?reopen(current,a.id):await current.quote(a.route,a.amount,enrollment,a.country,a.currency,{region:a.region,conversion:a.conversion,wallet,contract:a.contract,plan:a.plan});
    const {q}=offer;
    if(q.route==='cash'){
     expected={...signRequest(q,hash(q)),session:current.partner.config(q)};
@@ -140,8 +169,8 @@ export function startLab(directory,{interval=5000,idle=600000}={}){
   }else if(a.op==='check'){
    await current.reconcile(a.id);
    await sync();
-  }else if(a.op==='recover')await sync();
-  else assert(['status','unlock','cancel','receipt'].includes(a.op));
+  }else if(a.op==='recover')await sync(true);
+  else assert(['dismiss','status','unlock','cancel','receipt'].includes(a.op));
   if(ticket)expectedUntil=Date.now()+60000;
   const snapshot=current.summary(40);
   const saved=current.card.list();
@@ -152,7 +181,7 @@ export function startLab(directory,{interval=5000,idle=600000}={}){
    const refund=partial||o.state.startsWith('refund_')||['failed','quote_expired'].includes(o.state);
    const amount=n=>decimal(n,definitions[q.route].scale)+' '+routeLabel(q.route);
    const debit=BigInt(q.input),{paid,held}=totals(current.db,o.id);
-   const masked=q.route==='mobile'?'GCash test wallet':q.to;
+   const masked=q.company?q.company.payee+' · GCash':q.route==='mobile'?'GCash test wallet':q.to;
    return {...o,...display(q),plan:q.plan,conversion:q.conversion,region:q.region,
     outstanding:refund?amount(debit-paid-held):null,to:q.card?'Test card •••• '+q.card.last4:masked,
     retained:held?amount(held):null,returned:paid?amount(paid):null,providerId:q.providerId,mgiTransactionId:q.mgiTransactionId};
@@ -164,7 +193,10 @@ export function startLab(directory,{interval=5000,idle=600000}={}){
    const {receiptPdf}=await import('./receipt-pdf.mjs');
    return receiptPdf(order);
   }
-  if(current.profile==='business')snapshot.routes=[];
+  snapshot.drafts=current.profile==='business'?[]:pending(current);
+  snapshot.contracts=current.desk.contracts();
+  snapshot.directory=current.desk.list();
+  snapshot.funding=current.desk.report();
   const linked=offer?.q.conversion?current.order(offer.q.conversion).q:null;
   if(review&&linked)review.exchange=display(linked);
   let position;
@@ -175,7 +207,7 @@ export function startLab(directory,{interval=5000,idle=600000}={}){
  let expectedUntil=0;
  function reviewOf(q){
   return {id:hash(q),route:q.route,...display(q),region:q.region,expires:q.expires,origin:q.origin,method:q.method,
-   plan:q.plan,to:q.card?'Test card •••• '+q.card.last4:q.route==='mobile'?'GCash test wallet':q.to,memo:q.memo};
+   plan:q.plan,to:q.card?'Test card •••• '+q.card.last4:q.company?q.company.payee+' · GCash':q.route==='mobile'?'GCash test wallet':q.to,memo:q.memo};
  }
  const server=createServer(async(req,res)=>{
   const host='127.0.0.1:'+server.address().port;
@@ -206,7 +238,7 @@ export function startLab(directory,{interval=5000,idle=600000}={}){
    res.end(JSON.stringify(result));
   }catch(e){
    res.statusCode=400;
-   const safe=['Check the remaining return amount','Invalid retained fee','Verify your test mobile wallet','Reconnect before continuing','Reconcile the original order first','Check your existing cash request','Select the original conversion amount','No Stellar account in this test backup','Select a province or territory','Stale test balance','Business payouts are unavailable in this simulation','Card no longer eligible','Insufficient test funds','Amount outside test limits','Enter a decimal amount','Too many decimal places',
+   const safe=['Check the contractor, credit and authority','Insufficient operator funding','Operator statement needs review','Card request changed','Check payout limits and increment','Operator terms changed','Refresh the test catalogue','Provider route unavailable','Check the remaining return amount','Invalid retained fee','Verify your test mobile wallet','Reconnect before continuing','Reconcile the original order first','Check your existing cash request','Select the original conversion amount','No Stellar account in this test backup','Select a province or territory','Stale test balance','Business payouts are unavailable in this simulation','Card no longer eligible','Insufficient test funds','Amount outside test limits','Enter a decimal amount','Too many decimal places',
     'Select an eligible test card','Test processor unavailable','Incorrect test password or damaged backup',
     'Test journal missing','Mismatched test journal pair','Quote expired','Test processor unavailable',
     'Review the signed quote again','Route paused','Refresh admission','Reconcile the previous Stellar transfer first'];

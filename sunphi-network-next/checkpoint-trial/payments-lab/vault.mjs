@@ -74,13 +74,14 @@ export function signPayment(key,review,request,position,now){
  assert(request.origin==='https://cash.duebyte.invalid'&&/^[a-f0-9]{64}$/.test(request.order));
  assert(request.to!==address&&Keypair.fromPublicKey(request.to).publicKey()===request.to);
  assert(request.fee===BASE_FEE&&Number.isSafeInteger(request.expires)&&request.expires>now&&request.expires<=now+900);
- assert(typeof request.memo==='string'&&/^(0|[1-9]\d{0,19})$/.test(request.memo)&&BigInt(request.memo)<2n**64n,'Invalid Stellar memo');
+ assert(request.memo===null||typeof request.memo==='string'&&/^(0|[1-9]\d{0,19})$/.test(request.memo)&&BigInt(request.memo)<2n**64n,'Invalid Stellar memo');
  assert(position.trustline&&position.xlm>=position.reserve+BigInt(BASE_FEE),'Missing trustline or insufficient XLM');
  assert(units(request.amount,7)<=pickBalance(position.balances,address),'Insufficient test USDC');
- const tx=new TransactionBuilder(new Account(address,position.sequence),{networkPassphrase:Networks.TESTNET,fee:BASE_FEE,
+ const builder=new TransactionBuilder(new Account(address,position.sequence),{networkPassphrase:Networks.TESTNET,fee:BASE_FEE,
    timebounds:{minTime:0,maxTime:request.expires}})
-  .addOperation(Operation.payment({destination:request.to,asset,amount:request.amount}))
-  .addMemo(Memo.id(request.memo)).build();
+  .addOperation(Operation.payment({destination:request.to,asset,amount:request.amount}));
+ if(request.memo!==null)builder.addMemo(Memo.id(request.memo));
+ const tx=builder.build();
  tx.sign(key);
  assert(key.verify(tx.hash(),tx.signatures[0].signature));
  return {txHash:Buffer.from(tx.hash()).toString('hex'),xdr:tx.toXDR()};

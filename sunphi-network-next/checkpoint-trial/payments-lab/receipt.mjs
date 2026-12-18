@@ -14,7 +14,7 @@ export function receiptFor(o){
   ['Network fee (extra)',o.route==='cash'?o.networkFee:'None'],
   ['Payout country',o.country&&names.of(o.country)],
   ['Destination card',o.route==='card'?o.to:null],
-  ['Wallet',o.route==='mobile'?o.to:null],['Fee retained',o.retained],['Region',o.region],['Returned so far',o.returned],['Awaiting return',o.outstanding],
+  ['Company',o.company?.company],['Credit',o.company?.credit.slice(0,12)],['Wallet',o.route==='mobile'?o.to:null],['Fee retained',o.retained],['Region',o.region],['Returned so far',o.returned],['Awaiting return',o.outstanding],
   ['Order reference',o.id.slice(0,12)]
  ].filter(([,value])=>value);
  const references=[
