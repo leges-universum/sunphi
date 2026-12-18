@@ -26,16 +26,20 @@
 <p class="step" id="phase">01 / Details</p><h2 id="task-title">New instruction</h2>
 <div id="screen" hidden><p>Isolated test screen. Return within one minute to continue.</p><div id="frame"></div><button id="back">Cancel</button></div>
 <form novalidate id="quote">
-<label>Route<select id="route"><option value="cash">Cash pickup</option><option value="card">Payout to my card</option><option value="exchange">Convert USDRM to Stellar USDC</option></select></label>
+<label>Route<select id="route"><option value="cash">Cash pickup</option><option value="card">Payout to my card</option><option value="mobile">Mobile wallet · GCash test</option><option value="exchange">Convert USDRM to Stellar USDC</option></select></label>
 <div id="destination"><label>Payout country<select required id="country"></select></label>
 <label>Payout currency<select required id="currency"></select></label></div>
 <label hidden id="province">Province or territory<select id="region" disabled required></select></label>
 <p id="guide"></p>
+<div hidden id="mobile">
+<label>Simulated wallet verification<select id="wallet-check"><option value="own">Own wallet · eligible</option><option value="other">Different holder</option></select></label>
+<button type="button" id="verify-wallet">Verify test wallet</button><p id="mobile-result" role="status"></p></div>
 <div hidden id="cards">
 <div id="saved-box" hidden><label>Saved test cards<select id="saved"></select></label>
 <button type="button" id="forget">Remove card</button></div><label>Test card response<select id="mode"><option value="eligible">Eligible for credits</option><option value="second">Another eligible card</option><option value="wrong-holder">Different holder</option><option value="purchases-only">Purchases only</option><option value="declined">Declined</option><option value="expired">Expired</option><option value="offline">Processor unavailable</option></select></label>
 <button type="button" id="enroll">Verify test card</button><p id="check" role="status"></p></div>
 <label><span id="amountLabel">Amount</span><input id="amount" inputmode="decimal" required value="100" maxlength="20"></label>
+<label id="pickup-plan" hidden>Estimate cash after conversion<select id="plan"></select></label>
 <p id="quote-error" role="alert" hidden></p><p id="balance-hint"></p><button id="preview" class="primary">Review quote</button>
 </form>
 <div id="review" hidden><div id="review-head" tabindex="-1"><span>Recipient gets</span><strong id="review-net"></strong><p id="validity"></p></div><dl id="terms"></dl>
@@ -50,7 +54,7 @@
 <p id="support" role="status"></p><p id="issue" role="status"></p><div id="orders" aria-live="polite"></div>
 </section></div>
 <details><summary>Simulator administration</summary><p>Pausing a route blocks new commitments. Submitted orders can still settle or return. Renewing test admission pauses all routes until they are enabled again.</p>
-<label>Test customer<select id="profile"><option value="personal">Personal account</option><option value="business">Company account · unavailable</option></select></label><div class="actions" id="routes"></div><button id="renew">Renew test admission</button></details>
+<label>Test customer<select id="profile"><option value="personal">Personal account</option><option value="business">Company account · unavailable</option></select></label><div class="actions" id="routes"></div><details><summary>Destination controls</summary><div class="actions" id="places"></div></details><button id="renew">Renew test admission</button></details>
 </div></main>
 <dialog id="receipt" aria-labelledby="receipt-title" aria-describedby="receipt-note">
  <div class="sheet">

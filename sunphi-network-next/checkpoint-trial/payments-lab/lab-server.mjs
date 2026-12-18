@@ -1,3 +1,4 @@
+import {totals} from './settlement.mjs';
 import {createServer} from 'node:http';
 import {mkdirSync,readFileSync,writeFileSync,existsSync} from 'node:fs';
 import {join} from 'node:path';
@@ -21,14 +22,14 @@ export function startLab(directory,{interval=5000,idle=600000}={}){
  mkdirSync(directory,{mode:0o700,recursive:true});
  const path=join(directory,'test-keys.json'),db=join(directory,'test.db');
  let current,session,offer,enrollment,card,errors=[],last=0,queue=Promise.resolve(),closed=false;
- let offline=false,shared=false,screen,expected,ready,cardCountry,cardCurrency;
+ let wallet,offline=false,shared=false,screen,expected,ready,cardCountry,cardCurrency;
  function clearScreen(){screen?.clear();expected=null;ready=null}
  function serial(fn){
   const next=queue.then(()=>{assert(!closed);return fn()});
   queue=next.catch(()=>{});return next;
  }
  function lock(){
-  clearScreen();current?.close();current=null;offline=false;shared=false;session=null;offer=null;enrollment=null;card=null;errors=[];
+  clearScreen();current?.close();current=null;wallet=null;offline=false;shared=false;session=null;offer=null;enrollment=null;card=null;errors=[];
  }
  async function sync(){
   if(!current)return;
@@ -57,7 +58,7 @@ export function startLab(directory,{interval=5000,idle=600000}={}){
   if(a.op==='backup')return JSON.parse(readFileSync(path,'utf8'));
   let review,ticket;
   if(['quote','enroll','route','renew','cancel'].includes(a.op)){clearScreen();offer=null}
-  if(offline&&['check','quote','accept','select','enroll','return'].includes(a.op))throw Error('Reconnect before continuing');
+  if(offline&&['check','quote','accept','select','enroll','return','mobile'].includes(a.op))throw Error('Reconnect before continuing');
   if(errors.length&&['quote','accept'].includes(a.op))throw Error('Reconcile the original order first');
   if(a.op==='offline'){
    assert(typeof a.enabled==='boolean');
@@ -66,7 +67,7 @@ export function startLab(directory,{interval=5000,idle=600000}={}){
    if(!offline)await sync();
   }else if(a.op==='profile'){
    assert(['personal','business'].includes(a.profile));
-   clearScreen();offer=null;enrollment=null;card=null;current.profile=a.profile;
+   clearScreen();offer=null;enrollment=null;card=null;current.profile=a.profile;wallet=null;
   }else if(a.op==='share'){
    shared=a.enable===true;
   }else if(a.op==='forget'||a.op==='select'){
@@ -80,6 +81,10 @@ export function startLab(directory,{interval=5000,idle=600000}={}){
     assert(check.status==='verified'&&check.last4===saved.last4,'Card no longer eligible');
     enrollment=saved.token;card=saved.last4;
    }
+  }else if(a.op==='mobile'){
+   assert(!offline);
+   clearScreen();offer=null;wallet=null;
+   if(a.eligible===true)wallet=current.mobileWallet();
   }else if(a.op==='enroll'){
    assert(current.profile!=='business','Business payouts are unavailable in this simulation');
    offer=null;card=null;
@@ -107,7 +112,7 @@ export function startLab(directory,{interval=5000,idle=600000}={}){
   }else if(a.op==='quote'){
    offer=null;
    assert(a.route!=='card'||card,'Select an eligible test card');
-   offer=await current.quote(a.route,a.amount,enrollment,a.country,a.currency,{region:a.region,conversion:a.conversion});
+   offer=await current.quote(a.route,a.amount,enrollment,a.country,a.currency,{region:a.region,conversion:a.conversion,wallet,plan:a.plan});
    const {q}=offer;
    if(q.route==='cash'){
     expected={...signRequest(q,hash(q)),session:current.partner.config(q)};
@@ -123,12 +128,15 @@ export function startLab(directory,{interval=5000,idle=600000}={}){
   }else if(a.op==='route'){
    assert(typeof a.enable==='boolean');
    current.registry.toggle(a.route,a.enable);offer=null;
+  }else if(a.op==='place'){
+   clearScreen();offer=null;
+   current.registry.setPlace(a.route,a.country,a.currency,a.enable);
   }else if(a.op==='renew'){
    const reg=current.registry;
    reg.v1('operator',false);reg.v1('operator',true);reg.cardDirections();
    offer=null;card=null;enrollment=null;
   }else if(a.op==='simulate'){
-   current.simulate(a.id,a.state,offline||a.drop===true);
+   current.simulate(a.id,a.state,offline||a.drop===true,{amount:a.amount,retained:a.retained});
   }else if(a.op==='check'){
    await current.reconcile(a.id);
    await sync();
@@ -140,13 +148,14 @@ export function startLab(directory,{interval=5000,idle=600000}={}){
   if(card&&!saved.some(x=>x.token===enrollment))card=null;
   const orders=snapshot.orders.map(o=>{
    const {q}=current.order(o.id);
-   const partial=o.state==='partial_return',done=['returned','refunded'].includes(o.state);
+   const partial=o.state==='partial_return';
    const refund=partial||o.state.startsWith('refund_')||['failed','quote_expired'].includes(o.state);
    const amount=n=>decimal(n,definitions[q.route].scale)+' '+routeLabel(q.route);
-   const debit=BigInt(q.input);
-   return {...o,...display(q),conversion:q.conversion,region:q.region,
-    outstanding:refund?amount(debit-(partial?debit/2n:0n)):null,to:q.card?'Test card •••• '+q.card.last4:q.to,
-    returned:partial?amount(debit/2n):done?amount(debit):null,providerId:q.providerId,mgiTransactionId:q.mgiTransactionId};
+   const debit=BigInt(q.input),{paid,held}=totals(current.db,o.id);
+   const masked=q.route==='mobile'?'GCash test wallet':q.to;
+   return {...o,...display(q),plan:q.plan,conversion:q.conversion,region:q.region,
+    outstanding:refund?amount(debit-paid-held):null,to:q.card?'Test card •••• '+q.card.last4:masked,
+    retained:held?amount(held):null,returned:paid?amount(paid):null,providerId:q.providerId,mgiTransactionId:q.mgiTransactionId};
   });
   if(a.op==='receipt'){
    const order=orders.find(o=>o.id===a.id);
@@ -160,12 +169,13 @@ export function startLab(directory,{interval=5000,idle=600000}={}){
   if(review&&linked)review.exchange=display(linked);
   let position;
   try{position=current.accountView()}catch{snapshot.routes=snapshot.routes.filter(route=>route!=='cash')}
-  return {...snapshot,offline,position,shared,saved,selected:card?enrollment:null,profile:current.profile||'personal',orders,issuer,review,card,errors,ticket};
+  if(wallet)try{current.checkMobile(wallet)}catch{wallet=null}
+  return {...snapshot,mobileVerified:!!wallet,offline,position,shared,saved,selected:card?enrollment:null,profile:current.profile||'personal',orders,issuer,review,card,errors,ticket};
  }
  let expectedUntil=0;
  function reviewOf(q){
   return {id:hash(q),route:q.route,...display(q),region:q.region,expires:q.expires,origin:q.origin,method:q.method,
-   to:q.card?'Test card •••• '+q.card.last4:q.to,memo:q.memo};
+   plan:q.plan,to:q.card?'Test card •••• '+q.card.last4:q.route==='mobile'?'GCash test wallet':q.to,memo:q.memo};
  }
  const server=createServer(async(req,res)=>{
   const host='127.0.0.1:'+server.address().port;
@@ -196,7 +206,7 @@ export function startLab(directory,{interval=5000,idle=600000}={}){
    res.end(JSON.stringify(result));
   }catch(e){
    res.statusCode=400;
-   const safe=['Reconnect before continuing','Reconcile the original order first','Check your existing cash request','Select the original conversion amount','No Stellar account in this test backup','Select a province or territory','Stale test balance','Business payouts are unavailable in this simulation','Card no longer eligible','Insufficient test funds','Amount outside test limits','Enter a decimal amount','Too many decimal places',
+   const safe=['Check the remaining return amount','Invalid retained fee','Verify your test mobile wallet','Reconnect before continuing','Reconcile the original order first','Check your existing cash request','Select the original conversion amount','No Stellar account in this test backup','Select a province or territory','Stale test balance','Business payouts are unavailable in this simulation','Card no longer eligible','Insufficient test funds','Amount outside test limits','Enter a decimal amount','Too many decimal places',
     'Select an eligible test card','Test processor unavailable','Incorrect test password or damaged backup',
     'Test journal missing','Mismatched test journal pair','Quote expired','Test processor unavailable',
     'Review the signed quote again','Route paused','Refresh admission','Reconcile the previous Stellar transfer first'];

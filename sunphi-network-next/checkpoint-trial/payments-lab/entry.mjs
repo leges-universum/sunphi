@@ -12,10 +12,16 @@ export async function testPosition(epoch){
  if(!instance||epoch!==ownerEpoch)return {};
  return (await instance).position();
 }
-export function issueDemo(route,amount,epoch,country,currency){
+export function issueDemo(route,amount,epoch,country,currency,plan){
  assert(typeof route==='string'&&Object.hasOwn(definitions,route));
  const def=definitions[route];
  const params={route,amount};
+ if(plan!==undefined){
+  assert(route==='exchange'&&typeof plan==='string'&&/^[A-Z]{2}\/[A-Z]{3}$/.test(plan)&&country===undefined&&currency===undefined);
+  const pick=destinationFor('cash',...plan.split('/'));
+  paymentTerms('cash',BigInt(paymentTerms(route,units(amount,def.scale),def).output),{...definitions.cash,...pick});
+  params.plan=plan;
+ }
  if(country!==undefined||currency!==undefined){
   destinationFor(route,country,currency);
   Object.assign(params,{country,currency});

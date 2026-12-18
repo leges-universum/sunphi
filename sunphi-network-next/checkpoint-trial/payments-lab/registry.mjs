@@ -7,6 +7,7 @@ import {cardService,takeCardEnrollmentURL} from '../research/payout-card.mjs';
 import {createCardVerification} from './card-verification.mjs';
 const {hash,verify}=crypto;
 export const definitions=Object.freeze({
+ mobile:{source:'USDB',target:'PHP',method:'mobile-wallet',country:'PH',origin:'https://wallet.duebyte.invalid',scale:2,fee:75,limit:25000},
  card:{source:'USDB',target:'PHP',method:'card-token',country:'PH',origin:'https://card.duebyte.invalid',scale:2,fee:100,limit:50000},
  cash:{source:'USDC',target:'PHP',method:'cash-pickup',country:'PH',origin:'https://cash.duebyte.invalid',scale:7,fee:10000000,limit:5000000000},
  exchange:{source:'USDB',target:'USDC',method:'stellar-credit',country:'PH',origin:'https://exchange.duebyte.invalid',scale:2,fee:50,limit:50000}
@@ -21,29 +22,27 @@ export class Registry{
   if(!this.base.latest(this.operator)){
    this.v1('operator',true);this.cardDirections();
    for(const route of Object.keys(definitions))this.toggle(route,true);
-  }else{
-   // Extend only active, unchanged 0.3.200 test permissions. Never unpause or renew a route here.
-   const parent=this.base.latest(this.operator);
-   if(parent.action==='connect'&&parent.validUntil>this.now()){
-    for(const route of Object.keys(examples)){
-     const prior=this.latest(route)?.body;
-     if(!prior||prior.operatorAdmission!==parent.id)continue;
-     if(prior.destinations){
-      // Preserve the exact six signed 201 examples and suspension state. Never extend unknown policy.
-      const {previous,...old}=prior;
-      const subset=examples[route].slice(0,6);
-      if(hash(old)===hash({...this.scope(route,prior.enable),destinations:subset}))this.toggle(route,prior.enable);
-      continue;
-     }
-     if(route==='card'&&!this.base.active(this.operator,'USDB/PHP',this.now()))continue;
-     const {previous,...old}=prior;
-     const {destinations,...legacy}=this.scope(route,prior.enable);
-     if(hash(old)!==hash(legacy))continue;
-     if(route==='card')this.cardDirections(true);
-     this.toggle(route,prior.enable);
-    }
-   }
   }
+  db.exec('CREATE TABLE IF NOT EXISTS places(route TEXT,country TEXT,currency TEXT,body TEXT,signature TEXT,PRIMARY KEY(route,country,currency))');
+ }
+ setPlace(route,country,currency,enable){
+  const {operatorAdmission}=this.scope(route,true);
+  destinationFor(route,country,currency);
+  assert(typeof enable==='boolean');
+  const body={type:'TEST_LOCATION',route,country,currency,enable,operatorAdmission,revision:crypto.hash([this.location(route,country,currency)?.body??null,enable])};
+  this.db.prepare('INSERT OR REPLACE INTO places VALUES(?,?,?,?,?)').run(route,country,currency,JSON.stringify(body),this.keys.company.sign(body));
+ }
+ location(route,country,currency){
+  const row=this.db.prepare('SELECT * FROM places WHERE route=? AND country=? AND currency=?').get(route,country,currency);
+  if(!row)return null;
+  const body=JSON.parse(row.body);
+  assert(verify(body,row.signature,this.policy.company)&&body.type==='TEST_LOCATION'&&body.route===route&&body.country===country&&body.currency===currency);
+  return {body};
+ }
+ available(route){
+  return (examples[route]??[]).filter(d=>{
+   try{this.payout(route,undefined,d.country,d.target);return true}catch{return false}
+  });
  }
  cardDirections(missingOnly=false){
   for(const target of new Set(examples.card.map(row=>row.target))){
@@ -74,12 +73,10 @@ export class Registry{
   assert(Object.hasOwn(definitions,route),'Unsupported payment method');
   const operator=this.base.latest(this.operator);
   assert(operator?.action==='connect'&&operator.validUntil>this.now(),'Operator is suspended or expired');
-  const direction=route==='card'?this.base.active(this.operator,'USDB/PHP',this.now()):null;
-  if(route==='card')assert(direction&&this.base.latest(this.operator,'USDB/PHP').serviceOrigin===definitions.card.origin);
   return {type:'DUEBYTE_TEST_CAPABILITY_V2',route,enable,...definitions[route],...this.policy,
    ...(route==='exchange'?{}:{destinations:examples[route]}),
    environment:'simulation',operator:this.operator,operatorAdmission:operator.id,validUntil:operator.validUntil,
-   fiatDirection:direction?.directionAdmission??null,asset:route==='card'?null:stellarScope(this.keys.stellar.publicKey())};
+   fiatDirection:null,asset:['card','mobile'].includes(route)?null:stellarScope(this.keys.stellar.publicKey())};
  }
  toggle(route,enable){
   const d={...this.scope(route,enable),previous:this.latest(route)?.id??null};
@@ -102,6 +99,9 @@ export class Registry{
    return row;
   }
   const selected=destinationFor(route,country,currency);
+  assert(row.body.destinations.some(d=>d.country===selected.country&&d.target===selected.target),'Route paused');
+  const place=this.location(route,selected.country,selected.target)?.body;
+  if(place)assert(place.enable&&place.operatorAdmission===row.body.operatorAdmission,'Route paused');
   const body={...row.body,country:selected.country,target:selected.target};
   if(route==='card'){
    const dir='USDB/'+selected.target;
@@ -109,13 +109,23 @@ export class Registry{
    assert(revision&&this.base.latest(this.operator,dir).serviceOrigin===body.origin,'Refresh admission');
    body.fiatDirection=revision.directionAdmission;
   }
-  return {id:hash([row.id,body.country,body.target,body.fiatDirection]),body};
+  const ref=[row.id,body.country,body.target,body.fiatDirection];
+  if(place)ref.push(place.revision);
+  return {id:hash(ref),body};
  }
  require(route,amount=undefined){
   const row=this.latest(route);
   assert(row?.body.enable,'Route paused');
   const {previous,...scope}=row.body;
-  assert.deepEqual(scope,this.scope(route,true),'Refresh admission');
+  const current=this.scope(route,true);
+  // Validate the previously signed set without adding a new destination.
+  if(route==='card'&&scope.fiatDirection)current.fiatDirection=scope.fiatDirection;
+  if(current.destinations){
+   const listed=scope.destinations;
+   assert(Array.isArray(listed)&&listed.every(row=>current.destinations.some(d=>hash(row)===hash(d))),'Refresh admission');
+   current.destinations=listed;
+  }
+  assert.deepEqual(scope,current,'Refresh admission');
   if(amount!==undefined)assert(amount>BigInt(scope.fee)&&amount<=BigInt(scope.limit),'Amount outside test limits');
   return row;
  }

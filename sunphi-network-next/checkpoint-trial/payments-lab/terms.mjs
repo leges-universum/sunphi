@@ -7,7 +7,7 @@ const destinations=Object.freeze([
  {country:'DE',target:'EUR',minor:92},
  {country:'GB',target:'GBP',minor:79}
 ].map(Object.freeze));
-export const examples=Object.freeze({card:Object.freeze([...destinations,Object.freeze({country:'IE',target:'EUR',minor:92,max:250})]),
+export const examples=Object.freeze({mobile:Object.freeze([destinations[0]]),card:Object.freeze([...destinations,Object.freeze({country:'IE',target:'EUR',minor:92,max:250})]),
  cash:Object.freeze([...destinations,Object.freeze({country:'FR',target:'EUR',minor:92,max:200})])});
 export function destinationFor(route,country,currency){
  if(!Object.hasOwn(examples,route))throw Error('Unsupported payout method');

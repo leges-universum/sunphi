@@ -24,18 +24,23 @@ export function receiptPdf(order){
  text(r.net,60,197,23,ink,'bold');
  text(r.status,534,185,12,ink,'bold','right');
  text(r.note,44,240,10,muted);
+ // Fit a linked pickup, its province and partial returns above the simulation disclaimer.
+ doc.setFont('courier','normal').setFontSize(9.6);
+ const references=r.references.map(([k,v])=>[k,doc.splitTextToSize(v,505)]);
+ const height=references.reduce((sum,[,lines])=>sum+22+14*lines.length,0);
+ const rowHeight=Math.min(30,Math.floor((758-274-12-height)/r.rows.length));
  let y=274;
  for(const [k,v] of r.rows){
   text(k,44,y,11,muted);
   text(v.replace('••••','****'),551,y,11,ink,'bold','right');
-  line(y+10);y+=30;
+  line(y+10);y+=rowHeight;
  }
  y+=12;
  text('Test references',44,y,13,ink,'bold');
- for(const [k,v] of r.references){
+ for(const [k,lines] of references){
   y+=22;text(k,44,y,9,muted);
   doc.setFont('courier','normal').setFontSize(9.6).setTextColor(ink);
-  for(const s of doc.splitTextToSize(v,505)){y+=14;doc.text(s,44,y)}
+  for(const s of lines){y+=14;doc.text(s,44,y)}
  }
  line(774);
  text('SIMULATION ONLY  /  No payment or cash collection is authorised by this document.',44,795,10,muted,'bold');
