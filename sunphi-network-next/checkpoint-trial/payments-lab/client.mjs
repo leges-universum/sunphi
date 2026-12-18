@@ -96,6 +96,9 @@ function setRoute(r,row){
 $('refresh-all').onclick=()=>run('refreshAll');
 $('close-screen').onclick=()=>run('dismiss');
 $('contract').onchange=()=>routeUI();
+for(const [k,label] of [['partner-gb','Test sender GB · CA / CAD only'],['partner-no-limit','Test sender PH · missing limit']]){
+ $('payer').add(new Option(label,k));
+}
 function showRule(){
  const rule=snapshot.directory.find(r=>r.k===$('directory').value);
  if(!rule)return;
@@ -106,10 +109,10 @@ function showRule(){
  $('exact-rule').textContent=rule.exact===false?'Allow exact payout':'Disable exact payout';
  $('exact-rule').onclick=()=>run('exactRule',{k:rule.k});
  $('payer-box').hidden=rule.route!=='card';
- $('payer-status').textContent=rule.payer?'Profile '+rule.payer.version+' · '+rule.payer.level+' · '+(rule.spec.allowed?rule.spec.fields.join(' · '):'Unavailable')+' · Limit '+units(Math.min(rule.max,rule.payer.max))+' '+rule.currency:'';
+ $('payer-status').textContent=rule.payer?'Profile '+rule.payer.version+' · '+rule.payer.level+' · '+(rule.spec.allowed?rule.spec.fields.join(' · '):'Unavailable')+' · Limit '+(rule.payer.max==null?'Unavailable':units(Math.min(rule.max,rule.payer.max)))+' '+rule.currency:'';
  if(rule.payer?.level==='partner'){
   const p=rule.payer;
-  $('payer-status').textContent='Test payer · '+p.source.origin+' → '+rule.country+' · '+units(p.min)+' to '+units(p.max)+' '+rule.currency+
+  $('payer-status').textContent='Test sender '+(p.sender==='gb-demo'?'GB':'PH')+' → '+rule.country+' · '+(p.max==null?'Limit unavailable':units(p.min)+' to '+units(p.max))+' '+rule.currency+
    ' · '+(rule.stale?'Expired':p.reason||'Hosted verification · '+rule.spec.fields.join(' · '));
  }
  $('load-payer').onclick=()=>run('payer',{k:rule.k,version:rule.version,level:$('payer').value});
@@ -266,7 +269,17 @@ function showReview(q){
 }
 const dialog=$('receipt');
 let activeReceipt=null;
+const retryPickup=button('Check again',async()=>{
+ const order=activeReceipt;
+ if(!order||order.state!=='completed'||!order.needsReview)return;
+ retryPickup.disabled=true;
+ try{await run('check',{id:order.id})}finally{retryPickup.disabled=!!snapshot?.offline}
+});
+retryPickup.hidden=true;
+$('receipt-note').after(retryPickup);
 function showReceipt(o){
+ retryPickup.hidden=!(o.needsReview&&o.state==='completed');
+ retryPickup.disabled=!!snapshot.offline;
  const r=receiptFor(o);
  activeReceipt=o;
  for(const field of ['title','caption','net','status','note'])$('receipt-'+field).textContent=r[field];
@@ -332,6 +345,16 @@ function draw(o){
  if(o.ledger)row.append(element('p','Stellar · '+(o.ledger.result||'Checking original transfer')+' · Network fee '+o.networkFee));
  const basis={id:o.id,from:o.state,version:o.version,revision:o.track?.revision};
  if(o.cardHeld&&!snapshot.offline)actions.append(button('Confirm card payout',()=>run('confirmCard',basis)),button('Cancel card payout',()=>run('cancelCard',basis)));
+ if(o.track?.report){
+  const report=o.track.report;
+  row.append(element('p','Transaction '+report.code+' · '+new Date(report.at*1000).toISOString()));
+  if(report.code==='30400')row.append(element('p','Payer temporarily unavailable. Check the original order before choosing another route.'));
+  else if(o.track.events.at(-1)?.stage==='99999')row.append(element('p','Unknown response. Check status before trying again.'));
+ }
+ if(o.track?.info){
+  const info=o.track.info;
+  row.append(element('p',info.label+' · Request '+info.id.slice(0,12)+' · Due '+new Date(info.due*1000).toISOString()));
+ }
  if(o.track?.label){
   const status=o.track.checkedAt?o.track.lastKnown+' · '+new Date(o.track.checkedAt*1000).toISOString():'No successful check yet';
   if(o.track.stale)row.append(element('p','Check this payout before requesting another card transfer. No new payment has been sent.'));
@@ -345,10 +368,21 @@ function draw(o){
  if(!snapshot.offline&&o.route==='card'&&['processing','credited'].includes(o.state)){
   const panel=details('Test provider status',[]);
   const choice=element('select','');choice.setAttribute('aria-label','Sample provider status');
-  const variants=o.state==='credited'?[[80000,'Reversal']]:[[20110,'Under review'],[30000,'Rejected'],[70000,'Completed'],[90000,'Declined']];
+  const variants=o.state==='credited'?[[80000,'Reversal']]:[[20110,'Under review'],[30000,'Rejected'],[30400,'Payer unavailable'],[70000,'Completed'],[90000,'Declined']];
   for(const [code,name] of [...variants,[99999,'Unknown']])choice.add(new Option(code+' · '+name,code));
   const controls=element('div','');controls.className='actions';
   controls.append(button('Load status',()=>run('decision',{...basis,code:Number(choice.value)})));
+  if(o.state==='processing'){
+   const info=o.track.info;
+   const ref={...basis,request:info?.id??null,infoVersion:info?.version??0};
+   const sample=(name,code)=>button(name,()=>run('rfi',{...ref,code}));
+   if(!info)controls.append(sample('Request test information','10000'));
+   if(info?.open){
+    controls.append(sample('Expire request','30000'),sample('Cancel information request','40000'));
+    if(info.code==='10000')actions.append(button('Review information request',()=>run('rfiScreen',ref)));
+    if(info.code==='20000')controls.append(sample('Close information request','50000'));
+   }
+  }
   panel.append(choice,controls);row.append(panel);
   if(o.track?.confirm)actions.append(button('Confirm test statement',()=>run('evidence',basis)));
  }
@@ -359,7 +393,7 @@ function draw(o){
   if(o.incoming.retained)row.append(element('p','Fee retained · '+o.incoming.retained+' USDC'));
   if(!snapshot.offline)actions.append(button('Complete test ledger evidence',()=>run('arrival',{id:o.id})));
  }else
- if(!o.needsReview&&!o.track?.reported)for(const state of [idx>=0?path[idx+1]:null,...(faults[o.state]||[]),...(o.route==='cash'?more[o.state]||[]:[])].filter(Boolean)){
+ if(!o.needsReview&&!o.track?.reported&&!o.track?.info?.open)for(const state of [idx>=0?path[idx+1]:null,...(faults[o.state]||[]),...(o.route==='cash'?more[o.state]||[]:[])].filter(Boolean)){
   actions.append(button(state==='credited'&&o.route==='mobile'?'Credit wallet':scenario[state],()=>run('simulate',{...basis,state,drop:$('drop').checked})));
  }
  if(!o.track?.reported&&['card','mobile'].includes(o.route)&&['credited','partial_return'].includes(o.state)){
@@ -376,6 +410,7 @@ function draw(o){
   panel.append(controls);row.append(panel);
  }
  if(o.retained)row.append(element('p','Fee retained · '+o.retained));
+ if(o.needsReview&&o.state==='completed')row.append(element('p','Status unavailable. Check again.'+(o.verifiedAt?' Last verified '+new Date(o.verifiedAt*1000).toISOString():'')));
  if(o.needsReview)row.append(element('p','Check the original request. Do not travel for pickup or send another transfer.'));
   else if(o.observation)row.append(element('p','Operator update · '+o.observation));
  if(!o.needsReview&&o.depositSubmitted&&!o.observation){
@@ -422,7 +457,7 @@ function draw(o){
  }
  if(o.awaiting&&!snapshot.offline&&o.route!=='exchange')actions.append(button('Simulate final operator refusal',()=>run('decline',{id:o.id})));
  if(o.state==='reserved'&&!o.cardHeld)row.append(element('p','Checking the original instruction. Do not send it again.'));
- actions.append(button('Check status',async()=>{
+ actions.append(button(o.needsReview&&o.state==='completed'?'Check again':'Check status',async()=>{
   await run('check',{id:o.id});
   const current=snapshot.orders?.find(x=>x.id===o.id);
   if(current&&!snapshot.offline&&$('error').hidden)$('support').textContent='Checked '+o.id.slice(0,12)+' · '+receiptFor(current).status;
@@ -503,7 +538,7 @@ function update(data,op){
  if(activeReceipt){
   const fresh=data.orders?.find(o=>o.id===activeReceipt.id);
   if(data.locked||!fresh)closeReceipt();
-  else if(connectionChanged||fresh.verifiedAt!==activeReceipt.verifiedAt||fresh.needsReview!==activeReceipt.needsReview||fresh.track?.revision!==activeReceipt.track?.revision||fresh.version!==activeReceipt.version||fresh.state!==activeReceipt.state)showReceipt(fresh);
+  else if(connectionChanged||fresh.verifiedAt!==activeReceipt.verifiedAt||fresh.needsReview!==activeReceipt.needsReview||fresh.track?.info?.code!==activeReceipt.track?.info?.code||fresh.track?.revision!==activeReceipt.track?.revision||fresh.version!==activeReceipt.version||fresh.state!==activeReceipt.state)showReceipt(fresh);
  }
  if(data.locked){
   draftBefore=0;draftTrail=[];$('draft-nav').replaceChildren();$('copies').replaceChildren();$('guard').replaceChildren();
@@ -620,7 +655,14 @@ async function perform(op,fields={}){
    link.download=op==='archive'?'duebyte-test-recovery.json':'duebyte-test-keys.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
   }else {if(op==='accept'){page={};trail=[];$('query').value=''}update(data,op);refreshTime=Date.now();if(['check','status','recover','availability','unlock'].includes(op))checkFailed=false}
  }catch(e){
-  if(['status','availability','check'].includes(op))checkFailed=true;
+  if(['status','availability','check'].includes(op)){
+   checkFailed=true;
+   if(snapshot?.orders?.some(o=>o.state==='completed'&&!o.needsReview)){
+    for(const o of snapshot.orders)if(o.state==='completed')o.needsReview=true;
+    if(activeReceipt?.state==='completed')showReceipt({...activeReceipt,needsReview:true});
+    $('orders').replaceChildren(...snapshot.orders.map(draw));rendered='';
+   }
+  }
   if(op==='select'||op==='enroll'||op==='return'||op==='accept'&&review?.route==='card'){checked=false;routeUI()}
   if(['accept','return'].includes(op)){showScreen(null);showReview(null)}
   $('error').textContent=e.testMessage||'Request failed. Check the order status before trying again.';

@@ -148,3 +148,25 @@ input[aria-invalid=true]{border-color:#a52828}
 .pickup-status{min-height:1.6em;flex-basis:100%;margin:0;line-height:1.5}
 button[data-use-credit]:disabled{cursor:wait;opacity:.6}
 @media(max-width:520px){#quote #amountLabel{min-height:3em}}
+
+@media screen and (prefers-color-scheme:dark){
+/* Keep the browser's hover, focus and selection colours. The popup inherits
+   the field's own border independently of its outer keyboard focus ring. */
+select option:not(:hover):not(:focus):not(:active) { background-color:#000 }
+@supports (appearance:base-select) and selector(::picker(select)) {
+  select:not([multiple]):not([size]),
+  select:not([multiple]):not([size])::picker(select) { appearance:base-select }
+  select:not([multiple]):not([size])::picker(select) {
+    background-color:#000;
+    border:inherit;
+    border-radius:0;
+    box-shadow:none;
+    max-height:min(48vh,320px);
+    max-width:calc(100vw - 12px);
+    overflow:auto;
+  }
+  select:not([multiple]):not([size]) option { overflow-wrap:anywhere }
+}
+
+@supports(appearance:base-select){select:not([multiple]):not([size]){line-height:normal;padding-block:12px}}
+}

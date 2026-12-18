@@ -70,7 +70,27 @@ html:root body dialog button {
   white-space: normal;
 }
 </style>
-<style>select{font:inherit;color:inherit;background:#0b0d10;border:1px solid #626b76;padding:10px;max-width:100%}#message[aria-busy="true"]::before{content:'';display:inline-block;width:12px;height:12px;border:2px solid #39404a;border-top-color:#5acb92;border-radius:50%;margin-right:10px;animation:wait 1s linear infinite}@keyframes wait{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){#message[aria-busy="true"]::before{animation:none}}</style>
+<style>@scope (:root:not([data-theme=light])) {
+/* Keep the browser's hover, focus and selection colours. The popup inherits
+   the field's own border independently of its outer keyboard focus ring. */
+select option:not(:hover):not(:focus):not(:active) { background-color:#000 }
+@supports (appearance:base-select) and selector(::picker(select)) {
+  select:not([multiple]):not([size]),
+  select:not([multiple]):not([size])::picker(select) { appearance:base-select }
+  select:not([multiple]):not([size])::picker(select) {
+    background-color:#000;
+    border:inherit;
+    border-radius:0;
+    box-shadow:none;
+    max-height:min(48vh,320px);
+    max-width:calc(100vw - 12px);
+    overflow:auto;
+  }
+  select:not([multiple]):not([size]) option { overflow-wrap:anywhere }
+}
+
+@supports(appearance:base-select){select:not([multiple]):not([size]){padding-block:11px;column-gap:4px;width:calc-size(auto,round(up,size,1px))}select::picker-icon{width:16px;text-align:center}}
+}select{font:inherit;color:inherit;background:#0b0d10;border:1px solid #626b76;padding:10px;max-width:100%}#message[aria-busy="true"]::before{content:'';display:inline-block;width:12px;height:12px;border:2px solid #39404a;border-top-color:#5acb92;border-radius:50%;margin-right:10px;animation:wait 1s linear infinite}@keyframes wait{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){#message[aria-busy="true"]::before{animation:none}}</style>
 <style>
 #storage-readings > div { padding-block:1rem; border-top:1px solid #39404a; }
 #storage-readings .storage-columns { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,19rem),1fr)); align-items:start; gap:.4rem clamp(1rem,3vw,2.5rem); padding-top:.35rem; }

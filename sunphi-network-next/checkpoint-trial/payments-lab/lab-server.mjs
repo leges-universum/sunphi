@@ -1,6 +1,6 @@
 import {heldCard} from './card-transport.mjs';
 import {recheckDraft} from './ramps.mjs';
-import {observe,tracking,providerNotice,statementFixture} from './card-events.mjs';
+import {observe,tracking,providerNotice,statementFixture,information,infoNotice} from './card-events.mjs';
 import {deliveries,activity,receiptOrder,auditPage} from './activity.mjs';
 import {SessionService} from './sessions.mjs';
 import {releaseIncoming} from './inbound.mjs';
@@ -155,7 +155,7 @@ export function startLab(directory,{interval=5000,idle=600000,gatewayPath=join(d
   }
   if(['confirmCard','cancelCard','simulate'].includes(a.op)){
    const o=current.order(a.id);
-   if(o.q.route==='card'&&a.op==='simulate')assert(!tracking(current,o).reported,'Review the latest test status');
+   if(o.q.route==='card'&&a.op==='simulate')assert(!tracking(current,o).reported&&!information(current,o)?.open,'Review the latest test status');
    assert(o.version===a.version&&o.state===a.from&&(o.q.route!=='card'||tracking(current,o).revision===a.revision),'Review the latest test status');
   }
   if(a.op==='decline'){
@@ -166,7 +166,7 @@ export function startLab(directory,{interval=5000,idle=600000,gatewayPath=join(d
   }
   if(a.op==='cancel'&&offer?.q.route==='cash')current.db.prepare('DELETE FROM cash_draft WHERE id=?').run(hash(offer.q));
   if(['refreshAll','dismiss','resume','discard','catalogue','grant','view','quote','enroll','route','renew','cancel'].includes(a.op)){clearScreen();offer=null}
-  if(offline&&['decision','evidence','retryCash','track','decline','resume','view','check','quote','accept','select','enroll','return','mobile'].includes(a.op))throw Error('Reconnect before continuing');
+  if(offline&&['rfi','rfiScreen','decision','evidence','retryCash','track','decline','resume','view','check','quote','accept','select','enroll','return','mobile'].includes(a.op))throw Error('Reconnect before continuing');
   if(errors.length&&['resume','quote','accept'].includes(a.op))throw Error('Reconcile the original order first');
   if(a.op==='offline'){
    assert(typeof a.enabled==='boolean');
@@ -244,7 +244,11 @@ export function startLab(directory,{interval=5000,idle=600000,gatewayPath=join(d
    assert(hash(expected)===hash(a.data));
    const result=expected.attestation?partnerService.consume(current,expected.type==='TEST_VIEW_ONLY'?current.order(expected.order).q:offer.q,a.data,transport):expected;
    expected=null;
-   if(result.type==='TEST_VIEW_ONLY'){
+   if(result.type==='TEST_RFI_RETURN'){
+    const o=current.order(result.order);
+    assert(o.version===result.version);
+    infoNotice(current,o,result.request,result.revision,'20000');
+   }else if(result.type==='TEST_VIEW_ONLY'){
     screens.consume(current,current.order(result.order).q,result.access,'view');
     assert(result.order&&view(current,result.order).order===result.order);
    }else if(result.type==='TEST_CARD_RETURN'){
@@ -336,6 +340,19 @@ export function startLab(directory,{interval=5000,idle=600000,gatewayPath=join(d
    offer=null;clearScreen();
    try{await recheckDraft(current,a.id,a.timeout===true)}
    catch(e){if(!a.timeout||e.message!=='Status unavailable. Check again.')throw e}
+  }else if(a.op==='rfi'||a.op==='rfiScreen'){
+   const o=current.order(a.id);
+   assert(o.q.route==='card'&&o.state==='processing'&&a.version===o.version);
+   if(a.op==='rfi') {
+    assert(['10000','30000','40000','50000'].includes(a.code));
+    infoNotice(current,o,a.request,a.infoVersion,a.code);
+   }else{
+    const item=information(current,o);
+    assert(item?.code==='10000'&&a.request===item.id&&a.infoVersion===item.version);
+    clearScreen();offer=null;
+    expected={type:'TEST_RFI_RETURN',order:o.id,request:item.id,version:o.version,revision:item.version};
+    ticket={...screen.issue(expected),browser:true};
+   }
   }else if(a.op==='decision'||a.op==='evidence'){
    const o=current.order(a.id);
    assert(o.q.route==='card'&&o.version===a.version&&o.state===a.from,'Review the latest test status');
@@ -343,6 +360,7 @@ export function startLab(directory,{interval=5000,idle=600000,gatewayPath=join(d
    else statementFixture(current,o,a.revision);
    current.db.prepare('INSERT OR IGNORE INTO copy_queue VALUES(?)').run(a.id);
   }else if(a.op==='track'){
+   assert(['booked','accepted','unknown'].includes(a.stage));
    observe(current,a.id,a.version,a.revision,a.stage);
    current.db.prepare('INSERT OR IGNORE INTO copy_queue VALUES(?)').run(a.id);
   }else if(a.op==='simulate'){
@@ -374,6 +392,7 @@ export function startLab(directory,{interval=5000,idle=600000,gatewayPath=join(d
   const orders=snapshot.orders.map(o=>{
    const full=current.order(o.id),{q}=full;
    const track=q.route==='card'?tracking(current,full):null;
+   if(offline&&o.route==='cash'&&o.state==='completed')o.needsReview=true;
    const due=current.db.prepare('SELECT due FROM followups WHERE id=?').get(o.id)?.due;
    const partial=o.state==='partial_return';
    let settlement=null;

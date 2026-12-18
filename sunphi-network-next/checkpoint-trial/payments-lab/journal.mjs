@@ -438,7 +438,11 @@ export class Lab{
   const attempt=this.db.prepare('SELECT binding FROM attempts WHERE order_id=?').get(orderId);
   if(o.q.policy&&attempt&&o.state!=='cancelled'){
    assert.equal(attempt.binding,hash(this.binding(o)),'Conflicting status evidence');
-   evidence=await status(this,o,this.testThrottle);
+   try{evidence=await status(this,o,this.testThrottle)}
+   catch(err){
+    if(o.q.companion&&o.state==='completed')this.companion.failed(o.q.providerId);
+    throw err;
+   }
    o=this.order(orderId);
    if(!evidence){
     assert(!submittedRail,'Check Stellar evidence before continuing');
@@ -542,6 +546,10 @@ export class Lab{
     if(confirmation)assert.equal(confirmation.digest,hash(event),'Conflicting status evidence');
     this.apply(event,row.sig);
    }
+   if(o.q.companion&&o.state==='completed'&&evidence?.length===o.version){
+    const row=evidence.at(-1);
+    this.companion.record(JSON.parse(row.body),row.sig);
+   }
   }
   return this.order(orderId);
  }
@@ -560,7 +568,7 @@ export class Lab{
   capture(this,o,event,body,sig);
   this.desk.record(o.q,event);
   if(o.q.route==='cash'&&silent.has(state))return {event,sig};
-  const hint=notify(this.keys.provider,o.q.route==='cash'&&o.q.policy?stellarNotice(event):wireEvent(o.q.route,event),this.now());
+  const hint=notify(this.keys.provider,o.q.route==='cash'&&o.q.policy?stellarNotice(event,options.notice==='partner'?'partner':'sep24'):wireEvent(o.q.route,event),this.now());
   if(o.q.route==='cash'&&o.q.format===3)
    p.prepare('INSERT INTO notices VALUES(?,?,?,?,?)').run(orderId,version,hint.header,hint.raw,this.now());
   return {event,sig,...hint};
@@ -707,7 +715,9 @@ export class Lab{
    const cardHeld=state==='reserved'&&!!this.db.prepare('SELECT 1 FROM card_pause WHERE id=?').get(id);
    let incoming;
    try{if(q.capacity)incoming=pendingCredit(this,id)}catch{ /* Recovery reports unverifiable evidence separately. */ }
-   return {id,...(q.companion?{verifiedAt:verifiedAt(this,q)}:{}),needsReview:q.route==='cash'&&cashReview(this,q,state),observation:q.route==='cash'?providerView(this,this.order(id)):null,awaiting,cardHeld,ledger,incoming:incoming?{amount:decimal(BigInt(incoming.credit?.amount??q.output),7),retained:incoming.credit&&BigInt(incoming.credit.retained)>0n?decimal(BigInt(incoming.credit.retained),7):null,role:incoming.credit?'refund':'conversion'}:null,...deposit,route:q.route,state,version,output:q.output,input:q.input,transfer:proof.txHash??proof.reference,
+   const refundTx=state==='refunded'&&q.route==='cash'&&q.capacity?
+    JSON.parse(this.db.prepare('SELECT body FROM history WHERE id=? AND version=?').get(id,version).body).operation.tx:null;
+   return {id,refundTx,...(q.companion?{verifiedAt:verifiedAt(this,q)}:{}),needsReview:q.route==='cash'&&cashReview(this,q,state),observation:q.route==='cash'?providerView(this,this.order(id)):null,awaiting,cardHeld,ledger,incoming:incoming?{amount:decimal(BigInt(incoming.credit?.amount??q.output),7),retained:incoming.credit&&BigInt(incoming.credit.retained)>0n?decimal(BigInt(incoming.credit.retained),7):null,role:incoming.credit?'refund':'conversion'}:null,...deposit,route:q.route,state,version,output:q.output,input:q.input,transfer:proof.txHash??proof.reference,
     steps:this.db.prepare('SELECT body FROM history WHERE id=? ORDER BY version').all(id).map(r=>JSON.parse(r.body).state)};
   });
   return {available,methods,companyBalance:decimal(account(this.db,'B2C-TEST'),2),owner:this.keys.customer.publicKey,address:this.keys.stellar.publicKey(),routes,orders,

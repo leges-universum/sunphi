@@ -5,13 +5,27 @@ import {creationFixture,receiveCreation,requireCreation} from './ramps-adapter.m
 import {consult,cashReview} from './cash-companion.mjs';
 import {wireEvent} from './cash-status.mjs';
 const phases={submitted:'pending_user_transfer_start',funds_received:'pending_anchor',completed:'pending_user_transfer_complete',paid_out:'completed',refunded:'refunded'};
-export function stellarNotice(event){
- return {transaction:{id:event.mgiTransactionId,kind:'withdrawal',status:phases[event.state]??'pending_anchor'}};
+const notifications={completed:'AVAILABLE',pending_anchor:'PROCESSING',paid_out:'RECEIVED',refunded:'REFUNDED'};
+export function stellarNotice(event,format='sep24'){
+ const status=format==='partner'?notifications[event.state]:phases[event.state]??'pending_anchor';
+ assert(status);
+ const tx={id:event.mgiTransactionId,kind:'withdrawal',status};
+ if(format==='partner'){
+  if(status==='PROCESSING')tx.sub_statuses=['REVIEW'];
+  const hash=status==='REFUNDED'?event.operation?.tx:event.transfer;
+  if(hash)tx.transaction_id=hash;
+ }
+ return {transaction:tx};
 }
 export function matchNotice(hint,event){
  if(!hint?.transaction)return assert.deepEqual(hint,wireEvent('cash',event));
  const t=hint.transaction;
- assert(t.kind==='withdrawal'&&!Object.hasOwn(t,'network')&&t.id===event.mgiTransactionId&&t.status===stellarNotice(event).transaction.status,'Different Stellar notification');
+ assert(t.kind==='withdrawal'&&!Object.hasOwn(t,'network')&&t.id===event.mgiTransactionId&&(t.status===stellarNotice(event).transaction.status||!!t.status&&t.status===notifications[event.state]),'Different Stellar notification');
+ if(Object.hasOwn(t,'transaction_id')){
+  const expected=event.state==='refunded'?event.operation?.tx:event.transfer;
+  assert(typeof expected==='string'&&/^[a-f0-9]{64}$/.test(expected)&&expected===t.transaction_id,'Different transfer reference');
+  if(event.state==='refunded')assert(expected!==event.transfer,'Conflicting refund reference');
+ }
 }
 // A webhook only locates an operation. Select the separately signed status by the two IDs.
 export function syncedStatus(db,notice,sig){

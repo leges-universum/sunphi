@@ -292,3 +292,11 @@ html:root:is([data-theme=graphite],[data-theme=dark]) body :is(.theme-select,#wa
 html:root:is([data-theme=graphite],[data-theme=dark]) body .file-picker:focus-within {
   --accent: #c4c9cf;
 }
+
+/* Match the active field's inset edge. Do not change --accent on the list:
+   the options inherit it for the hover marker and the selection check. */
+html:root:is([data-theme=graphite],[data-theme=dark]) body :is(.theme-options,#wallet-options) {
+  background-color: #000;
+  border-color: transparent;
+  box-shadow: inset 0 0 0 .5px #c4c9cf, 0 4px 12px #0002;
+}

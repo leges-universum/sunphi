@@ -28,7 +28,7 @@ export function payerQuote(q,method='hosted-token'){
   q.card.methodRef&&c.beneficiary===hash([q.owner,q.card.methodRef])&&
   q.verification.fields.every(field=>verified.fields.includes(field)),issue);
  const token=hash([c.adapter,q.card.methodRef]);
- const payer={country:q.country,currency:q.target,version:rule.revision,operator:rule.operator,
+ const payer={...(rule.payer?.sender?{sender:rule.payer.sender,origin:rule.payer.source.origin}:{}),country:q.country,currency:q.target,version:rule.revision,operator:rule.operator,
   fields:verified.fields,method,beneficiary:hash([q.owner,token])};
  const amounts={customer:{asset:'USDRM',debit:q.input,fee:q.fee},
   funding:fundingLeg(q,q.fundingFX),

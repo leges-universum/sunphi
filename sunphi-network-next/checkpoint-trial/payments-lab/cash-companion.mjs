@@ -87,10 +87,10 @@ export function companion(path,signer,now=()=>Math.floor(Date.now()/1000)){
   const r=envelope(event.providerId),e=verify(r);
   assert(r.review===event.orderId&&event.mgiTransactionId===e.mgiTransactionId&&Keypair.fromPublicKey(signer).verify(Buffer.from(JSON.stringify(event)),Buffer.from(sig,'base64')),problem);
   const state=api.view(event.providerId,r.wallet);
-  if(state.needsReview&&state.status!=='refund_failed')return;
+  if(state.needsReview&&!state.stale&&state.status!=='refund_failed')return;
   api.observe(event.providerId,{...e,status:event.state==='submitted'?'awaiting_funds':event.state,revision:event.version,depositSubmitted:true});
  }
- return {register,query,record,follow,guarded,sync:api.sync,receive:api.receive,observe:api.observe,submitted:bound,close:()=>db.close(),
+ return {register,query,record,follow,failed:api.failed,guarded,sync:api.sync,receive:api.receive,observe:api.observe,submitted:bound,close:()=>db.close(),
   drain(){
    const batch=db.prepare("SELECT e.id FROM envelopes e JOIN links l ON e.id=l.id AND e.wallet=l.wallet WHERE e.signer=? AND l.scope=? AND l.phase='created' LIMIT 16").all(signer,hash(['simulated-ramps',signer]));
    for(const row of batch)release(row.id);

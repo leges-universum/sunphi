@@ -1,7 +1,13 @@
 const {parent:origin,nonce,data}=JSON.parse(atob(document.body.dataset.msg));
 document.body.removeAttribute('data-msg');
 const host=parent!==window?parent:window.opener;
-if(host){
+if(host&&data.type==='TEST_RFI_RETURN'){
+ const b=document.createElement('button');
+ document.body.append(document.createTextNode('Partner simulation · Request '+data.request.slice(0,12)+'. No documents or personal data are required. '));
+ b.textContent='Simulate submission';
+ b.onclick=()=>{b.disabled=true;host.postMessage({nonce,data},origin)};
+ document.body.append(b);
+}else if(host){
  const card=data.type==='TEST_CARD_RETURN';
  document.body.append(document.createTextNode(card?'Card processor simulation · ':'Cash pickup simulation · '));
  const view=data.type==='TEST_VIEW_ONLY';

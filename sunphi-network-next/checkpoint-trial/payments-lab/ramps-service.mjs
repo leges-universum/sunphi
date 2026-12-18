@@ -8,7 +8,14 @@ import {Keypair} from './stellar-base.mjs';
 const origin='https://cash.duebyte.invalid',host='events.duebyte.invalid';
 const validId=id=>typeof id==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(id);
 const ok='Check the original cash request';
-export function boundary(db,signer,now){
+export function boundary(db,signer,now,deadlineMs=10000){
+ assert(Number.isSafeInteger(deadlineMs)&&deadlineMs>0&&deadlineMs<=30000);
+ const present=row=>{
+  const result=cashView(row);
+  if(row.phase==='completed'&&(row.failures||!row.verified||now()<row.verified||now()-row.verified>=120))
+   return {...result,ready:false,needsReview:true,stale:true};
+  return result;
+ };
  Keypair.fromPublicKey(signer);
  const scope=hash(['simulated-ramps',signer]);
  db.exec(`CREATE TABLE IF NOT EXISTS links(scope TEXT,id TEXT,wallet TEXT,mgi TEXT,phase TEXT,PRIMARY KEY(scope,id),UNIQUE(scope,mgi));
@@ -19,7 +26,7 @@ export function boundary(db,signer,now){
  if(!db.prepare('PRAGMA table_info(ramp_work)').all().some(c=>c.name==='signable'))
   db.exec('ALTER TABLE ramp_work ADD COLUMN signable INTEGER DEFAULT 0');
  db.exec("UPDATE ramp_work SET due=NULL WHERE EXISTS (SELECT 1 FROM links l WHERE l.id=ramp_work.id AND l.scope=ramp_work.scope AND l.phase IN ('failed','quote_expired','refund_failed') AND NOT EXISTS (SELECT 1 FROM deliveries210 d WHERE d.scope=l.scope AND d.mgi=l.mgi AND d.seen=0))");
- for(const col of ['pending','verified'])if(!db.prepare('PRAGMA table_info(ramp_work)').all().some(c=>c.name===col))
+ for(const col of ['pending','verified','attempt'])if(!db.prepare('PRAGMA table_info(ramp_work)').all().some(c=>c.name===col))
   db.exec('ALTER TABLE ramp_work ADD COLUMN '+col+' INTEGER DEFAULT 0');
  db.prepare("UPDATE ramp_work SET pending=1,signable=0 WHERE scope=? AND id IN (SELECT id FROM links JOIN deliveries210 USING(scope,mgi) WHERE scope=? AND seen=0)").run(scope,scope);
  const stopped=phase=>terminal.has(phase)||['failed','quote_expired','refund_failed'].includes(phase);
@@ -74,28 +81,49 @@ export function boundary(db,signer,now){
  }
  function waiting(){return db.prepare('SELECT DISTINCT id FROM links JOIN deliveries210 USING(scope,mgi) WHERE scope=? AND seen=0').all(scope).map(r=>r.id)}
  function sync(id,lookup){
-  if(running.has(id))return running.get(id);
+  const prior=running.get(id);
+  if(prior&&prior.started<=now()&&(now()-prior.started)*1000<deadlineMs&&performance.now()<prior.limit)return prior.job;
+  prior?.cancel();
   // Invalidate the previous review synchronously, before yielding to the transport.
   const start=atomic(db,()=>{
    const row=get(id);assert(row&&!row.conflict,ok);
    if(row.phase==='awaiting_funds'&&!row.sent)
     db.prepare('UPDATE ramp_work SET signable=0,revision=revision+1 WHERE scope=? AND id=?').run(scope,id);
+   db.prepare('UPDATE ramp_work SET attempt=attempt+1 WHERE scope=? AND id=?').run(scope,id);
    return get(id);
   });
-  const job=Promise.resolve().then(()=>readStatus(id,lookup,start)).finally(()=>running.delete(id));
-  running.set(id,job);
-  return job;
- }
- async function readStatus(id,lookup,start){
+  const controller=new AbortController();
+  const task={started:now(),limit:performance.now()+deadlineMs};
+  const timeout=new Promise((_,reject)=>{
+   task.cancel=()=>{
+    const error=Error('Status unavailable. Check again.');
+    reject(error);controller.abort(error);
+   };
+   task.timer=setTimeout(task.cancel,deadlineMs);
+  });
   const end=db.prepare('SELECT max(rowid) AS n FROM deliveries210 WHERE scope=?').get(scope).n??0;
-  try{
-   return observe(id,await lookup(id,{sync:true}),start,end);
-  }catch(err){
-   const row=get(id);
-   if(row&&!row.conflict&&row.revision===start.revision&&!stopped(row.phase))
-    db.prepare('UPDATE ramp_work SET failures=failures+1,due=? WHERE scope=? AND id=?').run(now()+Math.min(300,5*2**Math.min(6,row.failures)),scope,id);
-   throw err;
-  }
+  const result=Promise.resolve().then(()=>{
+   controller.signal.throwIfAborted();
+   return lookup(id,{sync:true,signal:controller.signal,attempt:start.attempt});
+  });
+  task.job=Promise.race([result,timeout]).then(reply=>{
+   if(controller.signal.aborted||performance.now()>=task.limit||now()<task.started||(now()-task.started)*1000>=deadlineMs)
+    throw Error('Status unavailable. Check again.');
+   return observe(id,reply,start,end);
+  }).catch(err=>{
+   failed(id,start);throw err;
+  }).finally(()=>{
+   clearTimeout(task.timer);
+   if(running.get(id)===task)running.delete(id);
+  });
+  running.set(id,task);
+  return task.job;
+ }
+ function failed(id,start=get(id)){
+  const row=get(id);
+  if(!row||!start||row.conflict||row.attempt!==start.attempt||row.revision!==start.revision||stopped(row.phase))return;
+  const due=row.failures>=3?null:now()+5*2**row.failures;
+  db.prepare('UPDATE ramp_work SET signable=0,failures=failures+1,due=? WHERE scope=? AND id=? AND revision=? AND attempt=?').run(due,scope,id,start.revision,start.attempt);
  }
  function observe(id,r,start=get(id),end=db.prepare('SELECT max(rowid) AS n FROM deliveries210 WHERE scope=?').get(scope).n??0){
    assert(start,ok);
@@ -108,9 +136,10 @@ export function boundary(db,signer,now){
    const result=atomic(db,()=>{
     const row=get(id),next=r.status,mgi=r.mgiTransactionId??row.mgi;
     assert(row.wallet===start.wallet&&(!row.mgi||row.mgi===mgi)&&(mgi===null||validId(mgi)),ok);
+    if(row.attempt!==start.attempt)return present(row);
     if(row.revision!==start.revision||stamp<row.stamp){
-     if(row.revision===start.revision&&!stopped(row.phase))db.prepare('UPDATE ramp_work SET due=? WHERE scope=? AND id=?').run(now()+30,scope,id);
-     return cashView(row);
+     if(row.revision===start.revision)failed(id,start);
+     return present(get(id));
     }
     if((terminal.has(row.phase)&&terminal.has(next)&&next!==row.phase)||
        (row.phase.startsWith('refund_')&&next==='paid_out')||
@@ -132,7 +161,7 @@ export function boundary(db,signer,now){
     db.prepare('UPDATE links SET phase=?,mgi=? WHERE scope=? AND id=?').run(next,mgi,scope,id);
     db.prepare('UPDATE ramp_work SET sent=?,due=?,failures=0,stamp=? WHERE scope=? AND id=?').run(sent,due,stamp,scope,id);
     if(mgi)db.prepare('UPDATE deliveries210 SET seen=1 WHERE scope=? AND mgi=? AND rowid<=?').run(scope,mgi,end);
-    return cashView(get(id));
+    return present(get(id));
    });
    assert(result,'Conflicting status evidence');
    return result;
@@ -154,6 +183,6 @@ export function boundary(db,signer,now){
   };
   return db.isTransaction?commit():atomic(db,commit);
  }
- function view(id,wallet){const row=get(id);assert(row&&row.wallet===wallet,ok);return cashView(row)}
- return {session,message,receive,sync,observe,waiting,tick,submitted,view,cancel:token=>grants.delete(token)};
+ function view(id,wallet){const row=get(id);assert(row&&row.wallet===wallet,ok);return present(row)}
+ return {session,message,receive,sync,observe,waiting,tick,submitted,view,failed,cancel:token=>grants.delete(token)};
 }
