@@ -1,4 +1,6 @@
-import {observe,tracking} from './card-events.mjs';
+import {heldCard} from './card-transport.mjs';
+import {recheckDraft} from './ramps.mjs';
+import {observe,tracking,providerNotice,statementFixture} from './card-events.mjs';
 import {deliveries,activity,receiptOrder,auditPage} from './activity.mjs';
 import {SessionService} from './sessions.mjs';
 import {releaseIncoming} from './inbound.mjs';
@@ -10,7 +12,7 @@ import {units} from './vault.mjs';
 import {selectProcessor} from './processors.mjs';
 import {watchDays} from './snapshots.mjs';
 import {books} from './balances.mjs';
-import {discovery,install} from './payer.mjs';
+import {discovery,install,samplePayer} from './payer.mjs';
 import {Screens,checks,requirements,checkApproval} from './access.mjs';
 import {silent,declineFixture} from './status-service.mjs';
 import {coverage,initStatements,importLines,statementReport} from './statement.mjs';
@@ -137,7 +139,8 @@ export function startLab(directory,{interval=5000,idle=600000,gatewayPath=join(d
   if(a.op==='payer'){
    const r=current.desk.list().find(x=>x.k===a.k);
    assert(r?.route==='card'&&a.version===r.version,'Stale payer profile');
-   install(current.desk,r.k,discovery(a.level,(r.checkRevision??1)+1,a.level==='alternate'?150000:100000000));
+   const version=(r.checkRevision??1)+1;
+   install(current.desk,r.k,a.level.startsWith('partner-')?samplePayer(a.level,r,version,current.now()):discovery(a.level,version,a.level==='alternate'?150000:100000000));
    approval=null;card=null;offer=null;clearScreen();
   }
   if(a.op==='import'){
@@ -152,6 +155,7 @@ export function startLab(directory,{interval=5000,idle=600000,gatewayPath=join(d
   }
   if(['confirmCard','cancelCard','simulate'].includes(a.op)){
    const o=current.order(a.id);
+   if(o.q.route==='card'&&a.op==='simulate')assert(!tracking(current,o).reported,'Review the latest test status');
    assert(o.version===a.version&&o.state===a.from&&(o.q.route!=='card'||tracking(current,o).revision===a.revision),'Review the latest test status');
   }
   if(a.op==='decline'){
@@ -162,7 +166,7 @@ export function startLab(directory,{interval=5000,idle=600000,gatewayPath=join(d
   }
   if(a.op==='cancel'&&offer?.q.route==='cash')current.db.prepare('DELETE FROM cash_draft WHERE id=?').run(hash(offer.q));
   if(['refreshAll','dismiss','resume','discard','catalogue','grant','view','quote','enroll','route','renew','cancel'].includes(a.op)){clearScreen();offer=null}
-  if(offline&&['track','decline','resume','view','check','quote','accept','select','enroll','return','mobile'].includes(a.op))throw Error('Reconnect before continuing');
+  if(offline&&['decision','evidence','retryCash','track','decline','resume','view','check','quote','accept','select','enroll','return','mobile'].includes(a.op))throw Error('Reconnect before continuing');
   if(errors.length&&['resume','quote','accept'].includes(a.op))throw Error('Reconcile the original order first');
   if(a.op==='offline'){
    assert(typeof a.enabled==='boolean');
@@ -328,6 +332,16 @@ export function startLab(directory,{interval=5000,idle=600000,gatewayPath=join(d
    assert(!offline,'Reconnect before continuing');
    releaseIncoming(current,a.id);
    await current.reconcile(a.id);await sync();
+  }else if(a.op==='retryCash'){
+   offer=null;clearScreen();
+   try{await recheckDraft(current,a.id,a.timeout===true)}
+   catch(e){if(!a.timeout||e.message!=='Status unavailable. Check again.')throw e}
+  }else if(a.op==='decision'||a.op==='evidence'){
+   const o=current.order(a.id);
+   assert(o.q.route==='card'&&o.version===a.version&&o.state===a.from,'Review the latest test status');
+   if(a.op==='decision')providerNotice(current,o,a.revision,a.code);
+   else statementFixture(current,o,a.revision);
+   current.db.prepare('INSERT OR IGNORE INTO copy_queue VALUES(?)').run(a.id);
   }else if(a.op==='track'){
    observe(current,a.id,a.version,a.revision,a.stage);
    current.db.prepare('INSERT OR IGNORE INTO copy_queue VALUES(?)').run(a.id);
@@ -388,6 +402,8 @@ export function startLab(directory,{interval=5000,idle=600000,gatewayPath=join(d
   }
   if(!offline&&a.op!=='status')await mirror();
   snapshot.invalidCashReview=invalidCashReview;
+  snapshot.heldCard=heldCard(current);
+  snapshot.timeoutBeforeSigning=a.op==='retryCash'&&a.timeout===true;
   snapshot.guard=blocked(current);
   snapshot.copyFailed=copyFailed;
   snapshot.restored=savedHistory;
@@ -450,7 +466,7 @@ export function startLab(directory,{interval=5000,idle=600000,gatewayPath=join(d
    res.end(JSON.stringify(result));
   }catch(e){
    res.statusCode=400;
-   const safe=['Camera permission denied. Resume the original test request.','Test screen cancelled. No approval given.','Check the original cash request','Check the original card payout first','Test history unavailable. Check the original instruction.','Test history too large','Check the original instruction first','Card payout eligibility not confirmed for this route','Unconfirmed cash details','Different cash details','Use the hexadecimal order reference','Review the latest test status','Refresh the Stellar fee estimate','Network fee exceeds the approved limit','Insufficient XLM above reserve','Fee payer changed','Insufficient XLM reserve','Complete the pending conversion first','Stale payer profile','Review the planned pickup again','Invalid statement cutoff','Check Stellar evidence before continuing','Uncertain dispatch. Restore provider evidence.','Conflicting status evidence','Secure card verification unavailable','Card requirements changed. Verify again and review a new quote.','Use the test statement format','Exact payout unavailable','Amount cannot be paid exactly. Change the amount or enter a debit.','Screen expired. Open a new test screen.','Verify your test card again','Check the contractor, credit and authority','Insufficient operator funding','Operator statement needs review','Card request changed','Check payout limits and increment','Operator terms changed','Refresh the test catalogue','Provider route unavailable','Check the remaining return amount','Invalid retained fee','Verify your test mobile wallet','Reconnect before continuing','Reconcile the original order first','Check your existing cash request','Select the original conversion amount','No Stellar account in this test backup','Select a province or territory','Stale test balance','Business payouts are unavailable in this simulation','Card no longer eligible','Insufficient test funds','Amount outside test limits','Enter a decimal amount','Too many decimal places',
+   const safe=['Status unavailable. Check again.','Camera permission denied. Resume the original test request.','Test screen cancelled. No approval given.','Check the original cash request','Check the original card payout first','Test history unavailable. Check the original instruction.','Test history too large','Check the original instruction first','Card payout eligibility not confirmed for this route','Unconfirmed cash details','Different cash details','Use the hexadecimal order reference','Review the latest test status','Refresh the Stellar fee estimate','Network fee exceeds the approved limit','Insufficient XLM above reserve','Fee payer changed','Insufficient XLM reserve','Complete the pending conversion first','Stale payer profile','Review the planned pickup again','Invalid statement cutoff','Check Stellar evidence before continuing','Uncertain dispatch. Restore provider evidence.','Conflicting status evidence','Secure card verification unavailable','Card requirements changed. Verify again and review a new quote.','Use the test statement format','Exact payout unavailable','Amount cannot be paid exactly. Change the amount or enter a debit.','Screen expired. Open a new test screen.','Verify your test card again','Check the contractor, credit and authority','Insufficient operator funding','Operator statement needs review','Card request changed','Check payout limits and increment','Operator terms changed','Refresh the test catalogue','Provider route unavailable','Check the remaining return amount','Invalid retained fee','Verify your test mobile wallet','Reconnect before continuing','Reconcile the original order first','Check your existing cash request','Select the original conversion amount','No Stellar account in this test backup','Select a province or territory','Stale test balance','Business payouts are unavailable in this simulation','Card no longer eligible','Insufficient test funds','Amount outside test limits','Enter a decimal amount','Too many decimal places',
     'Check incoming Stellar evidence','Refresh the Stellar account and review again','Insufficient trustline capacity','Insufficient test USDC','Missing earlier payment evidence',
     'Select an eligible test card','Test processor unavailable','Incorrect test password or damaged backup',
     'Test journal missing','Mismatched test journal pair','Quote expired','Test processor unavailable',

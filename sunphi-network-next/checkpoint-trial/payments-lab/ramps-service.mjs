@@ -18,10 +18,11 @@ export function boundary(db,signer,now){
   INSERT OR IGNORE INTO ramp_work(scope,id,due) SELECT scope,id,0 FROM links;`);
  if(!db.prepare('PRAGMA table_info(ramp_work)').all().some(c=>c.name==='signable'))
   db.exec('ALTER TABLE ramp_work ADD COLUMN signable INTEGER DEFAULT 0');
- db.exec("UPDATE ramp_work SET due=NULL WHERE EXISTS (SELECT 1 FROM links l WHERE l.id=ramp_work.id AND l.scope=ramp_work.scope AND l.phase IN ('failed','quote_expired') AND NOT EXISTS (SELECT 1 FROM deliveries210 d WHERE d.scope=l.scope AND d.mgi=l.mgi AND d.seen=0))");
+ db.exec("UPDATE ramp_work SET due=NULL WHERE EXISTS (SELECT 1 FROM links l WHERE l.id=ramp_work.id AND l.scope=ramp_work.scope AND l.phase IN ('failed','quote_expired','refund_failed') AND NOT EXISTS (SELECT 1 FROM deliveries210 d WHERE d.scope=l.scope AND d.mgi=l.mgi AND d.seen=0))");
  for(const col of ['pending','verified'])if(!db.prepare('PRAGMA table_info(ramp_work)').all().some(c=>c.name===col))
   db.exec('ALTER TABLE ramp_work ADD COLUMN '+col+' INTEGER DEFAULT 0');
  db.prepare("UPDATE ramp_work SET pending=1,signable=0 WHERE scope=? AND id IN (SELECT id FROM links JOIN deliveries210 USING(scope,mgi) WHERE scope=? AND seen=0)").run(scope,scope);
+ const stopped=phase=>terminal.has(phase)||['failed','quote_expired','refund_failed'].includes(phase);
  const grants=new Map(),running=new Map();
  function wake(id){
   db.prepare('INSERT INTO ramp_work(scope,id,due) VALUES(?,?,?) ON CONFLICT(scope,id) DO UPDATE SET due=excluded.due,revision=revision+1,signable=0').run(scope,id,now());
@@ -49,6 +50,8 @@ export function boundary(db,signer,now){
   const old=get(p.id),mgi=p.mgiTransactionId??old?.mgi??null;
   assert(!old||old.wallet===grant.wallet);
   assert((mgi===null||validId(mgi))&&(!old?.mgi||old.mgi===mgi),ok);
+  // A repeated creation is not fresh evidence. Preserve any open hold and review.
+  if(old&&old.mgi===mgi){grant.id=p.id;return {id:p.id,waiting:!mgi}}
   atomic(db,()=>{db.prepare("INSERT INTO links VALUES(?,?,?,?,'created') ON CONFLICT(scope,id) DO UPDATE SET mgi=excluded.mgi").run(scope,p.id,grant.wallet,mgi);wake(p.id)});
   grant.id=p.id;
   return {id:p.id,waiting:!mgi};
@@ -72,18 +75,24 @@ export function boundary(db,signer,now){
  function waiting(){return db.prepare('SELECT DISTINCT id FROM links JOIN deliveries210 USING(scope,mgi) WHERE scope=? AND seen=0').all(scope).map(r=>r.id)}
  function sync(id,lookup){
   if(running.has(id))return running.get(id);
-  const job=Promise.resolve().then(()=>readStatus(id,lookup)).finally(()=>running.delete(id));
+  // Invalidate the previous review synchronously, before yielding to the transport.
+  const start=atomic(db,()=>{
+   const row=get(id);assert(row&&!row.conflict,ok);
+   if(row.phase==='awaiting_funds'&&!row.sent)
+    db.prepare('UPDATE ramp_work SET signable=0,revision=revision+1 WHERE scope=? AND id=?').run(scope,id);
+   return get(id);
+  });
+  const job=Promise.resolve().then(()=>readStatus(id,lookup,start)).finally(()=>running.delete(id));
   running.set(id,job);
   return job;
  }
- async function readStatus(id,lookup){
-  const start=get(id);assert(start,ok);
+ async function readStatus(id,lookup,start){
   const end=db.prepare('SELECT max(rowid) AS n FROM deliveries210 WHERE scope=?').get(scope).n??0;
   try{
    return observe(id,await lookup(id,{sync:true}),start,end);
   }catch(err){
    const row=get(id);
-   if(row&&!row.conflict&&row.revision===start.revision&&!terminal.has(row.phase)&&!['failed','quote_expired'].includes(row.phase))
+   if(row&&!row.conflict&&row.revision===start.revision&&!stopped(row.phase))
     db.prepare('UPDATE ramp_work SET failures=failures+1,due=? WHERE scope=? AND id=?').run(now()+Math.min(300,5*2**Math.min(6,row.failures)),scope,id);
    throw err;
   }
@@ -100,7 +109,7 @@ export function boundary(db,signer,now){
     const row=get(id),next=r.status,mgi=r.mgiTransactionId??row.mgi;
     assert(row.wallet===start.wallet&&(!row.mgi||row.mgi===mgi)&&(mgi===null||validId(mgi)),ok);
     if(row.revision!==start.revision||stamp<row.stamp){
-     if(row.revision===start.revision&&!terminal.has(row.phase)&&!['failed','quote_expired'].includes(row.phase))db.prepare('UPDATE ramp_work SET due=? WHERE scope=? AND id=?').run(now()+30,scope,id);
+     if(row.revision===start.revision&&!stopped(row.phase))db.prepare('UPDATE ramp_work SET due=? WHERE scope=? AND id=?').run(now()+30,scope,id);
      return cashView(row);
     }
     if((terminal.has(row.phase)&&terminal.has(next)&&next!==row.phase)||
@@ -113,12 +122,12 @@ export function boundary(db,signer,now){
     assert(!row.conflict&&mayObserve(row.phase,next),ok);
     const sent=row.sent||Number(r.depositSubmitted===true||['funds_received','completed','paid_out'].includes(next));
     const unseen=mgi&&db.prepare('SELECT 1 FROM deliveries210 WHERE scope=? AND mgi=? AND rowid>? AND seen=0').get(scope,mgi,end);
-    const stop=terminal.has(next)||['failed','quote_expired'].includes(next);
+    const stop=stopped(next);
     let due=stop?null:now()+30;
     if(unseen)due=now();
     db.prepare('UPDATE ramp_work SET pending=?,verified=? WHERE scope=? AND id=?').run(Number(!!unseen),now(),scope,id);
-    db.prepare('UPDATE ramp_work SET signable=? WHERE scope=? AND id=?').run(
-     Number(!unseen&&!sent&&next==='awaiting_funds'&&r.depositSubmitted===false),scope,id);
+    db.prepare('UPDATE ramp_work SET signable=?,revision=revision+? WHERE scope=? AND id=?').run(
+     Number(!unseen&&!sent&&next==='awaiting_funds'&&r.depositSubmitted===false),Number(row.phase!=='created'),scope,id);
     assert(!['funds_received','completed','paid_out','refunded'].includes(next)||mgi,ok);
     db.prepare('UPDATE links SET phase=?,mgi=? WHERE scope=? AND id=?').run(next,mgi,scope,id);
     db.prepare('UPDATE ramp_work SET sent=?,due=?,failures=0,stamp=? WHERE scope=? AND id=?').run(sent,due,stamp,scope,id);
@@ -128,8 +137,9 @@ export function boundary(db,signer,now){
    assert(result,'Conflicting status evidence');
    return result;
  }
- async function tick(lookup){
-  const rows=db.prepare('SELECT id FROM ramp_work WHERE scope=? AND conflict=0 AND due<=? ORDER BY due,id LIMIT 16').all(scope,now());
+ async function tick(lookup,submittedOnly=false){
+  // The companion's separate journal can only attest to locally submitted transfers.
+  const rows=db.prepare('SELECT id FROM ramp_work WHERE scope=? AND conflict=0 AND due<=? AND (sent=1 OR ?=0) ORDER BY due,id LIMIT 16').all(scope,now(),Number(submittedOnly));
   return Promise.allSettled(rows.map(r=>sync(r.id,lookup)));
  }
  // A local submission is sticky even when the next status read lags.

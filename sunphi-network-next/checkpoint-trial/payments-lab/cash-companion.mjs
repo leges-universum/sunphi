@@ -22,6 +22,11 @@ export function companion(path,signer,now=()=>Math.floor(Date.now()/1000)){
   const r={...record,review:JSON.parse(record.body).review,wallet:early.walletAddress,id:early.id};
   const event=verify(r);
   for(const k of Object.keys(early))assert.deepEqual(early[k],event[k],problem);
+  const previous=envelope(r.id);
+  if(previous&&previous.body!==r.body){
+   db.prepare('UPDATE ramp_work SET conflict=1,signable=0,due=NULL WHERE scope=? AND id=?').run(hash(['simulated-ramps',signer]),r.id);
+   throw Error(problem);
+  }
   const source={},ticket=api.session(r.wallet,source);
   try{api.message(ticket.token,{source,origin:'https://cash.duebyte.invalid',data:{type:'RAMPS_TRANSACTION_CREATED',payload:early}})}
   finally{api.cancel(ticket.token)}
@@ -67,7 +72,7 @@ export function companion(path,signer,now=()=>Math.floor(Date.now()/1000)){
     const binding=db.prepare('SELECT tx FROM ramp_signed WHERE scope=? AND id=?').get(hash(['simulated-ramps',signer]),id);
     assert(binding&&event.transfer===binding.tx,problem);
     return {...e,status:event.state==='submitted'?'awaiting_funds':event.state,revision:event.version,depositSubmitted:true};
-   });
+   },true);
   }finally{source.close()}
  }
  function guarded(id,wallet,revision,work){
@@ -85,7 +90,7 @@ export function companion(path,signer,now=()=>Math.floor(Date.now()/1000)){
   if(state.needsReview&&state.status!=='refund_failed')return;
   api.observe(event.providerId,{...e,status:event.state==='submitted'?'awaiting_funds':event.state,revision:event.version,depositSubmitted:true});
  }
- return {register,query,record,follow,guarded,receive:api.receive,observe:api.observe,submitted:bound,close:()=>db.close(),
+ return {register,query,record,follow,guarded,sync:api.sync,receive:api.receive,observe:api.observe,submitted:bound,close:()=>db.close(),
   drain(){
    const batch=db.prepare("SELECT e.id FROM envelopes e JOIN links l ON e.id=l.id AND e.wallet=l.wallet WHERE e.signer=? AND l.scope=? AND l.phase='created' LIMIT 16").all(signer,hash(['simulated-ramps',signer]));
    for(const row of batch)release(row.id);

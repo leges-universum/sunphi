@@ -52,7 +52,7 @@ export function lookupCard(db,q,id){
  const evidence=db.prepare('SELECT * FROM test_credit_proof WHERE ref=?').get(b.ref);
  return {lookup:b.lookup,phase:row.phase,uncertain:!!row.uncertain,credit:!!evidence};
 }
-export function observation(db,o,stage){
+export function observation(db,o,stage,hold=stage==='unknown'){
  if(!o.q.processor)return;
  init(db);
  if(!db.prepare('SELECT 1 FROM test_transport WHERE ref=?').get(o.q.providerId)){
@@ -62,15 +62,19 @@ export function observation(db,o,stage){
   db.prepare("UPDATE test_transport SET phase='processing' WHERE ref=?").run(o.q.providerId);
  }
  const match=lookupCard(db,o.q,o.id);
- assert(match.phase==='processing',problem);
- db.prepare('UPDATE test_transport SET uncertain=? WHERE lookup=?').run(Number(stage==='unknown'),match.lookup);
+ assert(match.phase===o.state&&['processing','credited'].includes(o.state),problem);
+ db.prepare('UPDATE test_transport SET uncertain=? WHERE lookup=?').run(Number(hold),match.lookup);
+}
+export function heldCard(l){
+ init(l.provider);
+ const row=l.provider.prepare('SELECT order_id FROM test_transport WHERE uncertain=1 ORDER BY rowid LIMIT 1').get();
+ if(!row)return null;
+ const o=l.order(row.order_id);
+ assert(lookupCard(l.provider,o.q,o.id).uncertain,problem);
+ return {id:o.id,last4:o.q.card.last4};
 }
 export function checkUncertain(l){
- init(l.provider);
- for(const {order_id} of l.provider.prepare('SELECT order_id FROM test_transport WHERE uncertain=1').all()){
-  const o=l.order(order_id);
-  if(lookupCard(l.provider,o.q,o.id).uncertain)throw Error(problem);
- }
+ if(heldCard(l))throw Error(problem);
 }
 export function recordCard(db,q,event){
  if(!q.processor)return;

@@ -107,6 +107,11 @@ function showRule(){
  $('exact-rule').onclick=()=>run('exactRule',{k:rule.k});
  $('payer-box').hidden=rule.route!=='card';
  $('payer-status').textContent=rule.payer?'Profile '+rule.payer.version+' · '+rule.payer.level+' · '+(rule.spec.allowed?rule.spec.fields.join(' · '):'Unavailable')+' · Limit '+units(Math.min(rule.max,rule.payer.max))+' '+rule.currency:'';
+ if(rule.payer?.level==='partner'){
+  const p=rule.payer;
+  $('payer-status').textContent='Test payer · '+p.source.origin+' → '+rule.country+' · '+units(p.min)+' to '+units(p.max)+' '+rule.currency+
+   ' · '+(rule.stale?'Expired':p.reason||'Hosted verification · '+rule.spec.fields.join(' · '));
+ }
  $('load-payer').onclick=()=>run('payer',{k:rule.k,version:rule.version,level:$('payer').value});
  const next={standard:'enhanced',enhanced:'unavailable',unavailable:'standard'}[rule.spec?.level];
  $('card-rule').hidden=!next;
@@ -133,6 +138,11 @@ function refreshDesk(d){
  if(choices.some(c=>c.credit===credit))$('contract').value=credit;
  $('pending').replaceChildren(...d.drafts.flatMap(x=>{
   if(x.needsReview)return [element('p','Check the original cash request · '+x.id.slice(0,8))];
+  if(x.retry){
+   const check=button('Check again · '+x.id.slice(0,8),()=>run('retryCash',{id:x.id}));
+   check.disabled=d.offline;
+   return [element('p','Status unavailable. Verify this cash request before reviewing it again.'),check];
+  }
   const resume=button((x.waiting?'Refresh pending cash details · ':'Resume cash request · ')+x.id.slice(0,8),()=>run('resume',{id:x.id}));
   resume.disabled=d.offline||!!d.errors.length;
   return [resume,button('Discard '+x.id.slice(0,8),()=>run('discard',{id:x.id}))];
@@ -220,6 +230,7 @@ function routeUI(){
    }catch{issue='Check the amount and payout increment.'}
   }
   if(snapshot.adapter==='local')$('required-card').textContent='Philippines only · Whole pesos up to PHP 15,000. '+$('required-card').textContent;
+  if(snapshot.heldCard)issue='Check the original card payout before starting another. Its outcome is uncertain.';
   if(issue){
    $('guide').textContent=issue;
    $('preview').disabled=$('enroll').disabled=$('saved').disabled=true;
@@ -326,9 +337,20 @@ function draw(o){
   if(o.track.stale)row.append(element('p','Check this payout before requesting another card transfer. No new payment has been sent.'));
   row.append(element('p',(o.track.stale?'Status unavailable. ':'')+'Last confirmed update · '+status));
  }
- if(o.track?.label)row.append(element('p','Credit is not confirmed. Check the original order. Do not send again.'));
+ if(o.track?.reported)row.append(element('p','Operator report only. The original statement must confirm any balance change.'));
+ if(o.track?.label&&!o.track?.reported&&o.state==='processing')row.append(element('p','Credit is not confirmed. Check the original order. Do not send again.'));
  if(!snapshot.offline)for(const stage of o.track?.actions||[]){
   actions.append(button({booked:'Book payout',accepted:'Simulate acceptance',unknown:'Simulate timeout'}[stage],()=>run('track',{id:o.id,version:o.version,revision:o.track.revision,stage})));
+ }
+ if(!snapshot.offline&&o.route==='card'&&['processing','credited'].includes(o.state)){
+  const panel=details('Test provider status',[]);
+  const choice=element('select','');choice.setAttribute('aria-label','Sample provider status');
+  const variants=o.state==='credited'?[[80000,'Reversal']]:[[20110,'Under review'],[30000,'Rejected'],[70000,'Completed'],[90000,'Declined']];
+  for(const [code,name] of [...variants,[99999,'Unknown']])choice.add(new Option(code+' · '+name,code));
+  const controls=element('div','');controls.className='actions';
+  controls.append(button('Load status',()=>run('decision',{...basis,code:Number(choice.value)})));
+  panel.append(choice,controls);row.append(panel);
+  if(o.track?.confirm)actions.append(button('Confirm test statement',()=>run('evidence',basis)));
  }
  if(o.company)row.append(element('p',o.company.company+' → '+o.company.payee+' · '+o.company.credit.slice(0,12)));
  if(!o.needsReview&&o.route==='cash'&&o.version>0&&!snapshot.offline)actions.append(button('View pickup status',()=>run('view',{id:o.id})));
@@ -337,10 +359,10 @@ function draw(o){
   if(o.incoming.retained)row.append(element('p','Fee retained · '+o.incoming.retained+' USDC'));
   if(!snapshot.offline)actions.append(button('Complete test ledger evidence',()=>run('arrival',{id:o.id})));
  }else
- if(!o.needsReview)for(const state of [idx>=0?path[idx+1]:null,...(faults[o.state]||[]),...(o.route==='cash'?more[o.state]||[]:[])].filter(Boolean)){
+ if(!o.needsReview&&!o.track?.reported)for(const state of [idx>=0?path[idx+1]:null,...(faults[o.state]||[]),...(o.route==='cash'?more[o.state]||[]:[])].filter(Boolean)){
   actions.append(button(state==='credited'&&o.route==='mobile'?'Credit wallet':scenario[state],()=>run('simulate',{...basis,state,drop:$('drop').checked})));
  }
- if(['card','mobile'].includes(o.route)&&['credited','partial_return'].includes(o.state)){
+ if(!o.track?.reported&&['card','mobile'].includes(o.route)&&['credited','partial_return'].includes(o.state)){
   const panel=details('Custom return',[]);
   const field=title=>{
    const l=element('label',title),input=document.createElement('input');
@@ -362,7 +384,7 @@ function draw(o){
  }
  if(snapshot.offline)row.append(element('p',(o.verifiedAt?'Last verified '+new Date(o.verifiedAt*1000).toISOString()+'. ':'Last known status. ')+'Reconnect to refresh.'));
  if(!o.track?.label&&(o.state==='submitted'||o.state==='processing'))row.append(element('p','Waiting for confirmation. Check status before sending another instruction.'));
- if(o.state==='refund_failed')row.append(element('p','The refund needs attention. Open Get help for a support reference.'));
+ if(o.state==='refund_failed')row.append(element('p','Refund needs attention · Support reference '+o.id.slice(0,12)+(o.verifiedAt?' · Last verified '+new Date(o.verifiedAt*1000).toISOString():'')));
  if(o.outstanding&&!o.incoming)row.append(element('p','Awaiting return · '+o.outstanding));
  if(o.state==='pending_anchor')row.append(element('p','Under review. Check the original order before taking further action.'));
  if(o.conversion)row.append(element('p','Linked conversion · '+o.conversion.slice(0,12)));
@@ -453,6 +475,25 @@ $('audit-local').onclick=()=>run('audit',{before:auditCursor});
 function update(data,op){
  const connectionChanged=snapshot?.offline!==data.offline;
  snapshot=data;
+ const hold=$('card-hold'),blocked=data.locked?null:data.heldCard;
+ hold.hidden=!blocked;
+ if(!blocked){hold.replaceChildren();delete hold.dataset.ref}
+ else if(hold.dataset.ref!==blocked.id+data.offline){
+  hold.dataset.ref=blocked.id+data.offline;
+  const original=async check=>{
+   await browse('all',blocked.id);
+   if(check)await run('check',{id:blocked.id});
+   const found=snapshot.orders?.find(x=>x.id===blocked.id);
+   if(found&&!snapshot.locked)showReceipt(found);
+  };
+  const retry=button('Check status',()=>original(true));retry.disabled=data.offline;
+  hold.replaceChildren(element('span','Card payout on hold · •••• '+blocked.last4+' · '+blocked.id.slice(0,12)),
+   button('Open original receipt',()=>original(false)),retry);
+ }
+ if(data.timeoutBeforeSigning){
+  $('error').textContent='Status unavailable. Check again before reviewing this cash request.';
+  $('error').hidden=false;
+ }
  if(data.invalidCashReview){
   showScreen(null);showReview(null);
   $('error').textContent='Cash status changed. Check the original request and review again.';
@@ -530,7 +571,7 @@ function update(data,op){
  if(op==='select')checked=!!data.card;
  if(op==='enroll'||op==='return')checked=!!data.card;
  if(op==='renew')checked=false;
- if(!['books','watch','arrival','status','recover','simulate','check','share','activity','audit','track','deliveries'].includes(op)){showReview(data.review);showScreen(data.ticket)}
+ if(!['books','watch','arrival','status','recover','simulate','decision','evidence','check','share','activity','audit','track','deliveries'].includes(op)){showReview(data.review);showScreen(data.ticket)}
  if(review&&!data.routes.includes(review.route))showReview(null);
  $('rm').textContent=data.USDRM;$('dc').textContent=data.USDC;$('xl').textContent=data.XLM;
  $('account').textContent='Stellar Testnet address · '+data.address;
@@ -632,7 +673,11 @@ $('quote').onsubmit=e=>{e.preventDefault();
  const c=snapshot.profile==='business'&&$('route').value==='mobile'&&snapshot.contracts.find(x=>x.credit===$('contract').value);
  run('quote',{...selection(),usdFunding:!$('use-usd').disabled&&$('use-usd').checked,delayed:$('late-quote').checked,exact:$('side').value==='receive',contract:c?{credit:c.credit,payee:c.payee}:undefined,plan:$('route').value==='exchange'?$('plan').value:undefined,route:$('route').value,amount:$('amount').value})};
 $('cancel').onclick=()=>run('cancel');
-$('accept').onclick=()=>{if(!review)return;$('accept').disabled=true;run('accept',{id:review.id,mode:$('fault').value})};
+$('accept').onclick=()=>{if(!review)return;$('accept').disabled=true;
+ if(review.route==='cash'&&$('fault').value==='status-timeout'){
+  const id=review.id;showReview(null);run('retryCash',{id,timeout:true});return;
+ }
+ run('accept',{id:review.id,mode:$('fault').value})};
 $('offline').onchange=()=>run('offline',{enabled:$('offline').checked});
 $('recover').onclick=()=>run('recover');
 $('renew').onclick=()=>run('renew');

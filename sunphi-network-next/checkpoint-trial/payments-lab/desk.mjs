@@ -54,6 +54,7 @@ export class Desk{
   const rule={...JSON.parse(row.policy),...patch};
   if(patch.payer){
    profile(patch.payer);
+   if(patch.payer.level==='partner')assert(patch.payer.source.country===rule.country&&patch.payer.source.currency===rule.currency&&patch.payer.loaded<=this.lab.now());
    assert(rule.route==='card'&&patch.payer.version>(rule.checkRevision??1)&&patch.payer.level===patch.checks);
    rule.checkRevision=patch.payer.version;
   }else if(patch.checks!==undefined){
@@ -73,7 +74,8 @@ export class Desk{
   assert(r.enabled&&key(r.route,r.country,r.currency,r.kind)===k&&r.operator===partners[q.route],'Provider route unavailable');
   if(r.payer){
    assert(profile(r.payer).allowed,'Secure card verification unavailable');
-   if(q.output)assert(BigInt(q.output)<=r.payer.max,'Check payout limits and increment');
+   if(r.payer.level==='partner')assert(this.lab.now()<r.payer.expires,'Refresh the test catalogue');
+   if(q.output)assert(BigInt(q.output)>=r.payer.min&&BigInt(q.output)<=r.payer.max,'Check payout limits and increment');
   }
   if(q.output){
    assert(fitsPayout(q.target,q.output,r),'Check payout limits and increment');
@@ -81,7 +83,10 @@ export class Desk{
   return {...r,revision:row.revision,k};
  }
  list(){
-  return this.db.prepare('SELECT * FROM directory ORDER BY k').all().map(row=>({...JSON.parse(row.policy),k:row.k,version:row.revision,stale:row.expires<=this.lab.now()}));
+  return this.db.prepare('SELECT * FROM directory ORDER BY k').all().map(row=>{
+   const rule=JSON.parse(row.policy),now=this.lab.now();
+   return {...rule,k:row.k,version:row.revision,stale:row.expires<=now||rule.payer?.expires<=now};
+  });
  }
  contracts(){
   return this.db.prepare('SELECT credit,payee,authority,rev,used IS NOT NULL AS used FROM contracts ORDER BY payee').all();

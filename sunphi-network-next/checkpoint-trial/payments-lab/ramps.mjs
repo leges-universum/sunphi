@@ -44,7 +44,10 @@ export function drafts(lab,before=0){
    const item=JSON.parse(offer),q=item.q;
    if(q.companion){
     const {record,state}=consult(lab,q);
-    if(!record)return {id,expires,waiting:true,needsReview:state.needsReview||state.status!=='created'};
+    if(!record){
+     const retry=state.status==='awaiting_funds'&&!state.awaitingConfirmation&&!state.pending;
+     return {id,expires,waiting:true,retry,needsReview:!retry&&(state.needsReview||state.status!=='created')};
+    }
     receiveCreation(lab,item,record);
    }
    requireCreation(lab,q);return {id,expires};
@@ -82,4 +85,27 @@ export function view(lab,id){
  assert.deepEqual(JSON.parse(record.configuration),lab.partner.config(q));
  return {type:'TEST_VIEW_ONLY',order:id,version:o.version,state:o.state,
   reference:o.state==='completed'?'DEMO ONLY · NO CASH VALUE':null};
+}
+
+// The fixture provider, not the creation callback, attests to an unsubmitted order.
+// Pending notifications require independently confirmed evidence from the original order.
+export async function recheckDraft(lab,id,timeout=false){
+ const row=lab.db.prepare('SELECT offer FROM cash_draft WHERE id=? AND owner=? AND expires>?').get(id,lab.keys.customer.publicKey,lab.now());
+ assert(row,'Quote expired');
+ const {q,signature}=JSON.parse(row.offer);
+ assert(q.companion&&q.route==='cash'&&hash(q)===id&&verify(q,signature,lab.keys.operator.publicKey));
+ const before=consult(lab,q).state;
+ assert(before.status==='awaiting_funds'&&!before.awaitingConfirmation&&!before.pending,'Check the original cash request');
+ return lab.companion.sync(q.providerId,async key=>{
+  if(timeout)throw Error('Status unavailable. Check again.');
+  const record=lab.provider.prepare('SELECT configuration FROM ramps_sessions WHERE id=? AND mgi=? AND review=?').get(key,q.mgiTransactionId,id);
+  assert(record&&key===q.providerId,'Check the original cash request');
+  assert.deepEqual(JSON.parse(record.configuration),lab.partner.config(q));
+  lab.partner.verify(q,lab.now());
+  assert(!lab.db.prepare('SELECT 1 FROM deposits WHERE orderId=?').get(id)&&
+   !lab.db.prepare('SELECT 1 FROM orders WHERE id=?').get(id)&&
+   !lab.provider.prepare('SELECT 1 FROM events WHERE id=?').get(id),'Check the original cash request');
+  return {id:key,mgiTransactionId:q.mgiTransactionId,walletAddress:q.stellar.address,type:'cash-out',
+   chain:'stellar',asset:'USDC',environment:'simulation',status:'awaiting_funds',depositSubmitted:false};
+ });
 }

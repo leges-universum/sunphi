@@ -26,6 +26,7 @@
 <div class="grid"><section>
 <p class="step" id="phase">01 / Details</p><h2 id="task-title">New instruction</h2>
 <div id="screen" hidden><p>Isolated test screen. Return within one minute to continue.</p><div id="frame"></div><div class="actions"><button id="close-screen">Close screen</button> <button id="back">Cancel</button></div></div>
+<div id="card-hold" class="actions" role="status" hidden></div>
 <form novalidate id="quote">
 <label>Test customer<select id="profile"><option value="personal">Personal account</option><option value="business">Demo Works · Business</option></select></label>
 <label>Route<select id="route"><option value="cash">Cash pickup</option><option value="card">Payout to my card</option><option value="mobile">Mobile wallet · GCash test</option><option value="exchange">Convert USDRM to Stellar USDC</option></select></label>
@@ -53,6 +54,7 @@
 <option data-route="cash" value="ledger-lost">Lose the Stellar response</option>
 <option data-route="cash" value="ledger-fail">Include a failed payment with a fee</option>
 <option data-route="cash" value="ledger-expire">Withhold until the signing window expires</option>
+<option data-route="cash" value="status-timeout">Timeout before signing</option>
 <option data-route="cash" value="widget-lost">Interrupt deposit verification</option></select></label></details>
 <p>Confirming reserves the test funds and signs this instruction locally.</p>
 <div class="actions"><button class="primary" id="accept">Confirm test instruction</button><button id="cancel">Edit</button></div></div>
@@ -101,7 +103,12 @@
 <div id="payer-box" hidden><label>Test payer profile<select id="payer">
 <option value="standard">Standard</option><option value="enhanced">Additional identity checks</option>
 <option value="alternate">Alternative checks · maximum 1,500</option><option value="blocked">Credits blocked</option>
-<option value="mismatch">Different cardholder</option><option value="unavailable">No hosted verification</option></select></label>
+<option value="mismatch">Different cardholder</option><option value="unavailable">No hosted verification</option>
+<option value="partner-token">Payer sample · PH origin · hosted token</option>
+<option value="partner-fields">Payer sample · unsupported identifier</option>
+<option value="partner-origin">Payer sample · different origin</option>
+<option value="partner-expired">Payer sample · expired</option>
+<option value="partner-missing">Payer sample · missing verification</option></select></label>
 <div class="actions"><button id="load-payer">Load test profile</button></div><p id="payer-status"></p></div>
 <div class="actions"><button id="exact-rule"></button><button id="card-rule"></button><button id="toggle-rule">Pause destination</button><button id="refresh-rule">Refresh terms</button><button id="refresh-all">Refresh catalogue</button></div></details><div class="actions" id="routes"></div><details><summary>Destination controls</summary><div class="actions" id="places"></div></details><button id="renew">Renew test admission</button></details>
 </div></main>
