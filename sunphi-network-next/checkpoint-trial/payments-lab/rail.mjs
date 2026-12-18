@@ -38,7 +38,9 @@ export class TestRail{
    return;
   }
   const failed=mode==='ledger-fail';
-  this.record(o,failed?'failed':'included',failed?'80':tx.fee);
+  const charged=failed?'80':String(l.inclusionFee??tx.fee);
+  assert(/^\d+$/.test(charged)&&BigInt(charged)>0n&&BigInt(charged)<=BigInt(tx.fee),conflict);
+  this.record(o,failed?'failed':'included',charged);
  }
  record(o,result,fee){
   const l=this.lab,tx=inspect(l,o);

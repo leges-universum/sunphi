@@ -35,5 +35,5 @@ export function planCash(lab,value,country,currency,region){
  const usdc=n=>decimal(n,7)+' USDC';
  return {country,currency,region:region??null,amount:decimal(target,2),net:decimal(target,2)+' '+currency,
   required:String(need),available:String(available),use:usdc(used),pickup:usdc(need),change:usdc(available+output-need),
-  debit:decimal(input,2),fee:usdc(BigInt(route.fee)),gas:'0.0000100 XLM',revision:rule.revision};
+  debit:decimal(input,2),fee:usdc(BigInt(route.fee)),gas:decimal(BigInt(lab.position().fee??100),7)+' XLM',revision:rule.revision};
 }

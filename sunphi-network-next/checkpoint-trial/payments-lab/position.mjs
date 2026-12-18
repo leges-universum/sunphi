@@ -6,7 +6,7 @@ function number(v){
  assert(typeof v==='bigint'||typeof v==='string'&&/^\d{1,19}$/.test(v)||Number.isSafeInteger(v),error);
  const n=BigInt(v);assert(n>=0n&&n<=9223372036854775807n,error);return n;
 }
-export function capacity(p,address,now){
+export function capacity(p,address,now,outgoing=true){
  assert(Number.isSafeInteger(p.checkedAt)&&p.checkedAt<=now&&now-p.checkedAt<=60,'Stale test balance');
  const balance=pickBalance(p.balances,address),scope=stellarScope(address);
  const line=p.balances.find(r=>Object.entries(scope).every(([k,v])=>r[k]===v));
@@ -17,7 +17,12 @@ export function capacity(p,address,now){
  const reserve=p.subentries===undefined?number(p.reserve):base*entries;
  const selling=number(p.selling_liabilities??0),fee=number(p.fee??100);
  const spendable=number(p.xlm)-reserve-selling;
- assert(fee===100n&&spendable>=fee,'Missing trustline or insufficient XLM');
+ assert(spendable>=0n,'Insufficient XLM reserve');
+ if(outgoing){
+  assert((p.feePayer??address)===address,'Fee payer changed');
+  assert(fee>=100n&&fee<=100000n&&fee<=number(p.feeCap??100000),'Network fee exceeds the approved limit');
+  assert(spendable>=fee,'Insufficient XLM above reserve');
+ }
  const available=balance-number(line.selling_liabilities??0);
  const room=number(line.limit??9223372036854775807n)-balance-number(line.buying_liabilities??0);
  const seq=number(p.sequence);
@@ -25,8 +30,13 @@ export function capacity(p,address,now){
  return {reserve,spendable,available,room,seq,fee};
 }
 export function preflight(lab,q,reserved=false,p=lab.position()){
- const a=capacity(p,lab.keys.stellar.publicKey(),lab.now());
+ const a=capacity(p,lab.keys.stellar.publicKey(),lab.now(),q.route==='cash'||!!q.plan);
  if(q.route==='cash'){
+  if(q.feeReview){
+   const r=q.feeReview;
+   assert(r.payer===q.stellar.address&&r.operations===1&&r.validUntil>lab.now()&&
+    q.networkFee===String(a.fee*BigInt(r.operations))&&r.ceiling===q.networkFee,'Refresh the Stellar fee estimate');
+  }
   if(reserved){a.available+=BigInt(q.input);a.room-=BigInt(q.input)}
   assert(a.available>=BigInt(q.input),'Insufficient test USDC');
  }else{

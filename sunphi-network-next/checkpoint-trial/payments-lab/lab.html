@@ -55,7 +55,7 @@
 <p>Confirming reserves the test funds and signs this instruction locally.</p>
 <div class="actions"><button class="primary" id="accept">Confirm test instruction</button><button id="cancel">Edit</button></div></div>
 </section>
-<section><h2>Activity</h2><p>Simulate provider actions on the latest 40 orders. The simulator checks for missed replies every five seconds while unlocked.</p>
+<section><h2>Activity</h2><p>Simulate provider actions on the latest 40 orders. New messages and scheduled checks update activity while unlocked. Use Reconcile now for a full check.</p>
 <div class="actions"><button id="recover">Reconcile now</button><label class="inline"><input type="checkbox" id="drop"> Drop test notification</label></div>
 <label class="inline"><input type="checkbox" id="offline"> Simulate connection loss</label>
 <p id="connection" role="status" hidden>Offline · Last known status. Reconnect to check the original order. Do not repeat it.</p>
@@ -64,6 +64,8 @@
 <details><summary>Simulator administration</summary><p>Pausing a route blocks new commitments. Submitted orders can still settle or return. Renewing test admission pauses all routes until they are enabled again.</p>
 <details id="audit"><summary>Partner simulation and balance checks</summary>
 <label><input id="separate" type="checkbox"> Open cash reviews and status in a separate test window</label>
+<label>Test PHP per USDC for cash pickup<select id="peso"><option value="5400">54.00</option><option value="5600">56.00</option><option value="5800">58.00</option></select></label>
+<label>Estimated Stellar fee per operation<select id="estimate"><option value="100">100 stroops · 0.0000100 XLM</option><option value="200">200 stroops · 0.0000200 XLM</option><option value="500">500 stroops · 0.0000500 XLM</option></select></label>
 <label>Incoming USDC evidence<select id="incoming-test"><option value="complete">Complete</option><option value="delay">Delayed</option><option value="partial">Partial</option></select></label>
 <label>Test card operator<select id="processor"><option value="global">International demo</option><option value="local">Domestic demo · Philippines · whole PHP up to 15,000</option></select></label>
 <p>Changing the operator requires a fresh test card check.</p>

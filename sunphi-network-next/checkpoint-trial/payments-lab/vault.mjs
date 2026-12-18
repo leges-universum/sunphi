@@ -73,11 +73,12 @@ export function signPayment(key,review,request,position,now){
  for(const [field,value] of Object.entries(stellarScope(address)))assert(request[field]===value,'Asset or network mismatch');
  assert(request.origin==='https://cash.duebyte.invalid'&&/^[a-f0-9]{64}$/.test(request.order));
  assert(request.to!==address&&Keypair.fromPublicKey(request.to).publicKey()===request.to);
- assert(request.fee===BASE_FEE&&Number.isSafeInteger(request.expires)&&request.expires>now&&request.expires<=now+900);
+ assert(request.fee===String(position.fee??BASE_FEE)&&/^\d{3,6}$/.test(request.fee)&&BigInt(request.fee)>=BigInt(BASE_FEE)&&
+  BigInt(request.fee)<=100000n&&BigInt(request.fee)<=BigInt(position.feeCap??100000)&&(position.feePayer??address)===address&&Number.isSafeInteger(request.expires)&&request.expires>now&&request.expires<=now+900);
  assert(request.memo===null||typeof request.memo==='string'&&/^(0|[1-9]\d{0,19})$/.test(request.memo)&&BigInt(request.memo)<2n**64n,'Invalid Stellar memo');
- assert(position.trustline&&position.xlm>=position.reserve+BigInt(BASE_FEE),'Missing trustline or insufficient XLM');
+ assert(position.trustline&&position.xlm>=position.reserve+BigInt(request.fee),'Missing trustline or insufficient XLM');
  assert(units(request.amount,7)<=pickBalance(position.balances,address),'Insufficient test USDC');
- const builder=new TransactionBuilder(new Account(address,position.sequence),{networkPassphrase:Networks.TESTNET,fee:BASE_FEE,
+ const builder=new TransactionBuilder(new Account(address,position.sequence),{networkPassphrase:Networks.TESTNET,fee:request.fee,
    timebounds:{minTime:0,maxTime:request.expires}})
   .addOperation(Operation.payment({destination:request.to,asset,amount:request.amount}));
  if(request.memo!==null)builder.addMemo(Memo.id(request.memo));

@@ -1,4 +1,5 @@
-import {bindToken} from './processors.mjs';
+import {cardIssue} from './card-policy.mjs';
+import {selectProcessor,bindToken} from './processors.mjs';
 import {examples,destinationFor} from './terms.mjs';
 import assert from 'node:assert/strict';
 import {FinancialOperatorRegister,decisionType,signDecision,atomic} from '../research/financial-operator-register.mjs';
@@ -139,6 +140,10 @@ export function simulatedCards(reg){
  db.exec('CREATE TABLE IF NOT EXISTS card_windows(id TEXT PRIMARY KEY,expires INTEGER NOT NULL)');
  async function call(start,enrollment,country,currency){
   const current=reg.payout('card',undefined,country,currency),origin=current.body.origin,direction='USDB/'+current.body.target;
+  if(start){
+   const error=cardIssue(selectProcessor(reg).adapter,current.body.country,current.body.target);
+   assert(!error,error);
+  }
   const item={operator,direction,directionAdmission:current.body.fiatDirection,serviceOrigin:origin};
   const post=createCardVerification({operator,origin,...policy,crypto,now:reg.now,sign:keys.operator.sign,
    admitted:async(op,dir,rev)=>op===operator&&dir===direction&&reg.payout('card',undefined,country,currency).body.fiatDirection===rev,

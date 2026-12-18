@@ -1,5 +1,6 @@
 // One local delivery batch. No wallet file, session secret, network listener or outbound transport.
 import {DatabaseSync} from 'node:sqlite';
+import {queueHint} from './moneygram.mjs';
 import {hash} from '../crypto.mjs';
 import {Keypair} from './stellar-base.mjs';
 import {readNotification} from './journal.mjs';
@@ -9,7 +10,7 @@ import {existsSync} from 'node:fs';
 
 export function drain(provider,now){
  const waiting=provider.prepare(`SELECT n.* FROM notices n LEFT JOIN confirmed c USING(id,version)
-   WHERE c.id IS NULL ORDER BY n.id,n.version`).all();
+   WHERE c.id IS NULL ORDER BY n.arrived,n.version LIMIT 100`).all();
  let accepted=0,rejected=0;
  for(const row of waiting){
   try{
@@ -19,6 +20,10 @@ export function drain(provider,now){
    const raw=Buffer.from(row.raw);
    assert(Number.isSafeInteger(row.arrived)&&row.arrived<=now+300);
    const hint=readNotification(row.header,raw,session.signer,row.arrived);
+   if(hint.transaction){
+    assert.equal(hint.transaction.id,session.mgi);
+    assert.equal(queueHint(provider,hint,hash([row.header,raw.toString('base64')])),id);
+   }
    const current=provider.prepare('SELECT * FROM events WHERE id=? AND version=?').get(id,version);
    assert(current&&Keypair.fromPublicKey(session.signer).verify(Buffer.from(current.body),Buffer.from(current.sig,'base64')));
    const status=JSON.parse(current.body);

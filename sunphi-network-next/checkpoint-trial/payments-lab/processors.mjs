@@ -1,10 +1,8 @@
 // Offline contracts use synthetic tokens only. No network or card data entry.
 import assert from 'node:assert/strict';
 import {hash} from '../crypto.mjs';
-export const processors={
- local:{name:'Domestic demo',country:'PH',domestic:true,limit:1500000,step:100},
- global:{name:'International demo',country:'PH',domestic:false,limit:100000000,step:1}
-};
+import {processors,cardIssue} from './card-policy.mjs';
+export {processors};
 export function initCards(l){
  l.provider.exec('CREATE TABLE IF NOT EXISTS card_wire(ref TEXT PRIMARY KEY,adapter TEXT,review TEXT,request TEXT)');
  l.db.exec("CREATE TABLE IF NOT EXISTS card_adapter(slot INTEGER PRIMARY KEY,adapter TEXT,revision INTEGER);INSERT OR IGNORE INTO card_adapter VALUES(1,'global',1);CREATE TABLE IF NOT EXISTS token_scope(token TEXT PRIMARY KEY,adapter TEXT,revision INTEGER)");
@@ -25,8 +23,8 @@ export function contract(l,q){
  const scope=l.db.prepare('SELECT * FROM token_scope WHERE token=?').get(q.card.enrollment);
  assert(scope?.adapter===adapter&&scope.revision===revision&&q.cardUntil>l.now(),'Verify your test card again');
  const cross=q.country!==r.country;
- assert(!r.domestic||(!cross&&q.target==='PHP'),'Provider route unavailable');
- assert(BigInt(q.output)<=r.limit&&BigInt(q.output)%BigInt(r.step)===0n,'Check payout limits and increment');
+ const issue=cardIssue(adapter,q.country,q.target,q.output,q.policy);
+ assert(!issue,issue);
  assert(q.source==='USDB'&&/^[a-f0-9]{64}$/.test(q.card.methodRef)&&q.owner===l.keys.customer.publicKey);
  return {adapter,revision,name:r.name,scope:cross?'Cross-border':'Domestic',currency:q.target,scale:2,
   expires:q.expires,beneficiary:hash([q.owner,q.card.methodRef]),net:q.output,fee:q.fee,debit:q.input,asset:'USDRM'};

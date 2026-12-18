@@ -20,7 +20,7 @@ export function paymentTerms(route,input,def){
  const fee=BigInt(def.fee);
  const amount=input-fee;
  const row=route==='exchange'?null:destinationFor(route,def.country,def.target);
- const minor=row?.minor??null;
+ const minor=route==='cash'&&def.pickupMinor?def.pickupMinor:row?.minor??null;
  if(row?.max&&input>BigInt(row.max)*10n**BigInt(def.scale))throw Error('Amount outside test limits');
  const output=minor===null?amount*99500n:amount*BigInt(minor)/10n**BigInt(def.scale);
  if(input<=fee||input>BigInt(def.limit)||output<=0n)throw Error('Amount outside test limits');
@@ -49,7 +49,7 @@ export function payoutMenus(country,currency,onChange){
 
 export function exactDebit(route,net,def){
  if(!['card','cash','mobile'].includes(route)||net<=0n)throw Error('Exact payout unavailable');
- const rate=BigInt(destinationFor(route,def.country,def.target).minor);
+ const rate=BigInt(route==='cash'&&def.pickupMinor?def.pickupMinor:destinationFor(route,def.country,def.target).minor);
  // Choose the smallest debit that produces exactly the requested payout.
  const input=(net*10n**BigInt(def.scale)+rate-1n)/rate+BigInt(def.fee);
  if(paymentTerms(route,input,def).output!==String(net))throw Error('Amount cannot be paid exactly. Change the amount or enter a debit.');

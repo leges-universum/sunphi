@@ -1,5 +1,9 @@
 import {SessionService} from './sessions.mjs';
 import {releaseIncoming} from './inbound.mjs';
+import {pickup} from './pickup.mjs';
+import {cardIssue} from './card-policy.mjs';
+import {paymentTerms,exactDebit} from './terms.mjs';
+import {units} from './vault.mjs';
 import {selectProcessor} from './processors.mjs';
 import {watchDays} from './snapshots.mjs';
 import {books} from './balances.mjs';
@@ -20,7 +24,7 @@ import {createBackup,openBackup,decimal,issuer} from './vault.mjs';
 import {signRequest} from './handoff.mjs';
 import {startScreen} from './screen.mjs';
 
-const assets=new Map([['/','text/html'],['/receipt.mjs','text/javascript'],['/letterhead.png','image/png'],['/terms.mjs','text/javascript'],['/client.mjs','text/javascript'],['/lab.css','text/css'],['/bridge.mjs','text/javascript'],
+const assets=new Map([['/card-policy.mjs','text/javascript'],['/','text/html'],['/receipt.mjs','text/javascript'],['/letterhead.png','image/png'],['/terms.mjs','text/javascript'],['/client.mjs','text/javascript'],['/lab.css','text/css'],['/bridge.mjs','text/javascript'],
  ['/inter.woff2','font/woff2'],['/duebyte-wordmark-light-20261103.png','image/png']]);
 const routeLabel=r=>r==='cash'?'USDC':'USDRM';
 function display(q){
@@ -54,7 +58,7 @@ export function startLab(directory,{interval=5000,idle=600000}={}){
  async function sync(full=false){
   if(!current)return;
   if(Date.now()-last>idle)return lock();
-  if(!offline)errors=await current.recover(full||errors.length>0);
+  if(!offline)errors=await current.recover(full,true);
  }
  const timer=setInterval(()=>serial(sync).catch(()=>{}),interval);
  timer.unref();
@@ -70,8 +74,13 @@ export function startLab(directory,{interval=5000,idle=600000}={}){
    const lab=new Lab(db,keys);
    try{if(fresh)writeFileSync(path,JSON.stringify({format:backup.format,blob:backup.blob}),{flag:'wx',mode:0o600})}
    catch(e){lab.close();throw e}
+   lab.db.exec("CREATE TABLE IF NOT EXISTS simulator_settings(k TEXT PRIMARY KEY,v INTEGER)");
+   const setting=k=>lab.db.prepare('SELECT v FROM simulator_settings WHERE k=?').get(k)?.v;
+   if([100,200,500].includes(setting('fee')))lab.estimate=setting('fee');
+   if([5400,5600,5800].includes(setting('rate')))lab.pesoRate=setting('rate');
    lab.db.exec('CREATE TABLE IF NOT EXISTS hosted_card_checks(token TEXT PRIMARY KEY,revision INTEGER)');
-    initStatements(lab.db);current=lab;session=token;last=Date.now();await sync(true);
+    if(['local','global'].includes(a.adapter))selectProcessor(lab,a.adapter);
+    initStatements(lab.db);current=lab;session=token;last=Date.now();await sync();
   }
   if(!current||session!==token||Date.now()-last>idle)return {locked:true,exists:existsSync(path)};
   if(a.op!=='status')last=Date.now();
@@ -156,6 +165,13 @@ export function startLab(directory,{interval=5000,idle=600000}={}){
    assert(current.profile!=='business','Business payouts are unavailable in this simulation');
    offer=null;card=null;
    cardCountry=a.country;cardCurrency=a.currency;
+   const d=current.registry.payout('card',undefined,a.country,a.currency).body;
+   const input=a.amount===undefined?null:a.exact?exactDebit('card',units(a.amount,2),d):units(a.amount,2);
+   const output=input===null?null:paymentTerms('card',input,d).output;
+   const policy=current.desk.rule({route:'card',country:d.country,target:d.target,output});
+   assert(!a.exact||policy.exact!==false,'Exact payout unavailable');
+   const issue=cardIssue(selectProcessor(current).adapter,d.country,d.target,output,policy);
+   assert(!issue,issue);
    const spec=requirements(current,cardCountry,cardCurrency);
    enrollment=(await current.card.start(cardCountry,cardCurrency)).enrollment;
    current.card.set(enrollment,a.mode);
@@ -232,6 +248,21 @@ export function startLab(directory,{interval=5000,idle=600000}={}){
    const reg=current.registry;
    reg.v1('operator',false);reg.v1('operator',true);reg.cardDirections();
    offer=null;card=null;enrollment=null;
+  }else if(a.op==='keep'){
+   const o=current.order(a.id);
+   assert(o.q.route==='exchange'&&o.state==='delivered');
+   current.db.prepare('INSERT OR IGNORE INTO kept VALUES(?)').run(a.id);
+   clearScreen();offer=null;
+  }else if(a.op==='peso'){
+   assert([5400,5600,5800].includes(a.minor));
+   current.pesoRate=a.minor;
+   current.db.prepare("INSERT OR REPLACE INTO simulator_settings VALUES('rate',?)").run(a.minor);
+   clearScreen();offer=null;
+  }else if(a.op==='estimate'){
+   assert([100,200,500].includes(a.stroops));
+   current.estimate=a.stroops;
+   current.db.prepare("INSERT OR REPLACE INTO simulator_settings VALUES('fee',?)").run(a.stroops);
+   clearScreen();offer=null;
   }else if(a.op==='processor'){
    selectProcessor(current,a.adapter);
    clearScreen();approval=null;card=null;offer=null;enrollment=null;
@@ -247,12 +278,15 @@ export function startLab(directory,{interval=5000,idle=600000}={}){
    if(poll&&!offline&&!a.drop)await current.reconcile(a.id);
   }else if(a.op==='check'){
    await current.reconcile(a.id);
+   current.db.prepare('DELETE FROM followups WHERE id=?').run(a.id);
    await sync();
   }else if(a.op==='recover')await sync(true);
-  else assert(['books','payer','cutoff','import','decline','requirements','exactRule','dismiss','status','unlock','cancel','receipt'].includes(a.op));
+  else assert(['availability','books','payer','cutoff','import','decline','requirements','exactRule','dismiss','status','unlock','cancel','receipt'].includes(a.op));
   if(ticket)expectedUntil=Date.now()+60000;
   const snapshot=current.summary(40);
   snapshot.reasons=current.reviewReasons??{};
+  snapshot.pesoRate=current.pesoRate??5600;
+  snapshot.estimate=current.estimate??100;
   snapshot.adapter=selectProcessor(current).adapter;
   snapshot.days=watchDays(current);
   if(a.op==='books')snapshot.report=books(current);
@@ -265,7 +299,7 @@ export function startLab(directory,{interval=5000,idle=600000}={}){
    const amount=n=>decimal(n,definitions[q.route].scale)+' '+routeLabel(q.route);
    const debit=BigInt(q.input),{paid,held}=totals(current.db,o.id);
    const masked=q.company?q.company.payee+' · GCash':q.route==='mobile'?'GCash test wallet':q.to;
-   return {...o,...display(q),...(o.ledger?{networkFee:o.ledger.fee===null?'Pending':decimal(BigInt(o.ledger.fee),7)+' XLM'}:{}),plan:q.plan,conversion:q.conversion,region:q.region,
+   return {...o,...display(q),pickup:o.state==='delivered'?pickup(current,o.id,q):null,...(o.ledger?{networkFee:o.ledger.fee===null?'Pending':decimal(BigInt(o.ledger.fee),7)+' XLM'}:{}),plan:q.plan,conversion:q.conversion,region:q.region,
     outstanding:refund?amount(debit-paid-held):null,to:q.card?'Test card •••• '+q.card.last4:masked,
     retained:held?amount(held):null,returned:paid?amount(paid):null,providerId:q.providerId,mgiTransactionId:q.mgiTransactionId};
   });
@@ -284,7 +318,7 @@ export function startLab(directory,{interval=5000,idle=600000}={}){
   snapshot.closing={...coverage(current,cutoff),fixed:cutoff!==null};
   snapshot.funding=current.desk.report();
   const linked=offer?.q.conversion?current.order(offer.q.conversion).q:null;
-  if(review&&linked)review.exchange=display(linked);
+  if(review&&linked)review.exchange={...display(linked),prior:linked.plan};
   let position;
   try{position=current.accountView()}catch{snapshot.routes=snapshot.routes.filter(route=>route!=='cash')}
   if(wallet)try{current.checkMobile(wallet)}catch{wallet=null}
@@ -324,7 +358,7 @@ export function startLab(directory,{interval=5000,idle=600000}={}){
    res.end(JSON.stringify(result));
   }catch(e){
    res.statusCode=400;
-   const safe=['Complete the pending conversion first','Stale payer profile','Review the planned pickup again','Invalid statement cutoff','Check Stellar evidence before continuing','Uncertain dispatch. Restore provider evidence.','Conflicting status evidence','Secure card verification unavailable','Card requirements changed. Verify again and review a new quote.','Use the test statement format','Exact payout unavailable','Amount cannot be paid exactly. Change the amount or enter a debit.','Screen expired. Open a new test screen.','Verify your test card again','Check the contractor, credit and authority','Insufficient operator funding','Operator statement needs review','Card request changed','Check payout limits and increment','Operator terms changed','Refresh the test catalogue','Provider route unavailable','Check the remaining return amount','Invalid retained fee','Verify your test mobile wallet','Reconnect before continuing','Reconcile the original order first','Check your existing cash request','Select the original conversion amount','No Stellar account in this test backup','Select a province or territory','Stale test balance','Business payouts are unavailable in this simulation','Card no longer eligible','Insufficient test funds','Amount outside test limits','Enter a decimal amount','Too many decimal places',
+   const safe=['Refresh the Stellar fee estimate','Network fee exceeds the approved limit','Insufficient XLM above reserve','Fee payer changed','Insufficient XLM reserve','Complete the pending conversion first','Stale payer profile','Review the planned pickup again','Invalid statement cutoff','Check Stellar evidence before continuing','Uncertain dispatch. Restore provider evidence.','Conflicting status evidence','Secure card verification unavailable','Card requirements changed. Verify again and review a new quote.','Use the test statement format','Exact payout unavailable','Amount cannot be paid exactly. Change the amount or enter a debit.','Screen expired. Open a new test screen.','Verify your test card again','Check the contractor, credit and authority','Insufficient operator funding','Operator statement needs review','Card request changed','Check payout limits and increment','Operator terms changed','Refresh the test catalogue','Provider route unavailable','Check the remaining return amount','Invalid retained fee','Verify your test mobile wallet','Reconnect before continuing','Reconcile the original order first','Check your existing cash request','Select the original conversion amount','No Stellar account in this test backup','Select a province or territory','Stale test balance','Business payouts are unavailable in this simulation','Card no longer eligible','Insufficient test funds','Amount outside test limits','Enter a decimal amount','Too many decimal places',
     'Check incoming Stellar evidence','Refresh the Stellar account and review again','Insufficient trustline capacity','Insufficient test USDC','Missing earlier payment evidence',
     'Select an eligible test card','Test processor unavailable','Incorrect test password or damaged backup',
     'Test journal missing','Mismatched test journal pair','Quote expired','Test processor unavailable',

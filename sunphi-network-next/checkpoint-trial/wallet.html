@@ -812,7 +812,8 @@ html:root #duebyte-wallet .venue-rate-editor button:not(:disabled):is(:hover,:fo
   <select id="pay-plan"><option value="">Conversion only</option></select>
   <p id="pay-plan-result" role="status"></p>
  </div>
- <p id="pay-note"></p>
+ <div id="pay-card-operator" hidden><label for="pay-adapter">Test card operator</label><select id="pay-adapter"><option value="global">International demo</option><option value="local">Domestic demo · Philippines · Whole pesos up to PHP 15,000</option></select></div>
+  <p id="pay-note"></p>
  <div class="pay-footer"><button type="button" id="pay-start">Open simulator ↗</button><button type="button" hidden id="pay-side">Set exact payout</button><span>Separate test profile · No bank details</span></div>
  <div class="pay-footer"><button type="button" id="pay-read">Check test balance</button><span role="status" id="pay-position"></span></div>
 </section>
@@ -1061,7 +1062,7 @@ html:root #duebyte-wallet .venue-rate-editor button:not(:disabled):is(:hover,:fo
 <div class="actions"><button id="bond-export" hidden>Save request for server signatures</button><button id="bond-sign" class="primary" hidden>Sign bond authorization</button><button id="bond-recover" hidden>Save signed authorization</button><button id="bond-back">Close</button></div></dialog>
 <dialog id="collateral-review-dialog" aria-labelledby="collateral-review-title"><small class="eyebrow">Server collateral</small><h2 id="collateral-review-title">Review your contribution</h2><p id="collateral-review-node" class="address"></p><dl id="collateral-review-values"></dl><p id="collateral-review-expiry" class="hint"></p><p class="hint">Confirming sends this exact request to the server operator. After operator approval, this wallet submits the deposit automatically while unlocked. A deposit is complete only after network confirmation.</p><p id="collateral-error" role="alert"></p><div class="actions"><button id="collateral-confirm" class="primary">Confirm contribution</button><button id="collateral-back">Back</button></div></dialog>
 <dialog id="node-link-dialog" aria-labelledby="node-link-title"><small class="eyebrow">Node connection</small><h2 id="node-link-title">Confirm in two places</h2><p id="node-link-summary" class="address"></p><p class="hint">1. Sign and download this request. 2. Open it with the server approval command and compare the code. 3. Import the server approval here. No private key is shared.</p><p id="node-link-code" class="sunphi-code"></p><p id="node-link-warning" role="status"></p><p id="node-link-error" role="alert"></p><div class="actions"><button id="node-link-confirm" class="primary">Sign &amp; download request</button><button id="node-link-cancel">Back</button></div></dialog>
-</main><footer><span>DueByte · DUBYT · USDRM · 0.3.207</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a><span class="pq-signature-label">
+</main><footer><span>DueByte · DUBYT · USDRM · 0.3.208</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a><span class="pq-signature-label">
   <svg viewBox="0 0 22 27" aria-hidden="true" focusable="false"><path fill="#eb102a" d="M11 0 22 4.4V11c0 8-5 13-11 16C5 24 0 19 0 11V4.4Z"/><path d="m6.1 13.3 3.6 3.4 6.6-6.9" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
   <span>Post-quantum signatures<br>ML-DSA-44</span>
 </span></footer>
@@ -1545,6 +1546,25 @@ function payoutMenus(country,currency,onChange){
 
  const country=$('pay-country'),currency=$('pay-currency');
  const menus=payoutMenus(country,currency,render);
+ const processors={
+ local:{name:'Domestic demo',country:'PH',domestic:true,limit:1500000,step:100},
+ global:{name:'International demo',country:'PH',domestic:false,limit:100000000,step:1}
+};
+function cardIssue(adapter,country,target,output,rule={}){
+ const p=processors[adapter];
+ if(!p||p.domestic&&(country!==p.country||target!=='PHP'))return 'Provider route unavailable. Choose Philippines and PHP or switch to International demo.';
+ if(rule.checks==='unavailable'||rule.enabled===false||rule.stale)return 'Secure card verification unavailable';
+ if(output!=null){
+  const n=BigInt(output);
+  if(n<BigInt(rule.min??1)||n>BigInt(p.limit)||n>BigInt(rule.max??p.limit)||n>BigInt(rule.payer?.max??p.limit)||
+    n%BigInt(p.step)||n%BigInt(rule.increment??1)||n%10n**BigInt(2-(rule.precision??2)))
+   return 'Check payout limits and increment.'+(p.domestic?' Use whole pesos up to PHP 15,000.':'');
+ }
+ return '';
+}
+
+ const adapter=$('pay-adapter');
+ adapter.onchange=()=>{revision++;render()};
  const notes={
   exchange:'Your test USDC goes to your Stellar account. Cash pickup requires a separate quote and confirmation.',
   card:'Transfer to an eligible card in your own name. Verify the test card before confirming. No conversion to USDC is needed.',
@@ -1608,10 +1628,18 @@ function payoutMenus(country,currency,onChange){
    const dest=examples.cash.find(d=>d.country+'/'+d.target===plan.value);
    try{
     const cash=paymentTerms('cash',BigInt(q.output),{...terms.cash,...dest});
-    preview.textContent='Estimated pickup · '+fmt(cash.output,2)+' '+dest.target+' from '+fmt(q.input,2)+' USDRM. Fees included · '+fmt(q.fee,2)+' USDRM + '+fmt(cash.fee,7)+' USDC. Extra · 0.0000100 XLM. Each test quote lasts 5 minutes and requires separate approval.';
+    preview.textContent='Estimated pickup · '+fmt(cash.output,2)+' '+dest.target+' from '+fmt(q.input,2)+' USDRM. Fees included · '+fmt(q.fee,2)+' USDRM + '+fmt(cash.fee,7)+' USDC. Illustrative fee · 0.0000100 XLM. Confirm each step separately. The conversion quote lasts 5 minutes and the cash quote lasts 2 minutes. Check the latest fee before approval.';
    }catch{
     preview.textContent='Outside the pickup limits. Change the amount or choose conversion only.';q=null;
    }
+  }
+  $('pay-card-operator').hidden=route!=='card';
+  adapter.disabled=pending;
+  if(route==='card'){
+   for(const o of country.options)o.disabled=!examples.card.some(x=>x.country===o.value&&!cardIssue(adapter.value,x.country,x.target));
+   for(const o of currency.options)o.disabled=!!o.value&&!!cardIssue(adapter.value,country.value,o.value);
+   const issue=cardIssue(adapter.value,country.value,currency.value,q?.output);
+   if(issue){warning.hidden=false;warning.textContent=issue;q=null;$('pay-net').textContent='—';$('pay-rate').textContent='—'}
   }
   start.disabled=!q||pending;
   return q?{value,row,q}:null;
@@ -1632,7 +1660,7 @@ function payoutMenus(country,currency,onChange){
   const request=++revision,session=token,selected=route;
   pending=true;start.disabled=true;amount.disabled=true;for(const b of [...choices,country,currency,plan])b.disabled=true;
   try{
-   const {url}=await api('/payment-preview',{route:selected,amount:value,...selection,...(exact?{exact:true}:{})});
+   const {url}=await api('/payment-preview',{route:selected,amount:value,...selection,...(selected==='card'?{adapter:adapter.value}:{}),...(exact?{exact:true}:{})});
    if(request!==revision||session!==token||lastStatus?.locked!==false||!start.isConnected||start.closest('[hidden]'))return;
    if(!/^\/payments-lab\/[a-f0-9]{64}$/.test(url))throw Error();
    const a=document.createElement('a');a.href=url;a.target='_blank';a.rel='noopener noreferrer';a.click();

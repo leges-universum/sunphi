@@ -1,3 +1,4 @@
+import {initFunding,checkPool,funds} from './funding.mjs';
 import {wire} from './processors.mjs';
 import {move} from './balances.mjs';
 // Local fixtures only. The operator's books are independent of the test customer's balance.
@@ -27,6 +28,7 @@ export class Desk{
    CREATE TABLE IF NOT EXISTS funds(id TEXT PRIMARY KEY,external TEXT UNIQUE,currency TEXT,held INTEGER,paid INTEGER,returned INTEGER);
    CREATE TABLE IF NOT EXISTS cash_draft(id TEXT PRIMARY KEY,owner TEXT,expires INTEGER,offer TEXT);
    INSERT OR IGNORE INTO balance VALUES('B2C-TEST','40000');`);
+  initFunding(lab);
   provider.exec(`CREATE TABLE IF NOT EXISTS payout_requests(external TEXT PRIMARY KEY,kind TEXT,review TEXT UNIQUE,token TEXT,currency TEXT,amount TEXT,status TEXT);
    CREATE TABLE IF NOT EXISTS statement(id TEXT,ver INTEGER,entry TEXT,PRIMARY KEY(id,ver));`);
   for(const payee of names)db.prepare('INSERT OR IGNORE INTO contracts VALUES(?,?,1,1,NULL)').run(hash(['Demo Works',keys.customer.publicKey,payee,'200.00']),payee);
@@ -90,11 +92,7 @@ export class Desk{
   assert(c&&c.payee===payee&&c.authority===1&&c.used===used,'Check the contractor, credit and authority');
   return {credit,payee,revision:c.rev,company:'Demo Works',representative:'Test manager',amount:'20000',asset:'USDRM',kind:'B2C'};
  }
- available(currency){
-  const row=this.db.prepare('SELECT opening-COALESCE((SELECT SUM(held+paid-returned) FROM funds WHERE currency=?),0) AS amount FROM treasury WHERE currency=?').get(currency,currency);
-  assert(row&&Number.isSafeInteger(row.amount)&&row.amount>=0,error);
-  return BigInt(row.amount);
- }
+ available(currency,pool){return funds(this.lab,currency,pool)}
  check(q,orderId){
   const rule=this.rule(q);
   assert.deepEqual(rule,q.policy,'Operator terms changed');
@@ -103,11 +101,12 @@ export class Desk{
    assert.deepEqual(this.company(q.company.credit,q.company.payee,orderId??null),q.company);
   }
   if(q.route==='cash')assert(rule.memo==='none'?q.memo===null:typeof q.memo==='string'&&/^[0-9]+$/.test(q.memo));
-  if(!orderId)assert(this.available(q.target)>=BigInt(q.output),'Insufficient operator funding');
+  if(!orderId)assert(checkPool(this.lab,q)>=BigInt(q.output),'Insufficient operator funding');
   else{
    const row=this.db.prepare('SELECT * FROM funds WHERE id=?').get(orderId);
    assert(row&&row.currency===q.target&&BigInt(row.held)===BigInt(q.output)&&row.external===q.providerId,error);
-   this.available(q.target);
+   assert(row.pool===(q.funding?.id??'shared'),error);
+   this.available(q.target,row.pool);
   }
   if(q.route==='card'&&(orderId||!q.preview))this.checkCard(q);
  }
@@ -115,7 +114,7 @@ export class Desk{
   if(!q.policy)return;
   this.check(q);
   if(q.company)assert.equal(this.db.prepare('UPDATE contracts SET used=? WHERE credit=? AND used IS NULL').run(id,q.company.credit).changes,1);
-  this.db.prepare('INSERT INTO funds VALUES(?,?,?,?,0,0)').run(id,q.providerId,q.target,BigInt(q.output));
+  this.db.prepare('INSERT INTO funds VALUES(?,?,?,?,0,0,?)').run(id,q.providerId,q.target,BigInt(q.output),q.funding?.id??'shared');
  }
  release(q,id){
   if(!q.policy)return;
@@ -188,7 +187,7 @@ export class Desk{
   if(!o.q.policy)return;
   const s=this.evidence(o,event.version);
   const held=this.db.prepare('SELECT * FROM funds WHERE id=?').get(o.id);
-  assert(held&&held.external===o.q.providerId&&held.currency===o.q.target&&s.state===event.state,error);
+  assert(held&&held.external===o.q.providerId&&held.currency===o.q.target&&held.pool===(o.q.funding?.id??'shared')&&s.state===event.state,error);
   const paid=['credited','paid_out'].includes(event.state)?Number(o.q.output):held.paid;
   const terminal=['returned','refunded'].includes(event.state);
   const returned=terminal?paid:event.state==='partial_return'?Number(BigInt(paid)*this.db.prepare('SELECT amount FROM reversals WHERE orderId=?').all(o.id).reduce((n,r)=>n+BigInt(r.amount),0n)/BigInt(o.q.input)):held.returned;
@@ -212,6 +211,7 @@ export class Desk{
   assert(f&&f.currency===s.currency&&f.external===s.external&&s.state===o.state&&f.held===s.held&&f.paid===s.paid&&f.returned===s.returned,error);
  }
  report(){
-  return this.db.prepare('SELECT currency FROM treasury ORDER BY currency').all().map(({currency})=>money(this.available(currency),currency));
+  return this.db.prepare('SELECT currency FROM treasury ORDER BY currency').all().map(({currency})=>'Shared · '+money(this.available(currency),currency)).concat(
+   this.db.prepare('SELECT id,currency FROM settlement_accounts').all().map(x=>x.id+' · '+money(this.available(x.currency,x.id),x.currency)));
  }
 }

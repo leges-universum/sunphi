@@ -1,3 +1,4 @@
+import {observe} from './moneygram.mjs';
 import {latest,reconcileSnapshot} from './snapshots.mjs';
 // The test provider is reachable only on an ephemeral loopback port.
 // It has its own journal. The caller never supplies a URL or a destination host.
@@ -24,7 +25,8 @@ function lookup(db,ref,cash){
  const declined=db.prepare('SELECT body,sig FROM declined WHERE external=?').get(ref);
  if(!link)return declined?{declined}:{unknown:true};
  const rows=db.prepare('SELECT version,body,sig FROM events WHERE id=? ORDER BY version').all(link.orderId);
- return {link,rows,declined,...latest(db,link.orderId)};
+ const current=cash?db.prepare('SELECT body,sig FROM ramp_current WHERE id=?').get(link.orderId):null;
+ return {link,rows,declined,current,...latest(db,link.orderId)};
 }
 function request(port,url,token){
  return new Promise((ok,fail)=>{
@@ -34,7 +36,11 @@ function request(port,url,token){
    r.on('error',fail);
    r.on('data',x=>{body+=x;if(body.length>4194304)req.destroy(Error(conflict))});
    r.on('end',()=>{
-    if(r.statusCode!==200)return fail(Error(absent));
+    if(r.statusCode===429){
+      const seconds=Number(r.headers['retry-after']);
+      return fail(Object.assign(Error('Operator rate limit'),{retryAfter:Number.isSafeInteger(seconds)&&seconds>0?seconds:60}));
+     }
+     if(r.statusCode!==200)return fail(Error(absent));
     try{ok(JSON.parse(body))}catch{fail(Error(conflict))}
    });
   });
@@ -50,6 +56,9 @@ async function query(db,q,failures){
    res.writeHead(403);return res.end();
   }
   try{
+   if(failures?.status===429){
+    res.writeHead(429,{'Retry-After':String(failures.seconds)});res.end();return;
+   }
    if(failures-->0)throw Error();
    res.setHeader('Content-Type','application/json');
    res.end(JSON.stringify(lookup(db,q.providerId,q.route==='cash')));
@@ -59,7 +68,7 @@ async function query(db,q,failures){
  try{
   for(let n=0;n<3;n++){
    try{return await request(server.address().port,url,token)}
-   catch(e){if(n===2||e.message===conflict)throw e;await delay(30*2**n)}
+   catch(e){if(n===2||e.retryAfter||e.message===conflict)throw e;await delay(30*2**n)}
   }
  }finally{server.close();server.closeAllConnections()}
 }
@@ -85,6 +94,16 @@ export async function status(lab,o,failures=0){
   return null;
  }
  const {link}=result;
+ if(result.current){
+  assert(link.orderId===o.id&&link.mgi===o.q.mgiTransactionId,conflict);
+  assert(observe(lab,o,result.current),conflict);
+  const r=JSON.parse(result.current.body),s=result.snapshot;
+  if(s){
+   const x=JSON.parse(s.body);
+   assert(verify(s)&&x.revision===r.stamp&&(x.status==='submitted'?'awaiting_funds':x.status)===r.payload.status,conflict);
+  }
+  if(!s&&!result.rows.length)throw Error('Missing earlier payment evidence');
+ }
  const rows=reconcileSnapshot(lab,o,result,verify);
  assert(link.orderId===o.id&&(o.q.route==='cash'?link.mgi===o.q.mgiTransactionId:link.destination===o.q.to),conflict);
  assert(rows.length&&rows.length>=o.version,conflict);

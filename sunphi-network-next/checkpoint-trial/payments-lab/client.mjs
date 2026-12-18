@@ -1,5 +1,6 @@
 import {labels,receiptFor} from './receipt.mjs';
-import {examples,payoutMenus,destinationFor} from './terms.mjs';
+import {cardIssue} from './card-policy.mjs';
+import {paymentTerms,exactDebit,examples,payoutMenus,destinationFor} from './terms.mjs';
 import {listen} from './bridge.mjs';
 const $=id=>document.getElementById(id);
 let detach,conversion;
@@ -19,6 +20,8 @@ $('side').onchange=()=>{conversion=null;$('amount').value='';routeUI();$('amount
 $('freeze').onclick=()=>run('cutoff',{value:snapshot.closing.last});
 $('live-cutoff').onclick=()=>run('cutoff',{value:null});
 $('import').onclick=()=>run('import',{lines:$('statement').value});
+$('peso').onchange=()=>run('peso',{minor:Number($('peso').value)});
+$('estimate').onchange=()=>run('estimate',{stroops:Number($('estimate').value)});
 $('processor').onchange=()=>run('processor',{adapter:$('processor').value});
 $('watch-days').onchange=()=>run('watch',{days:Number($('watch-days').value)});
 $('books').onclick=()=>run('books');
@@ -181,6 +184,25 @@ function routeUI(){
  if(exact&&!supported)$('guide').textContent='Exact payout unavailable. Choose You send to continue.';
  $('preview').disabled=exact&&!supported||!enabled||incomplete||(r==='mobile'&&(contractor?!$('contract').value:!snapshot.mobileVerified))||(r==='card'&&(!checked||!snapshot.card));
  $('enroll').disabled=!enabled||incomplete;
+ if(r==='card'){
+  const country=$('country').value,target=$('currency').value;
+  let issue=cardIssue(snapshot.adapter,country,target,null,rule);
+  if(enabled&&!incomplete&&!issue&&amount.value){
+   try{
+    const def={country,target,fee:100,scale:2,limit:50000};
+    const value=amount.value.trim().replace(',','.');
+    if(!/^(0|[1-9]\d{0,5})(\.\d{1,2})?$/.test(value))throw Error();
+    const parts=value.split('.');
+    const units=BigInt(parts[0]+(parts[1]||'').padEnd(2,'0'));
+    issue=cardIssue(snapshot.adapter,country,target,paymentTerms('card',exact?exactDebit('card',units,def):units,def).output,rule);
+   }catch{issue='Check the amount and payout increment.'}
+  }
+  if(snapshot.adapter==='local')$('required-card').textContent='Philippines only · Whole pesos up to PHP 15,000. '+$('required-card').textContent;
+  if(issue){
+   $('guide').textContent=issue;
+   $('preview').disabled=$('enroll').disabled=$('saved').disabled=true;
+  }
+ }
 }
 function showReview(q){
  review=q;
@@ -197,9 +219,10 @@ function showReview(q){
  for(const [k,v] of [
   ['Card operator',q.processor],['Coverage',q.scope],
   ['Amount set by',q.exact?'Exact payout':null],['Card checks',q.verification?.fields.join(' · ')],['Company',q.company?.company],['Representative',q.company?.representative],['Contractor',q.company?.payee],['DueByte credit',q.company?.credit.slice(0,12)],['Settlement operator',q.desk],
+   ['Original pickup estimate',q.exchange?.prior?.net],['Earlier USDC requirement',q.exchange?.prior?.pickup],['Earlier network estimate',q.exchange?.prior?.gas],
    ['Conversion paid',q.exchange?.debit],['Conversion fee included',q.exchange?.fee],['USDC delivered',q.exchange?.net],
   ['Region',q.region],['Payout country',q.country&&regions.of(q.country)],[q.exchange?'USDC used for pickup':'You send',q.debit],['Service fee included',q.fee],['Rate',q.rate],
-  ['Additional network fee',q.networkFee],['Destination',q.to],['Memo ID',q.memo],
+  [q.route==='cash'?'Maximum network fee · Your XLM':'Additional network fee',q.networkFee],['Destination',q.to],['Memo ID',q.memo],
   ['Existing USDC used',q.plan?.use],['Required for pickup',q.plan?.pickup],['Remaining after pickup',q.plan?.change],
    ['Estimated cash',q.plan?.net],['Estimated pickup fee',q.plan?.fee],['Additional pickup network fee',q.plan?.gas],['Estimate only',q.plan?'Pickup needs a separate quote and approval.':null],
    ['Stellar test issuer',['card','mobile'].includes(q.route)?null:snapshot.issuer],['Valid until',new Date(q.expires*1000).toLocaleString('en-GB')],
@@ -298,7 +321,8 @@ function draw(o){
   panel.append(controls);row.append(panel);
  }
  if(o.retained)row.append(element('p','Fee retained · '+o.retained));
- if(o.depositSubmitted){
+ if(o.observation)row.append(element('p','Operator update · '+o.observation));
+ if(o.depositSubmitted&&!o.observation){
   const minutes=Math.ceil(o.depositConfirmationRemainingMs/60000);
   row.append(element('p',minutes?'Deposit submitted · awaiting confirmation · up to '+minutes+' min. Do not send again.':'Confirmation delayed. Check status or get help. Do not send again.'));
  }
@@ -309,8 +333,22 @@ function draw(o){
  if(o.state==='pending_anchor')row.append(element('p','Under review. Check the original order before taking further action.'));
  if(o.conversion)row.append(element('p','Linked conversion · '+o.conversion.slice(0,12)));
  if(o.returned)row.append(element('p','Returned so far · '+o.returned));
- if(o.state==='completed')row.append(element('p','Ready for collection in this simulation. No usable cash code exists.'));
- if(o.state==='delivered'&&!snapshot.orders.some(x=>x.conversion===o.id&&!['cancelled','refunded'].includes(x.state)))actions.append(button('Use USDC for pickup',()=>{
+ if(o.state==='completed'&&!o.observation)row.append(element('p','Ready for collection in this simulation. No usable cash code exists.'));
+ if(o.pickup&&!o.pickup.linked){
+  const p=o.pickup;
+  row.append(element('p',p.kept?'USDC kept in your test wallet.':'Conversion complete. Pickup needs separate approval.'));
+  if(p.original)row.append(element('p','Original estimate · '+p.original+(p.expired?' · Expired':'')));
+  if(snapshot.offline||p.reason||snapshot.errors.length)row.append(element('p',(snapshot.offline?'Offline':p.reason||'Review pending')+'. Your USDC stays in your test wallet.'));
+  else if(p.current)row.append(element('p','New estimate · '+p.current+' · Requires '+p.cost));
+  if(p.gap)row.append(element('p','Short by '+p.gap+'. Review your balance before starting a separate conversion.'));
+  if(!p.kept)actions.append(button('Keep USDC',()=>{conversion=null;run('keep',{id:o.id})}));
+  if(!snapshot.offline)actions.append(button('Check availability',async()=>{
+   await run('availability');
+   const p=snapshot.orders.find(x=>x.id===o.id)?.pickup;
+   $('support').textContent=p?.reason|| (p?.gap?'Short by '+p.gap:p?.current?'Current pickup estimate · '+p.current:'Choose a destination to review a quote.');
+  }));
+ }
+ if(o.pickup&&!o.pickup.linked&&!snapshot.offline&&!snapshot.errors.length&&!o.pickup.gap&&!o.pickup.reason)actions.append(button('Use USDC for pickup',()=>{
    if(!$('screen').hidden||review||busy)return;
    setRoute('cash',o.plan?destinationFor('cash',o.plan.country,o.plan.currency):undefined);conversion=o;
    if(o.plan?.required){
@@ -368,7 +406,7 @@ function update(data,op){
  $('coverage').textContent=(x.complete?'Matched closing positions':x.expected||x.issues.length?'Incomplete':'No closing positions')+' · '+x.received+' of '+x.expected+' · '+(x.fixed?'Frozen':'Through')+' entry '+x.cutoff+' · '+x.later+' later rows';
  $('closing').replaceChildren(...[...x.issues,...x.summary].map(v=>element('li',v)));
  $('differences').replaceChildren(...data.statements.map(x=>element('li',x)));
- $('processor').value=data.adapter;$('watch-days').value=String(data.days);
+ $('peso').value=String(data.pesoRate);$('estimate').value=String(data.estimate);$('processor').value=data.adapter;$('watch-days').value=String(data.days);
  if(data.report)$('book-results').replaceChildren(...['Last comparison · '+new Date().toISOString()+' · '+(data.report.ok?data.report.count+' movements matched':'Review required'),...data.report.summary].map(v=>element('li',v)));
  $('profile').value=data.profile;refreshDesk(data);
  $('intent').hidden=true;
@@ -380,7 +418,7 @@ function update(data,op){
  if(op==='requirements'||op==='exactRule')$('error').textContent='Operator terms changed. Review a new quote.';
  if(op==='requirements'||op==='exactRule')$('error').hidden=false;
  if(op==='profile'||op==='forget'||!data.card)checked=false;
- if(op==='accept')conversion=null;
+ if(op==='accept'||op==='keep')conversion=null;
  if(op==='select')checked=!!data.card;
  if(op==='enroll'||op==='return')checked=!!data.card;
  if(op==='renew')checked=false;
@@ -454,14 +492,14 @@ $('unlock').onsubmit=async e=>{
  let restore;
  if(file)try{if(file.size>50000)throw Error();restore=JSON.parse(await file.text())}
  catch{$('error').textContent='Invalid test backup';$('error').hidden=false;return}
- $('restore').value='';fileChoice();await run('unlock',{password,restore});
+ $('restore').value='';fileChoice();await run('unlock',{password,restore,adapter:selected==='card'?intent.get('adapter'):null});
 };
 $('lock').onclick=()=>run('lock');
 $('export').onclick=()=>run('backup');
 $('route').onchange=()=>{setRoute($('route').value);routeUI()};
 $('profile').onchange=()=>run('profile',{profile:$('profile').value});
 $('mode').onchange=()=>{checked=false;routeUI()};
-$('enroll').onclick=()=>{checked=false;routeUI();run('enroll',{...selection(),mode:$('mode').value})};
+$('enroll').onclick=()=>{checked=false;routeUI();run('enroll',{...selection(),amount:$('amount').value.trim().replace(',','.')||undefined,exact:$('side').value==='receive',mode:$('mode').value})};
 $('quote').onsubmit=e=>{e.preventDefault();
  const hint=$('quote-error');hint.hidden=true;
  for(const name of ['country','currency','region','amount']){
