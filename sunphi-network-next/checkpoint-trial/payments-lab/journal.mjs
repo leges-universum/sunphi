@@ -1,3 +1,5 @@
+import {extraCashSteps,pickupSteps} from './cash-phases.mjs';
+import {checkUncertain} from './card-transport.mjs';
 import {initIntents,mark} from './intent.mjs';
 import {initSchedule,pendingChecks,finishCheck,retryCheck} from './schedule.mjs';
 import {initRamps,publishStatus,providerView} from './moneygram.mjs';
@@ -36,7 +38,7 @@ const host='events.duebyte.invalid';
 const nowSec=()=>Math.floor(Date.now()/1000);
 const str=JSON.stringify;
 const transitions={
- cash:['funds_received','completed','paid_out'],
+ cash:pickupSteps,
  mobile:['processing','credited'],card:['processing','credited'],
  exchange:['processing','delivered']
 };
@@ -197,6 +199,7 @@ export class Lab{
   assert(!this.db.prepare("SELECT 1 FROM orders WHERE json_extract(offer,'$.q.conversion')=? AND state NOT IN ('cancelled','refunded')").get(linked),'Check your existing cash request');
  }
  async quote(route,value,enrollment=null,country,currency,options={}){
+  if(route==='card')checkUncertain(this);
   assert(Object.hasOwn(definitions,route));
   const business=this.profile==='business';
   assert(!business||route==='mobile'&&options.contract&&!options.wallet,'Business payouts are unavailable in this simulation');
@@ -334,6 +337,7 @@ export class Lab{
   assert(reviewed===orderId&&verify(q,signature,this.keys.operator.publicKey),'Review the signed quote again');
   if(this.db.prepare('SELECT id FROM orders WHERE id=?').get(orderId))return this.order(orderId);
   assert(q.route==='exchange'||q.policy,'Review the signed quote again');
+  if(q.route==='card')checkUncertain(this);
   this.validate(q);await this.eligible(q);
   if(q.route==='cash')requireCreation(this,q);
   if(this.db.prepare('SELECT id FROM orders WHERE id=?').get(orderId))return this.order(orderId);
@@ -558,13 +562,7 @@ export class Lab{
  allowed(route,from,to){
   const path=['reserved','submitted',...transitions[route]];
   const index=path.indexOf(from);
-  const extra={
-   submitted:['pending_anchor'],funds_received:['pending_anchor','refund_requested'],
-   pending_anchor:['funds_received','completed','failed','refund_requested'],
-   completed:['pending_anchor','refund_requested'],failed:['refund_requested'],quote_expired:['refund_requested'],
-   refund_requested:['refund_mgi_pending','refund_failed'],refund_mgi_pending:['refund_mgi_success','refund_failed'],
-   refund_mgi_success:['refunded','refund_failed'],refund_failed:['refund_requested']
-  };
+  const extra=extraCashSteps;
   if(route==='cash'&&extra[from]?.includes(to))return;
   const exception=(allowed[from]??[]).includes(to)&&(failure.has(to)||route==='card'||route==='mobile');
   assert(typeof to==='string'&&((index>=0&&path[index+1]===to)||exception),'Unexpected status transition');

@@ -6,7 +6,7 @@ if(host){
  document.body.append(document.createTextNode(card?'Card processor simulation · ':'Cash pickup simulation · '));
  const view=data.type==='TEST_VIEW_ONLY';
  if(view){
-  const status={completed:'Ready for pickup',paid_out:'Cash collected'}[data.state]||data.state.replaceAll('_',' ');
+  const status={submitted:'Deposit pending confirmation. Do not send again',refund_requested:'Refund requested',refund_mgi_pending:'Refund processing',refund_mgi_success:'Checking wallet credit',refund_failed:'Refund needs review',completed:'Ready for pickup',paid_out:'Cash collected'}[data.state]||data.state.replaceAll('_',' ');
   document.body.append(document.createTextNode('View only · '+status+' · '+(data.reference||'No pickup reference')+' '));
  }else if(!card&&data.session){
   const s=data.session;

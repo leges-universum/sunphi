@@ -2,7 +2,7 @@ import {moneyText,fiatDigits} from './amounts.mjs';
 import {labels,receiptFor} from './receipt.mjs';
 import {cardIssue} from './card-policy.mjs';
 import {paymentTerms,exactDebit,examples,payoutMenus,destinationFor} from './terms.mjs';
-import {listen} from './bridge.mjs';
+import {listen,validateTicket} from './bridge.mjs';
 const $=id=>document.getElementById(id);
 let detach,conversion;
 $('region').replaceChildren(new Option('Choose a province or territory',''),...Object.entries({
@@ -28,6 +28,7 @@ $('watch-days').onchange=()=>run('watch',{days:Number($('watch-days').value)});
 $('books').onclick=()=>run('books');
 $('amount').oninput=()=>{$('quote-error').hidden=true;conversion=null;routeUI()};
 function showScreen(ticket){
+ if(ticket)validateTicket(ticket);
  detach?.();detach=null;$('frame').replaceChildren();$('screen').hidden=!ticket;
  if(!ticket)return;
  $('quote').hidden=true;
@@ -304,6 +305,7 @@ function draw(o){
  if(o.cardHeld&&!snapshot.offline)actions.append(button('Confirm card payout',()=>run('confirmCard',basis)),button('Cancel card payout',()=>run('cancelCard',basis)));
  if(o.track?.label){
   const status=o.track.checkedAt?o.track.lastKnown+' · '+new Date(o.track.checkedAt*1000).toISOString():'No successful check yet';
+  if(o.track.stale)row.append(element('p','Check this payout before requesting another card transfer. No new payment has been sent.'));
   row.append(element('p',(o.track.stale?'Status unavailable. ':'')+'Last confirmed update · '+status));
  }
  if(o.track?.label)row.append(element('p','Credit is not confirmed. Check the original order. Do not send again.'));

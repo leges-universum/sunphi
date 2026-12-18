@@ -1,3 +1,4 @@
+import {observation} from './card-transport.mjs';
 // Evidence in the offline simulator only. Neither observation writes a ledger entry.
 import assert from 'node:assert/strict';
 import {hash} from '../crypto.mjs';
@@ -55,6 +56,7 @@ export function observe(l,id,version,revision,stage){
  const current=tracking(l,o);
  if(current.events.at(-1)?.stage===stage&&Object.hasOwn(stages,stage))return current;
  assert(current.revision===revision&&current.actions.includes(stage),'Review the latest test status');
+ observation(l.provider,o,stage);
  const seq=revision+1;
  const {body,sig}=sign(l,{...identity(o),seq,stage,at:l.now()});
  l.provider.prepare('INSERT INTO card_tracking VALUES(?,?,?,?)').run(id,seq,body,sig);

@@ -1,3 +1,4 @@
+import {recordCard,verifyCard,migrateTransport} from './card-transport.mjs';
 import {initFunding,checkPool,funds} from './funding.mjs';
 import {wire} from './processors.mjs';
 import {move} from './balances.mjs';
@@ -31,6 +32,7 @@ export class Desk{
   initFunding(lab);
   provider.exec(`CREATE TABLE IF NOT EXISTS payout_requests(external TEXT PRIMARY KEY,kind TEXT,review TEXT UNIQUE,token TEXT,currency TEXT,amount TEXT,status TEXT);
    CREATE TABLE IF NOT EXISTS statement(id TEXT,ver INTEGER,entry TEXT,PRIMARY KEY(id,ver));`);
+  migrateTransport(provider);
   for(const payee of names)db.prepare('INSERT OR IGNORE INTO contracts VALUES(?,?,1,1,NULL)').run(hash(['Demo Works',keys.customer.publicKey,payee,'200.00']),payee);
   for(const [route,rows] of Object.entries(examples)){
    for(const row of rows){
@@ -172,6 +174,7 @@ export class Desk{
   this.provider.prepare('INSERT INTO statement VALUES(?,?,?)').run(event.orderId,event.version,JSON.stringify(line));
   if(q.snapshot)move(this.lab,q,event,line);
   if(q.route==='card'){
+   recordCard(this.provider,q,event);
    const status=cardStatus(event.state);
    assert.equal(this.provider.prepare('UPDATE payout_requests SET status=? WHERE external=? AND review=?').run(status,q.providerId,hash(q)).changes,1);
   }
@@ -186,6 +189,7 @@ export class Desk{
  }
  post(o,event){
   if(!o.q.policy)return;
+  verifyCard(this.provider,o,event);
   const s=this.evidence(o,event.version);
   const held=this.db.prepare('SELECT * FROM funds WHERE id=?').get(o.id);
   assert(held&&held.external===o.q.providerId&&held.currency===o.q.target&&held.pool===(o.q.funding?.id??'shared')&&s.state===event.state,error);

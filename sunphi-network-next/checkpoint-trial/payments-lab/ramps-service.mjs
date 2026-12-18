@@ -1,4 +1,6 @@
-// In-process partner emulator for the offline test service. No HTTP transport.
+// Local test receiver. Widget messages and signed notifications only schedule reads.
+import {mayObserve,cashView,terminal} from './cash-phases.mjs';
+import {atomic} from '../research/financial-operator-register.mjs';
 import assert from 'node:assert/strict';
 import {randomBytes} from 'node:crypto';
 import {hash} from '../crypto.mjs';
@@ -11,8 +13,14 @@ export function boundary(db,signer,now){
  const scope=hash(['simulated-ramps',signer]);
  db.exec(`CREATE TABLE IF NOT EXISTS links(scope TEXT,id TEXT,wallet TEXT,mgi TEXT,phase TEXT,PRIMARY KEY(scope,id),UNIQUE(scope,mgi));
  CREATE TABLE IF NOT EXISTS deliveries210(scope TEXT,digest TEXT,mgi TEXT,seen INTEGER,PRIMARY KEY(scope,digest));`);
- const grants=new Map();
- function get(id){return db.prepare('SELECT * FROM links WHERE scope=? AND id=?').get(scope,id)}
+ db.exec(`CREATE TABLE IF NOT EXISTS ramp_work(scope TEXT,id TEXT,due INTEGER,failures INTEGER DEFAULT 0,
+  revision INTEGER DEFAULT 0,sent INTEGER DEFAULT 0,conflict INTEGER DEFAULT 0,stamp INTEGER DEFAULT 0,PRIMARY KEY(scope,id));
+  INSERT OR IGNORE INTO ramp_work(scope,id,due) SELECT scope,id,0 FROM links;`);
+ const grants=new Map(),running=new Map();
+ function wake(id){
+  db.prepare('INSERT INTO ramp_work(scope,id,due) VALUES(?,?,?) ON CONFLICT(scope,id) DO UPDATE SET due=excluded.due,revision=revision+1').run(scope,id,now());
+ }
+ function get(id){return db.prepare('SELECT * FROM links JOIN ramp_work USING(scope,id) WHERE scope=? AND id=?').get(scope,id)}
  function session(wallet,frame,id=null){
   Keypair.fromPublicKey(wallet);assert(frame&&(!id||get(id)?.wallet===wallet),ok);
   const token=randomBytes(32).toString('hex');
@@ -25,15 +33,17 @@ export function boundary(db,signer,now){
   const grant=grants.get(token);
   assert(grant&&grant.expires>now()&&e.origin===origin&&e.source===grant.frame,ok);
   const {type,payload:p}=e.data;
-  if(type==='RAMPS_TRANSACTION_COMPLETE'){
-   assert(grant.id&&p.id===grant.id);return {id:grant.id,checkStatus:true};
+  if(['RAMPS_TRANSACTION_COMPLETE','RAMPS_TRANSACTION_FAILED','RAMPS_CANCEL'].includes(type)){
+   if(type!=='RAMPS_TRANSACTION_COMPLETE')grants.delete(token);
+   if(!grant.id&&type!=='RAMPS_TRANSACTION_COMPLETE')return {checkStatus:false};
+   assert(grant.id&&p.id===grant.id);wake(grant.id);return {id:grant.id,checkStatus:true};
   }
   assert(type==='RAMPS_TRANSACTION_CREATED'&&!grant.view&&p.type==='cash-out'&&p.chain==='stellar'&&p.asset==='USDC'&&
    p.walletType==='non-custodial'&&p.walletAddress===grant.wallet&&validId(p.id)&&(!grant.id||grant.id===p.id),ok);
   const old=get(p.id),mgi=p.mgiTransactionId??old?.mgi??null;
   assert(!old||old.wallet===grant.wallet);
   assert((mgi===null||validId(mgi))&&(!old?.mgi||old.mgi===mgi),ok);
-  db.prepare("INSERT INTO links VALUES(?,?,?,?,'created') ON CONFLICT(scope,id) DO UPDATE SET mgi=excluded.mgi").run(scope,p.id,grant.wallet,mgi);
+  atomic(db,()=>{db.prepare("INSERT INTO links VALUES(?,?,?,?,'created') ON CONFLICT(scope,id) DO UPDATE SET mgi=excluded.mgi").run(scope,p.id,grant.wallet,mgi);wake(p.id)});
   grant.id=p.id;
   return {id:p.id,waiting:!mgi};
  }
@@ -43,21 +53,78 @@ export function boundary(db,signer,now){
   assert(Keypair.fromPublicKey(signer).verify(Buffer.concat([Buffer.from(m[1]+'.'+host+'.'),raw]),Buffer.from(m[2],'base64')));
   const {transaction:t}=JSON.parse(raw.toString());
   assert(t?.kind==='withdrawal'&&validId(t.id)&&!Object.hasOwn(t,'network'));
-  return db.prepare('INSERT OR IGNORE INTO deliveries210 VALUES(?,?,?,0)').run(scope,hash([header,raw.toString('base64')]),t.id).changes===1;
- }
- // The trusted status lookup is independent of any widget or webhook content.
- async function sync(id,lookup){
-  const row=get(id);assert(row?.mgi,ok);
-  const end=db.prepare('SELECT max(rowid) AS n FROM deliveries210 WHERE scope=? AND mgi=?').get(scope,row.mgi).n??0;
-  const response=await lookup(id,{sync:true});
-  assert(response.id===id&&response.mgiTransactionId===row.mgi&&response.walletAddress===row.wallet&&response.type==='cash-out',ok);
-  const next=response.status;
-  const allowed={created:['funds_received','completed','paid_out','failed','quote_expired','refunded'],funds_received:['completed','paid_out','failed','refunded'],completed:['paid_out','refunded'],failed:['refunded'],quote_expired:['refunded'],paid_out:[],refunded:[]};
-  assert(row.phase===next||allowed[row.phase].includes(next),ok);
-  assert(db.prepare('UPDATE links SET phase=? WHERE scope=? AND id=? AND phase=?').run(next,scope,id,row.phase).changes===1);
-  db.prepare('UPDATE deliveries210 SET seen=1 WHERE scope=? AND mgi=? AND rowid<=?').run(scope,row.mgi,end);
-  return {status:next,ready:next==='completed',collected:next==='paid_out'};
+  return atomic(db,()=>{
+   const inserted=db.prepare('INSERT OR IGNORE INTO deliveries210 VALUES(?,?,?,0)').run(scope,hash([header,raw.toString('base64')]),t.id).changes===1;
+   const link=db.prepare('SELECT id FROM links WHERE scope=? AND mgi=?').get(scope,t.id);
+   if(inserted&&link)wake(link.id);
+   return inserted;
+  });
  }
  function waiting(){return db.prepare('SELECT DISTINCT id FROM links JOIN deliveries210 USING(scope,mgi) WHERE scope=? AND seen=0').all(scope).map(r=>r.id)}
- return {session,message,receive,sync,waiting};
+ function sync(id,lookup){
+  if(running.has(id))return running.get(id);
+  const job=Promise.resolve().then(()=>readStatus(id,lookup)).finally(()=>running.delete(id));
+  running.set(id,job);
+  return job;
+ }
+ async function readStatus(id,lookup){
+  const start=get(id);assert(start,ok);
+  const end=db.prepare('SELECT max(rowid) AS n FROM deliveries210 WHERE scope=?').get(scope).n??0;
+  try{
+   const r=await lookup(id,{sync:true});
+   assert(r.id===id&&r.walletAddress===start.wallet&&r.type==='cash-out'&&
+    (!Object.hasOwn(r,'chain')||r.chain==='stellar')&&(!Object.hasOwn(r,'asset')||r.asset==='USDC')&&
+    (!Object.hasOwn(r,'environment')||r.environment==='simulation')&&
+    (!Object.hasOwn(r,'depositSubmitted')||typeof r.depositSubmitted==='boolean'),ok);
+   const stamp=r.revision??0;
+   assert(Number.isSafeInteger(stamp)&&stamp>=0,ok);
+   const result=atomic(db,()=>{
+    const row=get(id),next=r.status,mgi=r.mgiTransactionId??row.mgi;
+    assert(row.wallet===start.wallet&&(!row.mgi||row.mgi===mgi)&&(mgi===null||validId(mgi)),ok);
+    if(stamp<row.stamp){
+     if(row.revision===start.revision&&!terminal.has(row.phase))db.prepare('UPDATE ramp_work SET due=? WHERE scope=? AND id=?').run(now()+30,scope,id);
+     return cashView(row);
+    }
+    if((terminal.has(row.phase)&&terminal.has(next)&&next!==row.phase)||
+       (stamp&&stamp===row.stamp&&row.phase!==next)){
+     db.prepare('UPDATE ramp_work SET conflict=1,due=NULL WHERE scope=? AND id=?').run(scope,id);
+     return null;
+    }
+    assert(!row.conflict&&mayObserve(row.phase,next),ok);
+    const sent=row.sent||Number(r.depositSubmitted===true||['funds_received','completed','paid_out'].includes(next));
+    const unseen=mgi&&db.prepare('SELECT 1 FROM deliveries210 WHERE scope=? AND mgi=? AND rowid>? AND seen=0').get(scope,mgi,end);
+    let due=terminal.has(next)?null:now()+(['failed','quote_expired'].includes(next)?900:30);
+    if(unseen||row.revision!==start.revision)due=now();
+    assert(!['funds_received','completed','paid_out','refunded'].includes(next)||mgi,ok);
+    db.prepare('UPDATE links SET phase=?,mgi=? WHERE scope=? AND id=?').run(next,mgi,scope,id);
+    db.prepare('UPDATE ramp_work SET sent=?,due=?,failures=0,stamp=? WHERE scope=? AND id=?').run(sent,due,stamp,scope,id);
+    if(mgi)db.prepare('UPDATE deliveries210 SET seen=1 WHERE scope=? AND mgi=? AND rowid<=?').run(scope,mgi,end);
+    return cashView(get(id));
+   });
+   assert(result,'Conflicting status evidence');
+   return result;
+  }catch(err){
+   const row=get(id);
+   if(row&&!row.conflict&&row.revision===start.revision)
+    db.prepare('UPDATE ramp_work SET failures=failures+1,due=? WHERE scope=? AND id=?').run(now()+Math.min(300,5*2**Math.min(6,row.failures)),scope,id);
+   throw err;
+  }
+ }
+ async function tick(lookup){
+  const rows=db.prepare('SELECT id FROM ramp_work WHERE scope=? AND conflict=0 AND due<=? ORDER BY due,id LIMIT 16').all(scope,now());
+  return Promise.allSettled(rows.map(r=>sync(r.id,lookup)));
+ }
+ // A local submission is sticky even when the next status read lags.
+ function submitted(id,wallet,tx){
+  assert(typeof tx==='string'&&/^[a-f0-9]{64}$/.test(tx),ok);
+  db.exec('CREATE TABLE IF NOT EXISTS ramp_signed(scope TEXT,id TEXT,tx TEXT,PRIMARY KEY(scope,id),UNIQUE(scope,tx))');
+  atomic(db,()=>{
+   const row=get(id);assert(row&&row.wallet===wallet&&cashView(row).canSign,ok);
+   db.prepare('INSERT INTO ramp_signed VALUES(?,?,?)').run(scope,id,tx);
+   db.prepare('UPDATE ramp_work SET sent=1 WHERE scope=? AND id=?').run(scope,id);
+   wake(id);
+  });
+ }
+ function view(id,wallet){const row=get(id);assert(row&&row.wallet===wallet,ok);return cashView(row)}
+ return {session,message,receive,sync,waiting,tick,submitted,view,cancel:token=>grants.delete(token)};
 }
