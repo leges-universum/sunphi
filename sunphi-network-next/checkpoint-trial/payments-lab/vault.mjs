@@ -56,12 +56,13 @@ export function openBackup(backup,password){
   const clear=Buffer.concat([c.update(buf.subarray(44)),c.final()]);
   try{
    const raw=JSON.parse(clear.toString());
+   if(!raw.stellar)throw Error('No Stellar account in this test backup');
    const result={};
    for(const name of ['company','operator','customer'])result[name]=pq(createPrivateKey({key:Buffer.from(raw[name],'base64'),format:'der',type:'pkcs8'}));
    for(const name of ['stellar','provider'])result[name]=Keypair.fromSecret(raw[name]);
    return result;
   }finally{clear.fill()}
- }catch{throw Error('Incorrect test password or damaged backup')}
+ }catch(e){if(e.message==='No Stellar account in this test backup')throw e;throw Error('Incorrect test password or damaged backup')}
  finally{key.fill()}
 }
 // This module cannot broadcast transactions. Build a single operation from reviewed fields.

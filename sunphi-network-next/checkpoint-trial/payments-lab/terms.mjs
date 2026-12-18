@@ -7,7 +7,8 @@ const destinations=Object.freeze([
  {country:'DE',target:'EUR',minor:92},
  {country:'GB',target:'GBP',minor:79}
 ].map(Object.freeze));
-export const examples=Object.freeze({card:destinations,cash:destinations});
+export const examples=Object.freeze({card:Object.freeze([...destinations,Object.freeze({country:'IE',target:'EUR',minor:92,max:250})]),
+ cash:Object.freeze([...destinations,Object.freeze({country:'FR',target:'EUR',minor:92,max:200})])});
 export function destinationFor(route,country,currency){
  if(!Object.hasOwn(examples,route))throw Error('Unsupported payout method');
  if(country===undefined&&currency===undefined)return examples[route][0];
@@ -18,7 +19,9 @@ export function destinationFor(route,country,currency){
 export function paymentTerms(route,input,def){
  const fee=BigInt(def.fee);
  const amount=input-fee;
- const minor=route==='exchange'?null:destinationFor(route,def.country,def.target).minor;
+ const row=route==='exchange'?null:destinationFor(route,def.country,def.target);
+ const minor=row?.minor??null;
+ if(row?.max&&input>BigInt(row.max)*10n**BigInt(def.scale))throw Error('Amount outside test limits');
  const output=minor===null?amount*99500n:amount*BigInt(minor)/10n**BigInt(def.scale);
  if(input<=fee||input>BigInt(def.limit)||output<=0n)throw Error('Amount outside test limits');
  return {input:String(input),output:String(output),fee:String(fee),rate:minor===null?'0.995':(minor/100).toFixed(2)};

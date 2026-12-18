@@ -27,7 +27,14 @@ export class Registry{
    if(parent.action==='connect'&&parent.validUntil>this.now()){
     for(const route of Object.keys(examples)){
      const prior=this.latest(route)?.body;
-     if(!prior||prior.destinations||prior.operatorAdmission!==parent.id)continue;
+     if(!prior||prior.operatorAdmission!==parent.id)continue;
+     if(prior.destinations){
+      // Preserve the exact six signed 201 examples and suspension state. Never extend unknown policy.
+      const {previous,...old}=prior;
+      const subset=examples[route].slice(0,6);
+      if(hash(old)===hash({...this.scope(route,prior.enable),destinations:subset}))this.toggle(route,prior.enable);
+      continue;
+     }
      if(route==='card'&&!this.base.active(this.operator,'USDB/PHP',this.now()))continue;
      const {previous,...old}=prior;
      const {destinations,...legacy}=this.scope(route,prior.enable);
@@ -137,8 +144,8 @@ export function simulatedCards(reg){
      const until=db.prepare('SELECT expires FROM card_windows WHERE id=?').get(id)?.expires;
      if(!until||until<=reg.now())row.mode='expired';
      if(row.mode==='offline')throw Error('Test processor unavailable');
-     return {...context,enrollment:id,checkedAt:reg.now(),status:['eligible','wrong-holder','purchases-only'].includes(row.mode)?'completed':row.mode,
-      last4:'4242',accountVerified:true,holderMatched:row.mode!=='wrong-holder',creditEligible:row.mode!=='purchases-only',methodRef:hash(['test-method',id])};
+     return {...context,enrollment:id,checkedAt:reg.now(),status:['eligible','second','wrong-holder','purchases-only'].includes(row.mode)?'completed':row.mode,
+      last4:row.mode==='second'?'8531':'4242',accountVerified:true,holderMatched:row.mode!=='wrong-holder',creditEligible:row.mode!=='purchases-only',methodRef:hash(['test-method',id])};
     }
    }});
   const result=await cardService({wallet,item,policy,route:start?'card-start':'card-status',q:{enrollment,password:true},
@@ -146,8 +153,25 @@ export function simulatedCards(reg){
   if(start)assert.equal(takeCardEnrollmentURL(wallet,result.launch.split('/').pop()),origin+'/enroll/'+result.enrollment);
   return result;
  }
- return {start:(country,currency)=>call(true,null,country,currency),check:(id,country,currency)=>call(false,id,country,currency),set(id,mode){
-  assert(['eligible','wrong-holder','purchases-only','offline','revoked','declined','expired'].includes(mode));
+ db.exec("CREATE TABLE IF NOT EXISTS saved_cards(token TEXT PRIMARY KEY,country TEXT,currency TEXT,last4 TEXT)");
+ return {
+  save(id,country,currency,last4){
+   const row=destinationFor('card',country,currency);
+   assert(/^\d{4}$/.test(last4));
+   db.prepare('INSERT OR IGNORE INTO saved_cards VALUES(?,?,?,?)').run(id,row.country,row.target,last4);
+  },
+  list(){
+   return db.prepare("SELECT token,country,currency,last4,expires FROM saved_cards JOIN card_windows ON id=token WHERE expires>? ORDER BY saved_cards.rowid DESC").all(reg.now());
+  },
+  forget(token){
+   atomic(db,()=>{
+    assert.equal(db.prepare("DELETE FROM saved_cards WHERE token=?").run(token).changes,1);
+    db.prepare("UPDATE enrollments SET mode='revoked' WHERE id=?").run(token);
+    db.prepare("DELETE FROM card_windows WHERE id=?").run(token);
+   });
+  },
+  start:(country,currency)=>call(true,null,country,currency),check:(id,country,currency)=>call(false,id,country,currency),set(id,mode){
+  assert(['eligible','second','wrong-holder','purchases-only','offline','revoked','declined','expired'].includes(mode));
   assert.equal(db.prepare('UPDATE enrollments SET mode=? WHERE id=?').run(mode,id).changes,1);
  }};
 }

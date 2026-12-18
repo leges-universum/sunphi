@@ -7,7 +7,11 @@ import {definitions} from './registry.mjs';
 import {units} from './vault.mjs';
 import {paymentTerms,destinationFor} from './terms.mjs';
 
-let instance,ticket;
+let instance,ticket,ownerEpoch;
+export async function testPosition(epoch){
+ if(!instance||epoch!==ownerEpoch)return {};
+ return (await instance).position();
+}
 export function issueDemo(route,amount,epoch,country,currency){
  assert(typeof route==='string'&&Object.hasOwn(definitions,route));
  const def=definitions[route];
@@ -27,6 +31,8 @@ export async function claimLab(path,dir=join(homedir(),'.duebyte-isolated-test-1
  ticket=null;
  try{
   instance??=startLab(dir);
+  if(ownerEpoch!==epoch)await (await instance).unshare();
+  ownerEpoch=epoch;
   return (await instance).url+'#'+intent;
  }catch(e){instance=null;throw e}
 }

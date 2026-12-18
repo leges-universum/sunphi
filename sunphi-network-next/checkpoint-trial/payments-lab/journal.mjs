@@ -1,3 +1,4 @@
+import {LocalPartner,testAccount} from './partner.mjs';
 import {paymentTerms} from './terms.mjs';
 import {cashState,wireEvent} from './cash-status.mjs';
 import assert from 'node:assert/strict';
@@ -90,6 +91,7 @@ export class Lab{
     CREATE TRIGGER IF NOT EXISTS notify_local AFTER INSERT ON events BEGIN
       INSERT INTO inbox VALUES(NEW.id,NEW.version) ON CONFLICT(id) DO UPDATE SET version=NEW.version;
     END;`);
+  this.partner=new LocalPartner(this.provider);
   const uid=db.prepare('SELECT uid FROM pair').get()?.uid;
   if(fresh&&!this.provider.prepare('SELECT uid FROM pair').get()&&!this.provider.prepare('SELECT id FROM dispatch').get())
    this.provider.prepare('INSERT INTO pair VALUES(?)').run(uid);
@@ -103,18 +105,28 @@ export class Lab{
  }
  close(){this.provider.close();this.db.close()}
  position(){
-  return {sequence:account(this.db,'seq').toString(),xlm:account(this.db,'XLM'),reserve:15000000n,trustline:true,
+  return {checkedAt:this.now(),sequence:account(this.db,'seq').toString(),xlm:account(this.db,'XLM'),reserve:15000000n,trustline:true,
    balances:[{...stellarScope(this.keys.stellar.publicKey()),units:String(account(this.db,'USDC'))}]};
  }
  requireClearSequence(){
   assert(!this.db.prepare("SELECT id FROM orders WHERE state='reserved' AND json_extract(offer,'$.q.route')='cash'").get(),'Reconcile the previous Stellar transfer first');
  }
- async quote(route,value,enrollment=null,country,currency){
+ accountView(){return testAccount(this.position(),this.keys.stellar.publicKey(),this.now())}
+ checkConversion(linked,amount){
+  if(!linked)return;
+  const previous=this.order(linked);
+  assert(previous.q.route==='exchange'&&previous.state==='delivered'&&previous.q.to===this.keys.stellar.publicKey()&&
+   amount===BigInt(previous.q.output),'Select the original conversion amount');
+  assert(!this.db.prepare("SELECT 1 FROM orders WHERE json_extract(offer,'$.q.conversion')=? AND state NOT IN ('cancelled','refunded')").get(linked),'Check your existing cash request');
+ }
+ async quote(route,value,enrollment=null,country,currency,options={}){
   assert(Object.hasOwn(definitions,route));
   assert(this.profile!=='business','Business payouts are unavailable in this simulation');
   const amount=units(value,definitions[route].scale);
   const {id:admission,body:r}=this.registry.payout(route,amount,country,currency);
-  if(route==='cash')this.requireClearSequence();
+  if(route==='cash'){
+   this.requireClearSequence();this.accountView();this.checkConversion(options.conversion,amount);
+  }else assert(!options.region&&!options.conversion);
   assert(account(this.db,r.source)>=amount,'Insufficient test funds');
   let card=null;
   if(route==='card'){
@@ -129,6 +141,11 @@ export class Lab{
    to:route==='card'?hash(card):route==='cash'?this.keys.provider.publicKey():this.keys.stellar.publicKey(),
    memo:route==='cash'?randomBytes(8).readBigUInt64BE().toString():null,
    networkFee:route==='cash'?'100':'0',providerId:id(),mgiTransactionId:route==='cash'?id():null};
+  if(route==='cash'){
+   q.region=options.region??null;
+   q.conversion=options.conversion??null;
+   this.partner.create(q);
+  }
   return {q,signature:this.keys.operator.sign(q)};
  }
  order(orderId){
@@ -154,6 +171,7 @@ export class Lab{
   for(const [k,v] of Object.entries(paymentTerms(q.route,BigInt(q.input),r)))assert(q[k]===v,'Quote changed');
   assert.equal(q.networkFee,q.route==='cash'?'100':'0');
   assert.deepEqual(q.stellar,r.asset);
+  if(q.route==='cash'&&Object.hasOwn(q,'region'))this.partner.verify(q,this.now());
   assert.equal(q.to,q.route==='card'?hash(q.card):q.route==='cash'?this.keys.provider.publicKey():this.keys.stellar.publicKey());
  }
  async accept(offer,reviewed,mode='normal',request=undefined){
@@ -169,6 +187,7 @@ export class Lab{
    let proof;
    if(q.route==='cash'){
     this.requireClearSequence();
+    this.accountView();this.checkConversion(q.conversion,BigInt(q.input));
     const event=request===undefined?{origin:q.origin,data:signRequest(q,orderId)}:request;
     proof=signReviewedCash(this.keys.stellar,q,event,this.position(),this.now());
    }else{
@@ -266,12 +285,26 @@ export class Lab{
   assert(last,'Not dispatched');
   this.allowed(o.q.route,JSON.parse(last.body).state,state);
   const result=this.emit(orderId,state);
-  if(!offline)this.receive(result);
+  if(!offline){
+   if(o.q.route==='cash'&&['funds_received','quote_expired','refund_requested','refund_mgi_pending','refund_mgi_success','refund_failed'].includes(state)){
+    // Status-only stages have no webhook. Model one explicit status query.
+    this.partner.confirm(result.event,result.sig);
+    this.apply(result.event,result.sig);
+   }else this.receive(result);
+  }
   return result;
  }
  allowed(route,from,to){
   const path=['reserved','submitted',...transitions[route]];
   const index=path.indexOf(from);
+  const extra={
+   submitted:['pending_anchor'],funds_received:['pending_anchor','refund_requested'],
+   pending_anchor:['funds_received','completed','failed','refund_requested'],
+   completed:['pending_anchor','refund_requested'],failed:['refund_requested'],quote_expired:['refund_requested'],
+   refund_requested:['refund_mgi_pending','refund_failed'],refund_mgi_pending:['refund_mgi_success','refund_failed'],
+   refund_mgi_success:['refunded','refund_failed'],refund_failed:['refund_requested']
+  };
+  if(route==='cash'&&extra[from]?.includes(to))return;
   const exception=(allowed[from]??[]).includes(to)&&(failure.has(to)||route==='card');
   assert(typeof to==='string'&&((index>=0&&path[index+1]===to)||exception),'Unexpected status transition');
  }
@@ -286,6 +319,7 @@ export class Lab{
    event={...this.binding(this.order(rest.orderId)),state:event.state,version:rest.version};
    assert.deepEqual(rest,{...this.binding(this.order(rest.orderId)),version:rest.version});
   }
+  this.partner.confirm(event,sig);
   return this.apply(event,sig);
  }
  apply(event,sig){
@@ -316,6 +350,8 @@ export class Lab{
  async recover(){
   const errors=[];
   const pending=new Set(this.db.prepare("SELECT id FROM orders WHERE state='reserved'").all().map(row=>row.id));
+  // The inbox can be empty after a missed callback. Re-read outstanding instructions as well.
+  for(const {id} of this.db.prepare("SELECT id FROM orders WHERE state NOT IN ('paid_out','delivered','returned','refunded','cancelled','resolved')").all())pending.add(id);
   for(const {id} of this.provider.prepare('SELECT id FROM inbox').all())pending.add(id);
   for(const id of pending){
    try{

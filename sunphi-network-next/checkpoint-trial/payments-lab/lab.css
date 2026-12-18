@@ -38,7 +38,7 @@ dd{margin:0 0 9px;font-weight:600}
 dd,article,section{overflow-wrap:anywhere}
 #error,#issue:not(:empty){padding:12px;border-radius:9px;background:#ffebea;color:#8c2621}
 #error{position:sticky;top:5px}
-iframe{width:100%;height:88px;border:1px solid #dbe1e6;border-radius:9px}
+iframe{width:100%;height:116px;border:1px solid #dbe1e6;border-radius:9px}
 [hidden]{display:none!important}
 @media(max-width:780px){.grid{grid-template-columns:minmax(0,1fr)}section,main>form,#home>details{padding:16px}nav{gap:7px;padding:8px 0}main{padding:18px 0}.balances{grid-template-columns:1fr;gap:8px}.balances div{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}strong{font-size:17px}.actions{gap:10px}}
 
@@ -95,3 +95,19 @@ body:has(#receipt[open]){overflow:hidden}
  #receipt .refs dd{font-size:10pt}
  #receipt details::details-content{content-visibility:visible;display:block}
 }
+
+#saved-box{margin-bottom:16px}
+#orders article .actions{margin-block:12px}
+#support:empty{display:none}
+#support:not(:empty){border:1px solid #cad4df;padding:12px;margin-block:12px}
+#orders article p,#terms dd{overflow-wrap:anywhere}
+#orders .actions button{max-width:100%;white-space:normal}
+#restoreLabel{margin-block:16px;font-weight:500}
+#restoreLabel .actions{margin-top:6px;padding:10px;border:1px solid #b5c4d2;border-radius:8px}
+#file-choice{color:#516171;font-size:14px}
+#quote-error,#password-hint{color:#a52828;margin-top:6px}
+input[aria-invalid=true]{border-color:#a52828}
+#connection{margin-block:12px;border:1px solid #8998a5;padding:10px}
+#check{margin-block:10px 16px}
+#cards{margin-block:16px}
+#saved-box #forget{margin-top:4px}

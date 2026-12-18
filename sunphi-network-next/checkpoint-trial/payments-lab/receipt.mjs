@@ -1,4 +1,4 @@
-export const labels={reserved:'Awaiting reconciliation',submitted:'Submitted',funds_received:'Funds received',completed:'Ready for pickup',paid_out:'Cash collected',processing:'Processing',credited:'Credited to card',delivered:'USDC received',refund_pending:'Refund pending',refund_failed:'Refund failed',refunded:'Refunded',returned:'Returned',partial_return:'Partial return',disputed:'Disputed',failed:'Failed',cancelled:'Cancelled',resolved:'Resolved'};
+export const labels={quote_expired:'Quote expired',pending_anchor:'Additional review',refund_requested:'Refund requested',refund_mgi_pending:'Refund in progress',refund_mgi_success:'Waiting for wallet credit',reserved:'Awaiting reconciliation',submitted:'Submitted',funds_received:'Funds received',completed:'Ready for pickup',paid_out:'Cash collected',processing:'Processing',credited:'Credited to card',delivered:'USDC received',refund_pending:'Refund pending',refund_failed:'Refund failed',refunded:'Refunded',returned:'Returned',partial_return:'Partial return',disputed:'Disputed',failed:'Failed',cancelled:'Cancelled',resolved:'Resolved'};
 const titles={card:'Card payout receipt',cash:'Cash pickup receipt',exchange:'Conversion receipt'};
 const names=new Intl.DisplayNames(['en'],{type:'region'});
 export function receiptFor(o){
@@ -14,12 +14,12 @@ export function receiptFor(o){
   ['Network fee (extra)',o.route==='cash'?o.networkFee:'None'],
   ['Payout country',o.country&&names.of(o.country)],
   ['Destination card',o.route==='card'?o.to:null],
-  ['Returned so far',o.returned],
+  ['Region',o.region],['Returned so far',o.returned],['Awaiting return',o.outstanding],
   ['Order reference',o.id.slice(0,12)]
  ].filter(([,value])=>value);
  const references=[
   ['Order ID',o.id],['Transfer ID',o.transfer],['Provider ID',o.providerId],
-  ['Test pickup ID',o.mgiTransactionId],['Stellar destination',o.route!=='card'?o.to:null]
+  ['Transaction ID',o.mgiTransactionId],['Conversion',o.conversion?.slice(0,12)],['Stellar destination',o.route!=='card'?o.to:null]
  ].filter(([,value])=>value);
  return {title:titles[o.route],caption:received?'Amount received':'Quoted amount',net:o.net,status,note,rows,references};
 }

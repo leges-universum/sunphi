@@ -12,9 +12,16 @@ export function portfolio({owner,chain,balance,scale='1000000',checkedAt,error,e
  const native={asset:'DUBYT',network:chain,address:owner,status:ready?'verified':'unavailable',available:ready?assetDecimal(String(balance.available),scale==='1'?0:6):null,checkedAt:checkedAt??null};
  const assets=[native];
  for(const asset of ['USDC','USDT','BTC']){
-  const x=external.find(x=>x.asset===asset);if(!x){assets.push({asset,status:'not-connected',available:null,network:null,address:null,checkedAt:null});continue;}
+  const rows=external.filter(x=>x.asset===asset);
+  if(!rows.length){assets.push({asset,status:'not-connected',available:null,network:null,address:null,checkedAt:null});continue;}
+  const seen=new Set();
+  for(const x of rows){
+  const scope=JSON.stringify([x.environment??null,x.network,x.issuer??x.contract??null,x.address]);
+  assert(!seen.has(scope),'Ambiguous external account');seen.add(scope);
+  const precision=asset==='BTC'?8:asset==='USDC'&&x.decimals===7&&x.issuer?7:6;
   const fresh=x.status==='observed'&&Number.isSafeInteger(x.checkedAt)&&x.checkedAt<=now&&now-x.checkedAt<=60000;
-  assets.push({...x,status:fresh?'observed':x.status==='unavailable'?'unavailable':'stale',available:fresh?assetDecimal(x.availableAtomic,asset==='BTC'?8:6):null,pending:fresh?assetDecimal(x.pendingAtomic,asset==='BTC'?8:6):null});
+  assets.push({...x,status:fresh?'observed':x.status==='unavailable'?'unavailable':'stale',available:fresh?assetDecimal(x.availableAtomic,precision):null,pending:fresh?assetDecimal(x.pendingAtomic,precision):null});
+  }
  }
  return {assets,combinedFiatValue:null,message:'Balances belong to separate networks. External accounts are observed, not verified by DueByte consensus.'};
 }

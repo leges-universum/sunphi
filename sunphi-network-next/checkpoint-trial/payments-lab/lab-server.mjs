@@ -21,19 +21,19 @@ export function startLab(directory,{interval=5000,idle=600000}={}){
  mkdirSync(directory,{mode:0o700,recursive:true});
  const path=join(directory,'test-keys.json'),db=join(directory,'test.db');
  let current,session,offer,enrollment,card,errors=[],last=0,queue=Promise.resolve(),closed=false;
- let screen,expected,ready,cardCountry,cardCurrency;
+ let offline=false,shared=false,screen,expected,ready,cardCountry,cardCurrency;
  function clearScreen(){screen?.clear();expected=null;ready=null}
  function serial(fn){
   const next=queue.then(()=>{assert(!closed);return fn()});
   queue=next.catch(()=>{});return next;
  }
  function lock(){
-  clearScreen();current?.close();current=null;session=null;offer=null;enrollment=null;card=null;errors=[];
+  clearScreen();current?.close();current=null;offline=false;shared=false;session=null;offer=null;enrollment=null;card=null;errors=[];
  }
  async function sync(){
   if(!current)return;
   if(Date.now()-last>idle)return lock();
-  errors=await current.recover();
+  if(!offline)errors=await current.recover();
  }
  const timer=setInterval(()=>serial(sync).catch(()=>{}),interval);
  timer.unref();
@@ -57,9 +57,29 @@ export function startLab(directory,{interval=5000,idle=600000}={}){
   if(a.op==='backup')return JSON.parse(readFileSync(path,'utf8'));
   let review,ticket;
   if(['quote','enroll','route','renew','cancel'].includes(a.op)){clearScreen();offer=null}
-  if(a.op==='profile'){
+  if(offline&&['check','quote','accept','select','enroll','return'].includes(a.op))throw Error('Reconnect before continuing');
+  if(errors.length&&['quote','accept'].includes(a.op))throw Error('Reconcile the original order first');
+  if(a.op==='offline'){
+   assert(typeof a.enabled==='boolean');
+   clearScreen();offer=null;
+   offline=a.enabled;
+   if(!offline)await sync();
+  }else if(a.op==='profile'){
    assert(['personal','business'].includes(a.profile));
    clearScreen();offer=null;enrollment=null;card=null;current.profile=a.profile;
+  }else if(a.op==='share'){
+   shared=a.enable===true;
+  }else if(a.op==='forget'||a.op==='select'){
+   clearScreen();offer=null;card=null;enrollment=null;
+   if(a.op==='forget')current.card.forget(a.token);
+   else{
+    assert(current.profile!=='business');
+    const saved=current.card.list().find(c=>c.token===a.token&&c.country===a.country&&c.currency===a.currency);
+    assert(saved,'Card no longer eligible');
+    const check=await current.card.check(saved.token,a.country,a.currency);
+    assert(check.status==='verified'&&check.last4===saved.last4,'Card no longer eligible');
+    enrollment=saved.token;card=saved.last4;
+   }
   }else if(a.op==='enroll'){
    assert(current.profile!=='business','Business payouts are unavailable in this simulation');
    offer=null;card=null;
@@ -73,18 +93,24 @@ export function startLab(directory,{interval=5000,idle=600000}={}){
    const result=expected;expected=null;
    if(result.type==='TEST_CARD_RETURN'){
     const check=await current.card.check(enrollment,cardCountry,cardCurrency);
-    if(check.status==='verified')card=check.last4;
+    if(check.status==='verified'){
+     card=check.last4;
+     current.card.save(enrollment,cardCountry,cardCurrency,card);
+    }
    }else{
-    ready={origin:offer.q.origin,data:result};
+    const {session:details,...request}=result;
+    current.partner.verify(offer.q,current.now());
+    assert(hash(details)===hash(current.partner.config(offer.q)));
+    ready={origin:offer.q.origin,data:request};
     review=reviewOf(offer.q);
    }
   }else if(a.op==='quote'){
    offer=null;
    assert(a.route!=='card'||card,'Select an eligible test card');
-   offer=await current.quote(a.route,a.amount,enrollment,a.country,a.currency);
+   offer=await current.quote(a.route,a.amount,enrollment,a.country,a.currency,{region:a.region,conversion:a.conversion});
    const {q}=offer;
    if(q.route==='cash'){
-    expected=signRequest(q,hash(q));
+    expected={...signRequest(q,hash(q)),session:current.partner.config(q)};
     ticket=screen.issue(expected);
    }else review=reviewOf(q);
   }else if(a.op==='accept'){
@@ -102,28 +128,43 @@ export function startLab(directory,{interval=5000,idle=600000}={}){
    reg.v1('operator',false);reg.v1('operator',true);reg.cardDirections();
    offer=null;card=null;enrollment=null;
   }else if(a.op==='simulate'){
-   current.simulate(a.id,a.state,a.drop===true);
+   current.simulate(a.id,a.state,offline||a.drop===true);
+  }else if(a.op==='check'){
+   await current.reconcile(a.id);
+   await sync();
   }else if(a.op==='recover')await sync();
   else assert(['status','unlock','cancel','receipt'].includes(a.op));
   if(ticket)expectedUntil=Date.now()+60000;
   const snapshot=current.summary(40);
+  const saved=current.card.list();
+  if(card&&!saved.some(x=>x.token===enrollment))card=null;
   const orders=snapshot.orders.map(o=>{
    const {q}=current.order(o.id);
-   return {...o,...display(q),to:q.card?'Test card •••• '+q.card.last4:q.to,
-    returned:o.state==='partial_return'?decimal(BigInt(q.input)/2n,2)+' USDRM':null,providerId:q.providerId,mgiTransactionId:q.mgiTransactionId};
+   const partial=o.state==='partial_return',done=['returned','refunded'].includes(o.state);
+   const refund=partial||o.state.startsWith('refund_')||['failed','quote_expired'].includes(o.state);
+   const amount=n=>decimal(n,definitions[q.route].scale)+' '+routeLabel(q.route);
+   const debit=BigInt(q.input);
+   return {...o,...display(q),conversion:q.conversion,region:q.region,
+    outstanding:refund?amount(debit-(partial?debit/2n:0n)):null,to:q.card?'Test card •••• '+q.card.last4:q.to,
+    returned:partial?amount(debit/2n):done?amount(debit):null,providerId:q.providerId,mgiTransactionId:q.mgiTransactionId};
   });
   if(a.op==='receipt'){
    const order=orders.find(o=>o.id===a.id);
+   assert(!offline,'Reconnect before continuing');
    assert(order&&order.state===a.state&&order.version===a.version,'Review the latest test status');
    const {receiptPdf}=await import('./receipt-pdf.mjs');
    return receiptPdf(order);
   }
   if(current.profile==='business')snapshot.routes=[];
-  return {...snapshot,profile:current.profile||'personal',orders,issuer,review,card,errors,ticket};
+  const linked=offer?.q.conversion?current.order(offer.q.conversion).q:null;
+  if(review&&linked)review.exchange=display(linked);
+  let position;
+  try{position=current.accountView()}catch{snapshot.routes=snapshot.routes.filter(route=>route!=='cash')}
+  return {...snapshot,offline,position,shared,saved,selected:card?enrollment:null,profile:current.profile||'personal',orders,issuer,review,card,errors,ticket};
  }
  let expectedUntil=0;
  function reviewOf(q){
-  return {id:hash(q),route:q.route,...display(q),expires:q.expires,origin:q.origin,method:q.method,
+  return {id:hash(q),route:q.route,...display(q),region:q.region,expires:q.expires,origin:q.origin,method:q.method,
    to:q.card?'Test card •••• '+q.card.last4:q.to,memo:q.memo};
  }
  const server=createServer(async(req,res)=>{
@@ -155,7 +196,7 @@ export function startLab(directory,{interval=5000,idle=600000}={}){
    res.end(JSON.stringify(result));
   }catch(e){
    res.statusCode=400;
-   const safe=['Business payouts are unavailable in this simulation','Card no longer eligible','Insufficient test funds','Amount outside test limits','Enter a decimal amount','Too many decimal places',
+   const safe=['Reconnect before continuing','Reconcile the original order first','Check your existing cash request','Select the original conversion amount','No Stellar account in this test backup','Select a province or territory','Stale test balance','Business payouts are unavailable in this simulation','Card no longer eligible','Insufficient test funds','Amount outside test limits','Enter a decimal amount','Too many decimal places',
     'Select an eligible test card','Test processor unavailable','Incorrect test password or damaged backup',
     'Test journal missing','Mismatched test journal pair','Quote expired','Test processor unavailable',
     'Review the signed quote again','Route paused','Refresh admission','Reconcile the previous Stellar transfer first'];
@@ -167,7 +208,10 @@ export function startLab(directory,{interval=5000,idle=600000}={}){
   server.once('error',e=>{clearInterval(timer);reject(e)});
   server.listen(0,'127.0.0.1',async()=>{
    const url='http://127.0.0.1:'+server.address().port+'/';
-   try{screen=await startScreen(url.slice(0,-1));resolve({server,url})}
+   try{screen=await startScreen(url.slice(0,-1));resolve({server,url,position:()=>serial(()=>{
+    if(!shared||!current||Date.now()-last>idle)return {};
+    return current.accountView();
+   }),unshare:()=>serial(()=>{shared=false})})}
    catch(e){server.close();reject(e)}
   });
  });

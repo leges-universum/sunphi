@@ -250,6 +250,14 @@ const server=createServer(async(req,res)=>{let beforeSend=req.url==='/send';try{
  if(wallet && token !== sessionToken) throw new Error('Wallet is open in another session. Lock it there first.');
  if(!wallet)assert(['/status','/unlock','/create','/restore','/select-wallet','/lock'].includes(req.url),'unlock your wallet first');
 
+ if(req.url==='/payment-test-balance'){
+  assert(wallet&&token===sessionToken&&Object.keys(q).length===0);
+  const {testPosition}=await import('./payments-lab/entry.mjs');
+  const view=await testPosition(admittedEpoch);
+  assert(wallet&&token===sessionToken&&admittedEpoch===sessionEpoch);
+  res.setHeader('Content-Type','application/json');
+  res.end(JSON.stringify(view));return;
+ }
  if(req.url==='/payment-preview'){
   assert(wallet&&token===sessionToken&&['amount,route','amount,country,currency,route'].includes(Object.keys(q).sort().join(',')));
   const {issueDemo}=await import('./payments-lab/entry.mjs');
