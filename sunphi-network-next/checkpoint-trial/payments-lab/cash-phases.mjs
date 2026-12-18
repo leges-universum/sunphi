@@ -23,8 +23,10 @@ export function mayObserve(from,to){
 }
 export function cashView(row){
  const status=row.phase;
+ if(row.conflict)return {status:'review',ready:false,collected:false,canSign:false,
+  awaitingConfirmation:false,refundReported:false,needsReview:true};
  return {status,ready:status==='completed',collected:status==='paid_out',
-  canSign:status==='awaiting_funds'&&!!row.mgi&&!row.sent&&!row.conflict,
+  canSign:status==='awaiting_funds'&&!!row.mgi&&!row.sent&&row.signable===1,
   awaitingConfirmation:status==='awaiting_funds'&&!!row.sent,
   refundReported:status==='refunded',needsReview:!!row.conflict||status==='refund_failed'};
 }

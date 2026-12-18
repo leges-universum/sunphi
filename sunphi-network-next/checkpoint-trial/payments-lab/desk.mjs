@@ -1,3 +1,5 @@
+import {fiatDigits,fitsPayout,payoutText} from './amounts.mjs';
+import {fundingLeg,checkFunding,createInstruction,confirmInstruction,inspectInstruction,recordSettlement} from './card-contract.mjs';
 import {recordCard,verifyCard,migrateTransport} from './card-transport.mjs';
 import {initFunding,checkPool,funds} from './funding.mjs';
 import {wire} from './processors.mjs';
@@ -15,7 +17,7 @@ const names=['Contractor A','Contractor B'];
 const key=(route,country,target,kind)=>[route,country,target,kind].join('/');
 const dest=(q)=>key(q.route,q.country,q.target,q.company?'B2C':'personal');
 const error='Operator statement needs review';
-const money=(n,iso)=>decimal(BigInt(n),2)+' '+iso;
+const money=payoutText;
 export const sourceAccount=q=>q.company?'B2C-TEST':q.source;
 
 export class Desk{
@@ -39,7 +41,7 @@ export class Desk{
     db.prepare('INSERT OR IGNORE INTO treasury VALUES(?,?)').run(row.target,100000000);
     for(const kind of route==='mobile'?['personal','B2C']:['personal']){
      const rule={operator:partners[route],route,kind,country:row.country,currency:row.target,enabled:true,
-      precision:2,increment:1,min:1,max:100000000,memo:route==='cash'?'id':null};
+      precision:fiatDigits(row.target),increment:1,min:1,max:100000000,memo:route==='cash'?'id':null};
      db.prepare('INSERT OR IGNORE INTO directory VALUES(?,1,?,?)').run(key(route,row.country,row.target,kind),lab.now()+86400,JSON.stringify(rule));
     }
    }
@@ -59,7 +61,7 @@ export class Desk{
   }
   assert(rule.exact===undefined||typeof rule.exact==='boolean');
   assert(rule.checks===undefined||rule.route==='card'&&(rule.payer||['standard','enhanced','unavailable'].includes(rule.checks)));
-  assert(typeof rule.enabled==='boolean'&&[0,1,2].includes(rule.precision));
+  assert(typeof rule.enabled==='boolean'&&Number.isInteger(rule.precision)&&rule.precision>=0&&rule.precision<=fiatDigits(rule.currency));
   assert([rule.min,rule.max,rule.increment].every(n=>Number.isSafeInteger(n)&&n>0&&n<=100000000)&&rule.min<=rule.max);
   assert(rule.route==='cash'?['id','none'].includes(rule.memo):rule.memo===null);
   this.db.prepare('UPDATE directory SET revision=revision+1,expires=?,policy=? WHERE k=?').run(this.lab.now()+86400,JSON.stringify(rule),k);
@@ -74,8 +76,7 @@ export class Desk{
    if(q.output)assert(BigInt(q.output)<=r.payer.max,'Check payout limits and increment');
   }
   if(q.output){
-   const n=BigInt(q.output);
-   assert(n>=r.min&&n<=r.max&&n%BigInt(r.increment)===0n&&n%10n**BigInt(2-r.precision)===0n,'Check payout limits and increment');
+   assert(fitsPayout(q.target,q.output,r),'Check payout limits and increment');
   }
   return {...r,revision:row.revision,k};
  }
@@ -125,6 +126,7 @@ export class Desk{
  }
  createCard(q){
   wire(this.provider,q,true);
+  if(q.cardPlan)createInstruction(this.provider,q);
   if(this.provider.prepare('SELECT 1 FROM payout_requests WHERE external=?').get(q.providerId))return this.checkCard(q);
   const request={external_id:q.providerId,payer:q.policy.operator,kind:'card',token:q.card.methodRef,amount:q.output,currency:q.target};
   assert(/^[a-f0-9]{64}$/.test(request.token));
@@ -138,6 +140,7 @@ export class Desk{
   const event=JSON.parse(e.body);
   assert(event.orderId===o.id&&event.providerId===q.providerId&&event.version>=o.version,error);
   this.checkCard(q,cardStatus(event.state));
+  if(q.cardPlan)inspectInstruction(this.provider,q,event.state);
   return cardStatus(event.state);
  }
  checkCard(q,status='CREATED'){
@@ -147,6 +150,7 @@ export class Desk{
  }
  confirmCard(q){
   this.checkCard(q);
+  if(q.cardPlan)confirmInstruction(this.provider,q);
   assert.equal(this.provider.prepare("UPDATE payout_requests SET status='CONFIRMED' WHERE external=? AND status='CREATED'").run(q.providerId).changes,1);
  }
  // The local operator records cumulative settlement in payout minor units.
@@ -157,7 +161,7 @@ export class Desk{
    const row=this.provider.prepare('SELECT entry FROM statement WHERE id=? AND ver=?').get(orderId,version-1);
    assert(row,error);prior=JSON.parse(row.entry);
   }
-  const row={external:q.providerId,currency:q.target,amount:q.output,source:q.input,asset:q.source,fee:q.fee,feeAsset:q.source,networkFee:q.networkFee,networkAsset:q.route==='cash'?'XLM':null,creditId:q.company?.credit??null,conversion:q.conversion??null,
+  const row={...(q.cardPlan?{funding:fundingLeg(q,q.fundingFX)}:{}),external:q.providerId,currency:q.target,amount:q.output,source:q.input,asset:q.source,fee:q.fee,feeAsset:q.source,networkFee:q.networkFee,networkAsset:q.route==='cash'?'XLM':null,creditId:q.company?.credit??null,conversion:q.conversion??null,
    ...(q.calculation?{calculation:q.calculation}:{}),transfer:event.transfer,state,paid:prior.paid,returned:prior.returned,held:prior.held};
   if(state==='credited'||state==='paid_out'){row.paid=Number(q.output);row.held=0}
   if(['returned','refunded'].includes(state)){row.returned=row.paid;row.held=0}
@@ -175,6 +179,7 @@ export class Desk{
   if(q.snapshot)move(this.lab,q,event,line);
   if(q.route==='card'){
    recordCard(this.provider,q,event);
+   if(q.cardPlan)recordSettlement(this.provider,q,event,line);
    const status=cardStatus(event.state);
    assert.equal(this.provider.prepare('UPDATE payout_requests SET status=? WHERE external=? AND review=?').run(status,q.providerId,hash(q)).changes,1);
   }
@@ -184,6 +189,7 @@ export class Desk{
   assert(row,error);
   const s=JSON.parse(row.entry),q=o.q;
   if(q.calculation)assert.deepEqual(s.calculation,q.calculation,error);
+  if(q.cardPlan)checkFunding(q,s.funding);
   assert(s.external===q.providerId&&s.transfer===(o.proof.reference??o.proof.txHash)&&s.amount===q.output&&s.currency===q.target&&s.asset===q.source&&s.source===q.input&&s.fee===q.fee&&s.feeAsset===q.source&&s.networkFee===q.networkFee&&s.networkAsset===(q.route==='cash'?'XLM':null)&&s.creditId===(q.company?.credit??null)&&s.conversion===(q.conversion??null),error);
   return s;
  }

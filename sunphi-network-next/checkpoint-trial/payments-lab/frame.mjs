@@ -23,6 +23,16 @@ if(host){
   select.onchange=()=>{selected=choices[select.selectedIndex]};
   document.body.append(select,document.createTextNode(' '));
  }
+ if(!card&&!view&&data.type==='RAMPS_SIGN_TRANSACTION'){
+  const result=document.createElement('select');
+  result.setAttribute('aria-label','Test screen outcome');
+  result.replaceChildren(new Option('Continue','ok'),new Option('Camera access denied','camera'),new Option('Cancel request','cancel'));
+  result.onchange=()=>{
+   selected=result.value==='ok'?data:{type:'RAMPS_SIGN_ERROR',order:data.order,code:result.value};
+   b.textContent=result.value==='ok'?'Review in Home':'Return without approval';
+  };
+  document.body.append(result,document.createTextNode(' '));
+ }
  const b=document.createElement('button');
  b.textContent=view?'Return to activity':card?'Select and check eligibility':'Review in Home';
  b.onclick=()=>{b.disabled=true;host.postMessage({nonce,data:selected},origin)};

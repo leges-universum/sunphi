@@ -22,6 +22,7 @@ export function units(value,scale){
 }
 export function decimal(n,scale){
  assert(typeof n==='bigint'&&n>=0n);
+ if(scale===0)return n.toString();
  const str=n.toString().padStart(scale+1,'0');
  return str.slice(0,-scale)+'.'+str.slice(-scale);
 }

@@ -1,3 +1,4 @@
+import {fitsPayout} from './amounts.mjs';
 // Import only test references and integer amounts. Statements never authorise a posting.
 import assert from 'node:assert/strict';
 import {hash} from '../crypto.mjs';
@@ -30,7 +31,7 @@ function compare(lab,r){
   if(msg.credit){paid+=BigInt(msg.credit.amount);held=BigInt(msg.credit.retained??0)}
  }
  if(r.currency!==q.target||r.asset!==(q.source==='USDB'?'USDRM':q.source))return 'Currency mismatch';
- if(r.payout!==q.output)return 'Payout mismatch';
+ if(!fitsPayout(q.target,r.payout,q.policy??{})||r.payout!==q.output)return 'Payout mismatch';
  if(r.fee!==q.fee||r.retained!==String(held))return 'Fee mismatch';
  if(r.returned!==String(paid))return 'Return mismatch';
  if(state!==r.state)return 'Status mismatch';

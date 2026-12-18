@@ -74,6 +74,8 @@ function adjust(db,asset,delta){
  db.prepare('UPDATE balance SET units=? WHERE asset=?').run(String(n),asset);
 }
 import {Desk,sourceAccount} from './desk.mjs';
+import {payerQuote,cancelInstruction} from './card-contract.mjs';
+import {companion,consult,cashReview} from './cash-companion.mjs';
 import {requireCreation} from './ramps-adapter.mjs';
 import {remember,stellarNotice,syncedStatus} from './ramps.mjs';
 export class Lab{
@@ -127,6 +129,7 @@ export class Lab{
    this.close();throw Error('Mismatched test journal pair');
   }
   this.rail=new TestRail(file,this);
+  this.companion=companion(file===':memory:'?file:file+'.test-inbox',keys.provider.publicKey(),clock);
   setupInbound(this);initSnapshots(this);initCards(this);initBooks(this);initRamps(this);initSchedule(this);
   db.exec('CREATE TABLE IF NOT EXISTS kept(id TEXT PRIMARY KEY)');
   db.exec('CREATE TABLE IF NOT EXISTS card_pause(id TEXT PRIMARY KEY)');
@@ -176,7 +179,7 @@ export class Lab{
   assert(o.q.providerId===ref&&o.q.to===row.destination);
   return o;
  }
- close(){this.rail?.chain.close();this.provider.close();this.db.close()}
+ close(){this.companion?.close();this.rail?.chain.close();this.provider.close();this.db.close()}
  position(){
   return {fee:this.estimate??100,checkedAt:this.now(),sequence:account(this.db,'seq').toString(),xlm:account(this.db,'XLM'),reserve:15000000n,trustline:true,
    balances:[{...stellarScope(this.keys.stellar.publicKey()),units:String(account(this.db,'USDC'))}]};
@@ -190,9 +193,10 @@ export class Lab{
   if(!linked)return;
   const previous=this.order(linked);
   const plan=previous.q.plan;
+  if(plan)assert(target.country===plan.country&&target.currency===plan.currency,'Review the planned pickup again');
   if(plan?.required){
    assert(target.country===plan.country&&target.currency===plan.currency&&target.region===plan.region&&
-     target.exact===units(plan.amount,2).toString()&&amount===exactDebit('cash',BigInt(target.exact),refreshed(this,this.registry.payout('cash',undefined,plan.country,plan.currency).body)),'Review the planned pickup again');
+     target.exact===units(plan.amount,fiatDigits(plan.currency)).toString()&&amount===exactDebit('cash',BigInt(target.exact),refreshed(this,this.registry.payout('cash',undefined,plan.country,plan.currency).body)),'Review the planned pickup again');
   }
   assert(previous.q.route==='exchange'&&previous.state==='delivered'&&previous.q.to===this.keys.stellar.publicKey()&&
    (previous.q.format!==3||this.db.prepare('SELECT 1 FROM credits WHERE orderId=?').get(linked))&&(plan?.required||amount===BigInt(previous.q.output)),'Select the original conversion amount');
@@ -244,6 +248,7 @@ export class Lab{
     q.expires=Math.min(q.expires,q.cardUntil);
     q.preview=true;
     q.processor=contract(this,q);
+    q.cardPlan=payerQuote(q);
    }
   }
   if(route==='cash'){
@@ -263,11 +268,11 @@ export class Lab{
    const {body}=this.registry.payout('cash',BigInt(q.output),country,currency);
    const pick=paymentTerms('cash',BigInt(q.output),refreshed(this,body));
    q.pickupRule=this.desk.rule({route:'cash',country,target:currency,output:pick.output});
-   q.plan={country,currency,net:decimal(BigInt(pick.output),2)+' '+currency,
+   q.plan={country,currency,net:decimal(BigInt(pick.output),fiatDigits(currency))+' '+currency,
     fee:decimal(BigInt(pick.fee),7)+' USDC',gas:decimal(BigInt(this.position().fee??100),7)+' XLM'};
   }
   if(route==='cash'){
-   q.createdAt=q.expires-120;q.rail=1;
+   q.createdAt=q.expires-120;q.rail=1;q.companion=1;
    q.region=options.region??null;
    q.conversion=options.conversion??null;
    this.partner.create(q);
@@ -303,6 +308,7 @@ export class Lab{
    this.desk.check(q,reservedId);
   }
   if(q.processor)assert.deepEqual(q.processor,contract(this,q),'Operator terms changed');
+  if(q.cardPlan)assert.deepEqual(q.cardPlan,payerQuote(q),'Operator terms changed');
   if(q.exact)assert(q.exact===q.output&&q.policy?.exact!==false&&!q.company,'Exact payout unavailable');
   if(q.plan?.required){
    const p=q.plan;
@@ -314,7 +320,8 @@ export class Lab{
    const {country,currency}=q.plan;
    const {body}=this.registry.payout('cash',BigInt(q.output),country,currency);
    const pick=paymentTerms('cash',BigInt(q.output),refreshed(this,body));
-   assert.equal(q.plan.net,decimal(BigInt(pick.output),2)+' '+currency,'Operator terms changed');
+   assert.equal(q.plan.net,decimal(BigInt(pick.output),fiatDigits(currency))+' '+currency,'Operator terms changed');
+   assert(this.desk.available(currency)>=BigInt(pick.output),'Insufficient operator funding');
    assert.deepEqual(q.pickupRule,this.desk.rule({route:'cash',country,target:currency,output:pick.output}),'Operator terms changed');
   }
   const {id:admission,body:r}=this.registry.payout(q.route,BigInt(q.input),...(q.route==='exchange'?[]:[q.country,q.target]));
@@ -352,6 +359,7 @@ export class Lab{
     const event=request===undefined?{origin:q.origin,data:signRequest(q,orderId)}:request;
     const position=this.position();
     if(q.capacity)preflight(this,q,false,position);
+    if(q.companion)assert(consult(this,q).state.canSign,'Check the original cash request');
     proof=signReviewedCash(this.keys.stellar,q,event,position,this.now());
     this.db.prepare('INSERT INTO deposits VALUES(?,?,?)').run(orderId,proof.txHash,this.now());
    }else{
@@ -369,6 +377,7 @@ export class Lab{
    adjust(this.db,sourceAccount(q),-BigInt(q.input));
    this.db.prepare("INSERT INTO orders(id,offer,consent,state,proof) VALUES(?,?,?,'reserved',?)").run(orderId,str({q,signature}),consent,str(proof));
   });
+  if(q.companion)this.companion.submitted(q.providerId,q.stellar.address,this.order(orderId).proof.txHash);
   if(mode!=='before-send')await this.reconcile(orderId,mode);
   return this.order(orderId);
  }
@@ -393,6 +402,7 @@ export class Lab{
    const row=this.provider.prepare('SELECT status FROM payout_requests WHERE external=?').get(q.providerId);
    this.desk.checkCard(q,row?.status==='CANCELLED'?'CANCELLED':'CREATED');
    this.provider.prepare("UPDATE payout_requests SET status='CANCELLED' WHERE external=? AND status='CREATED'").run(q.providerId);
+   if(q.cardPlan)cancelInstruction(this.provider,q);
    this.desk.checkCard(q,'CANCELLED');
   });
   atomic(this.db,()=>{
@@ -471,6 +481,10 @@ export class Lab{
     });
     throw e;
    }
+   if(o.q.companion&&!submittedRail){
+    assert(!cashReview(this,o.q,o.state),'Check the original cash request');
+    this.companion.submitted(o.q.providerId,o.q.stellar.address,o.proof.txHash);
+   }
    if(o.q.rail&&mode!=='uncertain'){
     if(!submittedRail)this.rail.submit(o,mode);
     if(mode==='ledger-lost'||mode==='ledger-expire')return o;
@@ -543,6 +557,7 @@ export class Lab{
  }
  simulate(orderId,state,offline=false,options={}){
   const o=this.order(orderId);
+  if(o.q.companion)assert(!cashReview(this,o.q,o.state),'Check the original cash request');
   assert(!final.has(o.state)||o.state==='credited','Final state');
   const last=this.provider.prepare('SELECT body FROM events WHERE id=? ORDER BY version DESC LIMIT 1').get(orderId);
   assert(last,'Not dispatched');
@@ -676,7 +691,7 @@ export class Lab{
    const cardHeld=state==='reserved'&&!!this.db.prepare('SELECT 1 FROM card_pause WHERE id=?').get(id);
    let incoming;
    try{if(q.capacity)incoming=pendingCredit(this,id)}catch{ /* Recovery reports unverifiable evidence separately. */ }
-   return {id,observation:q.route==='cash'?providerView(this,this.order(id)):null,awaiting,cardHeld,ledger,incoming:incoming?{amount:decimal(BigInt(incoming.credit?.amount??q.output),7),retained:incoming.credit&&BigInt(incoming.credit.retained)>0n?decimal(BigInt(incoming.credit.retained),7):null,role:incoming.credit?'refund':'conversion'}:null,...deposit,route:q.route,state,version,output:q.output,input:q.input,transfer:proof.txHash??proof.reference,
+   return {id,needsReview:q.route==='cash'&&cashReview(this,q,state),observation:q.route==='cash'?providerView(this,this.order(id)):null,awaiting,cardHeld,ledger,incoming:incoming?{amount:decimal(BigInt(incoming.credit?.amount??q.output),7),retained:incoming.credit&&BigInt(incoming.credit.retained)>0n?decimal(BigInt(incoming.credit.retained),7):null,role:incoming.credit?'refund':'conversion'}:null,...deposit,route:q.route,state,version,output:q.output,input:q.input,transfer:proof.txHash??proof.reference,
     steps:this.db.prepare('SELECT body FROM history WHERE id=? ORDER BY version').all(id).map(r=>JSON.parse(r.body).state)};
   });
   return {available,methods,companyBalance:decimal(account(this.db,'B2C-TEST'),2),owner:this.keys.customer.publicKey,address:this.keys.stellar.publicKey(),routes,orders,

@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import {hash,verify} from '../crypto.mjs';
 import {creationFixture,receiveCreation,requireCreation} from './ramps-adapter.mjs';
+import {consult,cashReview} from './cash-companion.mjs';
 import {wireEvent} from './cash-status.mjs';
 const phases={submitted:'pending_user_transfer_start',funds_received:'pending_anchor',completed:'pending_user_transfer_complete',paid_out:'completed',refunded:'refunded'};
 export function stellarNotice(event){
@@ -28,6 +29,7 @@ export function remember(lab,offer,delayed=false){
  const q=offer.q;
  assert(!lab.db.prepare('SELECT 1 FROM orders WHERE id=?').get(hash(q)));
  const record=creationFixture(lab,q,delayed);
+ if(q.companion)lab.companion.register(JSON.parse(record.body).event,delayed?creationFixture(lab,q):record);
  receiveCreation(lab,offer,record);
  lab.db.prepare('INSERT OR IGNORE INTO cash_draft VALUES(?,?,?,?)').run(hash(q),q.owner,q.expires,JSON.stringify(offer));
  return JSON.parse(record.body).event;
@@ -38,7 +40,15 @@ export function drafts(lab,before=0){
   .all(lab.keys.customer.publicKey,lab.now(),before||Number.MAX_SAFE_INTEGER);
  const next=rows.length>8?rows[7].pos:0;
  const items=rows.slice(0,8).map(({id,expires,offer})=>{
-  try{requireCreation(lab,JSON.parse(offer).q);return {id,expires}}
+  try{
+   const item=JSON.parse(offer),q=item.q;
+   if(q.companion){
+    const {record,state}=consult(lab,q);
+    if(!record)return {id,expires,waiting:true,needsReview:state.needsReview||state.status!=='created'};
+    receiveCreation(lab,item,record);
+   }
+   requireCreation(lab,q);return {id,expires};
+  }
   catch{return {id,expires,waiting:true}}
  });
  return {items,next,before};
@@ -53,7 +63,11 @@ export function reopen(lab,id){
  lab.validate(q);lab.requireClearSequence();
  if(q.calculation){
   lab.partner.verify(q,lab.now());
-  receiveCreation(lab,offer,creationFixture(lab,q));
+  if(q.companion){
+   const {record}=consult(lab,q,true);
+   assert(record,'Check the original cash request');
+   receiveCreation(lab,offer,record);
+  }else receiveCreation(lab,offer,creationFixture(lab,q)); // pre-213 draft
   requireCreation(lab,q);
  }
  return offer;
@@ -61,6 +75,7 @@ export function reopen(lab,id){
 export function view(lab,id){
  const o=lab.order(id),q=o.q;
  assert(q.route==='cash'&&q.stellar.address===lab.keys.stellar.publicKey()&&o.state!=='cancelled');
+ assert(!cashReview(lab,q,o.state),'Check the original cash request');
  const record=lab.provider.prepare('SELECT configuration FROM ramps_sessions WHERE id=? AND mgi=? AND review=?').get(q.providerId,q.mgiTransactionId,id);
  assert(record,'Check your existing cash request');
  assert.deepEqual(JSON.parse(record.configuration),lab.partner.config(q));

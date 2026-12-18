@@ -1,3 +1,4 @@
+import {success} from './widget-contract.mjs';
 // No network transport. The third SQLite store represents a test Stellar ledger,
 // independent of both the user journal and the simulated pickup desk.
 import {DatabaseSync} from 'node:sqlite';
@@ -83,7 +84,7 @@ export class TestRail{
   assert(session?.review===o.id&&session.mgi===q.mgiTransactionId&&session.expires===q.expires,conflict);
   assert.deepEqual(JSON.parse(session.configuration),l.partner.config(q));
   // A late deposit is recovered by the durable transaction binding. Never re-open signing.
-  const reply=JSON.stringify({type:'RAMPS_SIGN_SUCCESS',txHash:o.proof.txHash,walletAddress:q.stellar.address});
+  const reply=JSON.stringify(success(q,o.proof.txHash));
   p.prepare('INSERT OR IGNORE INTO widget_replies VALUES(?,?,?,0)').run(ref,o.proof.txHash,reply);
   const saved=p.prepare('SELECT * FROM widget_replies WHERE id=?').get(ref);
   assert(saved?.response===reply&&saved.tx===o.proof.txHash,conflict);

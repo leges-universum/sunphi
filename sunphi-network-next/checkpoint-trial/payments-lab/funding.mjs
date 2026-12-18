@@ -1,3 +1,4 @@
+import {fiatDigits} from './amounts.mjs';
 // Local settlement accounts. Legacy orders predate dedicated accounts and share treasury.
 import assert from 'node:assert/strict';
 import {selectProcessor} from './processors.mjs';
@@ -11,7 +12,7 @@ export function initFunding(l){
 }
 export function dedicate(l,body,sig){
  const {id,currency,adapter,opening}=body;
- assert(body.kind==='TEST_OPENING_V1'&&body.scale===2&&['local','global'].includes(adapter)&&
+ assert(body.kind==='TEST_OPENING_V1'&&body.scale===fiatDigits(currency)&&['local','global'].includes(adapter)&&
   id===adapter+'-'+currency&&l.db.prepare('SELECT 1 FROM treasury WHERE currency=?').get(currency)&&
   Number.isSafeInteger(opening)&&opening>0&&opening<=100000000&&body.owner===l.keys.customer.publicKey&&
   l.keys.provider.verify(Buffer.from(JSON.stringify(body)),Buffer.from(sig,'base64')),problem);
@@ -22,13 +23,13 @@ export function opening(l,currency,pool){
  const row=l.db.prepare('SELECT * FROM settlement_accounts WHERE id=? AND currency=?').get(pool,currency);
  assert(row&&l.keys.provider.verify(Buffer.from(row.body),Buffer.from(row.sig,'base64')),problem);
  const x=JSON.parse(row.body);
- assert(x.id===pool&&x.currency===currency&&x.adapter===row.adapter&&x.owner===l.keys.customer.publicKey,problem);
+ assert(x.scale===fiatDigits(currency)&&x.id===pool&&x.currency===currency&&x.adapter===row.adapter&&x.owner===l.keys.customer.publicKey,problem);
  return x.opening;
 }
 export function funding(l,q){
  const adapter=q.route==='card'?selectProcessor(l).adapter:q.route;
  const id=l.db.prepare('SELECT id FROM settlement_accounts WHERE currency=? AND adapter=?').get(q.target,adapter)?.id??shared;
- return {id,currency:q.target,scale:2,adapter};
+ return {id,currency:q.target,scale:fiatDigits(q.target),adapter};
 }
 export function funds(l,currency,pool=shared){
  const start=opening(l,currency,pool);

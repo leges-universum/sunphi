@@ -44,3 +44,15 @@ export function bindAmounts(q,definition,rateMinor){
  return {...rule,sourceCurrency:q.source==='USDB'?'USDRM':q.source,expires:q.expires,
   payoutIncrement:q.policy.increment,precision:q.policy.precision,approvedNet:q.output};
 }
+
+// All limits and increments enter here in payout minor units. Unsupported rules fail closed.
+export function fitsPayout(currency,output,rule={}){
+ try{
+  const digits=fiatDigits(currency),precision=rule.precision??digits;
+  if(!Number.isInteger(precision)||precision<0||precision>digits)return false;
+  const unit=10n**BigInt(digits-precision),n=integer(output),step=integer(rule.increment??1);
+  return step>0n&&n>0n&&n%step===0n&&n%unit===0n&&
+   n>=integer(rule.min??1)&&n<=integer(rule.max??100000000)&&n<=integer(rule.payer?.max??100000000);
+ }catch{return false}
+}
+export const payoutText=(amount,currency)=>moneyText(integer(amount),fiatDigits(currency))+' '+currency;

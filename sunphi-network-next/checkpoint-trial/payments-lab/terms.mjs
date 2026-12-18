@@ -1,4 +1,4 @@
-import {sampleRule,moneyText,payoutUnits,exactUnits} from './amounts.mjs';
+import {sampleRule,fiatDigits,moneyText,payoutUnits,exactUnits} from './amounts.mjs';
 // Offline examples only. Rates are in minor payout units per whole source unit.
 const destinations=Object.freeze([
  {country:'PH',target:'PHP',minor:5600},
@@ -25,7 +25,7 @@ export function paymentTerms(route,input,def){
  if(row?.max&&input>BigInt(row.max)*10n**BigInt(def.scale))throw Error('Amount outside test limits');
  const output=minor===null?amount*99500n:payoutUnits(input,sampleRule(row.target,def.scale,fee,minor));
  if(input<=fee||input>BigInt(def.limit)||output<=0n)throw Error('Amount outside test limits');
- return {input:String(input),output:String(output),fee:String(fee),rate:minor===null?'0.995':moneyText(minor,2)};
+ return {input:String(input),output:String(output),fee:String(fee),rate:minor===null?'0.995':moneyText(minor,fiatDigits(row.target))};
 }
 export function payoutMenus(country,currency,onChange){
  const names=new Intl.DisplayNames(['en'],{type:'region'});

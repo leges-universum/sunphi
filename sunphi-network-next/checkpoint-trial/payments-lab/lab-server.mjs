@@ -26,6 +26,7 @@ import {Lab} from './journal.mjs';
 import {hash} from '../crypto.mjs';
 import {definitions} from './registry.mjs';
 import {createBackup,openBackup,decimal,issuer} from './vault.mjs';
+import {widgetRequest,failure} from './widget-contract.mjs';
 import {signRequest} from './handoff.mjs';
 import {startScreen} from './screen.mjs';
 
@@ -231,6 +232,10 @@ export function startLab(directory,{interval=5000,idle=600000,gatewayPath=join(d
    assert(expected&&Date.now()<expectedUntil,'Screen expired. Open a new test screen.');
    if(alternate&&hash(alternate)===hash(a.data))expected=alternate;
    alternate=null;
+   if(expected.type==='RAMPS_SIGN_TRANSACTION'&&a.data?.type==='RAMPS_SIGN_ERROR'){
+    const reason=failure(a.data,expected.order);
+    clearScreen();offer=null;throw Error(reason);
+   }
    assert(hash(expected)===hash(a.data));
    const result=expected.attestation?partnerService.consume(current,expected.type==='TEST_VIEW_ONLY'?current.order(expected.order).q:offer.q,a.data,transport):expected;
    expected=null;
@@ -253,6 +258,8 @@ export function startLab(directory,{interval=5000,idle=600000,gatewayPath=join(d
     screens.consume(current,offer.q,access,'review');
     current.partner.verify(offer.q,current.now());
     assert(hash(details)===hash(current.partner.config(offer.q)));
+    current.validate(offer.q);
+    current.checkConversion(offer.q.conversion,BigInt(offer.q.input),{country:offer.q.country,currency:offer.q.target,region:offer.q.region,exact:offer.q.exact});
     ready={origin:offer.q.origin,data:request};
     review=reviewOf(offer.q);
    }
@@ -264,7 +271,8 @@ export function startLab(directory,{interval=5000,idle=600000,gatewayPath=join(d
    const {q}=offer;
    if(q.route==='cash'&&a.op==='quote'&&a.delayed===true)offer=null;
    else if(q.route==='cash'){
-    expected={...signRequest(q,hash(q)),access:screens.issue(current,q,'review'),session:current.partner.config(q)};
+    const proposal=signRequest(q,hash(q));
+    expected={...widgetRequest(q,{type:proposal.type,payload:proposal.transaction}),access:screens.issue(current,q,'review'),session:current.partner.config(q)};
     ticket=cashTicket(q,a.browser);
    }else review=reviewOf(q);
   }else if(a.op==='accept'){
@@ -383,7 +391,11 @@ export function startLab(directory,{interval=5000,idle=600000,gatewayPath=join(d
   snapshot.closing={...coverage(current,cutoff),fixed:cutoff!==null};
   snapshot.funding=current.desk.report();
   const linked=offer?.q.conversion?current.order(offer.q.conversion).q:null;
-  if(review&&linked)review.exchange={...display(linked),prior:linked.plan};
+  if(review&&linked){
+    const p=linked.plan;
+    review.exchange={...display(linked),prior:p,available:current.accountView().available+' USDC',
+     changed:!!p&&(p.net!==review.net||p.gas!==review.networkFee||!!p.pickup&&p.pickup!==review.debit||!!p.fee&&p.fee!==review.fee)};
+   }
   let position;
   try{position=current.accountView()}catch{snapshot.routes=snapshot.routes.filter(route=>route!=='cash')}
   if(wallet)try{current.checkMobile(wallet)}catch{wallet=null}
@@ -423,7 +435,7 @@ export function startLab(directory,{interval=5000,idle=600000,gatewayPath=join(d
    res.end(JSON.stringify(result));
   }catch(e){
    res.statusCode=400;
-   const safe=['Check the original card payout first','Test history unavailable. Check the original instruction.','Test history too large','Check the original instruction first','Card payout eligibility not confirmed for this route','Unconfirmed cash details','Different cash details','Use the hexadecimal order reference','Review the latest test status','Refresh the Stellar fee estimate','Network fee exceeds the approved limit','Insufficient XLM above reserve','Fee payer changed','Insufficient XLM reserve','Complete the pending conversion first','Stale payer profile','Review the planned pickup again','Invalid statement cutoff','Check Stellar evidence before continuing','Uncertain dispatch. Restore provider evidence.','Conflicting status evidence','Secure card verification unavailable','Card requirements changed. Verify again and review a new quote.','Use the test statement format','Exact payout unavailable','Amount cannot be paid exactly. Change the amount or enter a debit.','Screen expired. Open a new test screen.','Verify your test card again','Check the contractor, credit and authority','Insufficient operator funding','Operator statement needs review','Card request changed','Check payout limits and increment','Operator terms changed','Refresh the test catalogue','Provider route unavailable','Check the remaining return amount','Invalid retained fee','Verify your test mobile wallet','Reconnect before continuing','Reconcile the original order first','Check your existing cash request','Select the original conversion amount','No Stellar account in this test backup','Select a province or territory','Stale test balance','Business payouts are unavailable in this simulation','Card no longer eligible','Insufficient test funds','Amount outside test limits','Enter a decimal amount','Too many decimal places',
+   const safe=['Camera permission denied. Resume the original test request.','Test screen cancelled. No approval given.','Check the original cash request','Check the original card payout first','Test history unavailable. Check the original instruction.','Test history too large','Check the original instruction first','Card payout eligibility not confirmed for this route','Unconfirmed cash details','Different cash details','Use the hexadecimal order reference','Review the latest test status','Refresh the Stellar fee estimate','Network fee exceeds the approved limit','Insufficient XLM above reserve','Fee payer changed','Insufficient XLM reserve','Complete the pending conversion first','Stale payer profile','Review the planned pickup again','Invalid statement cutoff','Check Stellar evidence before continuing','Uncertain dispatch. Restore provider evidence.','Conflicting status evidence','Secure card verification unavailable','Card requirements changed. Verify again and review a new quote.','Use the test statement format','Exact payout unavailable','Amount cannot be paid exactly. Change the amount or enter a debit.','Screen expired. Open a new test screen.','Verify your test card again','Check the contractor, credit and authority','Insufficient operator funding','Operator statement needs review','Card request changed','Check payout limits and increment','Operator terms changed','Refresh the test catalogue','Provider route unavailable','Check the remaining return amount','Invalid retained fee','Verify your test mobile wallet','Reconnect before continuing','Reconcile the original order first','Check your existing cash request','Select the original conversion amount','No Stellar account in this test backup','Select a province or territory','Stale test balance','Business payouts are unavailable in this simulation','Card no longer eligible','Insufficient test funds','Amount outside test limits','Enter a decimal amount','Too many decimal places',
     'Check incoming Stellar evidence','Refresh the Stellar account and review again','Insufficient trustline capacity','Insufficient test USDC','Missing earlier payment evidence',
     'Select an eligible test card','Test processor unavailable','Incorrect test password or damaged backup',
     'Test journal missing','Mismatched test journal pair','Quote expired','Test processor unavailable',

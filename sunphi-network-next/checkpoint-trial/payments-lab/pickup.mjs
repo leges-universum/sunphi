@@ -1,3 +1,4 @@
+import {fiatDigits} from './amounts.mjs';
 import {decimal,units} from './vault.mjs';
 import {paymentTerms,exactDebit} from './terms.mjs';
 export function refreshed(l,d){
@@ -13,16 +14,16 @@ export function pickup(l,id,q){
  const {country,currency}=plan;
  try{
   const route=refreshed(l,l.registry.payout('cash',undefined,country,currency).body);
-  const input=plan.required?exactDebit('cash',units(plan.amount,2),route):BigInt(q.output);
+  const input=plan.required?exactDebit('cash',units(plan.amount,fiatDigits(currency)),route):BigInt(q.output);
   const now=paymentTerms('cash',input,route);
   const rule=l.desk.rule({route:'cash',country,target:currency,output:now.output});
   if(plan.required&&rule.exact===false)throw Error('Exact payout unavailable');
   if(l.desk.available(currency)<BigInt(now.output))throw Error('Insufficient operator funding');
   const available=BigInt(l.accountView().available.replace('.',''));
-  const net=decimal(BigInt(now.output),2)+' '+currency;
+  const net=decimal(BigInt(now.output),fiatDigits(currency))+' '+currency;
   const cost=decimal(input,7)+' USDC';
   const current=net+' · '+decimal(BigInt(now.fee),7)+' USDC fee + '+decimal(BigInt(l.position().fee??100),7)+' XLM';
-  return {original,current,cost,kept,expired:q.expires<=l.now(),gap:input>available?decimal(input-available,7)+' USDC':null};
+  return {original,current,cost,kept,available:decimal(available,7)+' USDC',expired:q.expires<=l.now(),gap:input>available?decimal(input-available,7)+' USDC':null};
  }catch(e){
   return {original,kept,reason:['Insufficient operator funding','Exact payout unavailable','Refresh the test catalogue','Insufficient XLM above reserve'].includes(e.message)?e.message:'Pickup unavailable for this destination'};
  }

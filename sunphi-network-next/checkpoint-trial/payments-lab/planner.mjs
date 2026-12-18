@@ -1,3 +1,5 @@
+import {refreshed} from './pickup.mjs';
+import {fiatDigits} from './amounts.mjs';
 // All amounts are simulated integer units. Never auto-accept either leg.
 import assert from 'node:assert/strict';
 import {decimal,units} from './vault.mjs';
@@ -9,8 +11,8 @@ export function planCash(lab,value,country,currency,region){
  lab.requireClearSequence();
  const funds=lab.accountView();
  destination(country,currency,region);
- const target=units(value,2);
- const route=lab.registry.payout('cash',undefined,country,currency).body;
+ const target=units(value,fiatDigits(currency));
+ const route=refreshed(lab,lab.registry.payout('cash',undefined,country,currency).body);
  const need=exactDebit('cash',target,route);
  lab.registry.payout('cash',need,country,currency);
  const rule=lab.desk.rule({route:'cash',country,target:currency,output:String(target)});
@@ -33,7 +35,7 @@ export function planCash(lab,value,country,currency,region){
   assert(output>=gap,'Amount outside test limits');
  }
  const usdc=n=>decimal(n,7)+' USDC';
- return {country,currency,region:region??null,amount:decimal(target,2),net:decimal(target,2)+' '+currency,
+ return {country,currency,region:region??null,amount:decimal(target,fiatDigits(currency)),net:decimal(target,fiatDigits(currency))+' '+currency,
   required:String(need),available:String(available),use:usdc(used),pickup:usdc(need),change:usdc(available+output-need),
   debit:decimal(input,2),fee:usdc(BigInt(route.fee)),gas:decimal(BigInt(lab.position().fee??100),7)+' XLM',revision:rule.revision};
 }
