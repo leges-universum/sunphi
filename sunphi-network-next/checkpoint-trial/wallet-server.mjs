@@ -259,11 +259,11 @@ const server=createServer(async(req,res)=>{let beforeSend=req.url==='/send';try{
   res.end(JSON.stringify(view));return;
  }
  if(req.url==='/payment-preview'){
-  assert(wallet&&token===sessionToken&&['amount,route','amount,country,currency,route','amount,plan,route'].includes(Object.keys(q).sort().join(',')));
+  assert(wallet&&token===sessionToken&&['amount,route','amount,country,currency,route','amount,country,currency,exact,route','amount,plan,route'].includes(Object.keys(q).sort().join(',')));
   const {issueDemo}=await import('./payments-lab/entry.mjs');
   assert(wallet&&token===sessionToken&&admittedEpoch===sessionEpoch);
   res.setHeader('Content-Type','application/json');
-  res.end(JSON.stringify(issueDemo(q.route,q.amount,sessionEpoch,q.country,q.currency,q.plan)));return;
+  res.end(JSON.stringify(issueDemo(q.route,q.amount,sessionEpoch,q.country,q.currency,q.plan,q.exact)));return;
  }
  if(req.url.startsWith('/wallet-bank/')){
    assert(wallet&&owner&&q.owner===owner,'Open the selected wallet first.');

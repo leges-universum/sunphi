@@ -5,14 +5,14 @@ import {randomBytes} from 'node:crypto';
 import assert from 'node:assert/strict';
 import {definitions} from './registry.mjs';
 import {units} from './vault.mjs';
-import {paymentTerms,destinationFor} from './terms.mjs';
+import {paymentTerms,destinationFor,exactDebit} from './terms.mjs';
 
 let instance,ticket,ownerEpoch;
 export async function testPosition(epoch){
  if(!instance||epoch!==ownerEpoch)return {};
  return (await instance).position();
 }
-export function issueDemo(route,amount,epoch,country,currency,plan){
+export function issueDemo(route,amount,epoch,country,currency,plan,exact){
  assert(typeof route==='string'&&Object.hasOwn(definitions,route));
  const def=definitions[route];
  const params={route,amount};
@@ -26,7 +26,11 @@ export function issueDemo(route,amount,epoch,country,currency,plan){
   destinationFor(route,country,currency);
   Object.assign(params,{country,currency});
  }
- paymentTerms(route,units(amount,def.scale),country?{...def,country,target:currency}:def);
+ if(exact!==undefined){
+  assert(exact===true&&country&&currency&&!plan&&['card','cash'].includes(route));
+  exactDebit(route,units(amount,2),{...def,country,target:currency});
+  params.exact='1';
+ }else paymentTerms(route,units(amount,def.scale),country?{...def,country,target:currency}:def);
  const url='/payments-lab/'+randomBytes(32).toString('hex');
  ticket={url,epoch,until:Date.now()+60000,intent:new URLSearchParams(params).toString()};
  return {url};

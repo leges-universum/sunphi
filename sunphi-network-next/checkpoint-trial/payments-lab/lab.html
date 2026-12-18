@@ -36,16 +36,17 @@
 <div hidden id="mobile">
 <label>Simulated wallet verification<select id="wallet-check"><option value="own">Own wallet · eligible</option><option value="other">Different holder</option></select></label>
 <button type="button" id="verify-wallet">Verify test wallet</button><p id="mobile-result" role="status"></p></div>
-<div hidden id="cards">
+<div hidden id="cards"><p id="required-card"></p>
 <div id="saved-box" hidden><label>Saved test cards<select id="saved"></select></label>
 <button type="button" id="forget">Remove card</button></div><label>Test card response<select id="mode"><option value="eligible">Eligible for credits</option><option value="second">Another eligible card</option><option value="wrong-holder">Different holder</option><option value="purchases-only">Purchases only</option><option value="declined">Declined</option><option value="expired">Expired</option><option value="offline">Processor unavailable</option></select></label>
 <button type="button" id="enroll">Verify test card</button><p id="check" role="status"></p></div>
+<label id="sideBox" hidden>Set amount by<select id="side"><option value="send">You send</option><option value="receive">Recipient gets exactly</option></select></label>
 <label><span id="amountLabel">Amount</span><input id="amount" inputmode="decimal" required value="100" maxlength="20"></label>
 <label id="pickup-plan" hidden>Estimate cash after conversion<select id="plan"></select></label>
 <p id="quote-error" role="alert" hidden></p><p id="balance-hint"></p><button id="preview" class="primary">Review quote</button>
 </form>
 <div id="review" hidden><div id="review-head" tabindex="-1"><span>Recipient gets</span><strong id="review-net"></strong><p id="validity"></p></div><dl id="terms"></dl>
-<details><summary>Delivery test</summary><label>Simulated interruption<select id="fault"><option value="normal">None</option><option value="lost-reply">Drop the first reply</option><option value="before-send">Stop before dispatch</option></select></label></details>
+<details><summary>Delivery test</summary><label>Simulated interruption<select id="fault"><option value="normal">None</option><option value="lost-reply">Drop the first reply</option><option value="before-send">Stop before dispatch</option><option value="uncertain">Await operator evidence</option></select></label></details>
 <p>Confirming reserves the test funds and signs this instruction locally.</p>
 <div class="actions"><button class="primary" id="accept">Confirm test instruction</button><button id="cancel">Edit</button></div></div>
 </section>
@@ -58,10 +59,15 @@
 <details><summary>Simulator administration</summary><p>Pausing a route blocks new commitments. Submitted orders can still settle or return. Renewing test admission pauses all routes until they are enabled again.</p>
 <details><summary>Settlement and contractor permissions</summary>
 <p>Available operator funds after holds and returns</p><p id="funding"></p>
+<details><summary>Compare test statement</summary>
+<p>Paste synthetic rows only, one per line. Use the external reference under History and test references. Amounts are integers in minor units. Payout uses the receiving currency. Fee, cumulative returns and retained fee use the sending asset. Comparison never changes balances.</p>
+<label>External ID, revision, currency, payout, fee, asset, returned, retained, status
+<textarea id="statement" rows="3" maxlength="32000" spellcheck="false" placeholder="external-id,1,PHP,554400,100,USDRM,0,0,submitted"></textarea></label>
+<button id="import">Compare statement</button><p role="status" id="compared"></p><ul id="differences"></ul></details>
 <div class="actions" id="permissions"></div></details>
 <details><summary>Provider catalogue</summary>
 <label>Settlement route<select id="directory"></select></label><p id="limits"></p>
-<div class="actions"><button id="toggle-rule">Pause destination</button><button id="refresh-rule">Refresh terms</button><button id="refresh-all">Refresh catalogue</button></div></details><div class="actions" id="routes"></div><details><summary>Destination controls</summary><div class="actions" id="places"></div></details><button id="renew">Renew test admission</button></details>
+<div class="actions"><button id="exact-rule"></button><button id="card-rule"></button><button id="toggle-rule">Pause destination</button><button id="refresh-rule">Refresh terms</button><button id="refresh-all">Refresh catalogue</button></div></details><div class="actions" id="routes"></div><details><summary>Destination controls</summary><div class="actions" id="places"></div></details><button id="renew">Renew test admission</button></details>
 </div></main>
 <dialog id="receipt" aria-labelledby="receipt-title" aria-describedby="receipt-note">
  <div class="sheet">

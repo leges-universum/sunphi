@@ -803,8 +803,8 @@ html:root #duebyte-wallet .venue-rate-editor button:not(:disabled):is(:hover,:fo
   <div><label for="pay-currency">Payout currency</label><select id="pay-currency"></select></div>
  </div>
  <div class="pay-figures">
-  <label for="pay-amount">You send<span class="pay-input"><input type="text" inputmode="decimal" id="pay-amount" value="100" maxlength="15" autocomplete="off" aria-describedby="pay-warning pay-terms"><b id="pay-unit">USDRM</b></span></label>
-  <div class="pay-result">You receive<output for="pay-amount pay-country pay-currency" id="pay-net" aria-live="polite"></output></div>
+  <label for="pay-amount"><span id="pay-in-label">You send</span><span class="pay-input"><input type="text" inputmode="decimal" id="pay-amount" value="100" maxlength="15" autocomplete="off" aria-describedby="pay-warning pay-terms"><b id="pay-unit">USDRM</b></span></label>
+  <div class="pay-result"><span id="pay-out-label">You receive</span><output for="pay-amount pay-country pay-currency" id="pay-net" aria-live="polite"></output></div>
  </div>
  <div id="pay-warning" role="status" hidden></div>
  <dl id="pay-terms"><div><dt>Fee included</dt><dd id="pay-fee"></dd></div><div><dt>Example rate</dt><dd id="pay-rate"></dd></div><div><dt>Network fee (extra)</dt><dd id="pay-gas"></dd></div></dl>
@@ -813,7 +813,7 @@ html:root #duebyte-wallet .venue-rate-editor button:not(:disabled):is(:hover,:fo
   <p id="pay-plan-result" role="status"></p>
  </div>
  <p id="pay-note"></p>
- <div class="pay-footer"><button type="button" id="pay-start">Open simulator ↗</button><span>Separate test profile · No bank details</span></div>
+ <div class="pay-footer"><button type="button" id="pay-start">Open simulator ↗</button><button type="button" hidden id="pay-side">Set exact payout</button><span>Separate test profile · No bank details</span></div>
  <div class="pay-footer"><button type="button" id="pay-read">Check test balance</button><span role="status" id="pay-position"></span></div>
 </section>
 
@@ -1061,7 +1061,7 @@ html:root #duebyte-wallet .venue-rate-editor button:not(:disabled):is(:hover,:fo
 <div class="actions"><button id="bond-export" hidden>Save request for server signatures</button><button id="bond-sign" class="primary" hidden>Sign bond authorization</button><button id="bond-recover" hidden>Save signed authorization</button><button id="bond-back">Close</button></div></dialog>
 <dialog id="collateral-review-dialog" aria-labelledby="collateral-review-title"><small class="eyebrow">Server collateral</small><h2 id="collateral-review-title">Review your contribution</h2><p id="collateral-review-node" class="address"></p><dl id="collateral-review-values"></dl><p id="collateral-review-expiry" class="hint"></p><p class="hint">Confirming sends this exact request to the server operator. After operator approval, this wallet submits the deposit automatically while unlocked. A deposit is complete only after network confirmation.</p><p id="collateral-error" role="alert"></p><div class="actions"><button id="collateral-confirm" class="primary">Confirm contribution</button><button id="collateral-back">Back</button></div></dialog>
 <dialog id="node-link-dialog" aria-labelledby="node-link-title"><small class="eyebrow">Node connection</small><h2 id="node-link-title">Confirm in two places</h2><p id="node-link-summary" class="address"></p><p class="hint">1. Sign and download this request. 2. Open it with the server approval command and compare the code. 3. Import the server approval here. No private key is shared.</p><p id="node-link-code" class="sunphi-code"></p><p id="node-link-warning" role="status"></p><p id="node-link-error" role="alert"></p><div class="actions"><button id="node-link-confirm" class="primary">Sign &amp; download request</button><button id="node-link-cancel">Back</button></div></dialog>
-</main><footer><span>DueByte · DUBYT · USDRM · 0.3.204</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a><span class="pq-signature-label">
+</main><footer><span>DueByte · DUBYT · USDRM · 0.3.205</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a><span class="pq-signature-label">
   <svg viewBox="0 0 22 27" aria-hidden="true" focusable="false"><path fill="#eb102a" d="M11 0 22 4.4V11c0 8-5 13-11 16C5 24 0 19 0 11V4.4Z"/><path d="m6.1 13.3 3.6 3.4 6.6-6.9" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
   <span>Post-quantum signatures<br>ML-DSA-44</span>
 </span></footer>
@@ -1550,7 +1550,23 @@ function payoutMenus(country,currency,onChange){
   card:'Transfer to an eligible card in your own name. Verify the test card before confirming. No conversion to USDC is needed.',
   cash:'Use Stellar USDC and allow for the XLM fee. Wait for Ready for pickup before visiting an agent.'
  };
- let route='exchange',pending=false,revision=0;
+ function exactDebit(route,net,def){
+ if(!['card','cash','mobile'].includes(route)||net<=0n)throw Error('Exact payout unavailable');
+ const rate=BigInt(destinationFor(route,def.country,def.target).minor);
+ // Choose the smallest debit that produces exactly the requested payout.
+ const input=(net*10n**BigInt(def.scale)+rate-1n)/rate+BigInt(def.fee);
+ if(paymentTerms(route,input,def).output!==String(net))throw Error('Amount cannot be paid exactly. Change the amount or enter a debit.');
+ return input;
+}
+
+ let route='exchange',pending=false,revision=0,exact=false;
+ const side=$('pay-side');
+ side.onclick=()=>{
+  const current=render();
+  exact=!exact;
+  amount.value=current?(exact?fmt(current.q.output,2):fmt(current.q.input,terms[route].scale)):'';
+  render();amount.focus();amount.select();
+ };
  const fmt=(n,s)=>{const str=String(n).padStart(s+1,'0');return str.slice(0,-s)+'.'+str.slice(-s)};
  const plan=$('pay-plan'),preview=$('pay-plan-result');
  const regions=new Intl.DisplayNames(['en'],{type:'region'});
@@ -1567,22 +1583,26 @@ function payoutMenus(country,currency,onChange){
   const row=route==='exchange'?def:examples[route].find(d=>d.country===country.value&&d.target===currency.value);
   const value=amount.value.trim().replace(',','.');
   const [whole,frac='']=value.split('.');
-  const valid=/^(0|[1-9]\d{0,2})(\.\d+)?$/.test(value)&&frac.length<=def.scale;
+  const valid=/^(0|[1-9]\d{0,5})(\.\d+)?$/.test(value)&&frac.length<=(exact?2:def.scale);
+  side.hidden=route==='exchange';side.disabled=pending;
+  side.textContent=exact?'Set debit instead':'Set exact payout';
+  $('pay-in-label').textContent=exact?'Recipient gets exactly':'You send';
+  $('pay-out-label').textContent=exact?'You send':'You receive';
   let q=null;
   if(valid&&row)try{
-   const input=BigInt(whole+frac.padEnd(def.scale,'0'));
+   const input=exact?exactDebit(route,BigInt(whole+frac.padEnd(2,'0')),{...def,...row}):BigInt(whole+frac.padEnd(def.scale,'0'));
    q=paymentTerms(route,input,{...def,...row});
   }catch{}
   const target=row?.target;
-  $('pay-unit').textContent=unit;
+  $('pay-unit').textContent=exact?(target||'—'):unit;
   $('pay-fee').textContent=fmt(def.fee,def.scale)+' '+unit;
-  $('pay-net').textContent=q?fmt(q.output,route==='exchange'?7:2)+' '+target:'—';
+  $('pay-net').textContent=q&&exact?fmt(q.input,def.scale)+' '+unit:q?fmt(q.output,route==='exchange'?7:2)+' '+target:'—';
   $('pay-rate').textContent=q?'1 '+unit+' = '+q.rate+' '+target:'—';
   $('pay-gas').textContent=route==='cash'?'0.0000100 XLM':'None';
   $('pay-note').textContent=row?notes[route]+' Maximum '+(row.max??500)+' '+unit+'.':country.value?'Select a payout currency to see the example rate.':'Select a country to see its payout currencies.';
   if(!row)$('pay-fee').textContent='—';
   warning.hidden=!row||!!q;amount.setAttribute('aria-invalid',String(!!row&&!q));
-  warning.textContent=!row||q?'':'Use up to '+def.scale+' decimal places and send at most '+(row?.max??500)+' '+unit+'. The payout after fees must be at least '+(route==='exchange'?'0.0000001':'0.01')+' '+target+'.';
+  warning.textContent=!row||q?'':exact?'Enter a payable amount with up to two decimals, or set the debit instead.':'Use up to '+def.scale+' decimal places and send at most '+(row?.max??500)+' '+unit+'. The payout after fees must be at least '+(route==='exchange'?'0.0000001':'0.01')+' '+target+'.';
   preview.textContent='';
   if(route==='exchange'&&plan.value){
    const dest=examples.cash.find(d=>d.country+'/'+d.target===plan.value);
@@ -1594,10 +1614,10 @@ function payoutMenus(country,currency,onChange){
    }
   }
   start.disabled=!q||pending;
-  return q?{value,row}:null;
+  return q?{value,row,q}:null;
  }
  function select(next){
-  if(route!==next){revision++;route=next;destination()}
+  if(route!==next){revision++;if(exact)amount.value='100';exact=false;route=next;destination()}
   for(const b of choices)b.setAttribute('aria-pressed',String(b.dataset.pay===route));
   render();
  }
@@ -1612,7 +1632,7 @@ function payoutMenus(country,currency,onChange){
   const request=++revision,session=token,selected=route;
   pending=true;start.disabled=true;amount.disabled=true;for(const b of [...choices,country,currency,plan])b.disabled=true;
   try{
-   const {url}=await api('/payment-preview',{route:selected,amount:value,...selection});
+   const {url}=await api('/payment-preview',{route:selected,amount:value,...selection,...(exact?{exact:true}:{})});
    if(request!==revision||session!==token||lastStatus?.locked!==false||!start.isConnected||start.closest('[hidden]'))return;
    if(!/^\/payments-lab\/[a-f0-9]{64}$/.test(url))throw Error();
    const a=document.createElement('a');a.href=url;a.target='_blank';a.rel='noopener noreferrer';a.click();

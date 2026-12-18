@@ -46,3 +46,12 @@ export function payoutMenus(country,currency,onChange){
   currencies(row.target);
  };
 }
+
+export function exactDebit(route,net,def){
+ if(!['card','cash','mobile'].includes(route)||net<=0n)throw Error('Exact payout unavailable');
+ const rate=BigInt(destinationFor(route,def.country,def.target).minor);
+ // Choose the smallest debit that produces exactly the requested payout.
+ const input=(net*10n**BigInt(def.scale)+rate-1n)/rate+BigInt(def.fee);
+ if(paymentTerms(route,input,def).output!==String(net))throw Error('Amount cannot be paid exactly. Change the amount or enter a debit.');
+ return input;
+}

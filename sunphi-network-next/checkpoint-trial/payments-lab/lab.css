@@ -114,3 +114,7 @@ input[aria-invalid=true]{border-color:#a52828}
 
 #pending:not(:empty),#permissions,#routes,#screen .actions{margin:14px 0}
 #funding,#limits{overflow-wrap:anywhere}
+
+#statement{width:100%;box-sizing:border-box;padding:10px;border:1px solid currentColor;border-radius:6px;resize:vertical;font:14px/1.5 monospace;color:inherit;background:transparent}
+#differences{overflow-wrap:anywhere;padding-inline-start:20px}
+#required-card:empty{display:none}

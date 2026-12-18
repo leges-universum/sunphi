@@ -41,8 +41,11 @@ export class Desk{
  // A revision may narrow a signed route. It cannot introduce another country, method or asset.
  revise(k,patch){
   const row=this.db.prepare('SELECT policy FROM directory WHERE k=?').get(k);
-  assert(row&&Object.keys(patch).every(n=>['enabled','min','max','precision','increment','memo'].includes(n)));
+  assert(row&&Object.keys(patch).every(n=>['enabled','min','max','precision','increment','memo','exact','checks'].includes(n)));
   const rule={...JSON.parse(row.policy),...patch};
+  if(patch.checks!==undefined)rule.checkRevision=(rule.checkRevision??1)+1;
+  assert(rule.exact===undefined||typeof rule.exact==='boolean');
+  assert(rule.checks===undefined||rule.route==='card'&&['standard','enhanced','unavailable'].includes(rule.checks));
   assert(typeof rule.enabled==='boolean'&&[0,1,2].includes(rule.precision));
   assert([rule.min,rule.max,rule.increment].every(n=>Number.isSafeInteger(n)&&n>0&&n<=100000000)&&rule.min<=rule.max);
   assert(rule.route==='cash'?['id','none'].includes(rule.memo):rule.memo===null);

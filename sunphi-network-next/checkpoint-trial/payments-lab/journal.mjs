@@ -1,8 +1,10 @@
+import {requirements} from './access.mjs';
+import {status,setupStatus,silent} from './status-service.mjs';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {setup,totals,reversal,applyReturn,verifyCredit,recordCredit} from './settlement.mjs';
 import {LocalPartner,testAccount} from './partner.mjs';
-import {paymentTerms} from './terms.mjs';
+import {paymentTerms,exactDebit} from './terms.mjs';
 import {cashState,wireEvent} from './cash-status.mjs';
 import assert from 'node:assert/strict';
 import {randomBytes} from 'node:crypto';
@@ -96,7 +98,7 @@ export class Lab{
     CREATE TRIGGER IF NOT EXISTS notify_local AFTER INSERT ON events BEGIN
       INSERT INTO inbox VALUES(NEW.id,NEW.version) ON CONFLICT(id) DO UPDATE SET version=NEW.version;
     END;`);
-  setup(db,this.provider);
+  setup(db,this.provider);setupStatus(this.provider);
   this.relayFile=file===':memory:'?null:file+'.sim';
   this.desk=new Desk(this);
   this.partner=new LocalPartner(this.provider);
@@ -166,7 +168,9 @@ export class Lab{
   assert(!business||route==='mobile'&&options.contract&&!options.wallet,'Business payouts are unavailable in this simulation');
   assert(business||!options.contract);
   const company=business?this.desk.company(options.contract.credit,options.contract.payee):null;
-  const amount=units(value,definitions[route].scale);
+  const exact=options.exact===true;
+  if(exact)assert(!company&&!options.conversion&&route!=='exchange','Exact payout unavailable');
+  const amount=exact?exactDebit(route,units(value,2),this.registry.payout(route,undefined,country,currency).body):units(value,definitions[route].scale);
   const {id:admission,body:r}=this.registry.payout(route,amount,country,currency);
   if(route==='cash'){
    this.requireClearSequence();this.accountView();this.checkConversion(options.conversion,amount);
@@ -189,9 +193,15 @@ export class Lab{
    networkFee:route==='cash'?'100':'0',providerId:id(),mgiTransactionId:route==='cash'?id():null};
   if(route!=='exchange'){
    q.policy=this.desk.rule(q);
+   if(exact){assert(q.policy.exact!==false,'Exact payout unavailable');q.exact=q.output}
    assert(this.desk.available(q.target)>=BigInt(q.output),'Insufficient operator funding');
    if(route==='cash'&&q.policy.memo==='none')q.memo=null;
-   if(route==='card')this.desk.createCard(q);
+   if(route==='card'){
+    q.verification=requirements(this,q.country,q.target);
+    q.cardUntil=this.db.prepare('SELECT expires FROM card_windows WHERE id=?').get(enrollment).expires;
+    q.expires=Math.min(q.expires,q.cardUntil);
+    this.desk.createCard(q);
+   }
   }
   if(route==='exchange'&&options.plan){
    const [country,currency]=options.plan.split('/');
@@ -227,7 +237,12 @@ export class Lab{
  }
  validate(q,reservedId){
   if(!reservedId)assert((this.profile==='business')===!!q.company,'Business payouts are unavailable in this simulation');
+  if(q.verification){
+   assert(q.cardUntil>this.now(),'Verify your test card again');
+   assert.deepEqual(q.verification,requirements(this,q.country,q.target),'Card requirements changed. Verify again and review a new quote.');
+  }
   if(q.policy)this.desk.check(q,reservedId);
+  if(q.exact)assert(q.exact===q.output&&q.policy?.exact!==false&&!q.company&&!q.conversion,'Exact payout unavailable');
   if(q.pickupRule){
    const {country,currency}=q.plan;
    const {body}=this.registry.payout('cash',BigInt(q.output),country,currency);
@@ -289,6 +304,24 @@ export class Lab{
   const p=this.provider;
   let o=this.order(orderId);
   const known=()=>p.prepare('SELECT binding FROM dispatch WHERE id=?').get(orderId);
+  let evidence;
+  const attempt=this.db.prepare('SELECT binding FROM attempts WHERE order_id=?').get(orderId);
+  if(o.q.policy&&attempt&&o.state!=='cancelled'){
+   assert.equal(attempt.binding,hash(this.binding(o)),'Conflicting status evidence');
+   evidence=await status(this,o);
+   o=this.order(orderId);
+   if(!evidence){
+    if(o.state==='cancelled')return o;
+    assert(!known()&&!o.version&&o.state==='reserved'&&!p.prepare('SELECT 1 FROM events WHERE id=?').get(orderId),'Conflicting status evidence');
+    atomic(this.db,()=>{
+     this.desk.release(o.q,orderId);
+     adjust(this.db,sourceAccount(o.q),BigInt(o.q.input));
+     this.db.prepare("UPDATE orders SET state='cancelled' WHERE id=?").run(orderId);
+    });
+    return this.order(orderId);
+   }
+   if(!known())p.prepare('INSERT INTO dispatch VALUES(?,?)').run(orderId,attempt.binding);
+  }
   if(!known()&&o.state==='reserved'){
    // A stale simulator snapshot can lack a committed dispatch. Never infer a rejection.
    if(this.db.prepare('SELECT 1 FROM attempts WHERE order_id=?').get(orderId))
@@ -325,6 +358,7 @@ export class Lab{
     throw e;
    }
    const marker=this.db.prepare('INSERT OR IGNORE INTO attempts VALUES(?,?)').run(orderId,hash(this.binding(o)));
+   if(mode==='uncertain'&&o.q.policy)return this.order(orderId);
    if(!marker.changes&&!known())throw Error('Uncertain dispatch');
    atomic(p,()=>{
     if(known())return;
@@ -353,7 +387,7 @@ export class Lab{
    }
    this.desk.audit(o);
    if(o.q.route==='card'&&o.q.policy)this.desk.lookup(o);
-   const events=p.prepare('SELECT * FROM events WHERE id=? AND version>? ORDER BY version').all(orderId,o.version);
+   const events=evidence?evidence.filter(r=>r.version>o.version):p.prepare('SELECT * FROM events WHERE id=? AND version>? ORDER BY version').all(orderId,o.version);
    for(const row of events){
     const event=JSON.parse(row.body);
     assert(this.keys.provider.verify(Buffer.from(row.body),Buffer.from(row.sig,'base64')),'Invalid history proof');
@@ -375,6 +409,7 @@ export class Lab{
   const body=str(event),sig=Buffer.from(this.keys.provider.sign(Buffer.from(body))).toString('base64');
   p.prepare('INSERT INTO events VALUES(?,?,?,?)').run(orderId,version,body,sig);
   this.desk.record(o.q,event);
+  if(o.q.route==='cash'&&silent.has(state))return {event,sig};
   const hint=notify(this.keys.provider,o.q.route==='cash'&&o.q.policy?stellarNotice(event):wireEvent(o.q.route,event),this.now());
   if(o.q.route==='cash'&&o.q.format===3)
    p.prepare('INSERT INTO notices VALUES(?,?,?,?,?)').run(orderId,version,hint.header,hint.raw,this.now());
@@ -389,7 +424,7 @@ export class Lab{
   const result=atomic(this.provider,()=>this.emit(orderId,state,options));
   if(!offline){
    if(o.q.route==='cash')this.relay();
-   if(o.q.route==='cash'&&['funds_received','quote_expired','refund_requested','refund_mgi_pending','refund_mgi_success','refund_failed'].includes(state)){
+   if(o.q.route==='cash'&&silent.has(state)){
     // Status-only stages have no webhook. Model one explicit status query.
     this.partner.confirm(result.event,result.sig);
     this.apply(result.event,result.sig);
@@ -482,7 +517,7 @@ export class Lab{
    this.registry.require(k);methods.push(k);
    if(k==='exchange')return this.profile!=='business';
    available[k]=this.registry.available(k).filter(row=>{
-     try{this.desk.rule({route:k,...row,company:this.profile==='business'});return true}catch{return false}
+     try{const r=this.desk.rule({route:k,...row,company:this.profile==='business'});return r.checks!=='unavailable'}catch{return false}
     });
    return available[k].length>0;
   }catch{return false}});
@@ -490,7 +525,8 @@ export class Lab{
    const {q,state,proof,version}=this.order(id);
    const start=q.route==='cash'&&state==='submitted'?this.db.prepare('SELECT started FROM deposits WHERE orderId=?').get(id):null;
    const deposit=start?{providerStatus:'awaiting_funds',depositSubmitted:true,depositConfirmationRemainingMs:Math.max(0,start.started+1200-this.now())*1000}:{};
-   return {id,...deposit,route:q.route,state,version,output:q.output,input:q.input,transfer:proof.txHash??proof.reference,
+   const awaiting=state==='reserved'&&!this.provider.prepare('SELECT 1 FROM dispatch WHERE id=?').get(id)&&!!this.db.prepare('SELECT 1 FROM attempts WHERE order_id=?').get(id);
+   return {id,awaiting,...deposit,route:q.route,state,version,output:q.output,input:q.input,transfer:proof.txHash??proof.reference,
     steps:this.db.prepare('SELECT body FROM history WHERE id=? ORDER BY version').all(id).map(r=>JSON.parse(r.body).state)};
   });
   return {available,methods,companyBalance:decimal(account(this.db,'B2C-TEST'),2),owner:this.keys.customer.publicKey,address:this.keys.stellar.publicKey(),routes,orders,

@@ -11,6 +11,7 @@ if(parent!==window){
   const s=data.session;
   document.body.append(document.createTextNode(s.amount+' USDC → '+s.destinationCurrency+' · '+(s.destinationSubdivision||s.destinationCountry)+' · Test identity only '));
  }else if(card)document.body.append(document.createTextNode('Test card selection · '+data.currency+' · '+(data.alternate?'Choose a card':'Eligibility test')+' '));
+ if(card)document.body.append(document.createTextNode(data.spec.fields.join(' · ')+' · Synthetic profile only '));
  let selected=data;
  if(card&&data.alternate){
   const {alternate,...primary}=data;
