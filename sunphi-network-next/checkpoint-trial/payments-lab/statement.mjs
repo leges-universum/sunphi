@@ -64,3 +64,59 @@ export function statementReport(lab){
   return x.external.slice(0,12)+' · v'+x.ver+' · '+reason;
  });
 }
+
+// A closing file needs one position for each payout known at the selected
+// local journal boundary. Older revisions remain available for event review.
+export function coverage(lab,cutoff=null){
+ const db=lab.db;
+ const last=db.prepare('SELECT COALESCE(MAX(rowid),0) n FROM history').get().n;
+ if(cutoff===null)cutoff=last;
+ assert(Number.isSafeInteger(cutoff)&&cutoff>=0&&cutoff<=last,'Invalid statement cutoff');
+ const issues=[],totals=new Map(),expected=new Map(),reported=new Map();
+ const sum=(key,side,n)=>{
+  if(!totals.has(key))totals.set(key,[0n,0n]);
+  totals.get(key)[side]+=BigInt(n);
+ };
+ function amounts(r,side){
+  sum('Quoted payout '+r.currency,side,r.payout);
+  sum('Quoted fees '+r.asset,side,r.fee);
+  sum('Returned '+r.asset,side,r.returned);
+  sum('Retained '+r.asset,side,r.retained);
+ }
+ for(const h of db.prepare('SELECT id,max(version) v FROM history WHERE rowid<=? GROUP BY id').all(cutoff)){
+  const o=lab.order(h.id),q=o.q;
+  if(!q.policy)continue;
+  const external=q.providerId;
+  let returned=0n,retained=0n,state;
+  const rows=db.prepare('SELECT version,body,sig FROM history WHERE id=? AND rowid<=? ORDER BY version').all(o.id,cutoff);
+  assert(rows.length===h.v&&o.version>=h.v,bad);
+  for(const [i,e] of rows.entries()){
+   const msg=JSON.parse(e.body);
+   assert(e.version===i+1&&msg.version===i+1&&msg.providerId===external&&msg.orderId===o.id&&
+    lab.keys.provider.verify(Buffer.from(e.body),Buffer.from(e.sig,'base64')),bad);
+   if(msg.credit){returned+=BigInt(msg.credit.amount);retained=BigInt(msg.credit.retained??0)}
+   state=msg.state;
+  }
+  const r={external,version:String(h.v),currency:q.target,payout:q.output,fee:q.fee,
+   asset:q.source==='USDB'?'USDRM':q.source,returned:String(returned),retained:String(retained),state};
+  expected.set(external,r);amounts(r,0);
+ }
+ let later=0;
+ for(const row of db.prepare('SELECT * FROM imported_test_lines').all()){
+  const r=JSON.parse(row.line),e=expected.get(row.external),label=row.external.slice(0,12);
+  if(hash(r)!==row.digest||r.external!==row.external||Number(r.version)!==row.ver){issues.push(label+' · Invalid row');continue}
+  if(!e||row.ver>Number(e.version)){
+   if(db.prepare('SELECT 1 FROM funds f JOIN history h ON h.id=f.id WHERE f.external=? AND h.version=? AND h.rowid>?').get(row.external,row.ver,cutoff))later++;
+   else issues.push(label+' · Unknown or ahead of history');
+   continue;
+  }
+  if(row.ver<Number(e.version))continue;
+  if(reported.has(row.external)){issues.push(label+' · Conflicting closing rows');continue}
+  reported.set(row.external,r);amounts(r,1);
+  if(columns.some(k=>e[k]!==r[k]))issues.push(label+' · Closing values differ');
+ }
+ for(const [ref,e] of expected)if(!reported.has(ref))issues.push(ref.slice(0,12)+' · Missing closing v'+e.version);
+ const summary=[...totals].map(([key,[a,b]])=>key+' · '+a+' / '+b);
+ return {cutoff,last,later,summary,issues,expected:expected.size,received:reported.size,
+  complete:expected.size>0&&!issues.length&&[...totals.values()].every(([a,b])=>a===b)};
+}

@@ -45,8 +45,13 @@
 <label id="pickup-plan" hidden>Estimate cash after conversion<select id="plan"></select></label>
 <p id="quote-error" role="alert" hidden></p><p id="balance-hint"></p><button id="preview" class="primary">Review quote</button>
 </form>
-<div id="review" hidden><div id="review-head" tabindex="-1"><span>Recipient gets</span><strong id="review-net"></strong><p id="validity"></p></div><dl id="terms"></dl>
-<details><summary>Delivery test</summary><label>Simulated interruption<select id="fault"><option value="normal">None</option><option value="lost-reply">Drop the first reply</option><option value="before-send">Stop before dispatch</option><option value="uncertain">Await operator evidence</option></select></label></details>
+<div id="review" hidden><div id="review-head" tabindex="-1"><span id="review-label">Recipient gets</span><strong id="review-net"></strong><p id="validity"></p></div><dl id="terms"></dl>
+<details><summary>Delivery test</summary><label>Simulated interruption<select id="fault"><option value="normal">None</option><option value="lost-reply">Drop the first reply</option><option value="before-send">Stop before dispatch</option><option value="uncertain">Await operator evidence</option>
+<option data-route="card" value="card-hold">Pause before card confirmation</option>
+<option data-route="cash" value="ledger-lost">Lose the Stellar response</option>
+<option data-route="cash" value="ledger-fail">Include a failed payment with a fee</option>
+<option data-route="cash" value="ledger-expire">Withhold until the signing window expires</option>
+<option data-route="cash" value="widget-lost">Interrupt deposit verification</option></select></label></details>
 <p>Confirming reserves the test funds and signs this instruction locally.</p>
 <div class="actions"><button class="primary" id="accept">Confirm test instruction</button><button id="cancel">Edit</button></div></div>
 </section>
@@ -63,10 +68,18 @@
 <p>Paste synthetic rows only, one per line. Use the external reference under History and test references. Amounts are integers in minor units. Payout uses the receiving currency. Fee, cumulative returns and retained fee use the sending asset. Comparison never changes balances.</p>
 <label>External ID, revision, currency, payout, fee, asset, returned, retained, status
 <textarea id="statement" rows="3" maxlength="32000" spellcheck="false" placeholder="external-id,1,PHP,554400,100,USDRM,0,0,submitted"></textarea></label>
-<button id="import">Compare statement</button><p role="status" id="compared"></p><ul id="differences"></ul></details>
+<button id="import">Compare statement</button><p role="status" id="compared"></p><ul id="differences"></ul>
+<h3>Closing positions</h3><p>Include the latest revision of every payout through the selected journal entry. Older rows are event history. Totals use minor units, expected / reported.</p>
+<div class="actions"><button id="freeze">Freeze at latest entry</button><button id="live-cutoff">Follow latest entry</button></div>
+<p id="coverage" role="status"></p><ul id="closing"></ul></details>
 <div class="actions" id="permissions"></div></details>
 <details><summary>Provider catalogue</summary>
 <label>Settlement route<select id="directory"></select></label><p id="limits"></p>
+<div id="payer-box" hidden><label>Test payer profile<select id="payer">
+<option value="standard">Standard</option><option value="enhanced">Additional identity checks</option>
+<option value="alternate">Alternative checks · maximum 1,500</option><option value="blocked">Credits blocked</option>
+<option value="mismatch">Different cardholder</option><option value="unavailable">No hosted verification</option></select></label>
+<div class="actions"><button id="load-payer">Load test profile</button></div><p id="payer-status"></p></div>
 <div class="actions"><button id="exact-rule"></button><button id="card-rule"></button><button id="toggle-rule">Pause destination</button><button id="refresh-rule">Refresh terms</button><button id="refresh-all">Refresh catalogue</button></div></details><div class="actions" id="routes"></div><details><summary>Destination controls</summary><div class="actions" id="places"></div></details><button id="renew">Renew test admission</button></details>
 </div></main>
 <dialog id="receipt" aria-labelledby="receipt-title" aria-describedby="receipt-note">

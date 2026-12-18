@@ -8,14 +8,16 @@ $('region').replaceChildren(new Option('Choose a province or territory',''),...O
  NS:'Nova Scotia',NT:'Northwest Territories',NU:'Nunavut',ON:'Ontario',PE:'Prince Edward Island',
  QC:'Quebec',SK:'Saskatchewan',YT:'Yukon'
 }).map(([code,name])=>new Option(name,code)));
-$('region').onchange=()=>routeUI();
+$('region').onchange=()=>{conversion=null;routeUI()};
 $('share').onchange=()=>run('share',{enable:$('share').checked});
 $('saved').onchange=()=>{
  const id=$('saved').value;checked=false;routeUI();
  if(id)run('select',{token:id,...selection()});
 };
 $('forget').onclick=()=>{if($('saved').value)run('forget',{token:$('saved').value})};
-$('side').onchange=()=>{$('amount').value='';routeUI();$('amount').focus()};
+$('side').onchange=()=>{conversion=null;$('amount').value='';routeUI();$('amount').focus()};
+$('freeze').onclick=()=>run('cutoff',{value:snapshot.closing.last});
+$('live-cutoff').onclick=()=>run('cutoff',{value:null});
 $('import').onclick=()=>run('import',{lines:$('statement').value});
 $('amount').oninput=()=>{$('quote-error').hidden=true;conversion=null;routeUI()};
 function showScreen(ticket){
@@ -49,7 +51,7 @@ function details(title,items){
  for(const line of items.filter(Boolean))d.append(element('p',line));return d;
 }
 const regions=new Intl.DisplayNames(['en'],{type:'region'});
-const menus=payoutMenus($('country'),$('currency'),()=>{checked=false;$('region').value='';routeUI()});
+const menus=payoutMenus($('country'),$('currency'),()=>{conversion=null;checked=false;$('region').value='';routeUI()});
 function selection(){
  return $('route').value==='exchange'?{}:{country:$('country').value,currency:$('currency').value,...($('region').disabled?{}:{region:$('region').value}),...(conversion?{conversion:conversion.id}:{})};
 }
@@ -72,6 +74,9 @@ function showRule(){
  $('exact-rule').hidden=rule.kind!=='personal';
  $('exact-rule').textContent=rule.exact===false?'Allow exact payout':'Disable exact payout';
  $('exact-rule').onclick=()=>run('exactRule',{k:rule.k});
+ $('payer-box').hidden=rule.route!=='card';
+ $('payer-status').textContent=rule.payer?'Profile '+rule.payer.version+' · '+rule.payer.level+' · '+(rule.spec.allowed?rule.spec.fields.join(' · '):'Unavailable')+' · Limit '+units(Math.min(rule.max,rule.payer.max))+' '+rule.currency:'';
+ $('load-payer').onclick=()=>run('payer',{k:rule.k,version:rule.version,level:$('payer').value});
  const next={standard:'enhanced',enhanced:'unavailable',unavailable:'standard'}[rule.spec?.level];
  $('card-rule').hidden=!next;
  $('card-rule').textContent='Set card checks to '+(next||'standard');
@@ -141,7 +146,7 @@ function routeUI(){
  $('cards').hidden=r!=='card';
  $('check').textContent=checked&&snapshot.card?'Verified test card •••• '+snapshot.card:'An eligible card in your own name is required.';
  const rule=snapshot.directory.find(x=>x.route===r&&x.country===$('country').value&&x.currency===$('currency').value&&x.kind==='personal');
- const supported=!!rule&&rule.exact!==false&&!conversion&&snapshot.profile==='personal'&&enabled;
+ const supported=!!rule&&rule.exact!==false&&(!conversion||conversion.plan?.required)&&snapshot.profile==='personal'&&enabled;
  $('sideBox').hidden=!supported&&$('side').value!=='receive';
  $('side').querySelector('[value="receive"]').disabled=!supported;
  const exact=$('side').value==='receive';
@@ -157,6 +162,7 @@ function routeUI(){
  if(enabled&&!contractor){
   $('guide').textContent+=' Personal test profile · '+({mobile:'Mobile wallet simulation',cash:'MoneyGram simulation',card:'Card processor simulation',exchange:'Exchange simulation'})[r]+'.';
   if(r==='cash')$('guide').textContent+=' Test identity check at pickup. Allow for a network fee in XLM.';
+  if(exact&&r==='cash'&&!conversion)$('guide').textContent='Use available USDC first. If you need more, review a separate USDRM conversion before pickup.';
   if(conversion)$('guide').textContent+=' Converted '+conversion.debit+' to '+conversion.net+'. Only the pickup needs confirmation.';
  }
  if(exact&&!supported)$('guide').textContent='Exact payout unavailable. Choose You send to continue.';
@@ -165,6 +171,10 @@ function routeUI(){
 }
 function showReview(q){
  review=q;
+ const funding=!!q?.plan?.required;
+ $('review-label').textContent=funding?'Step 1 · USDC added to your test wallet':'Recipient gets';
+ $('accept').textContent=funding?'Confirm conversion only':'Confirm test instruction';
+ for(const opt of $('fault').querySelectorAll('[data-route]'))opt.hidden=opt.disabled=opt.dataset.route!==q?.route;
  $('review-net').textContent=q?.net||'';
  $('validity').textContent='';
  if(q)queueMicrotask(()=>$('review-head').focus());
@@ -176,7 +186,8 @@ function showReview(q){
    ['Conversion paid',q.exchange?.debit],['Conversion fee included',q.exchange?.fee],['USDC delivered',q.exchange?.net],
   ['Region',q.region],['Payout country',q.country&&regions.of(q.country)],[q.exchange?'USDC used for pickup':'You send',q.debit],['Service fee included',q.fee],['Rate',q.rate],
   ['Additional network fee',q.networkFee],['Destination',q.to],['Memo ID',q.memo],
-  ['Estimated cash',q.plan?.net],['Estimated pickup fee',q.plan?.fee],['Additional pickup network fee',q.plan?.gas],['Estimate only',q.plan?'Pickup needs a separate quote and approval.':null],
+  ['Existing USDC used',q.plan?.use],['Required for pickup',q.plan?.pickup],['Remaining after pickup',q.plan?.change],
+   ['Estimated cash',q.plan?.net],['Estimated pickup fee',q.plan?.fee],['Additional pickup network fee',q.plan?.gas],['Estimate only',q.plan?'Pickup needs a separate quote and approval.':null],
    ['Stellar test issuer',['card','mobile'].includes(q.route)?null:snapshot.issuer],['Valid until',new Date(q.expires*1000).toLocaleString('en-GB')],
   ['Test operator',q.origin],['Order ID',q.id]
  ])if(v)$('terms').append(element('dt',k),element('dd',v));
@@ -243,10 +254,12 @@ $('receipt-save').onclick=async()=>{
 };
 function draw(o){
  const row=document.createElement('article');row.dataset.id=o.id;
- const label=o.awaiting?'Awaiting operator evidence':o.route==='mobile'&&o.state==='credited'?'Credited to wallet':labels[o.state];
+ const label=o.cardHeld?'Awaiting card confirmation':o.ledger?.result==='failed'?'Stellar payment failed':o.ledger?.result==='expired'?'Expired before inclusion':o.awaiting?'Awaiting operator evidence':o.route==='mobile'&&o.state==='credited'?'Credited to wallet':labels[o.state];
  row.append(element('h3',routes[o.route]+' · '+label),element('p',o.debit+' → '+o.net+(o.country?' · '+regions.of(o.country):'')));
  const path=['submitted',...steps[o.route]],idx=path.indexOf(o.state);
  const actions=element('div','');actions.className='actions';
+ if(o.ledger)row.append(element('p','Stellar · '+(o.ledger.result||'Checking original transfer')+' · Network fee '+o.networkFee));
+ if(o.cardHeld&&!snapshot.offline)actions.append(button('Confirm card payout',()=>run('confirmCard',{id:o.id})),button('Cancel card payout',()=>run('cancelCard',{id:o.id})));
  if(o.company)row.append(element('p',o.company.company+' → '+o.company.payee+' · '+o.company.credit.slice(0,12)));
  if(o.route==='cash'&&o.version>0&&!snapshot.offline)actions.append(button('View pickup status',()=>run('view',{id:o.id})));
  for(const state of [idx>=0?path[idx+1]:null,...(faults[o.state]||[]),...(o.route==='cash'?more[o.state]||[]:[])].filter(Boolean)){
@@ -280,10 +293,14 @@ function draw(o){
  if(o.state==='completed')row.append(element('p','Ready for collection in this simulation. No usable cash code exists.'));
  if(o.state==='delivered'&&!snapshot.orders.some(x=>x.conversion===o.id&&!['cancelled','refunded'].includes(x.state)))actions.append(button('Use USDC for pickup',()=>{
    if(!$('screen').hidden||review||busy)return;
-   setRoute('cash',o.plan?destinationFor('cash',o.plan.country,o.plan.currency):undefined);conversion=o;$('amount').value=o.net.split(' ')[0];routeUI();$('amount').focus();
+   setRoute('cash',o.plan?destinationFor('cash',o.plan.country,o.plan.currency):undefined);conversion=o;
+   if(o.plan?.required){
+    $('side').value='receive';$('amount').value=o.plan.amount;$('region').value=o.plan.region||'';
+   }else $('amount').value=o.net.split(' ')[0];
+   routeUI();$('amount').focus();
  }));
  if(o.awaiting&&!snapshot.offline&&o.route!=='exchange')actions.append(button('Simulate final operator refusal',()=>run('decline',{id:o.id})));
- if(o.state==='reserved')row.append(element('p','Checking the original instruction. Do not send it again.'));
+ if(o.state==='reserved'&&!o.cardHeld)row.append(element('p','Checking the original instruction. Do not send it again.'));
  actions.append(button('Check status',async()=>{
   await run('check',{id:o.id});
   const current=snapshot.orders?.find(x=>x.id===o.id);
@@ -316,7 +333,7 @@ function update(data,op){
  if(data.locked){
   checked=false;rendered='';showScreen(null);showReview(null);
   $('statement').value='';$('amount').readOnly=false;delete $('amount').dataset.previous;delete $('directory').dataset.sig;
-  for(const k of ['compared','differences','required-card','permissions','limits','contract','directory','funding','pending','orders','routes','places','rm','dc','xl','account','issuer','issue','check','saved','reserve','support'])$(k).replaceChildren();
+  for(const k of ['coverage','closing','payer-status','compared','differences','required-card','permissions','limits','contract','directory','funding','pending','orders','routes','places','rm','dc','xl','account','issuer','issue','check','saved','reserve','support'])$(k).replaceChildren();
   $('guide').replaceChildren();$('review-net').replaceChildren();$('connection').hidden=true;$('offline').checked=false;
   delete $('saved').dataset.list;$('share').checked=false;
   $('plan').value='';$('wallet-check').value='own';setRoute('cash');$('amount').value='100';$('mode').value='eligible';
@@ -327,6 +344,9 @@ function update(data,op){
  }
  if(op==='profile')$('side').value='send';
  if(data.imported){$('statement').value='';$('compared').textContent=data.imported.added+' new · '+data.imported.duplicates+' duplicate rows skipped'}
+ const x=data.closing;
+ $('coverage').textContent=(x.complete?'Matched closing positions':x.expected||x.issues.length?'Incomplete':'No closing positions')+' · '+x.received+' of '+x.expected+' · '+(x.fixed?'Frozen':'Through')+' entry '+x.cutoff+' · '+x.later+' later rows';
+ $('closing').replaceChildren(...[...x.issues,...x.summary].map(v=>element('li',v)));
  $('differences').replaceChildren(...data.statements.map(x=>element('li',x)));
  $('profile').value=data.profile;refreshDesk(data);
  $('intent').hidden=true;

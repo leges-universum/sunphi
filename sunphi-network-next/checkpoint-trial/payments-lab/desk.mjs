@@ -1,4 +1,5 @@
 // Local fixtures only. The operator's books are independent of the test customer's balance.
+import {profile} from './payer.mjs';
 import assert from 'node:assert/strict';
 import {hash} from '../crypto.mjs';
 import {examples} from './terms.mjs';
@@ -41,11 +42,17 @@ export class Desk{
  // A revision may narrow a signed route. It cannot introduce another country, method or asset.
  revise(k,patch){
   const row=this.db.prepare('SELECT policy FROM directory WHERE k=?').get(k);
-  assert(row&&Object.keys(patch).every(n=>['enabled','min','max','precision','increment','memo','exact','checks'].includes(n)));
+  assert(row&&Object.keys(patch).every(n=>['enabled','min','max','precision','increment','memo','exact','checks','payer'].includes(n)));
   const rule={...JSON.parse(row.policy),...patch};
-  if(patch.checks!==undefined)rule.checkRevision=(rule.checkRevision??1)+1;
+  if(patch.payer){
+   profile(patch.payer);
+   assert(rule.route==='card'&&patch.payer.version>(rule.checkRevision??1)&&patch.payer.level===patch.checks);
+   rule.checkRevision=patch.payer.version;
+  }else if(patch.checks!==undefined){
+   delete rule.payer;rule.checkRevision=(rule.checkRevision??1)+1;
+  }
   assert(rule.exact===undefined||typeof rule.exact==='boolean');
-  assert(rule.checks===undefined||rule.route==='card'&&['standard','enhanced','unavailable'].includes(rule.checks));
+  assert(rule.checks===undefined||rule.route==='card'&&(rule.payer||['standard','enhanced','unavailable'].includes(rule.checks)));
   assert(typeof rule.enabled==='boolean'&&[0,1,2].includes(rule.precision));
   assert([rule.min,rule.max,rule.increment].every(n=>Number.isSafeInteger(n)&&n>0&&n<=100000000)&&rule.min<=rule.max);
   assert(rule.route==='cash'?['id','none'].includes(rule.memo):rule.memo===null);
@@ -56,6 +63,10 @@ export class Desk{
   assert(row&&row.expires>this.lab.now(),'Refresh the test catalogue');
   const r=JSON.parse(row.policy);
   assert(r.enabled&&key(r.route,r.country,r.currency,r.kind)===k&&r.operator===partners[q.route],'Provider route unavailable');
+  if(r.payer){
+   assert(profile(r.payer).allowed,'Secure card verification unavailable');
+   if(q.output)assert(BigInt(q.output)<=r.payer.max,'Check payout limits and increment');
+  }
   if(q.output){
    const n=BigInt(q.output);
    assert(n>=r.min&&n<=r.max&&n%BigInt(r.increment)===0n&&n%10n**BigInt(2-r.precision)===0n,'Check payout limits and increment');
@@ -96,7 +107,7 @@ export class Desk{
    assert(row&&row.currency===q.target&&BigInt(row.held)===BigInt(q.output)&&row.external===q.providerId,error);
    this.available(q.target);
   }
-  if(q.route==='card')this.checkCard(q);
+  if(q.route==='card'&&(orderId||!q.preview))this.checkCard(q);
  }
  reserve(q,id){
   if(!q.policy)return;
@@ -110,9 +121,11 @@ export class Desk{
   if(q.company)this.db.prepare('UPDATE contracts SET used=NULL WHERE used=?').run(id);
  }
  createCard(q){
+  if(this.provider.prepare('SELECT 1 FROM payout_requests WHERE external=?').get(q.providerId))return this.checkCard(q);
   const request={external_id:q.providerId,payer:q.policy.operator,kind:'card',token:q.card.methodRef,amount:q.output,currency:q.target};
   assert(/^[a-f0-9]{64}$/.test(request.token));
   this.provider.prepare("INSERT INTO payout_requests VALUES(?,?,?,?,?,?,'CREATED')").run(request.external_id,request.kind,hash(q),request.token,request.currency,request.amount);
+  this.checkCard(q);
  }
  lookup(o){
   const q=o.q;

@@ -1,3 +1,4 @@
+import {profile} from './payer.mjs';
 import {randomBytes} from 'node:crypto';
 import assert from 'node:assert/strict';
 import {hash} from '../crypto.mjs';
@@ -19,6 +20,7 @@ export class Screens {
  }
 }
 export function checks(rule){
+ if(rule.payer)return profile(rule.payer);
  const level=rule.checks??(rule.country==='CA'&&rule.currency==='CAD'?'enhanced':'standard');
  const allowed=rule.route==='card'&&rule.kind==='personal'&&['standard','enhanced'].includes(level);
  return {allowed,revision:rule.checkRevision??1,level,fields:allowed?

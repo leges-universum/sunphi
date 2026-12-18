@@ -1,3 +1,5 @@
+import {TestRail} from './rail.mjs';
+import {planCash} from './planner.mjs';
 import {requirements} from './access.mjs';
 import {status,setupStatus,silent} from './status-service.mjs';
 import {spawnSync} from 'node:child_process';
@@ -108,6 +110,13 @@ export class Lab{
   if(!uid||this.provider.prepare('SELECT uid FROM pair').get()?.uid!==uid){
    this.close();throw Error('Mismatched test journal pair');
   }
+  this.rail=new TestRail(file,this);
+  db.exec('CREATE TABLE IF NOT EXISTS card_pause(id TEXT PRIMARY KEY)');
+  // Retire legacy previews only when there is no wallet order and no dispatch.
+  for(const row of this.provider.prepare("SELECT external,review FROM payout_requests WHERE status='CREATED'").all()){
+   if(!db.prepare('SELECT 1 FROM orders WHERE id=?').get(row.review)&&!this.provider.prepare('SELECT 1 FROM dispatch WHERE id=?').get(row.review))
+    this.provider.prepare("UPDATE payout_requests SET status='EXPIRED' WHERE external=? AND status='CREATED'").run(row.external);
+  }
   // Recover amounts from signed pre-203 history without posting them a second time.
   atomic(db,()=>{
    for(const row of db.prepare("SELECT id,version,body,sig FROM history WHERE json_extract(body,'$.state') IN ('partial_return','returned','refunded') ORDER BY version").all()){
@@ -146,7 +155,7 @@ export class Lab{
   assert(o.q.providerId===ref&&o.q.to===row.destination);
   return o;
  }
- close(){this.provider.close();this.db.close()}
+ close(){this.rail?.chain.close();this.provider.close();this.db.close()}
  position(){
   return {checkedAt:this.now(),sequence:account(this.db,'seq').toString(),xlm:account(this.db,'XLM'),reserve:15000000n,trustline:true,
    balances:[{...stellarScope(this.keys.stellar.publicKey()),units:String(account(this.db,'USDC'))}]};
@@ -155,11 +164,17 @@ export class Lab{
   assert(!this.db.prepare("SELECT id FROM orders WHERE state IN ('reserved','submitted','pending_anchor') AND json_extract(offer,'$.q.route')='cash'").get(),'Reconcile the previous Stellar transfer first');
  }
  accountView(){return testAccount(this.position(),this.keys.stellar.publicKey(),this.now())}
- checkConversion(linked,amount){
+ checkConversion(linked,amount,target){
+
   if(!linked)return;
   const previous=this.order(linked);
+  const plan=previous.q.plan;
+  if(plan?.required){
+   assert(target.country===plan.country&&target.currency===plan.currency&&target.region===plan.region&&
+     amount===BigInt(plan.required)&&target.exact,'Review the planned pickup again');
+  }
   assert(previous.q.route==='exchange'&&previous.state==='delivered'&&previous.q.to===this.keys.stellar.publicKey()&&
-   (previous.q.format!==3||this.db.prepare('SELECT 1 FROM credits WHERE orderId=?').get(linked))&&amount===BigInt(previous.q.output),'Select the original conversion amount');
+   (previous.q.format!==3||this.db.prepare('SELECT 1 FROM credits WHERE orderId=?').get(linked))&&(plan?.required||amount===BigInt(previous.q.output)),'Select the original conversion amount');
   assert(!this.db.prepare("SELECT 1 FROM orders WHERE json_extract(offer,'$.q.conversion')=? AND state NOT IN ('cancelled','refunded')").get(linked),'Check your existing cash request');
  }
  async quote(route,value,enrollment=null,country,currency,options={}){
@@ -169,11 +184,15 @@ export class Lab{
   assert(business||!options.contract);
   const company=business?this.desk.company(options.contract.credit,options.contract.payee):null;
   const exact=options.exact===true;
-  if(exact)assert(!company&&!options.conversion&&route!=='exchange','Exact payout unavailable');
+  if(exact)assert(!company&&route!=='exchange'&&(!options.conversion||this.order(options.conversion).q.plan?.required),'Exact payout unavailable');
   const amount=exact?exactDebit(route,units(value,2),this.registry.payout(route,undefined,country,currency).body):units(value,definitions[route].scale);
   const {id:admission,body:r}=this.registry.payout(route,amount,country,currency);
   if(route==='cash'){
-   this.requireClearSequence();this.accountView();this.checkConversion(options.conversion,amount);
+   this.requireClearSequence();this.accountView();this.checkConversion(options.conversion,amount,{country,currency,exact,region:options.region??null});
+   if(exact&&!options.conversion&&amount>account(this.db,'USDC')){
+    const plan=planCash(this,value,r.country,r.target,options.region);
+    return this.quote('exchange',plan.debit,null,undefined,undefined,{fund:plan});
+   }
   }else assert(!options.region&&!options.conversion);
   if(company)assert(amount===20000n&&country==='PH'&&currency==='PHP','Use the approved contractor amount');
   assert(account(this.db,company?'B2C-TEST':r.source)>=amount,'Insufficient test funds');
@@ -200,8 +219,14 @@ export class Lab{
     q.verification=requirements(this,q.country,q.target);
     q.cardUntil=this.db.prepare('SELECT expires FROM card_windows WHERE id=?').get(enrollment).expires;
     q.expires=Math.min(q.expires,q.cardUntil);
-    this.desk.createCard(q);
+    q.preview=true;
    }
+  }
+  if(route==='exchange'&&options.fund){
+   const plan=options.fund;
+   assert.deepEqual(plan,planCash(this,plan.amount,plan.country,plan.currency,plan.region));
+   assert(plan.debit===value&&!options.plan);
+   q.plan=plan;
   }
   if(route==='exchange'&&options.plan){
    const [country,currency]=options.plan.split('/');
@@ -212,6 +237,7 @@ export class Lab{
     fee:decimal(BigInt(pick.fee),7)+' USDC',gas:'0.0000100 XLM'};
   }
   if(route==='cash'){
+   q.rail=1;
    q.region=options.region??null;
    q.conversion=options.conversion??null;
    this.partner.create(q);
@@ -242,7 +268,13 @@ export class Lab{
    assert.deepEqual(q.verification,requirements(this,q.country,q.target),'Card requirements changed. Verify again and review a new quote.');
   }
   if(q.policy)this.desk.check(q,reservedId);
-  if(q.exact)assert(q.exact===q.output&&q.policy?.exact!==false&&!q.company&&!q.conversion,'Exact payout unavailable');
+  if(q.exact)assert(q.exact===q.output&&q.policy?.exact!==false&&!q.company,'Exact payout unavailable');
+  if(q.plan?.required){
+   const p=q.plan;
+   assert(!this.db.prepare("SELECT 1 FROM orders WHERE id<>? AND json_extract(offer,'$.q.plan.required') IS NOT NULL AND state NOT IN ('cancelled','refunded','delivered')").get(reservedId??''),'Complete the pending conversion first');
+   assert.deepEqual(p,planCash(this,p.amount,p.country,p.currency,p.region),'Operator terms changed');
+   assert(units(p.debit,2)===BigInt(q.input)&&q.route==='exchange');
+  }
   if(q.pickupRule){
    const {country,currency}=q.plan;
    const {body}=this.registry.payout('cash',BigInt(q.output),country,currency);
@@ -275,13 +307,18 @@ export class Lab{
    let proof;
    if(q.route==='cash'){
     this.requireClearSequence();
-    this.accountView();this.checkConversion(q.conversion,BigInt(q.input));
+    this.accountView();this.checkConversion(q.conversion,BigInt(q.input),{country:q.country,currency:q.target,region:q.region,exact:q.exact});
     const event=request===undefined?{origin:q.origin,data:signRequest(q,orderId)}:request;
     proof=signReviewedCash(this.keys.stellar,q,event,this.position(),this.now());
     this.db.prepare('INSERT INTO deposits VALUES(?,?,?)').run(orderId,proof.txHash,this.now());
    }else{
     const funding=this.funding(q);
     proof={reference:hash(funding),signature:this.keys.customer.sign(funding)};
+   }
+   if(q.preview){
+    assert(account(this.db,sourceAccount(q))>=BigInt(q.input),'Insufficient test funds');
+    atomic(this.provider,()=>this.desk.createCard(q));
+    if(mode==='card-hold')this.db.prepare('INSERT INTO card_pause VALUES(?)').run(orderId);
    }
    this.desk.reserve(q,orderId);
    this.db.prepare('DELETE FROM cash_draft WHERE id=?').run(orderId);
@@ -300,10 +337,39 @@ export class Lab{
   return {orderId,customer:q.owner,providerId:q.providerId,mgiTransactionId:q.mgiTransactionId,
     beneficiary:q.to,input:q.input,output:q.output,transfer:proof.txHash??proof.reference,method:q.method};
  }
+ async cancelCard(id){
+  const o=this.order(id);
+  assert(o.q.route==='card'&&o.q.preview);
+  if(o.state==='cancelled')return o;
+  if(this.provider.prepare('SELECT 1 FROM dispatch WHERE id=?').get(id))return this.reconcile(id);
+  assert(o.state==='reserved'&&!this.db.prepare('SELECT 1 FROM attempts WHERE order_id=?').get(id),'Uncertain dispatch');
+  const q=o.q;
+  atomic(this.provider,()=>{
+   assert(!this.provider.prepare('SELECT 1 FROM events WHERE id=?').get(id));
+   const row=this.provider.prepare('SELECT status FROM payout_requests WHERE external=?').get(q.providerId);
+   this.desk.checkCard(q,row?.status==='CANCELLED'?'CANCELLED':'CREATED');
+   this.provider.prepare("UPDATE payout_requests SET status='CANCELLED' WHERE external=? AND status='CREATED'").run(q.providerId);
+   this.desk.checkCard(q,'CANCELLED');
+  });
+  atomic(this.db,()=>{
+   this.desk.release(q,id);
+   adjust(this.db,sourceAccount(q),BigInt(q.input));
+   this.db.prepare("UPDATE orders SET state='cancelled' WHERE id=?").run(id);
+   this.db.prepare('DELETE FROM card_pause WHERE id=?').run(id);
+  });
+  return this.order(id);
+ }
  async reconcile(orderId,mode='normal'){
   const p=this.provider;
   let o=this.order(orderId);
   const known=()=>p.prepare('SELECT binding FROM dispatch WHERE id=?').get(orderId);
+  const cardHeld=this.db.prepare('SELECT 1 FROM card_pause WHERE id=?').get(orderId);
+  if(o.state==='reserved'&&o.q.preview&&!known()&&!this.db.prepare('SELECT 1 FROM attempts WHERE order_id=?').get(orderId)){
+   const r=p.prepare('SELECT status FROM payout_requests WHERE external=?').get(o.q.providerId);
+   if(o.q.expires<=this.now()||r?.status==='CANCELLED')return this.cancelCard(orderId);
+   if(cardHeld&&mode!=='confirm-card')return o;
+  }
+  const submittedRail=o.q.rail&&this.rail.check(orderId);
   let evidence;
   const attempt=this.db.prepare('SELECT binding FROM attempts WHERE order_id=?').get(orderId);
   if(o.q.policy&&attempt&&o.state!=='cancelled'){
@@ -311,8 +377,10 @@ export class Lab{
    evidence=await status(this,o);
    o=this.order(orderId);
    if(!evidence){
+    assert(!submittedRail,'Check Stellar evidence before continuing');
     if(o.state==='cancelled')return o;
     assert(!known()&&!o.version&&o.state==='reserved'&&!p.prepare('SELECT 1 FROM events WHERE id=?').get(orderId),'Conflicting status evidence');
+    if(o.q.preview)p.prepare("UPDATE payout_requests SET status='CANCELLED' WHERE external=? AND status='CREATED'").run(o.q.providerId);
     atomic(this.db,()=>{
      this.desk.release(o.q,orderId);
      adjust(this.db,sourceAccount(o.q),BigInt(o.q.input));
@@ -326,8 +394,9 @@ export class Lab{
    // A stale simulator snapshot can lack a committed dispatch. Never infer a rejection.
    if(this.db.prepare('SELECT 1 FROM attempts WHERE order_id=?').get(orderId))
     throw Error('Uncertain dispatch. Restore provider evidence.');
-   try{
+   if(!submittedRail)try{
     await this.eligible(o.q);
+    if(o.q.rail&&this.rail.check(orderId))return this.reconcile(orderId);
     if(known())return mode==='lost-reply'?this.order(orderId):this.reconcile(orderId,mode);
     o=this.order(orderId);
     if(o.state!=='reserved')return o;
@@ -348,7 +417,8 @@ export class Lab{
     }
    }catch(e){
     // Only the local test provider can prove an instruction never left the outbox.
-    if(!known())atomic(this.db,()=>{
+    if(o.q.preview)await this.cancelCard(orderId);
+    else if(!known())atomic(this.db,()=>{
      if(this.order(orderId).state==='reserved'){
       this.desk.release(o.q,orderId);
       adjust(this.db,sourceAccount(o.q),BigInt(o.q.input));
@@ -357,6 +427,13 @@ export class Lab{
     });
     throw e;
    }
+   if(o.q.rail&&mode!=='uncertain'){
+    if(!submittedRail)this.rail.submit(o,mode);
+    if(mode==='ledger-lost'||mode==='ledger-expire')return o;
+    if(!this.rail.settle(o,adjust))return this.order(orderId);
+    if(!this.rail.reply(o,mode==='widget-lost'))return o;
+   }
+   if(cardHeld)this.db.prepare('DELETE FROM card_pause WHERE id=?').run(orderId);
    const marker=this.db.prepare('INSERT OR IGNORE INTO attempts VALUES(?,?)').run(orderId,hash(this.binding(o)));
    if(mode==='uncertain'&&o.q.policy)return this.order(orderId);
    if(!marker.changes&&!known())throw Error('Uncertain dispatch');
@@ -376,6 +453,7 @@ export class Lab{
   }
   if(!known()&&o.state!=='cancelled')throw Error('Missing test provider history');
   if(known()){
+   if(o.q.rail)assert(this.rail.settle(o,adjust)&&this.rail.reply(o,false));
    assert(known().binding===hash(this.binding(o)));
    assert(this.db.prepare('SELECT binding FROM attempts WHERE order_id=?').get(orderId)?.binding===known().binding);
    if(o.q.format===3){
@@ -479,7 +557,8 @@ export class Lab{
    }
    assert(version===o.version+1,'Missing earlier payment evidence');
    this.allowed(o.q.route,o.state,state);
-   if(state==='submitted'&&o.q.route==='cash'){
+   if(state==='submitted'&&o.q.rail)assert(this.rail.check(o.id)?.result==='included');
+   if(state==='submitted'&&o.q.route==='cash'&&!o.q.rail){
     adjust(this.db,'XLM',-BigInt(o.q.networkFee));adjust(this.db,'seq',1n);
    }
    if(state==='delivered'){
@@ -526,7 +605,9 @@ export class Lab{
    const start=q.route==='cash'&&state==='submitted'?this.db.prepare('SELECT started FROM deposits WHERE orderId=?').get(id):null;
    const deposit=start?{providerStatus:'awaiting_funds',depositSubmitted:true,depositConfirmationRemainingMs:Math.max(0,start.started+1200-this.now())*1000}:{};
    const awaiting=state==='reserved'&&!this.provider.prepare('SELECT 1 FROM dispatch WHERE id=?').get(id)&&!!this.db.prepare('SELECT 1 FROM attempts WHERE order_id=?').get(id);
-   return {id,awaiting,...deposit,route:q.route,state,version,output:q.output,input:q.input,transfer:proof.txHash??proof.reference,
+   const ledger=q.rail?this.rail.check(id):null;
+   const cardHeld=state==='reserved'&&!!this.db.prepare('SELECT 1 FROM card_pause WHERE id=?').get(id);
+   return {id,awaiting,cardHeld,ledger,...deposit,route:q.route,state,version,output:q.output,input:q.input,transfer:proof.txHash??proof.reference,
     steps:this.db.prepare('SELECT body FROM history WHERE id=? ORDER BY version').all(id).map(r=>JSON.parse(r.body).state)};
   });
   return {available,methods,companyBalance:decimal(account(this.db,'B2C-TEST'),2),owner:this.keys.customer.publicKey,address:this.keys.stellar.publicKey(),routes,orders,
