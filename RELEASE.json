@@ -1,21 +1,29 @@
 {
-  "version": "0.3.210",
+  "version": "0.3.211",
   "files": [
     {
-      "name": "DueByte-Home-0.3.210-Windows-x64.zip",
+      "name": "DueByte-Home-0.3.211-Windows-x64.zip",
       "platform": "windows-x64",
       "edition": "home",
-      "bytes": 353007886,
-      "sha256": "2e389820e473b6f14918057598531a2a0a572c26fe49de9df0f08a546bcc780a",
-      "manifestSha256": "9cde05b34f1c241560d555aacd449f96bda64b82994b892af443943e70181ff6"
+      "bytes": 353008241,
+      "sha256": "a35771bd2ebe279e517579ac2b6565ae15fa6951a7e8854b76dc28ccfba5a6a3",
+      "manifestSha256": "238b3e4fd01c79340f6a6a599d643a2ca89e8f4752f3c3ed59caa6bc61335d31"
     },
     {
-      "name": "DueByte-Home-0.3.210-Linux-x64.tar.gz",
+      "name": "DueByte-Home-0.3.211-Linux-x64.tar.gz",
       "platform": "linux-x64",
       "edition": "home",
-      "bytes": 210260755,
-      "sha256": "fb684976e80e07d15a4cce2d13ca54f2eb1f49ef8f39f0109da0f3378b3f0c04",
-      "manifestSha256": "e245a6086ec41a0753585570fd0f5a94a9b6d85861ef896c0738892ad1c44d3b"
+      "bytes": 210261434,
+      "sha256": "5e0aaf5477c7ee4a1bd2ae2a4563b5a0eef517952db78598e42e42871fb0f0fa",
+      "manifestSha256": "582716026c1bd9f6fe20aaf78751d9eaaef701d283bb8cb073fa89912918e087"
+    },
+    {
+      "name": "DueByte-Server-0.3.211-Linux-x64.tar.gz",
+      "platform": "linux-x64",
+      "edition": "server",
+      "bytes": 206522456,
+      "sha256": "b2f0d25a838a156a04ac4b4b3dc7a1988156a66bca4fce2c2cf0da061088a312",
+      "manifestSha256": "a821a1b7b80dbf40f5fd0a2212aacbefbb0daba85c1ed6a7b736bdc81d2b732b"
     }
   ]
 }

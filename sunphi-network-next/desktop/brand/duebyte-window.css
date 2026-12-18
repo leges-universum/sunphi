@@ -285,3 +285,10 @@ html:root:has(body#duebyte-wallet){scrollbar-gutter:auto}
 @media(prefers-reduced-motion:reduce){
  #duebyte-wallet :is([data-screen],#entry,#entry *,#funds,[data-tab]){animation:none!important;transition:none!important}
 }
+
+/* Dark field edges only. Keep the original inset, outline and border widths. */
+html:root:is([data-theme=graphite],[data-theme=dark]) body :is(input:not([type=checkbox],[type=radio],[type=button],[type=reset],[type=submit],[type=range],[type=color]),textarea,select):focus,
+html:root:is([data-theme=graphite],[data-theme=dark]) body :is(.theme-select,#wallet-picker,[role=combobox]):not(:disabled):is(:hover,:focus,[aria-expanded=true]),
+html:root:is([data-theme=graphite],[data-theme=dark]) body .file-picker:focus-within {
+  --accent: #c4c9cf;
+}

@@ -2,6 +2,7 @@ import {consumerDashboard,consumerHistory,consumerConnectionProgress,NetworkActi
 import {renderStorage,localDateTime} from './storage-display.mjs';
 import {BOUNDED_HOME} from './home-verification.mjs';
 import {recoveryPresentation} from './home-recovery.mjs';
+const publicNetworkName=value=>value==='duebyte-trial-fresh-20261109-v45'?'DueByte Post-Quantum':value;
 const $=id=>document.getElementById(id),api=window.sunphiNode;let busy=false,polling=false,current={},feedback='',stateRevision=0;
 const setText=(id,text)=>{if($(id).textContent!==text)$(id).textContent=text;};
 const updateBusy=phase=>['checking','cleaning','downloading','extracting','verifying','installing'].includes(phase);
@@ -90,7 +91,7 @@ function render(s){current=s;renderStorage(s.storage);const v=consumerDashboard(
  for(const stage of ['setup','review','connect']){$('step-'+stage).classList.toggle('active',stage===v.stage);}
  $('connect').hidden=v.active;$('connect').disabled=busy||s.configured===false||s.statusUnavailable;$('connect').textContent=v.button;$('stop').hidden=!v.active;$('stop').disabled=busy||s.progress==='stopping';
  $('wallet').disabled=busy||!s.walletReady||s.statusUnavailable;$('reference-box').hidden=!s.deviceId;$('reference').value=s.deviceId??'';
- $('node-height').textContent=verifiedHistory?.height??'—';$('node-peers').textContent=history?.peers??'—';$('technical').textContent=(s.network??'')+(s.homeVerification===BOUNDED_HOME?' · Recent-history verifier · Full archives on servers':' · Non-voting node');$('log').textContent=s.statusError||s.error||'';
+ $('node-height').textContent=verifiedHistory?.height??'—';$('node-peers').textContent=history?.peers??'—';$('technical').textContent=(publicNetworkName(s.network)??'')+(s.homeVerification===BOUNDED_HOME?' · Recent-history verifier · Full archives on servers':' · Non-voting node');$('log').textContent=s.statusError||s.error||'';
  $('notice').textContent=feedback;$('notice').hidden=!feedback;$('auto').checked=!!s.autoStart;$('auto').disabled=busy||s.autoStartAvailable===false;
  const update=s.updates;setText('update-status',updateMessage(update));setText('update-version',update?.available?'Version '+update.available+' available':'Home edition · '+(update?.current??'—'));$('automatic-updates').checked=update?.automatic!==false;$('automatic-updates').disabled=busy||!update;$('check-updates').disabled=busy||!update||updateBusy(update.phase);renderUpdateProgress(update);
 }

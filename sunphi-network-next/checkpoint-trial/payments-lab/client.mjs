@@ -397,9 +397,12 @@ let draftBefore=0,draftTrail=[];
 let page={},trail=[],auditCursor=0,deliveryCursor=0;
 $('deliveries').onclick=()=>run('deliveries',{before:deliveryCursor});
 function browse(filter='all',search=''){
- if(busy)return;
- page={filter,search,before:0};trail=[];$('query').value=search;
- return run('activity');
+ line=line.then(()=>{
+  if(!snapshot||snapshot.locked)return;
+  page={filter,search,before:0};trail=[];$('query').value=search;
+  return perform('activity');
+ });
+ return line;
 }
 const tabs={'all-orders':'all',attention:'attention',returns:'returns'};
 for(const [id,key] of Object.entries(tabs))$(id).onclick=()=>browse(key);

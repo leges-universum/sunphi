@@ -6,6 +6,8 @@ export function renderStorage(storage){
  const container=document.getElementById('storage-readings'), gib=1024**3, now=Date.now();
  const fragment=document.createDocumentFragment();
  const rows=[['This computer',storage?.local],...(storage?.servers??[]).map(s=>[s.name,s])];
+ const guide=document.getElementById('storage-owner-guide');
+ if(guide)guide.hidden=rows.length===1;
  const fresh=r=>Number.isFinite(r?.at)&&r.at<=now+60_000&&now-r.at<=45*60_000;
  const signature=JSON.stringify(rows.map(([name,r])=>[name,r,fresh(r)]));
  if(signature===previousStorage)return;

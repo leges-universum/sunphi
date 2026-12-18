@@ -1062,12 +1062,13 @@ html:root #duebyte-wallet .venue-rate-editor button:not(:disabled):is(:hover,:fo
 <div class="actions"><button id="bond-export" hidden>Save request for server signatures</button><button id="bond-sign" class="primary" hidden>Sign bond authorization</button><button id="bond-recover" hidden>Save signed authorization</button><button id="bond-back">Close</button></div></dialog>
 <dialog id="collateral-review-dialog" aria-labelledby="collateral-review-title"><small class="eyebrow">Server collateral</small><h2 id="collateral-review-title">Review your contribution</h2><p id="collateral-review-node" class="address"></p><dl id="collateral-review-values"></dl><p id="collateral-review-expiry" class="hint"></p><p class="hint">Confirming sends this exact request to the server operator. After operator approval, this wallet submits the deposit automatically while unlocked. A deposit is complete only after network confirmation.</p><p id="collateral-error" role="alert"></p><div class="actions"><button id="collateral-confirm" class="primary">Confirm contribution</button><button id="collateral-back">Back</button></div></dialog>
 <dialog id="node-link-dialog" aria-labelledby="node-link-title"><small class="eyebrow">Node connection</small><h2 id="node-link-title">Confirm in two places</h2><p id="node-link-summary" class="address"></p><p class="hint">1. Sign and download this request. 2. Open it with the server approval command and compare the code. 3. Import the server approval here. No private key is shared.</p><p id="node-link-code" class="sunphi-code"></p><p id="node-link-warning" role="status"></p><p id="node-link-error" role="alert"></p><div class="actions"><button id="node-link-confirm" class="primary">Sign &amp; download request</button><button id="node-link-cancel">Back</button></div></dialog>
-</main><footer><span>DueByte · DUBYT · USDRM · 0.3.210</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a><span class="pq-signature-label">
+</main><footer><span>DueByte · DUBYT · USDRM · 0.3.211</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a><span class="pq-signature-label">
   <svg viewBox="0 0 22 27" aria-hidden="true" focusable="false"><path fill="#eb102a" d="M11 0 22 4.4V11c0 8-5 13-11 16C5 24 0 19 0 11V4.4Z"/><path d="m6.1 13.3 3.6 3.4 6.6-6.9" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
   <span>Post-quantum signatures<br>ML-DSA-44</span>
 </span></footer>
 <script src="/activity-plots.js"></script>
 <script>
+const publicNetworkName=value=>value==='duebyte-trial-fresh-20261109-v45'?'DueByte Post-Quantum':value;
 const newSession=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('');
 let token=sessionStorage.getItem('duebyte-session')||newSession();sessionStorage.setItem('duebyte-session',token);
 const $=id=>document.getElementById(id);let creating=false,entryMode='open',submitting=false,lastStatus=null,feedback='';
@@ -2583,7 +2584,7 @@ async function reviewRulePacket(file,prepare=false,group=false){
   if(seq!==ruleSequence||!current())return;
   if(result.feedback){$('rule-result').textContent='';showPreparationFeedback({...lastStatus,preparationFeedback:result.feedback});return;}
   $('rule-text').textContent=result.document;$('rule-text').hidden=false;$('rule-terms').hidden=false;
-  $('rule-id').textContent=result.network+' · '+result.proposal+(result.server?' · Server '+result.server+' · Controller '+result.controller:'');
+  $('rule-id').textContent=publicNetworkName(result.network)+' · '+result.proposal+(result.server?' · Server '+result.server+' · Controller '+result.controller:'');
   const status=result.approved?'Quorum reached.':result.expired?'Voting closed.':result.voted?'This key has endorsed the proposal.':result.member?'Review the complete text before endorsing.':'This wallet can view the proposal. Endorsement requires a financial controller.';
   $('rule-result').textContent=status+' Verified weight '+result.weight+' of '+result.required+' required. Checked at block '+result.height+'.';
   ruleId=result.id;$('rule-confirm').hidden=!result.canSign&&!result.canSubmit;
@@ -3646,7 +3647,7 @@ function showInvoicePayment(reply) {
     showInvoicePayment(reply);
    } else {
     const a = reply.archive, details = element('dl','');
-    for (const [key,value] of Object.entries({'Receipt direction':a.direction, Network:a.network,'Payment ID':a.pid,
+    for (const [key,value] of Object.entries({'Receipt direction':a.direction, Network:publicNetworkName(a.network),'Payment ID':a.pid,
      ...a.fields,'Amount in signed payment notice':a.supplierReceived+' DUBYT','Network fee':a.fee+' DUBYT'})) {
      details.append(element('dt',key),element('dd',value));
     }
@@ -3700,6 +3701,7 @@ function showActivityReceipt(r){
  const details=element('dl','');
  const fields={'Network':lastStatus.network,'Result':r.result,'Operation ID':r.id,...(r.height?{'DueByte block':r.height}:{}),...r.fields};
  if(!r.payment&&activityReport)fields['Verified through block']=activityReport.verifiedThrough;
+ fields.Network=publicNetworkName(fields.Network);
  for(const [name,value] of Object.entries(fields))if(value!=null){details.append(element('dt',name),element('dd',String(value)));}
  $('activity-details').replaceChildren(element('p',r.summary),details);
  if(r.payment){const list=element('ul','');list.append(paymentRecordElement(r.payment));$('activity-details').append(list);}
