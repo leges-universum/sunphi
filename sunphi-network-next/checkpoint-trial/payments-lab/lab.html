@@ -14,14 +14,15 @@
 <div class="actions"><input hidden type="file" accept=".json" id="restore" aria-label="Encrypted test keys">
 <button type="button" id="choose-file">Choose file</button><span id="file-choice" role="status">No file selected</span>
 <button type="button" id="remove-file" hidden>Remove</button></div></div>
-<p id="restoreNote">Restoring keys preserves your test address. Balances and orders are local to each simulator.</p>
+<p id="restoreNote">Restore your test address with a key file. A recovery file also shows a read-only copy of open instructions. Test balances stay local.</p>
 <button class="primary" id="enter">Open test profile</button></form>
 <div id="home" hidden>
 <section class="balances"><div>USDRM<strong id="rm"></strong></div><div>USDC · Stellar<strong id="dc"></strong></div><div>XLM · Fees<strong id="xl"></strong></div></section>
 <details id="keys"><summary>Test account and recovery</summary>
-<p id="account"></p><p id="issuer"></p><p>Only test keys are exported. Keep the local journal for order history.</p>
+<p id="account"></p><p id="issuer"></p><p>A key file restores the test address alone. A recovery file includes an encrypted copy of open instructions. Keep the original journal to manage them.</p>
 <label class="inline"><input id="share" type="checkbox">Allow Home to check this test balance until lock</label>
-<p id="reserve"></p><button id="export">Save encrypted test keys</button></details>
+<p id="reserve"></p><div class="actions"><button id="export">Save encrypted test keys</button><button id="archive">Save test recovery file</button><button id="history">Check test history</button></div></details>
+<div id="copies" role="status"></div><div id="guard" class="actions" role="alert"></div>
 <div class="grid"><section>
 <p class="step" id="phase">01 / Details</p><h2 id="task-title">New instruction</h2>
 <div id="screen" hidden><p>Isolated test screen. Return within one minute to continue.</p><div id="frame"></div><div class="actions"><button id="close-screen">Close screen</button> <button id="back">Cancel</button></div></div>
@@ -67,7 +68,7 @@
 <div class="actions"><button id="recover">Reconcile now</button><label class="inline"><input type="checkbox" id="drop"> Drop test notification</label></div>
 <label class="inline"><input type="checkbox" id="offline"> Simulate connection loss</label>
 <p id="connection" role="status" hidden>Offline · Last known status. Reconnect to check the original order. Do not repeat it.</p>
-<p id="support" role="status"></p><p id="issue" role="status"></p><div id="pending" class="actions"></div><div id="orders" aria-live="polite"></div>
+<p id="support" role="status"></p><p id="issue" role="status"></p><div id="pending" class="actions"></div><div class="actions" id="draft-nav"></div><div id="orders" aria-live="polite"></div>
 </section></div>
 <details><summary>Simulator administration</summary>
 <div class="actions"><button id="audit-local">Check local history</button><span id="audit-note" role="status"></span></div><p>Pausing a route blocks new commitments. Submitted orders can still settle or return. Renewing test admission pauses all routes until they are enabled again.</p>

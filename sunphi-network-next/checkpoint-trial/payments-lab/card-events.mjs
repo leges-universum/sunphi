@@ -42,9 +42,11 @@ export function tracking(l,o){
   events.push({stage:event.stage,label:stages[event.stage],at:event.at});
  }
  const last=events.at(-1),open=o.state==='processing';
- const actions=open?['booked','accepted','unknown'].filter(k=>!events.some(e=>e.stage===k)&&
-  !(k==='booked'&&events.some(e=>e.stage==='accepted'))):[];
- return {events,actions,revision:events.length,label:open?last?.label:null};
+ const confirmed=events.findLast(e=>e.stage!=='unknown');
+ const actions=open?['booked','accepted','unknown'].filter(k=>k!==last?.stage&&
+  (k==='unknown'||k==='accepted'||!events.some(e=>e.stage==='accepted'))):[];
+ return {events,actions,revision:events.length,label:open?last?.label:null,
+  stale:open&&last?.stage==='unknown',lastKnown:confirmed?.label??null,checkedAt:confirmed?.at??null};
 }
 export function observe(l,id,version,revision,stage){
  const o=l.order(id);

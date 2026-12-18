@@ -32,12 +32,18 @@ export function remember(lab,offer,delayed=false){
  lab.db.prepare('INSERT OR IGNORE INTO cash_draft VALUES(?,?,?,?)').run(hash(q),q.owner,q.expires,JSON.stringify(offer));
  return JSON.parse(record.body).event;
 }
-export function pending(lab){
- return lab.db.prepare('SELECT id,expires,offer FROM cash_draft WHERE owner=? AND expires>? ORDER BY rowid DESC LIMIT 8').all(lab.keys.customer.publicKey,lab.now()).map(({id,expires,offer})=>{
+export function drafts(lab,before=0){
+ assert(Number.isSafeInteger(before)&&before>=0);
+ const rows=lab.db.prepare('SELECT rowid AS pos,id,expires,offer FROM cash_draft WHERE owner=? AND expires>? AND rowid<? ORDER BY rowid DESC LIMIT 9')
+  .all(lab.keys.customer.publicKey,lab.now(),before||Number.MAX_SAFE_INTEGER);
+ const next=rows.length>8?rows[7].pos:0;
+ const items=rows.slice(0,8).map(({id,expires,offer})=>{
   try{requireCreation(lab,JSON.parse(offer).q);return {id,expires}}
   catch{return {id,expires,waiting:true}}
  });
+ return {items,next,before};
 }
+export function pending(lab){return drafts(lab).items}
 export function reopen(lab,id){
  const row=lab.db.prepare('SELECT * FROM cash_draft WHERE id=? AND owner=?').get(id,lab.keys.customer.publicKey);
  assert(row&&row.expires>lab.now(),'Quote expired');

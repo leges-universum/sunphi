@@ -104,7 +104,7 @@ function showRule(){
 }
 $('directory').onchange=showRule;
 function refreshDesk(d){
- const sig=JSON.stringify([d.contracts,d.directory,d.drafts,d.funding,d.offline,d.errors]);
+ const sig=JSON.stringify([d.contracts,d.directory,d.drafts,d.draftNext,draftBefore,d.funding,d.offline,d.errors]);
  if($('directory').dataset.sig===sig)return;
  $('directory').dataset.sig=sig;
  const k=$('directory').value,credit=$('contract').value;
@@ -122,6 +122,9 @@ function refreshDesk(d){
   resume.disabled=d.offline||!!d.errors.length;
   return [resume,button('Discard '+x.id.slice(0,8),()=>run('discard',{id:x.id}))];
  }));
+ const nav=$('draft-nav');nav.replaceChildren();
+ if(draftTrail.length)nav.append(button('Newer drafts',()=>{if(!busy){draftBefore=draftTrail.pop();run('activity')}}));
+ if(d.draftNext)nav.append(button('Older drafts',()=>{if(!busy){draftTrail.push(draftBefore);draftBefore=d.draftNext;run('activity')}}));
 }
 function routeUI(){
  const r=$('route').value;
@@ -299,6 +302,10 @@ function draw(o){
  if(o.ledger)row.append(element('p','Stellar · '+(o.ledger.result||'Checking original transfer')+' · Network fee '+o.networkFee));
  const basis={id:o.id,from:o.state,version:o.version,revision:o.track?.revision};
  if(o.cardHeld&&!snapshot.offline)actions.append(button('Confirm card payout',()=>run('confirmCard',basis)),button('Cancel card payout',()=>run('cancelCard',basis)));
+ if(o.track?.label){
+  const status=o.track.checkedAt?o.track.lastKnown+' · '+new Date(o.track.checkedAt*1000).toISOString():'No successful check yet';
+  row.append(element('p',(o.track.stale?'Status unavailable. ':'')+'Last confirmed update · '+status));
+ }
  if(o.track?.label)row.append(element('p','Credit is not confirmed. Check the original order. Do not send again.'));
  if(!snapshot.offline)for(const stage of o.track?.actions||[]){
   actions.append(button({booked:'Book payout',accepted:'Simulate acceptance',unknown:'Simulate timeout'}[stage],()=>run('track',{id:o.id,version:o.version,revision:o.track.revision,stage})));
@@ -386,6 +393,7 @@ function draw(o){
  ]));
  return row;
 }
+let draftBefore=0,draftTrail=[];
 let page={},trail=[],auditCursor=0,deliveryCursor=0;
 $('deliveries').onclick=()=>run('deliveries',{before:deliveryCursor});
 function browse(filter='all',search=''){
@@ -420,6 +428,7 @@ function update(data,op){
   else if(fresh.track?.revision!==activeReceipt.track?.revision||fresh.version!==activeReceipt.version||fresh.state!==activeReceipt.state)showReceipt(fresh);
  }
  if(data.locked){
+  draftBefore=0;draftTrail=[];$('draft-nav').replaceChildren();$('copies').replaceChildren();$('guard').replaceChildren();
   deliveryCursor=0;$('notification-log').replaceChildren();$('deliveries').textContent='Review notifications';
   page={};trail=[];auditCursor=0;$('query').value='';$('audit-note').textContent='';$('audit-local').textContent='Check local history';
   checked=false;rendered='';showScreen(null);showReview(null);
@@ -434,6 +443,17 @@ function update(data,op){
   $('restoreLabel').hidden=$('restoreNote').hidden=data.exists;
   return;
  }
+ const warning=$('guard');warning.replaceChildren();
+ if(data.guard){
+  const id=data.guard.id;
+  warning.append(element('p','Check instruction '+id.slice(0,12)+' before starting another. This check does not create a new payment.'),button('Check original instruction',()=>run('original',{id})));
+ }
+ const copies=$('copies');copies.replaceChildren();
+ if(data.copyFailed)copies.append(element('p','Test history unavailable. Keep your original journal.'));
+ if(data.restored){
+  const rows=data.restored.rows.map(r=>routes[r.route]+' · '+r.id.slice(0,12)+' · '+(r.observation==='unknown'?'Outcome unknown':(labels[r.state]||r.state.replaceAll('_',' '))));
+  copies.append(details('Read-only copies · '+rows.length,['Saved '+new Date(data.restored.asOf*1000).toISOString()+'. Check the original profile before sending again.',...rows]));
+ }else if(op==='history')copies.append(element('p','No additional open instructions found.'));
  if(op==='profile')$('side').value='send';
  if(data.imported){$('statement').value='';$('compared').textContent=data.imported.added+' new · '+data.imported.duplicates+' duplicate rows skipped'}
  const x=data.closing;
@@ -497,6 +517,7 @@ function update(data,op){
 }
 let line=Promise.resolve();
 function run(op,fields={}){
+ if(['quote','profile','unlock','accept'].includes(op)){draftBefore=0;draftTrail=[]}
  if(['view','resume','quote'].includes(op))fields.browser=$('separate').checked;
  if(op==='simulate')fields.incoming=$('incoming-test').value;
  if(op==='status'&&busy)return;
@@ -509,12 +530,16 @@ async function perform(op,fields={}){
  const freeze=['quote','enroll','select','forget','mobile'].includes(op);
  if(freeze)$('quote').inert=true;
  try{
-  const res=await fetch('/test',{method:'POST',headers:{'Content-Type':'application/json','X-Lab':key},body:JSON.stringify({op,...fields,page:op==='accept'?{}:page})});
+  const res=await fetch('/test',{method:'POST',headers:{'Content-Type':'application/json','X-Lab':key},body:JSON.stringify({op,...fields,draftBefore,page:op==='accept'?{}:page})});
   const data=await res.json();
   if(!res.ok)throw Object.assign(Error(),{testMessage:data.error});
-  if(op==='backup'&&!data.locked){
+  if(op==='accept'&&data.guard&&['normal','card-hold'].includes(fields.mode)){
+   const ack=await fetch('/test',{method:'POST',headers:{'Content-Type':'application/json','X-Lab':key},body:JSON.stringify({op:'ack',id:fields.id})});
+   if(ack.ok&&(await ack.json()).seen===fields.id)data.guard=null;
+  }
+  if((op==='backup'||op==='archive')&&!data.locked){
    const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));
-   link.download='duebyte-test-keys.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+   link.download=op==='archive'?'duebyte-test-recovery.json':'duebyte-test-keys.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
   }else {if(op==='accept'){page={};trail=[];$('query').value=''}update(data,op)}
  }catch(e){
   if(op==='select'||op==='enroll'||op==='return'||op==='accept'&&review?.route==='card'){checked=false;routeUI()}
@@ -541,11 +566,13 @@ $('unlock').onsubmit=async e=>{
  $('password-hint').hidden=true;p.removeAttribute('aria-invalid');
  const file=$('restore').files[0],password=$('password').value;$('password').value='';
  let restore;
- if(file)try{if(file.size>50000)throw Error();restore=JSON.parse(await file.text())}
+ if(file)try{if(file.size>1000000)throw Error();restore=JSON.parse(await file.text())}
  catch{$('error').textContent='Invalid test backup';$('error').hidden=false;return}
  $('restore').value='';fileChoice();await run('unlock',{password,restore,adapter:selected==='card'?intent.get('adapter'):null});
 };
 $('lock').onclick=()=>run('lock');
+$('archive').onclick=()=>run('archive');
+$('history').onclick=()=>run('history');
 $('export').onclick=()=>run('backup');
 $('route').onchange=()=>{setRoute($('route').value);routeUI()};
 $('profile').onchange=()=>run('profile',{profile:$('profile').value});

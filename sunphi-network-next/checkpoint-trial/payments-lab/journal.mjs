@@ -1,3 +1,4 @@
+import {initIntents,mark} from './intent.mjs';
 import {initSchedule,pendingChecks,finishCheck,retryCheck} from './schedule.mjs';
 import {initRamps,publishStatus,providerView} from './moneygram.mjs';
 import {funding,checkPool} from './funding.mjs';
@@ -90,6 +91,7 @@ export class Lab{
    CREATE TABLE IF NOT EXISTS signed_events(event TEXT PRIMARY KEY,order_id TEXT,received INTEGER);
    CREATE TABLE IF NOT EXISTS attempts(order_id TEXT PRIMARY KEY,binding TEXT NOT NULL);
   `);
+  initIntents(db);
   const identity=hash([keys.customer.publicKey,keys.stellar.publicKey(),keys.company.publicKey,keys.operator.publicKey,keys.provider.publicKey()]);
   const fresh=!db.prepare('SELECT owner FROM identity').get();
   if(fresh){
@@ -357,6 +359,7 @@ export class Lab{
     atomic(this.provider,()=>this.desk.createCard(q));
     if(mode==='card-hold')this.db.prepare('INSERT INTO card_pause VALUES(?)').run(orderId);
    }
+   mark(this,orderId,q,proof);
    this.desk.reserve(q,orderId);
    this.db.prepare('DELETE FROM cash_draft WHERE id=?').run(orderId);
    adjust(this.db,sourceAccount(q),-BigInt(q.input));
