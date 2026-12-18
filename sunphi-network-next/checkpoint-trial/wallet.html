@@ -733,7 +733,46 @@ html:root #duebyte-wallet .venue-rate-editor button:not(:disabled):is(:hover,:fo
 }
 #duebyte-wallet [data-screen="exchange"] #exchange-hub input[inputmode="decimal"]{min-height:40px}
 #duebyte-wallet [data-screen="exchange"] #exchange-hub input[inputmode="decimal"]::placeholder{font:inherit}
-#payouts #pay-terms{padding:16px 0;border-block:1px solid var(--pay-line)}
+#payouts #pay-terms{padding:16px var(--card-inset,16px);background:var(--section);border-radius:0;margin-inline:calc(-1 * var(--card-inset,16px))}
+:root[data-theme=graphite] #payouts #pay-terms{background:#090c10}
+#duebyte-wallet .payment-modes{display:grid;grid-template-columns:minmax(0,1fr);align-items:start}
+#duebyte-wallet .payment-modes>div{grid-area:1/1;min-width:0}
+#duebyte-wallet .payment-modes>[inert],#duebyte-wallet .payment-modes>[inert] *{visibility:hidden!important;pointer-events:none}
+#payment-available,#payment-readiness,#bank-send-status{min-block-size:1.6em;overflow-wrap:anywhere}
+#payment .wallet-bank-controls{margin-block:24px;align-content:start}
+#payment .wallet-bank-controls button{min-height:var(--control-height,36px)}
+#duebyte-wallet :is([data-screen=send],[data-screen=receive],[data-screen=activity]){overflow-anchor:none}
+#duebyte-wallet :is(#exchange-summary,#exchange-network,#broker-message,#collateral-message,#activity-state){min-block-size:1.5em}
+#duebyte-wallet :is(#series-address-label,#broker-amount-label,label[for=collateral-amount]){display:block;min-block-size:1.6em}
+#duebyte-wallet .pay-secondary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:20px;align-items:center;margin-bottom:14px}
+#duebyte-wallet .pay-secondary #pay-estimate{border:0}
+#duebyte-wallet .pay-secondary #pay-note{grid-area:1/2;margin:14px 0;min-height:0}
+#duebyte-wallet .pay-secondary:has(#pay-estimate[inert] + #pay-card-operator[hidden]) #pay-note{grid-area:1/1/2/-1}
+@media(max-width:700px){
+ #duebyte-wallet .pay-secondary{grid-template-columns:minmax(0,1fr)}
+ #duebyte-wallet .pay-secondary #pay-note{grid-area:2/1;margin:0;min-height:6em}
+ #duebyte-wallet .pay-secondary:has(#pay-estimate[inert] + #pay-card-operator[hidden]) #pay-note{grid-area:1/1/3/2;align-self:start;margin-top:14px}
+}
+#duebyte-wallet .pay-secondary>*{grid-area:1/1;min-width:0}
+#duebyte-wallet #pay-card-operator{padding-block:14px}
+#duebyte-wallet #pay-note{min-height:3.2em}
+#duebyte-wallet #pay-terms dd{font-variant-numeric:tabular-nums}
+#duebyte-wallet .stable-slot[inert],#duebyte-wallet .stable-slot[inert] *{visibility:hidden!important;pointer-events:none}
+@media(max-width:600px){#duebyte-wallet #pay-note{min-height:6.4em}#series-address-label{min-height:3.2em}}
+#duebyte-wallet #pay-terms{position:relative}
+#duebyte-wallet #pay-terms{--fee-rule:#000}
+:root[data-theme=graphite] #duebyte-wallet #pay-terms{--fee-rule:#656b73}
+#duebyte-wallet #pay-terms::before,#duebyte-wallet #pay-terms::after{content:"";position:absolute;left:0;right:0;height:1px;transform:scaleY(.5);background:var(--fee-rule);border:0;pointer-events:none}
+#duebyte-wallet #pay-terms::before{top:0;transform-origin:top}
+#duebyte-wallet #pay-terms::after{bottom:0;transform-origin:bottom}
+#duebyte-wallet #entry-copy{min-block-size:3.4em}
+#duebyte-wallet #selected-address{min-block-size:3.4em}
+#duebyte-wallet .bank-amount-first>h2{min-block-size:1.4em}
+@media(max-width:600px){
+ #duebyte-wallet .bank-amount-first>h2{min-block-size:2.8em}
+ #duebyte-wallet #entry-copy{min-block-size:5.1em}
+ #duebyte-wallet #selected-address{min-block-size:5.1em}
+}
 #payouts #pay-terms dt{color:var(--muted);font-size:12px}
 #payouts #pay-terms dd{font-size:13px;line-height:1.5;font-weight:500;margin-top:5px}
 #payouts #pay-warning{padding-bottom:14px;color:var(--ink)}
@@ -808,12 +847,12 @@ html:root #duebyte-wallet .venue-rate-editor button:not(:disabled):is(:hover,:fo
  </div>
  <div id="pay-warning" role="status" hidden></div>
  <dl id="pay-terms"><div><dt>Fee included</dt><dd id="pay-fee"></dd></div><div><dt>Example rate</dt><dd id="pay-rate"></dd></div><div><dt>Network fee (extra)</dt><dd id="pay-gas"></dd></div></dl>
- <div id="pay-estimate"><label for="pay-plan">Estimate cash after conversion</label>
+ <div class="pay-secondary"><div id="pay-estimate" class="stable-slot"><label for="pay-plan">Estimate cash after conversion</label>
   <select id="pay-plan"><option value="">Conversion only</option></select>
   <p id="pay-plan-result" role="status"></p>
  </div>
  <div id="pay-card-operator" hidden><label for="pay-adapter">Test card operator</label><select id="pay-adapter"><option value="global">International demo</option><option value="local">Domestic demo · Philippines · Whole pesos up to PHP 15,000</option></select></div>
-  <p id="pay-note"></p>
+  <p id="pay-note"></p></div>
  <div class="pay-footer"><button type="button" id="pay-start">Open simulator ↗</button><button type="button" hidden id="pay-side">Set exact payout</button><span>Separate test profile · No bank details</span></div>
  <div class="pay-footer"><button type="button" id="pay-read">Check test balance</button><span role="status" id="pay-position"></span></div>
 </section>
@@ -940,7 +979,7 @@ html:root #duebyte-wallet .venue-rate-editor button:not(:disabled):is(:hover,:fo
 <label for="candidate-seat" id="candidate-seat-label">Seat and term</label><select id="candidate-seat" required></select>
 <button id="candidate-save">Sign and save consent</button><p id="candidate-result" role="status"></p></form></details>
 <details id="ballot-create" hidden><summary>Submit a question</summary>
-<form id="ballot-form"><p id="ballot-version" hidden></p><label id="ballot-first-option" hidden><input type="checkbox" id="ballot-first-panel"><span id="ballot-first-caption">Nominate the first five experts</span></label><div id="ballot-server-field"><label for="ballot-node">Your server</label><select id="ballot-node" required></select></div>
+<form id="ballot-form"><p id="ballot-version" hidden></p><label id="ballot-first-option" hidden><input type="checkbox" id="ballot-first-panel"><span id="ballot-first-caption">Nominate the first five experts</span></label><div id="ballot-server-field" class="stable-slot"><label for="ballot-node">Your server</label><select id="ballot-node" required></select></div>
 <p>Publish a text for discussion. To open a vote, attach an eligible rule change or a signed expert slate. Issuance, fund rules and voting rules are fixed.</p>
 <label for="ballot-subject">Subject</label><input id="ballot-subject" required maxlength="160">
 <label for="ballot-description">Exact change and reasons</label><textarea id="ballot-description" required maxlength="6000"></textarea>
@@ -1062,7 +1101,7 @@ html:root #duebyte-wallet .venue-rate-editor button:not(:disabled):is(:hover,:fo
 <div class="actions"><button id="bond-export" hidden>Save request for server signatures</button><button id="bond-sign" class="primary" hidden>Sign bond authorization</button><button id="bond-recover" hidden>Save signed authorization</button><button id="bond-back">Close</button></div></dialog>
 <dialog id="collateral-review-dialog" aria-labelledby="collateral-review-title"><small class="eyebrow">Server collateral</small><h2 id="collateral-review-title">Review your contribution</h2><p id="collateral-review-node" class="address"></p><dl id="collateral-review-values"></dl><p id="collateral-review-expiry" class="hint"></p><p class="hint">Confirming sends this exact request to the server operator. After operator approval, this wallet submits the deposit automatically while unlocked. A deposit is complete only after network confirmation.</p><p id="collateral-error" role="alert"></p><div class="actions"><button id="collateral-confirm" class="primary">Confirm contribution</button><button id="collateral-back">Back</button></div></dialog>
 <dialog id="node-link-dialog" aria-labelledby="node-link-title"><small class="eyebrow">Node connection</small><h2 id="node-link-title">Confirm in two places</h2><p id="node-link-summary" class="address"></p><p class="hint">1. Sign and download this request. 2. Open it with the server approval command and compare the code. 3. Import the server approval here. No private key is shared.</p><p id="node-link-code" class="sunphi-code"></p><p id="node-link-warning" role="status"></p><p id="node-link-error" role="alert"></p><div class="actions"><button id="node-link-confirm" class="primary">Sign &amp; download request</button><button id="node-link-cancel">Back</button></div></dialog>
-</main><footer><span>DueByte · DUBYT · USDRM · 0.3.213</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a><span class="pq-signature-label">
+</main><footer><span>DueByte · DUBYT · USDRM · 0.3.214</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a><span class="pq-signature-label">
   <svg viewBox="0 0 22 27" aria-hidden="true" focusable="false"><path fill="#eb102a" d="M11 0 22 4.4V11c0 8-5 13-11 16C5 24 0 19 0 11V4.4Z"/><path d="m6.1 13.3 3.6 3.4 6.6-6.9" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
   <span>Post-quantum signatures<br>ML-DSA-44</span>
 </span></footer>
@@ -1641,7 +1680,7 @@ function cardIssue(adapter,country,target,output,rule={}){
  for(const row of examples.cash)plan.append(new Option(regions.of(row.country)+' · '+row.target,row.country+'/'+row.target));
  plan.onchange=render;
  function destination(){
-  $('pay-estimate').hidden=route!=='exchange';
+  $('pay-estimate').inert=route!=='exchange';
   plan.disabled=route!=='exchange';
   $('pay-destination').inert=route==='exchange';
   menus(route==='exchange'?'card':route);
@@ -1758,7 +1797,7 @@ function ballotFormMode(){
  const nomination=first||expert&&(!hasServer||!!$('ballot-slate').files.length);
  if(expert)$('slate-help').textContent='Nominate a successor for one seat. Attach the candidate’s signed consent.';
  $('ballot-create').hidden=election?!founder:!first&&!hasServer&&!expert;
- $('ballot-server-field').hidden=nomination;$('ballot-node').disabled=nomination;$('ballot-node').required=!nomination;
+ $('ballot-server-field').inert=nomination;$('ballot-node').disabled=nomination;$('ballot-node').required=!nomination;
  $('slate-label').hidden=!first&&!expert;$('ballot-slate').required=nomination;
  $('financial-label').hidden=nomination;$('ballot-change').disabled=nomination;$('ballot-slate').disabled=$('slate-label').hidden;
  $('ballot-digest').disabled=first||!!($('ballot-change').files[0]||$('ballot-slate').files[0]);
@@ -2431,8 +2470,12 @@ $('restore-wallet').onclick=async()=>{
  }catch(e){$('restore-message').textContent=e.message.includes('authenticate')?'Incorrect password or damaged backup.':e.message;}
  finally{submitting=false;if(lastStatus)renderEntry(lastStatus);}
 };
+function clearNativeSendReview(){
+ review=null;feedback='';$('message').textContent='';
+}
 $('payment').onsubmit=async e=>{
- e.preventDefault();if(submitting)return;
+ e.preventDefault();if(submitting||$('payment').dataset.asset==='USDRM')return;
+ const epoch=$('payment').dataset.epoch;
  const recipient=$('recipient').value.trim(),unitScale=lastStatus?.unitScale??'1',walletId=lastStatus?.activeWallet;
  if(!/^(?:dbq1_)?[A-Za-z0-9_-]{43}$/.test(recipient)){feedback='Enter a valid DueByte public address.';renderPaymentReadiness(lastStatus);$('message').textContent=feedback;$('recipient').focus();return;}
  if($('delayed-send').checked&&$('delayed-send').disabled){feedback='Delayed sending is unavailable. Review the network status or uncheck the option.';renderPaymentReadiness(lastStatus);$('message').textContent=feedback;return;}
@@ -2440,19 +2483,20 @@ $('payment').onsubmit=async e=>{
  try{
   const request={recipient,value:paymentAmountInput($('amount').value),unitScale,protected:$('protection').checked,delayed:$('delayed-send').checked};
   const quote=await api('/quote',request);
+  if(epoch!==$('payment').dataset.epoch)return;
   if(lastStatus?.locked||lastStatus?.activeWallet!==walletId||(lastStatus?.unitScale??'1')!==unitScale)throw Error('Wallet or payment units changed. Review again.');
   review={...request,fee:quote.fee,abortFee:quote.abortFee,...(quote.feeSchedule?{feeSchedule:quote.feeSchedule,partsCount:quote.partsCount}:{})};
   $('review-recipient').textContent='To: '+recipient;
   $('review-amount').replaceChildren(...[['Amount',quote.display.value],['Network fee',quote.display.fee],['Total debit',quote.display.total]].map(([label,value])=>{const row=element('div');row.append(element('dt',label),element('dd',value+' DUBYT','financial-number outgoing-number'));return row;}));
   $('review-protection').textContent=review.delayed?('Execute after a 24-hour cancellation window, starting after network preparation. Cancellation fee: '+quote.display.abortFee+' DUBYT. '+(review.protected?'Then lock recipient spending for another 24 hours.':'The recipient can spend the funds after execution.')):review.protected?'The payment settles now and cannot be cancelled. The recipient can spend it 24 hours after settlement.':'The recipient can spend the payment after settlement. A settled payment cannot be cancelled.';
   $('review-error').textContent='';$('confirm-payment').disabled=false;$('confirm-payment').textContent=review.delayed?'Schedule payment':'Send payment';$('payment-review').showModal();
- }catch(e){feedback=e.message;$('message').textContent=feedback;$('amount').focus();}
+ }catch(e){if(epoch!==$('payment').dataset.epoch)return;feedback=e.message;$('message').textContent=feedback;$('amount').focus();}
  finally{quotePending=false;submitting=false;renderPaymentReadiness(lastStatus);}
 };
 $('keep-payment').onclick=()=>{$('cancel-review').close();cancelReview=null;};
 $('confirm-cancel').onclick=async()=>{if(!cancelReview||submitting)return;submitting=true;$('confirm-cancel').disabled=true;try{const s=await api('/cancel-payment',{pid:cancelReview.pid});feedback='Cancellation requested. Wait for network confirmation in Activity.';$('cancel-review').close();cancelReview=null;paint(s);}catch(e){$('cancel-error').textContent=e.message+' Check Activity before trying again.';}finally{submitting=false;$('confirm-cancel').disabled=false;}};
 $('cancel-payment').onclick=()=>{$('payment-review').close();review=null;};
-$('confirm-payment').onclick=async()=>{if(!review||submitting)return;if((lastStatus.unitScale??'1')!==review.unitScale){$('review-error').textContent='Payment units changed. Close this review and prepare the payment again.';return;}if(lastStatus.error||!lastStatus.checkedAt){$('review-error').textContent='Wait for successful data verification before confirming.';return;}submitting=true;$('confirm-payment').disabled=true;try{const s=await api('/send',review);$('payment-review').close();review=null;$('recipient').value='';$('amount').value='';paint(s);selectTab('activity');delete $('notice').dataset.kind;$('notice').textContent=s.sunphi?.approval.enabled?'Open Sun·Phi messenger to approve this payment. Nothing has been sent to the network yet.':'Payment submitted. Follow this record until its outcome is confirmed.';}catch(e){const busy=e.paymentOutcome==='not_created'&&e.code==='VERIFICATION_BUSY';$('review-error').textContent=e.paymentOutcome==='not_created'?'No payment was created or sent. '+e.message:'The result is uncertain. Check Activity before sending another payment. '+e.message;if(!busy)review=null;}finally{submitting=false;$('confirm-payment').disabled=!review;}};
+$('confirm-payment').onclick=async()=>{if(!review||submitting||$('payment').dataset.asset==='USDRM')return;if((lastStatus.unitScale??'1')!==review.unitScale){$('review-error').textContent='Payment units changed. Close this review and prepare the payment again.';return;}if(lastStatus.error||!lastStatus.checkedAt){$('review-error').textContent='Wait for successful data verification before confirming.';return;}submitting=true;$('confirm-payment').disabled=true;try{const s=await api('/send',review);$('payment-review').close();review=null;$('recipient').value='';$('amount').value='';paint(s);selectTab('activity');delete $('notice').dataset.kind;$('notice').textContent=s.sunphi?.approval.enabled?'Open Sun·Phi messenger to approve this payment. Nothing has been sent to the network yet.':'Payment submitted. Follow this record until its outcome is confirmed.';}catch(e){const busy=e.paymentOutcome==='not_created'&&e.code==='VERIFICATION_BUSY';$('review-error').textContent=e.paymentOutcome==='not_created'?'No payment was created or sent. '+e.message:'The result is uncertain. Check Activity before sending another payment. '+e.message;if(!busy)review=null;}finally{submitting=false;$('confirm-payment').disabled=!review;}};
 $('payment').addEventListener('submit',()=>{if(review)$('confirm-payment').disabled=false;});
 function renderSunPhi(s){
  const m=s.sunphi,p=m?.pairing,busy=submitting||s.working||s.locked;

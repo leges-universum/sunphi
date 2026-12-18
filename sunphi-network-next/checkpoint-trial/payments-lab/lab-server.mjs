@@ -16,6 +16,7 @@ import {silent,declineFixture} from './status-service.mjs';
 import {coverage,initStatements,importLines,statementReport} from './statement.mjs';
 import {launchGateway,publish,openItems,seal,unseal} from './gateway.mjs';
 import {blocked,checkOriginal} from './intent.mjs';
+import {currentReview} from './cash-companion.mjs';
 import {drafts,reopen,view} from './ramps.mjs';
 import {totals} from './settlement.mjs';
 import {createServer} from 'node:http';
@@ -260,6 +261,7 @@ export function startLab(directory,{interval=5000,idle=600000,gatewayPath=join(d
     assert(hash(details)===hash(current.partner.config(offer.q)));
     current.validate(offer.q);
     current.checkConversion(offer.q.conversion,BigInt(offer.q.input),{country:offer.q.country,currency:offer.q.target,region:offer.q.region,exact:offer.q.exact});
+    assert(currentReview(current,offer),'Check the original cash request');
     ready={origin:offer.q.origin,data:request};
     review=reviewOf(offer.q);
    }
@@ -267,7 +269,7 @@ export function startLab(directory,{interval=5000,idle=600000,gatewayPath=join(d
    offer=null;
    assert(a.route!=='card'||card,'Select an eligible test card');
    if(a.route==='card')checkApproval(current,approval,enrollment,a.country,a.currency);
-   offer=a.op==='resume'?reopen(current,a.id):await current.quote(a.route,a.amount,enrollment,a.country,a.currency,{exact:a.exact,region:a.region,conversion:a.conversion,wallet,contract:a.contract,plan:a.plan,delayed:a.delayed});
+   offer=a.op==='resume'?reopen(current,a.id):await current.quote(a.route,a.amount,enrollment,a.country,a.currency,{usdFunding:a.usdFunding,exact:a.exact,region:a.region,conversion:a.conversion,wallet,contract:a.contract,plan:a.plan,delayed:a.delayed});
    const {q}=offer;
    if(q.route==='cash'&&a.op==='quote'&&a.delayed===true)offer=null;
    else if(q.route==='cash'){
@@ -340,6 +342,8 @@ export function startLab(directory,{interval=5000,idle=600000,gatewayPath=join(d
   }else if(a.op==='recover')await sync(true);
   else assert(['history','original','availability','books','payer','cutoff','import','decline','requirements','exactRule','dismiss','status','unlock','cancel','receipt','activity','audit','deliveries'].includes(a.op));
   if(ticket)expectedUntil=Date.now()+60000;
+  const invalidCashReview=!!offer?.q.companion&&!currentReview(current,offer);
+  if(invalidCashReview){clearScreen();offer=null;review=null;ticket=null}
   const page=a.op==='receipt'?receiptOrder(current,a.id):activity(current,a.page);
   const snapshot=current.summary(40,page);
   snapshot.page=page.page;
@@ -358,14 +362,18 @@ export function startLab(directory,{interval=5000,idle=600000,gatewayPath=join(d
    const track=q.route==='card'?tracking(current,full):null;
    const due=current.db.prepare('SELECT due FROM followups WHERE id=?').get(o.id)?.due;
    const partial=o.state==='partial_return';
-   const settlement=q.policy&&['partial_return','returned','disputed','resolved'].includes(o.state)?
+   let settlement=null;
+   if(q.fundingFX&&o.version&&!o.needsReview){
+    try{settlement=current.desk.evidence(full,o.version)}
+    catch{o.needsReview=true}
+   }else if(!q.fundingFX)settlement=q.policy&&['partial_return','returned','disputed','resolved'].includes(o.state)?
     current.db.prepare('SELECT paid,returned FROM funds WHERE id=? AND external=?').get(o.id,q.providerId):null;
    const fiat=n=>moneyText(n,fiatDigits(q.target))+' '+q.target;
    const refund=partial||o.state.startsWith('refund_')||['failed','quote_expired'].includes(o.state);
    const amount=n=>decimal(n,definitions[q.route].scale)+' '+routeLabel(q.route);
    const debit=BigInt(q.input),{paid,held}=totals(current.db,o.id);
    const masked=q.company?q.company.payee+' · GCash':q.route==='mobile'?'GCash test wallet':q.to;
-   return {...o,...display(q),track,nextCheck:due&&due<1e11?new Date(due*1000).toISOString():null,pickup:o.state==='delivered'?pickup(current,o.id,q):null,...(o.ledger?{networkFee:o.ledger.fee===null?'Pending':decimal(BigInt(o.ledger.fee),7)+' XLM'}:{}),plan:q.plan,conversion:q.conversion,region:q.region,
+   return {...o,...display(q),...operatorInfo(q,settlement),track,nextCheck:due&&due<1e11?new Date(due*1000).toISOString():null,pickup:o.state==='delivered'?pickup(current,o.id,q):null,...(o.ledger?{networkFee:o.ledger.fee===null?'Pending':decimal(BigInt(o.ledger.fee),7)+' XLM'}:{}),plan:q.plan,conversion:q.conversion,region:q.region,
     originalPaid:settlement?.paid?fiat(settlement.paid):null,
     afterReturn:settlement?.paid&&settlement.returned?fiat(settlement.paid-settlement.returned):null,
     outstanding:refund?amount(debit-paid-held):null,to:q.card?'Test card •••• '+q.card.last4:masked,
@@ -379,6 +387,7 @@ export function startLab(directory,{interval=5000,idle=600000,gatewayPath=join(d
    return receiptPdf(order);
   }
   if(!offline&&a.op!=='status')await mirror();
+  snapshot.invalidCashReview=invalidCashReview;
   snapshot.guard=blocked(current);
   snapshot.copyFailed=copyFailed;
   snapshot.restored=savedHistory;
@@ -402,8 +411,14 @@ export function startLab(directory,{interval=5000,idle=600000,gatewayPath=join(d
   return {...snapshot,mobileVerified:!!wallet,offline,position,shared,saved,selected:card?enrollment:null,profile:current.profile||'personal',orders,issuer,review,card,errors,ticket};
  }
  let expectedUntil=0;
+ function operatorInfo(q,s){
+  if(!q.fundingFX)return {};
+  const money=v=>moneyText(v,2)+' USD';
+  return {operatorAmount:money(q.cardPlan.amounts.funding.amount),operatorRate:'1 USD = 56 PHP',
+   operatorReturn:s?.operatorTotals?.returned?money(s.operatorTotals.returned):null};
+ }
  function reviewOf(q){
-  return {id:hash(q),route:q.route,...display(q),region:q.region,expires:q.expires,origin:q.origin,method:q.method,
+  return {id:hash(q),route:q.route,...operatorInfo(q),...display(q),region:q.region,expires:q.expires,origin:q.origin,method:q.method,
    plan:q.plan,to:q.card?'Test card •••• '+q.card.last4:q.company?q.company.payee+' · GCash':q.route==='mobile'?'GCash test wallet':q.to,memo:q.memo};
  }
  const server=createServer(async(req,res)=>{

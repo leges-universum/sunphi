@@ -1,4 +1,5 @@
 // Isolated simulator mailbox. Only signed test creation receipts and public identifiers cross it.
+import {atomic} from '../research/financial-operator-register.mjs';
 import {DatabaseSync} from 'node:sqlite';
 import {randomBytes} from 'node:crypto';
 import assert from 'node:assert/strict';
@@ -44,13 +45,47 @@ export function companion(path,signer,now=()=>Math.floor(Date.now()/1000)){
   const {body,signature}=r;
   return {state,record:state.canSign?{body,signature}:null};
  }
- function bound(id,wallet,tx){
+ function bound(id,wallet,tx,revision){
   const state=api.view(id,wallet);
-  if(state.canSign)api.submitted(id,wallet,tx);
+  if(state.canSign)api.submitted(id,wallet,tx,revision);
   const row=db.prepare("SELECT tx FROM ramp_signed WHERE scope=? AND id=?").get(hash(['simulated-ramps',signer]),id);
   assert(row?.tx===tx&&api.view(id,wallet).awaitingConfirmation,problem);
  }
- return {register,query,receive:api.receive,observe:api.observe,submitted:bound,close:()=>db.close(),
+ // Read only the separate simulated operator journal. No wallet access or signing material.
+ async function follow(){
+  assert(typeof path==='string'&&path.endsWith('.test-inbox'),problem);
+  const source=new DatabaseSync(path.slice(0,-11)+'.sim',{readOnly:true});
+  try{
+   const status=source.prepare('SELECT version,body,sig FROM events WHERE id=? ORDER BY version DESC LIMIT 1');
+   return await api.tick(id=>{
+    const env=envelope(id),e=verify(env);
+    const row=status.get(env.review);
+    // Creation alone never clears a pending notice on a previously issued request.
+    assert(row&&Keypair.fromPublicKey(signer).verify(Buffer.from(row.body),Buffer.from(row.sig,'base64')),problem);
+    const event=JSON.parse(row.body);
+    assert(event.providerId===id&&event.mgiTransactionId===e.mgiTransactionId&&event.orderId===env.review&&event.version===row.version,problem);
+    const binding=db.prepare('SELECT tx FROM ramp_signed WHERE scope=? AND id=?').get(hash(['simulated-ramps',signer]),id);
+    assert(binding&&event.transfer===binding.tx,problem);
+    return {...e,status:event.state==='submitted'?'awaiting_funds':event.state,revision:event.version,depositSubmitted:true};
+   });
+  }finally{source.close()}
+ }
+ function guarded(id,wallet,revision,work){
+  return atomic(db,()=>{
+   const state=api.view(id,wallet);
+   assert(state.canSign&&state.revision===revision,problem);
+   const tx=work();
+   bound(id,wallet,tx,revision);
+  });
+ }
+ function record(event,sig){
+  const r=envelope(event.providerId),e=verify(r);
+  assert(r.review===event.orderId&&event.mgiTransactionId===e.mgiTransactionId&&Keypair.fromPublicKey(signer).verify(Buffer.from(JSON.stringify(event)),Buffer.from(sig,'base64')),problem);
+  const state=api.view(event.providerId,r.wallet);
+  if(state.needsReview&&state.status!=='refund_failed')return;
+  api.observe(event.providerId,{...e,status:event.state==='submitted'?'awaiting_funds':event.state,revision:event.version,depositSubmitted:true});
+ }
+ return {register,query,record,follow,guarded,receive:api.receive,observe:api.observe,submitted:bound,close:()=>db.close(),
   drain(){
    const batch=db.prepare("SELECT e.id FROM envelopes e JOIN links l ON e.id=l.id AND e.wallet=l.wallet WHERE e.signer=? AND l.scope=? AND l.phase='created' LIMIT 16").all(signer,hash(['simulated-ramps',signer]));
    for(const row of batch)release(row.id);
@@ -61,11 +96,21 @@ export function consult(l,q,refresh=false){
  assert(q.companion===1&&q.owner===l.keys.customer.publicKey&&q.stellar.address===l.keys.stellar.publicKey(),problem);
  return l.companion.query(q.providerId,hash(q),bytes=>l.keys.stellar.sign(bytes),refresh);
 }
+export function currentReview(l,offer){
+ const q=offer.q;
+ if(!q.companion)return true;
+ const state=consult(l,q).state;
+ return state.canSign&&state.revision===offer.cashRevision&&q.expires>l.now();
+}
+export function verifiedAt(l,q){
+ if(q.companion)try{return consult(l,q).state.verified||null}catch{}
+ return null;
+}
 export function cashReview(l,q,state){
  if(!q.companion)return false;
  try{
   const external=consult(l,q).state;
-  return external.needsReview||!['created','awaiting_funds'].includes(external.status)&&external.status!==state||
+  return (external.needsReview&&external.status!=='refund_failed')||!['created','awaiting_funds'].includes(external.status)&&external.status!==state||
    state==='completed'&&!['awaiting_funds','completed'].includes(external.status);
  }catch{return true}
 }
@@ -73,5 +118,5 @@ if(import.meta.main){
  const [path,signer]=process.argv.slice(2);
  assert(path.endsWith('.test-inbox'));
  const worker=companion(path,signer);
- try{console.log(worker.drain())}finally{worker.close()}
+ try{console.log(worker.drain());await worker.follow()}finally{worker.close()}
 }

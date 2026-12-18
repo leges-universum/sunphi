@@ -7,12 +7,15 @@ export const extraCashSteps={
  refund_mgi_success:['refunded','refund_failed'],refund_failed:['refund_requested']
 };
 export const pickupSteps=['funds_received','completed','paid_out'];
-export const terminal=new Set(['paid_out','refunded','refund_failed']);
+export const terminal=new Set(['paid_out','refunded']);
 const early=['created','validated','pending_kyc','pending_commit','awaiting_funds'];
 const returns=['refund_pending','refund_requested','refund_mgi_pending','refund_mgi_success','refunded','refund_failed'];
 export function mayObserve(from,to){
+ if(to==='pending_anchor'&&early.includes(from))return true;
  if(terminal.has(from))return from===to;
  if(from===to||extraCashSteps[from]?.includes(to))return true;
+ // A failed refund can resume on the original transfer. Never reopen pickup or signing.
+ if(from==='refund_failed')return returns.includes(to);
  if(returns.includes(from))return returns.indexOf(to)>returns.indexOf(from);
  if(returns.includes(to))return true;
  if(['failed','quote_expired'].includes(from))return false;
@@ -23,9 +26,10 @@ export function mayObserve(from,to){
 }
 export function cashView(row){
  const status=row.phase;
- if(row.conflict)return {status:'review',ready:false,collected:false,canSign:false,
+ const proof={revision:row.revision,verified:row.verified,pending:!!row.pending};
+ if(row.conflict||row.pending)return {...proof,status:'review',ready:false,collected:false,canSign:false,
   awaitingConfirmation:false,refundReported:false,needsReview:true};
- return {status,ready:status==='completed',collected:status==='paid_out',
+ return {...proof,status,ready:status==='completed',collected:status==='paid_out',
   canSign:status==='awaiting_funds'&&!!row.mgi&&!row.sent&&row.signable===1,
   awaitingConfirmation:status==='awaiting_funds'&&!!row.sent,
   refundReported:status==='refunded',needsReview:!!row.conflict||status==='refund_failed'};

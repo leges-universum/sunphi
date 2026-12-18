@@ -61,6 +61,19 @@ const scenario={processing:'Start processing',credited:'Credit card',disputed:'O
 Object.assign(scenario,{pending_anchor:'Start additional review',quote_expired:'Expire cash quote',refund_requested:'Request refund',refund_mgi_pending:'Process refund',refund_mgi_success:'Approve refund'});
 const more={submitted:['pending_anchor','quote_expired'],pending_anchor:['completed','refund_requested','failed'],funds_received:['pending_anchor','refund_requested'],completed:['pending_anchor','refund_requested'],failed:['refund_requested'],quote_expired:['refund_requested'],refund_requested:['refund_mgi_pending','refund_failed'],refund_mgi_pending:['refund_mgi_success','refund_failed'],refund_mgi_success:['refunded','refund_failed']};
 const key=Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join('');
+let checkFailed=false,refreshTime=0;
+function pickupControls(){
+ for(const b of document.querySelectorAll('button[data-use-credit]')){
+  const order=snapshot?.orders?.find(x=>x.id===b.dataset.useCredit),p=order?.pickup;
+  const reason=busy?'Checking the latest balance and fees…':checkFailed?'Check failed. Select Check status to retry.':
+   review||!$('screen').hidden?'Finish or close the current review.':
+   !p||p.linked||p.gap||p.reason||snapshot.offline||snapshot.errors.length||!snapshot.routes.includes('cash')||!snapshot.position||Date.now()-refreshTime>12000?
+    'Check the latest pickup availability.':'';
+  b.disabled=!!reason;
+  const hint=document.getElementById(b.getAttribute('aria-describedby'));
+  if(hint&&hint.textContent!==reason)hint.textContent=reason;
+ }
+}
 let busy=false,snapshot,review,rendered='',checked=false;
 function element(tag,content){const el=document.createElement(tag);el.textContent=content;return el}
 function button(label,action){const b=element('button',label);b.type='button';b.onclick=action;return b}
@@ -166,6 +179,9 @@ function routeUI(){
  $('phase').textContent=review?'02 / Review':$('screen').hidden?'01 / Details':'01 / Verification';
  $('balance-hint').textContent=contractor?'Demo Works · '+snapshot.companyBalance+' USDRM':'Test balance · '+(r==='cash'?snapshot.USDC+' USDC':snapshot.USDRM+' USDRM');
  $('cards').hidden=r!=='card';
+  const fx=r==='card'&&$('country').value==='PH'&&$('currency').value==='PHP';
+  $('usd-funding').hidden=$('use-usd').disabled=!fx;
+  if(!fx)$('use-usd').checked=false;
  $('check').textContent=checked&&snapshot.card?'Verified test card •••• '+snapshot.card:'An eligible card in your own name is required.';
  const rule=snapshot.directory.find(x=>x.route===r&&x.country===$('country').value&&x.currency===$('currency').value&&x.kind==='personal');
  const supported=!!rule&&rule.exact!==false&&(!conversion||conversion.plan?.required)&&snapshot.profile==='personal'&&enabled;
@@ -228,7 +244,7 @@ function showReview(q){
    ['Available for pickup',q.exchange?.available],['Estimate changed',q.exchange?.changed?'Review the new terms or keep your USDC.':null],
    ['Original pickup estimate',q.exchange?.prior?.net],['Earlier USDC requirement',q.exchange?.prior?.pickup],['Earlier network estimate',q.exchange?.prior?.gas],
    ['Conversion paid',q.exchange?.debit],['Conversion fee included',q.exchange?.fee],['USDC delivered',q.exchange?.net],
-  ['Region',q.region],['Payout country',q.country&&regions.of(q.country)],[q.exchange?'USDC used for pickup':'You send',q.debit],['Service fee included',q.fee],['Rate',q.rate],
+  ['Operator funding',q.operatorAmount],['Funding rate',q.operatorRate],['Region',q.region],['Payout country',q.country&&regions.of(q.country)],[q.exchange?'USDC used for pickup':'You send',q.debit],['Service fee included',q.fee],['Rate',q.rate],
   [q.route==='cash'?'Maximum network fee · Your XLM':'Additional network fee',q.networkFee],['Destination',q.to],['Memo ID',q.memo],
   ['Existing USDC used',q.plan?.use],['Required for pickup',q.plan?.pickup],['Remaining after pickup',q.plan?.change],
    ['Estimated cash',q.plan?.net],['Estimated pickup fee',q.plan?.fee],['Additional pickup network fee',q.plan?.gas],['Estimate only',q.plan?'Pickup needs a separate quote and approval.':null],
@@ -251,7 +267,7 @@ function showReceipt(o){
  }
  $('receipt-error').hidden=true;
  $('receipt-print').disabled=$('receipt-save').disabled=snapshot.offline;
- if(snapshot.offline)$('receipt-note').textContent='Offline. Reconnect and check the status before saving or printing.';
+ if(snapshot.offline)$('receipt-note').textContent=(o.verifiedAt?'Last verified '+new Date(o.verifiedAt*1000).toISOString()+'. ':'')+'Offline. Reconnect and check the status before saving or printing.';
  if(!dialog.open){
   $('receipt-references').open=false;
   dialog.showModal();
@@ -344,7 +360,7 @@ function draw(o){
   const minutes=Math.ceil(o.depositConfirmationRemainingMs/60000);
   row.append(element('p',minutes?'Deposit submitted · awaiting confirmation · up to '+minutes+' min. Do not send again.':'Confirmation delayed. Check status or get help. Do not send again.'));
  }
- if(snapshot.offline)row.append(element('p','Last known status. Reconnect to refresh.'));
+ if(snapshot.offline)row.append(element('p',(o.verifiedAt?'Last verified '+new Date(o.verifiedAt*1000).toISOString()+'. ':'Last known status. ')+'Reconnect to refresh.'));
  if(!o.track?.label&&(o.state==='submitted'||o.state==='processing'))row.append(element('p','Waiting for confirmation. Check status before sending another instruction.'));
  if(o.state==='refund_failed')row.append(element('p','The refund needs attention. Open Get help for a support reference.'));
  if(o.outstanding&&!o.incoming)row.append(element('p','Awaiting return · '+o.outstanding));
@@ -368,14 +384,20 @@ function draw(o){
    $('support').textContent=p?.reason|| (p?.gap?'Short by '+p.gap:p?.current?'Current pickup estimate · '+p.current:'Choose a destination to review a quote.');
   }));
  }
- if(o.pickup&&!o.pickup.linked&&!snapshot.offline&&!snapshot.errors.length&&!o.pickup.gap&&!o.pickup.reason)actions.append(button('Use USDC for pickup',()=>{
-   if(!$('screen').hidden||review||busy)return;
+ if(o.pickup&&!o.pickup.linked&&!snapshot.offline&&!snapshot.errors.length&&!o.pickup.gap&&!o.pickup.reason){
+  const use=button('Use USDC for pickup',()=>{
+   pickupControls();if(!use.isConnected||use.disabled)return;
+   use.disabled=true;
    setRoute('cash',o.plan?destinationFor('cash',o.plan.country,o.plan.currency):undefined);conversion=o;
    if(o.plan?.required){
     $('side').value='receive';$('amount').value=o.plan.amount;$('region').value=o.plan.region||'';
    }else $('amount').value=o.net.split(' ')[0];
    routeUI();$('amount').focus();
- }));
+  });
+  use.dataset.useCredit=o.id;
+  const hint=element('p','');hint.className='pickup-status';hint.id='pickup-'+o.id;hint.setAttribute('role','status');
+  use.setAttribute('aria-describedby',hint.id);actions.append(use,hint);
+ }
  if(o.awaiting&&!snapshot.offline&&o.route!=='exchange')actions.append(button('Simulate final operator refusal',()=>run('decline',{id:o.id})));
  if(o.state==='reserved'&&!o.cardHeld)row.append(element('p','Checking the original instruction. Do not send it again.'));
  actions.append(button('Check status',async()=>{
@@ -429,12 +451,18 @@ $('newer').onclick=()=>{
 };
 $('audit-local').onclick=()=>run('audit',{before:auditCursor});
 function update(data,op){
+ const connectionChanged=snapshot?.offline!==data.offline;
  snapshot=data;
+ if(data.invalidCashReview){
+  showScreen(null);showReview(null);
+  $('error').textContent='Cash status changed. Check the original request and review again.';
+  $('error').hidden=false;
+ }
  $('unlock').hidden=!data.locked;$('home').hidden=$('lock').hidden=!!data.locked;
  if(activeReceipt){
   const fresh=data.orders?.find(o=>o.id===activeReceipt.id);
   if(data.locked||!fresh)closeReceipt();
-  else if(fresh.needsReview!==activeReceipt.needsReview||fresh.track?.revision!==activeReceipt.track?.revision||fresh.version!==activeReceipt.version||fresh.state!==activeReceipt.state)showReceipt(fresh);
+  else if(connectionChanged||fresh.verifiedAt!==activeReceipt.verifiedAt||fresh.needsReview!==activeReceipt.needsReview||fresh.track?.revision!==activeReceipt.track?.revision||fresh.version!==activeReceipt.version||fresh.state!==activeReceipt.state)showReceipt(fresh);
  }
  if(data.locked){
   draftBefore=0;draftTrail=[];$('draft-nav').replaceChildren();$('copies').replaceChildren();$('guard').replaceChildren();
@@ -446,7 +474,7 @@ function update(data,op){
   for(const k of ['coverage','closing','payer-status','compared','differences','required-card','permissions','limits','contract','directory','funding','pending','orders','routes','places','rm','dc','xl','account','issuer','issue','check','saved','reserve','support'])$(k).replaceChildren();
   $('guide').replaceChildren();$('review-net').replaceChildren();$('connection').hidden=true;$('offline').checked=false;
   delete $('saved').dataset.list;$('share').checked=false;
-  $('plan').value='';$('wallet-check').value='own';setRoute('cash');$('amount').value='100';$('mode').value='eligible';
+  $('use-usd').checked=false;$('plan').value='';$('wallet-check').value='own';setRoute('cash');$('amount').value='100';$('mode').value='eligible';
   $('balance-hint').textContent='';$('error').hidden=true;
   $('welcome').textContent=data.exists?'Unlock test profile':'Create test profile';
   $('restoreLabel').hidden=$('restoreNote').hidden=data.exists;
@@ -534,12 +562,12 @@ function run(op,fields={}){
  return line;
 }
 async function perform(op,fields={}){
- busy=true;
+ busy=true;pickupControls();
  if(op!=='status')$('error').hidden=true;
  const freeze=['quote','enroll','select','forget','mobile'].includes(op);
  if(freeze)$('quote').inert=true;
  try{
-  const res=await fetch('/test',{method:'POST',headers:{'Content-Type':'application/json','X-Lab':key},body:JSON.stringify({op,...fields,draftBefore,page:op==='accept'?{}:page})});
+  const res=await fetch('/test',{signal:['status','check','availability'].includes(op)?AbortSignal.timeout(8000):undefined,method:'POST',headers:{'Content-Type':'application/json','X-Lab':key},body:JSON.stringify({op,...fields,draftBefore,page:op==='accept'?{}:page})});
   const data=await res.json();
   if(!res.ok)throw Object.assign(Error(),{testMessage:data.error});
   if(op==='accept'&&data.guard&&['normal','card-hold'].includes(fields.mode)){
@@ -549,8 +577,9 @@ async function perform(op,fields={}){
   if((op==='backup'||op==='archive')&&!data.locked){
    const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));
    link.download=op==='archive'?'duebyte-test-recovery.json':'duebyte-test-keys.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
-  }else {if(op==='accept'){page={};trail=[];$('query').value=''}update(data,op)}
+  }else {if(op==='accept'){page={};trail=[];$('query').value=''}update(data,op);refreshTime=Date.now();if(['check','status','recover','availability','unlock'].includes(op))checkFailed=false}
  }catch(e){
+  if(['status','availability','check'].includes(op))checkFailed=true;
   if(op==='select'||op==='enroll'||op==='return'||op==='accept'&&review?.route==='card'){checked=false;routeUI()}
   if(['accept','return'].includes(op)){showScreen(null);showReview(null)}
   $('error').textContent=e.testMessage||'Request failed. Check the order status before trying again.';
@@ -558,7 +587,7 @@ async function perform(op,fields={}){
    $('error').textContent+=' Conversion delivered '+conversion.net+'. Check your available USDC in Activity. Keep it or review the original pickup again.';
   }
   $('error').hidden=false;
- }finally{busy=false;if(freeze)$('quote').inert=false}
+ }finally{busy=false;pickupControls();if(freeze)$('quote').inert=false}
 }
 function fileChoice(){
  const selected=!!$('restore').files.length;
@@ -601,7 +630,7 @@ $('quote').onsubmit=e=>{e.preventDefault();
   }
  }
  const c=snapshot.profile==='business'&&$('route').value==='mobile'&&snapshot.contracts.find(x=>x.credit===$('contract').value);
- run('quote',{...selection(),delayed:$('late-quote').checked,exact:$('side').value==='receive',contract:c?{credit:c.credit,payee:c.payee}:undefined,plan:$('route').value==='exchange'?$('plan').value:undefined,route:$('route').value,amount:$('amount').value})};
+ run('quote',{...selection(),usdFunding:!$('use-usd').disabled&&$('use-usd').checked,delayed:$('late-quote').checked,exact:$('side').value==='receive',contract:c?{credit:c.credit,payee:c.payee}:undefined,plan:$('route').value==='exchange'?$('plan').value:undefined,route:$('route').value,amount:$('amount').value})};
 $('cancel').onclick=()=>run('cancel');
 $('accept').onclick=()=>{if(!review)return;$('accept').disabled=true;run('accept',{id:review.id,mode:$('fault').value})};
 $('offline').onchange=()=>run('offline',{enabled:$('offline').checked});
@@ -628,7 +657,7 @@ applyIntent: if(Object.hasOwn(routes,selected)&&/^(0|[1-9]\d{0,5})(\.\d{1,7})?$/
  $('intent').textContent=routes[selected]+' · '+(exact?'Receive '+sample+' '+row.target:sample+(selected==='cash'?' USDC':' USDRM')+(row?' → '+row.target+' · '+regions.of(row.country):''))+' · Test funds only';
  $('intent').hidden=false;
 }
-setInterval(()=>{if(review)$('validity').textContent='Quote expires in '+Math.max(0,Math.ceil(review.expires-Date.now()/1000))+' seconds'},1000);
+setInterval(()=>{pickupControls();if(review)$('validity').textContent='Quote expires in '+Math.max(0,Math.ceil(review.expires-Date.now()/1000))+' seconds'},1000);
 setInterval(()=>{
  if(review&&review.expires*1000<=Date.now()){
   $('accept').disabled=true;

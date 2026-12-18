@@ -26,10 +26,25 @@ export function opening(l,currency,pool){
  assert(x.scale===fiatDigits(currency)&&x.id===pool&&x.currency===currency&&x.adapter===row.adapter&&x.owner===l.keys.customer.publicKey,problem);
  return x.opening;
 }
+export function poolCurrency(q){return q.fundingFX?.target??q.target}
+export function poolAmount(q){
+ if(!q.fundingFX)return BigInt(q.output);
+ const f=q.fundingFX;
+ assert(q.route==='card'&&q.country==='PH'&&q.target==='PHP'&&q.environment==='simulation'&&
+  f.source==='PHP'&&f.target==='USD'&&f.numerator===1&&f.denominator===56,problem);
+ return (BigInt(q.output)+55n)/56n;
+}
+// Allocate against the cumulative debit reversal. The final reversal clears the remainder.
+export function exposure(q,line,total){
+ if(!q.fundingFX)return line;
+ const n=poolAmount(q);
+ return {held:line.held?Number(n):0,paid:line.paid?Number(n):0,
+  returned:!line.paid?0:line.state==='returned'?Number(n):Number(n*total/BigInt(q.input))};
+}
 export function funding(l,q){
  const adapter=q.route==='card'?selectProcessor(l).adapter:q.route;
- const id=l.db.prepare('SELECT id FROM settlement_accounts WHERE currency=? AND adapter=?').get(q.target,adapter)?.id??shared;
- return {id,currency:q.target,scale:fiatDigits(q.target),adapter};
+ const id=l.db.prepare('SELECT id FROM settlement_accounts WHERE currency=? AND adapter=?').get(poolCurrency(q),adapter)?.id??shared;
+ return {id,currency:poolCurrency(q),scale:fiatDigits(poolCurrency(q)),adapter};
 }
 export function funds(l,currency,pool=shared){
  const start=opening(l,currency,pool);
@@ -39,7 +54,7 @@ export function funds(l,currency,pool=shared){
 }
 export function checkPool(l,q){
  const pool=q.funding?.id??shared;
- assert(!l.db.prepare('SELECT 1 FROM settlement_blocks WHERE currency=? AND pool=?').get(q.target,pool),problem);
+ assert(!l.db.prepare('SELECT 1 FROM settlement_blocks WHERE currency=? AND pool=?').get(poolCurrency(q),pool),problem);
  if(q.funding)assert.deepEqual(q.funding,funding(l,q),'Operator terms changed');
- return funds(l,q.target,pool);
+ return funds(l,poolCurrency(q),pool);
 }

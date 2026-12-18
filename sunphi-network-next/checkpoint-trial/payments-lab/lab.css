@@ -138,3 +138,13 @@ input[aria-invalid=true]{border-color:#a52828}
  #review-head strong,#receipt .total strong{color:#fff}
  #quote-error,#password-hint,#receipt-error{color:#ffa8a8}
 }
+
+#sideBox[hidden]{display:block!important;visibility:hidden;pointer-events:none}
+#quote{overflow-anchor:none}
+#quote #amountLabel{display:block;min-height:1.6em}
+#quote :is(#mobile-result,#check){min-height:1.6em}
+#usd-funding{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#usd-funding input{width:auto;margin:0}
+.pickup-status{min-height:1.6em;flex-basis:100%;margin:0;line-height:1.5}
+button[data-use-credit]:disabled{cursor:wait;opacity:.6}
+@media(max-width:520px){#quote #amountLabel{min-height:3em}}

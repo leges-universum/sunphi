@@ -1,7 +1,7 @@
 import {fiatDigits,fitsPayout,payoutText} from './amounts.mjs';
 import {fundingLeg,checkFunding,createInstruction,confirmInstruction,inspectInstruction,recordSettlement} from './card-contract.mjs';
 import {recordCard,verifyCard,migrateTransport} from './card-transport.mjs';
-import {initFunding,checkPool,funds} from './funding.mjs';
+import {initFunding,checkPool,funds,exposure,poolCurrency,poolAmount} from './funding.mjs';
 import {wire} from './processors.mjs';
 import {move} from './balances.mjs';
 // Local fixtures only. The operator's books are independent of the test customer's balance.
@@ -104,12 +104,12 @@ export class Desk{
    assert.deepEqual(this.company(q.company.credit,q.company.payee,orderId??null),q.company);
   }
   if(q.route==='cash')assert(rule.memo==='none'?q.memo===null:typeof q.memo==='string'&&/^[0-9]+$/.test(q.memo));
-  if(!orderId)assert(checkPool(this.lab,q)>=BigInt(q.output),'Insufficient operator funding');
+  if(!orderId)assert(checkPool(this.lab,q)>=poolAmount(q),'Insufficient operator funding');
   else{
    const row=this.db.prepare('SELECT * FROM funds WHERE id=?').get(orderId);
-   assert(row&&row.currency===q.target&&BigInt(row.held)===BigInt(q.output)&&row.external===q.providerId,error);
+   assert(row&&row.currency===poolCurrency(q)&&BigInt(row.held)===poolAmount(q)&&row.external===q.providerId,error);
    assert(row.pool===(q.funding?.id??'shared'),error);
-   this.available(q.target,row.pool);
+   this.available(poolCurrency(q),row.pool);
   }
   if(q.route==='card'&&(orderId||!q.preview))this.checkCard(q);
  }
@@ -117,7 +117,7 @@ export class Desk{
   if(!q.policy)return;
   this.check(q);
   if(q.company)assert.equal(this.db.prepare('UPDATE contracts SET used=? WHERE credit=? AND used IS NULL').run(id,q.company.credit).changes,1);
-  this.db.prepare('INSERT INTO funds VALUES(?,?,?,?,0,0,?)').run(id,q.providerId,q.target,BigInt(q.output),q.funding?.id??'shared');
+  this.db.prepare('INSERT INTO funds VALUES(?,?,?,?,0,0,?)').run(id,q.providerId,poolCurrency(q),poolAmount(q),q.funding?.id??'shared');
  }
  release(q,id){
   if(!q.policy)return;
@@ -170,6 +170,11 @@ export class Desk{
    const total=previous.reduce((n,r)=>n+BigInt(JSON.parse(r.body).credit?.amount??0),BigInt(event.credit.amount));
    row.returned=Number(BigInt(row.paid)*total/BigInt(q.input));
   }
+  if(q.fundingFX){
+   const total=this.provider.prepare('SELECT body FROM events WHERE id=? AND version<=?').all(orderId,version)
+    .reduce((n,r)=>n+BigInt(JSON.parse(r.body).credit?.amount??0),0n);
+   row.operatorTotals=exposure(q,row,total);
+  }
   return row;
  }
  record(q,event){
@@ -190,6 +195,11 @@ export class Desk{
   const s=JSON.parse(row.entry),q=o.q;
   if(q.calculation)assert.deepEqual(s.calculation,q.calculation,error);
   if(q.cardPlan)checkFunding(q,s.funding);
+  if(q.fundingFX){
+   const event=this.provider.prepare('SELECT body,sig FROM events WHERE id=? AND version=?').get(o.id,version);
+   assert(event&&this.lab.keys.provider.verify(Buffer.from(event.body),Buffer.from(event.sig,'base64')),error);
+   assert.deepEqual(s,this.line(q,JSON.parse(event.body)),error);
+  }
   assert(s.external===q.providerId&&s.transfer===(o.proof.reference??o.proof.txHash)&&s.amount===q.output&&s.currency===q.target&&s.asset===q.source&&s.source===q.input&&s.fee===q.fee&&s.feeAsset===q.source&&s.networkFee===q.networkFee&&s.networkAsset===(q.route==='cash'?'XLM':null)&&s.creditId===(q.company?.credit??null)&&s.conversion===(q.conversion??null),error);
   return s;
  }
@@ -198,7 +208,16 @@ export class Desk{
   verifyCard(this.provider,o,event);
   const s=this.evidence(o,event.version);
   const held=this.db.prepare('SELECT * FROM funds WHERE id=?').get(o.id);
-  assert(held&&held.external===o.q.providerId&&held.currency===o.q.target&&held.pool===(o.q.funding?.id??'shared')&&s.state===event.state,error);
+  assert(held&&held.external===o.q.providerId&&held.currency===poolCurrency(o.q)&&held.pool===(o.q.funding?.id??'shared')&&s.state===event.state,error);
+  if(o.q.fundingFX){
+   const total=this.db.prepare('SELECT amount FROM reversals WHERE orderId=?').all(o.id).reduce((n,r)=>n+BigInt(r.amount),0n);
+   const expected=exposure(o.q,s,total);
+   assert.deepEqual(s.operatorTotals,expected,error);
+   const previous=event.version>1?this.evidence(o,event.version-1).operatorTotals:{held:Number(poolAmount(o.q)),paid:0,returned:0};
+   for(const k of ['held','paid','returned'])assert.equal(held[k],previous[k],error);
+   this.db.prepare('UPDATE funds SET held=?,paid=?,returned=? WHERE id=?').run(expected.held,expected.paid,expected.returned,o.id);
+   return;
+  }
   const paid=['credited','paid_out'].includes(event.state)?Number(o.q.output):held.paid;
   const terminal=['returned','refunded'].includes(event.state);
   const returned=terminal?paid:event.state==='partial_return'?Number(BigInt(paid)*this.db.prepare('SELECT amount FROM reversals WHERE orderId=?').all(o.id).reduce((n,r)=>n+BigInt(r.amount),0n)/BigInt(o.q.input)):held.returned;
@@ -219,7 +238,7 @@ export class Desk{
   if(!o.q.policy||!o.version)return;
   const s=this.evidence(o,o.version);
   const f=this.db.prepare('SELECT * FROM funds WHERE id=?').get(o.id);
-  assert(f&&f.currency===s.currency&&f.external===s.external&&s.state===o.state&&f.held===s.held&&f.paid===s.paid&&f.returned===s.returned,error);
+  assert(f&&f.currency===poolCurrency(o.q)&&f.external===s.external&&s.state===o.state&&['held','paid','returned'].every(k=>f[k]===(s.operatorTotals??s)[k]),error);
  }
  report(){
   return this.db.prepare('SELECT currency FROM treasury ORDER BY currency').all().map(({currency})=>'Shared · '+money(this.available(currency),currency)).concat(

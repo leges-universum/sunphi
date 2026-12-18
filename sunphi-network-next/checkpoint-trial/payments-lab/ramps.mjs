@@ -69,6 +69,7 @@ export function reopen(lab,id){
    receiveCreation(lab,offer,record);
   }else receiveCreation(lab,offer,creationFixture(lab,q)); // pre-213 draft
   requireCreation(lab,q);
+  if(q.companion)offer.cashRevision=consult(lab,q).state.revision;
  }
  return offer;
 }

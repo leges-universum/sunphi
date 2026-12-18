@@ -19,9 +19,12 @@ export function boundary(db,signer,now){
  if(!db.prepare('PRAGMA table_info(ramp_work)').all().some(c=>c.name==='signable'))
   db.exec('ALTER TABLE ramp_work ADD COLUMN signable INTEGER DEFAULT 0');
  db.exec("UPDATE ramp_work SET due=NULL WHERE EXISTS (SELECT 1 FROM links l WHERE l.id=ramp_work.id AND l.scope=ramp_work.scope AND l.phase IN ('failed','quote_expired') AND NOT EXISTS (SELECT 1 FROM deliveries210 d WHERE d.scope=l.scope AND d.mgi=l.mgi AND d.seen=0))");
+ for(const col of ['pending','verified'])if(!db.prepare('PRAGMA table_info(ramp_work)').all().some(c=>c.name===col))
+  db.exec('ALTER TABLE ramp_work ADD COLUMN '+col+' INTEGER DEFAULT 0');
+ db.prepare("UPDATE ramp_work SET pending=1,signable=0 WHERE scope=? AND id IN (SELECT id FROM links JOIN deliveries210 USING(scope,mgi) WHERE scope=? AND seen=0)").run(scope,scope);
  const grants=new Map(),running=new Map();
  function wake(id){
-  db.prepare('INSERT INTO ramp_work(scope,id,due) VALUES(?,?,?) ON CONFLICT(scope,id) DO UPDATE SET due=excluded.due,revision=revision+1').run(scope,id,now());
+  db.prepare('INSERT INTO ramp_work(scope,id,due) VALUES(?,?,?) ON CONFLICT(scope,id) DO UPDATE SET due=excluded.due,revision=revision+1,signable=0').run(scope,id,now());
  }
  function get(id){return db.prepare('SELECT * FROM links JOIN ramp_work USING(scope,id) WHERE scope=? AND id=?').get(scope,id)}
  function session(wallet,frame,id=null){
@@ -59,7 +62,10 @@ export function boundary(db,signer,now){
   return atomic(db,()=>{
    const inserted=db.prepare('INSERT OR IGNORE INTO deliveries210 VALUES(?,?,?,0)').run(scope,hash([header,raw.toString('base64')]),t.id).changes===1;
    const link=db.prepare('SELECT id FROM links WHERE scope=? AND mgi=?').get(scope,t.id);
-   if(inserted&&link&&!get(link.id).conflict)wake(link.id);
+   if(inserted&&link&&!get(link.id).conflict){
+    wake(link.id);
+    db.prepare('UPDATE ramp_work SET pending=1 WHERE scope=? AND id=?').run(scope,link.id);
+   }
    return inserted;
   });
  }
@@ -93,11 +99,13 @@ export function boundary(db,signer,now){
    const result=atomic(db,()=>{
     const row=get(id),next=r.status,mgi=r.mgiTransactionId??row.mgi;
     assert(row.wallet===start.wallet&&(!row.mgi||row.mgi===mgi)&&(mgi===null||validId(mgi)),ok);
-    if(stamp<row.stamp){
+    if(row.revision!==start.revision||stamp<row.stamp){
      if(row.revision===start.revision&&!terminal.has(row.phase)&&!['failed','quote_expired'].includes(row.phase))db.prepare('UPDATE ramp_work SET due=? WHERE scope=? AND id=?').run(now()+30,scope,id);
      return cashView(row);
     }
     if((terminal.has(row.phase)&&terminal.has(next)&&next!==row.phase)||
+       (row.phase.startsWith('refund_')&&next==='paid_out')||
+       (row.phase==='paid_out'&&next.startsWith('refund_'))||
        (stamp&&stamp===row.stamp&&row.phase!==next)){
      db.prepare('UPDATE ramp_work SET conflict=1,due=NULL WHERE scope=? AND id=?').run(scope,id);
      return null;
@@ -107,9 +115,10 @@ export function boundary(db,signer,now){
     const unseen=mgi&&db.prepare('SELECT 1 FROM deliveries210 WHERE scope=? AND mgi=? AND rowid>? AND seen=0').get(scope,mgi,end);
     const stop=terminal.has(next)||['failed','quote_expired'].includes(next);
     let due=stop?null:now()+30;
-    if(!stop&&(unseen||row.revision!==start.revision))due=now();
+    if(unseen)due=now();
+    db.prepare('UPDATE ramp_work SET pending=?,verified=? WHERE scope=? AND id=?').run(Number(!!unseen),now(),scope,id);
     db.prepare('UPDATE ramp_work SET signable=? WHERE scope=? AND id=?').run(
-     Number(!sent&&next==='awaiting_funds'&&r.depositSubmitted===false),scope,id);
+     Number(!unseen&&!sent&&next==='awaiting_funds'&&r.depositSubmitted===false),scope,id);
     assert(!['funds_received','completed','paid_out','refunded'].includes(next)||mgi,ok);
     db.prepare('UPDATE links SET phase=?,mgi=? WHERE scope=? AND id=?').run(next,mgi,scope,id);
     db.prepare('UPDATE ramp_work SET sent=?,due=?,failures=0,stamp=? WHERE scope=? AND id=?').run(sent,due,stamp,scope,id);
@@ -124,15 +133,16 @@ export function boundary(db,signer,now){
   return Promise.allSettled(rows.map(r=>sync(r.id,lookup)));
  }
  // A local submission is sticky even when the next status read lags.
- function submitted(id,wallet,tx){
+ function submitted(id,wallet,tx,revision){
   assert(typeof tx==='string'&&/^[a-f0-9]{64}$/.test(tx),ok);
   db.exec('CREATE TABLE IF NOT EXISTS ramp_signed(scope TEXT,id TEXT,tx TEXT,PRIMARY KEY(scope,id),UNIQUE(scope,tx))');
-  atomic(db,()=>{
-   const row=get(id);assert(row&&row.wallet===wallet&&cashView(row).canSign,ok);
+  const commit=()=>{
+   const row=get(id);assert(row&&row.wallet===wallet&&cashView(row).canSign&&(revision===undefined||revision===row.revision),ok);
    db.prepare('INSERT INTO ramp_signed VALUES(?,?,?)').run(scope,id,tx);
    db.prepare('UPDATE ramp_work SET sent=1 WHERE scope=? AND id=?').run(scope,id);
    wake(id);
-  });
+  };
+  return db.isTransaction?commit():atomic(db,commit);
  }
  function view(id,wallet){const row=get(id);assert(row&&row.wallet===wallet,ok);return cashView(row)}
  return {session,message,receive,sync,observe,waiting,tick,submitted,view,cancel:token=>grants.delete(token)};

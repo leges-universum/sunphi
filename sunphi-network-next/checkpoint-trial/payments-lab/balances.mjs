@@ -2,7 +2,7 @@
 // Each provider page must be complete and consistent with independently posted wallet rows.
 import assert from 'node:assert/strict';
 import {hash} from '../crypto.mjs';
-import {shared,opening,funds} from './funding.mjs';
+import {shared,opening,funds,poolCurrency,poolAmount} from './funding.mjs';
 import {decimal} from './vault.mjs';
 const problem='Operator statement needs review';
 export function initBooks(l){
@@ -30,11 +30,12 @@ function advance(l,name,currency,fees,deltas){
  l.provider.prepare('INSERT OR REPLACE INTO positions VALUES(?,?,?)').run(id,body,Buffer.from(l.keys.provider.sign(Buffer.from(body))).toString('base64'));
 }
 export function move(l,q,e,line){
+ if(q.fundingFX)line=line.operatorTotals;
  const prior=l.provider.prepare('SELECT body FROM movements WHERE ref=? AND revision=?').get(q.providerId,e.version-1);
  const last=prior?JSON.parse(prior.body):null;
  const fee=['returned','refunded'].includes(e.state)?Number(e.credit.retained):
   (line.paid?Number(q.fee):0);
- const row={account:account(q),currency:q.target,asset:q.source==='USDB'?'USDRM':q.source,ref:q.providerId,revision:e.version,
+ const row={account:account(q),currency:poolCurrency(q),asset:q.source==='USDB'?'USDRM':q.source,ref:q.providerId,revision:e.version,
   pending:line.held-(last?.held??0),paid:line.paid-(last?.paidTotal??0),returned:line.returned-(last?.returnedTotal??0),
   fee:fee-(last?.feeTotal??0),feeTotal:fee,held:line.held,paidTotal:line.paid,returnedTotal:line.returned};
  advance(l,book(q),row.currency,false,{pending:row.pending,paid:row.paid,returned:row.returned});
@@ -72,28 +73,30 @@ export function books(l,batches){
   for(const item of l.db.prepare("SELECT * FROM orders WHERE json_extract(offer,'$.q.snapshot')=1 AND json_extract(offer,'$.q.policy') IS NOT NULL AND state<>'cancelled'").all()){
    const {q,id,version,state}=l.order(item.id);
    const pool=q.funding?.id??shared;
-   suspect={currency:q.target,pool};
-   const g=group(q.target,pool);
+   suspect={currency:poolCurrency(q),pool};
+   const g=group(poolCurrency(q),pool);
    g.names.add(account(q));
    const f=l.db.prepare('SELECT * FROM funds WHERE id=?').get(id);
-   assert(f&&f.pool===pool&&f.external===q.providerId&&f.currency===q.target);
+   assert(f&&f.pool===pool&&f.external===q.providerId&&f.currency===poolCurrency(q));
    const history=l.db.prepare('SELECT body,sig FROM history WHERE id=? ORDER BY version').all(id);
    const list=rows.get(q.providerId)??[];
    if(!version&&state==='reserved'&&!list.length){
-    assert(!history.length&&BigInt(f.held)===BigInt(q.output)&&!f.paid&&!f.returned);
+    assert(!history.length&&BigInt(f.held)===poolAmount(q)&&!f.paid&&!f.returned);
     g.pending+=BigInt(f.held);
     continue;
    }
    assert(version===list.length&&version===history.length&&version>0);
    const asset=q.source==='USDB'?'USDRM':q.source;
-   const cash=bucket(book(q),q.target),fees=bucket(account(q),asset,true);
+   const cash=bucket(book(q),poolCurrency(q)),fees=bucket(account(q),asset,true);
    let held=0,paid=0,returned=0,fee=0;
    for(const [i,r] of list.sort((a,b)=>a.revision-b.revision).entries()){
     const h=history[i],e=JSON.parse(h.body);
     assert(l.keys.provider.verify(Buffer.from(h.body),Buffer.from(h.sig,'base64'))&&e.orderId===id&&e.version===i+1);
-    const s=l.desk.line(q,e);
+    const entry=l.desk.line(q,e);
+    if(q.fundingFX)assert.deepEqual(l.desk.evidence(l.order(id),i+1),entry);
+    const s=entry.operatorTotals??entry;
     const netFee=['returned','refunded'].includes(e.state)?Number(e.credit.retained):s.paid?Number(q.fee):0;
-    assert.deepEqual(r,{account:account(q),currency:q.target,asset,ref:q.providerId,revision:i+1,
+    assert.deepEqual(r,{account:account(q),currency:poolCurrency(q),asset,ref:q.providerId,revision:i+1,
      pending:s.held-held,paid:s.paid-paid,returned:s.returned-returned,fee:netFee-fee,
      feeTotal:netFee,held:s.held,paidTotal:s.paid,returnedTotal:s.returned});
     held=s.held;paid=s.paid;returned=s.returned;fee=netFee;

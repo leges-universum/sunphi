@@ -13,6 +13,8 @@ export function receiptFor(o){
   received?'Test funds only. No real money moved.':'The amount shown is from the original quote. No real money moved.';
  const rows=[
   ['Source amount',o.debit],
+  ['Last verified',o.verifiedAt?new Date(o.verifiedAt*1000).toISOString():null],
+  ['Operator funding',o.operatorAmount],['Funding rate',o.operatorRate],['Operator return',o.operatorReturn],
   ['Original credit',o.originalPaid],['Remaining payout',o.afterReturn],
   ['Card details',o.cardInfo],
   ['Payout fee included',o.payoutFee],['Rounding',o.rounding],

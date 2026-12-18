@@ -3,7 +3,7 @@ import {checkUncertain} from './card-transport.mjs';
 import {initIntents,mark} from './intent.mjs';
 import {initSchedule,pendingChecks,finishCheck,retryCheck} from './schedule.mjs';
 import {initRamps,publishStatus,providerView} from './moneygram.mjs';
-import {funding,checkPool} from './funding.mjs';
+import {funding,checkPool,poolAmount} from './funding.mjs';
 import {preflight} from './position.mjs';
 import {setupInbound,verifyIncoming,pendingCredit,stageIncoming} from './inbound.mjs';
 import {capture,initSnapshots,watchDays,checkNotice} from './snapshots.mjs';
@@ -75,7 +75,7 @@ function adjust(db,asset,delta){
 }
 import {Desk,sourceAccount} from './desk.mjs';
 import {payerQuote,cancelInstruction} from './card-contract.mjs';
-import {companion,consult,cashReview} from './cash-companion.mjs';
+import {companion,consult,cashReview,verifiedAt} from './cash-companion.mjs';
 import {requireCreation} from './ramps-adapter.mjs';
 import {remember,stellarNotice,syncedStatus} from './ramps.mjs';
 export class Lab{
@@ -239,8 +239,12 @@ export class Lab{
   if(route!=='exchange'){
    q.policy=this.desk.rule(q);
    if(exact){assert(q.policy.exact!==false,'Exact payout unavailable');q.exact=q.output}
+   if(options.usdFunding===true){
+    assert(route==='card'&&q.country==='PH'&&q.target==='PHP','Select the PHP test card route');
+    q.fundingFX={source:'PHP',target:'USD',numerator:1,denominator:56};
+   }
    q.funding=funding(this,q);
-   assert(checkPool(this,q)>=BigInt(q.output),'Insufficient operator funding');
+   assert(checkPool(this,q)>=poolAmount(q),'Insufficient operator funding');
    if(route==='cash'&&q.policy.memo==='none')q.memo=null;
    if(route==='card'){
     q.verification=requirements(this,q.country,q.target);
@@ -278,7 +282,10 @@ export class Lab{
    this.partner.create(q);
   }
   const offer={q,signature:this.keys.operator.sign(q)};
-  if(route==='cash')remember(this,offer,options.delayed===true);
+  if(route==='cash'){
+   remember(this,offer,options.delayed===true);
+   offer.cashRevision=consult(this,q).state.revision;
+  }
   return offer;
  }
  order(orderId){
@@ -348,7 +355,7 @@ export class Lab{
   this.validate(q);await this.eligible(q);
   if(q.route==='cash')requireCreation(this,q);
   if(this.db.prepare('SELECT id FROM orders WHERE id=?').get(orderId))return this.order(orderId);
-  atomic(this.db,()=>{
+  const reserve=()=>atomic(this.db,()=>{
    if(this.db.prepare('SELECT id FROM orders WHERE id=?').get(orderId))return;
    this.validate(q);
    const consent=this.keys.customer.sign({type:'DUEBYTE_TEST_ACCEPT_V2',orderId});
@@ -377,7 +384,10 @@ export class Lab{
    adjust(this.db,sourceAccount(q),-BigInt(q.input));
    this.db.prepare("INSERT INTO orders(id,offer,consent,state,proof) VALUES(?,?,?,'reserved',?)").run(orderId,str({q,signature}),consent,str(proof));
   });
-  if(q.companion)this.companion.submitted(q.providerId,q.stellar.address,this.order(orderId).proof.txHash);
+  if(q.companion)this.companion.guarded(q.providerId,q.stellar.address,offer.cashRevision,()=>{
+   reserve();return this.order(orderId).proof.txHash;
+  });
+  else reserve();
   if(mode!=='before-send')await this.reconcile(orderId,mode);
   return this.order(orderId);
  }
@@ -604,7 +614,7 @@ export class Lab{
  }
  apply(event,sig){
   assert(this.keys.provider.verify(Buffer.from(str(event)),Buffer.from(sig,'base64')),'Invalid event signature');
-  return atomic(this.db,()=>{
+  const changed=atomic(this.db,()=>{
    const {state,version,credit,operation,...binding}=event;
    assert(!credit||['partial_return','returned','refunded'].includes(state));
    assert(!operation||state==='delivered'||state==='refunded'&&this.order(event.orderId).q.route==='cash');
@@ -636,9 +646,15 @@ export class Lab{
    this.db.prepare('UPDATE orders SET state=?,version=? WHERE id=?').run(state,version,o.id);
    return true;
   });
+  if(changed){
+   const {q}=this.order(event.orderId);
+   if(q.companion)this.companion.record(event,sig);
+  }
+  return changed;
  }
  async recover(full=false,scheduled=false){
   const errors=[];this.reviewReasons={};
+  if(this.relayFile)await this.companion.follow();
   const work=pendingChecks(this,full,scheduled);
   if(full){
    const rows=this.db.prepare("SELECT rowid AS pos,id FROM orders WHERE rowid>? AND state IN ('paid_out','credited','delivered','resolved','returned','refunded') ORDER BY rowid LIMIT 32").all(this.auditCursor??0);
@@ -691,7 +707,7 @@ export class Lab{
    const cardHeld=state==='reserved'&&!!this.db.prepare('SELECT 1 FROM card_pause WHERE id=?').get(id);
    let incoming;
    try{if(q.capacity)incoming=pendingCredit(this,id)}catch{ /* Recovery reports unverifiable evidence separately. */ }
-   return {id,needsReview:q.route==='cash'&&cashReview(this,q,state),observation:q.route==='cash'?providerView(this,this.order(id)):null,awaiting,cardHeld,ledger,incoming:incoming?{amount:decimal(BigInt(incoming.credit?.amount??q.output),7),retained:incoming.credit&&BigInt(incoming.credit.retained)>0n?decimal(BigInt(incoming.credit.retained),7):null,role:incoming.credit?'refund':'conversion'}:null,...deposit,route:q.route,state,version,output:q.output,input:q.input,transfer:proof.txHash??proof.reference,
+   return {id,...(q.companion?{verifiedAt:verifiedAt(this,q)}:{}),needsReview:q.route==='cash'&&cashReview(this,q,state),observation:q.route==='cash'?providerView(this,this.order(id)):null,awaiting,cardHeld,ledger,incoming:incoming?{amount:decimal(BigInt(incoming.credit?.amount??q.output),7),retained:incoming.credit&&BigInt(incoming.credit.retained)>0n?decimal(BigInt(incoming.credit.retained),7):null,role:incoming.credit?'refund':'conversion'}:null,...deposit,route:q.route,state,version,output:q.output,input:q.input,transfer:proof.txHash??proof.reference,
     steps:this.db.prepare('SELECT body FROM history WHERE id=? ORDER BY version').all(id).map(r=>JSON.parse(r.body).state)};
   });
   return {available,methods,companyBalance:decimal(account(this.db,'B2C-TEST'),2),owner:this.keys.customer.publicKey,address:this.keys.stellar.publicKey(),routes,orders,
