@@ -1,3 +1,4 @@
+import {latest,reconcileSnapshot} from './snapshots.mjs';
 // The test provider is reachable only on an ephemeral loopback port.
 // It has its own journal. The caller never supplies a URL or a destination host.
 import {createServer, get} from 'node:http';
@@ -23,7 +24,7 @@ function lookup(db,ref,cash){
  const declined=db.prepare('SELECT body,sig FROM declined WHERE external=?').get(ref);
  if(!link)return declined?{declined}:{unknown:true};
  const rows=db.prepare('SELECT version,body,sig FROM events WHERE id=? ORDER BY version').all(link.orderId);
- return {link,rows,declined};
+ return {link,rows,declined,...latest(db,link.orderId)};
 }
 function request(port,url,token){
  return new Promise((ok,fail)=>{
@@ -83,7 +84,8 @@ export async function status(lab,o,failures=0){
   assert(!result.link&&result.declined.body===refusal(lab,o)&&verify(result.declined),conflict);
   return null;
  }
- const {link,rows}=result;
+ const {link}=result;
+ const rows=reconcileSnapshot(lab,o,result,verify);
  assert(link.orderId===o.id&&(o.q.route==='cash'?link.mgi===o.q.mgiTransactionId:link.destination===o.q.to),conflict);
  assert(rows.length&&rows.length>=o.version,conflict);
  const binding=hash(lab.binding(o));

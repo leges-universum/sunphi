@@ -1,6 +1,7 @@
 const {parent:origin,nonce,data}=JSON.parse(atob(document.body.dataset.msg));
 document.body.removeAttribute('data-msg');
-if(parent!==window){
+const host=parent!==window?parent:window.opener;
+if(host){
  const card=data.type==='TEST_CARD_RETURN';
  document.body.append(document.createTextNode(card?'Card processor simulation · ':'Cash pickup simulation · '));
  const view=data.type==='TEST_VIEW_ONLY';
@@ -24,6 +25,6 @@ if(parent!==window){
  }
  const b=document.createElement('button');
  b.textContent=view?'Return to activity':card?'Select and check eligibility':'Review in Home';
- b.onclick=()=>{b.disabled=true;parent.postMessage({nonce,data:selected},origin)};
+ b.onclick=()=>{b.disabled=true;host.postMessage({nonce,data:selected},origin)};
  document.body.append(b);
 }

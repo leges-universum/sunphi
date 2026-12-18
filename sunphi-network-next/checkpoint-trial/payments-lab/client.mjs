@@ -19,11 +19,24 @@ $('side').onchange=()=>{conversion=null;$('amount').value='';routeUI();$('amount
 $('freeze').onclick=()=>run('cutoff',{value:snapshot.closing.last});
 $('live-cutoff').onclick=()=>run('cutoff',{value:null});
 $('import').onclick=()=>run('import',{lines:$('statement').value});
+$('processor').onchange=()=>run('processor',{adapter:$('processor').value});
+$('watch-days').onchange=()=>run('watch',{days:Number($('watch-days').value)});
+$('books').onclick=()=>run('books');
 $('amount').oninput=()=>{$('quote-error').hidden=true;conversion=null;routeUI()};
 function showScreen(ticket){
  detach?.();detach=null;$('frame').replaceChildren();$('screen').hidden=!ticket;
  if(!ticket)return;
  $('quote').hidden=true;
+ if(ticket.browser){
+  const open=button('Open test window',()=>{
+   const popup=window.open('about:blank','_blank','popup,width=680,height=540');
+   if(!popup){open.textContent='Allow popups and try again';return}
+   open.disabled=true;
+   const stop=listen({contentWindow:popup,set src(url){popup.location.replace(url)}},ticket,data=>run('return',{data}));
+   detach=()=>{stop();if(!popup.closed)popup.close()};
+  });
+  open.id='open-browser';$('frame').append(open);return;
+ }
  const frame=document.createElement('iframe');
  frame.title='Isolated provider simulation';
  frame.setAttribute('sandbox','allow-scripts allow-same-origin');
@@ -182,6 +195,7 @@ function showReview(q){
  $('terms').replaceChildren();$('fault').value='normal';
  if(!q)return;
  for(const [k,v] of [
+  ['Card operator',q.processor],['Coverage',q.scope],
   ['Amount set by',q.exact?'Exact payout':null],['Card checks',q.verification?.fields.join(' · ')],['Company',q.company?.company],['Representative',q.company?.representative],['Contractor',q.company?.payee],['DueByte credit',q.company?.credit.slice(0,12)],['Settlement operator',q.desk],
    ['Conversion paid',q.exchange?.debit],['Conversion fee included',q.exchange?.fee],['USDC delivered',q.exchange?.net],
   ['Region',q.region],['Payout country',q.country&&regions.of(q.country)],[q.exchange?'USDC used for pickup':'You send',q.debit],['Service fee included',q.fee],['Rate',q.rate],
@@ -262,6 +276,11 @@ function draw(o){
  if(o.cardHeld&&!snapshot.offline)actions.append(button('Confirm card payout',()=>run('confirmCard',{id:o.id})),button('Cancel card payout',()=>run('cancelCard',{id:o.id})));
  if(o.company)row.append(element('p',o.company.company+' → '+o.company.payee+' · '+o.company.credit.slice(0,12)));
  if(o.route==='cash'&&o.version>0&&!snapshot.offline)actions.append(button('View pickup status',()=>run('view',{id:o.id})));
+ if(o.incoming){
+  row.append(element('p','Awaiting verified '+o.incoming.role+' · '+o.incoming.amount+' USDC. Credit is not spendable yet.'));
+  if(o.incoming.retained)row.append(element('p','Fee retained · '+o.incoming.retained+' USDC'));
+  if(!snapshot.offline)actions.append(button('Complete test ledger evidence',()=>run('arrival',{id:o.id})));
+ }else
  for(const state of [idx>=0?path[idx+1]:null,...(faults[o.state]||[]),...(o.route==='cash'?more[o.state]||[]:[])].filter(Boolean)){
   actions.append(button(state==='credited'&&o.route==='mobile'?'Credit wallet':scenario[state],()=>run('simulate',{id:o.id,state,drop:$('drop').checked})));
  }
@@ -286,7 +305,7 @@ function draw(o){
  if(snapshot.offline)row.append(element('p','Last known status. Reconnect to refresh.'));
  if(o.state==='submitted'||o.state==='processing')row.append(element('p','Waiting for confirmation. Check status before sending another instruction.'));
  if(o.state==='refund_failed')row.append(element('p','The refund needs attention. Open Get help for a support reference.'));
- if(o.outstanding)row.append(element('p','Awaiting return · '+o.outstanding));
+ if(o.outstanding&&!o.incoming)row.append(element('p','Awaiting return · '+o.outstanding));
  if(o.state==='pending_anchor')row.append(element('p','Under review. Check the original order before taking further action.'));
  if(o.conversion)row.append(element('p','Linked conversion · '+o.conversion.slice(0,12)));
  if(o.returned)row.append(element('p','Returned so far · '+o.returned));
@@ -333,6 +352,7 @@ function update(data,op){
  if(data.locked){
   checked=false;rendered='';showScreen(null);showReview(null);
   $('statement').value='';$('amount').readOnly=false;delete $('amount').dataset.previous;delete $('directory').dataset.sig;
+   $('book-results').replaceChildren();
   for(const k of ['coverage','closing','payer-status','compared','differences','required-card','permissions','limits','contract','directory','funding','pending','orders','routes','places','rm','dc','xl','account','issuer','issue','check','saved','reserve','support'])$(k).replaceChildren();
   $('guide').replaceChildren();$('review-net').replaceChildren();$('connection').hidden=true;$('offline').checked=false;
   delete $('saved').dataset.list;$('share').checked=false;
@@ -348,6 +368,8 @@ function update(data,op){
  $('coverage').textContent=(x.complete?'Matched closing positions':x.expected||x.issues.length?'Incomplete':'No closing positions')+' · '+x.received+' of '+x.expected+' · '+(x.fixed?'Frozen':'Through')+' entry '+x.cutoff+' · '+x.later+' later rows';
  $('closing').replaceChildren(...[...x.issues,...x.summary].map(v=>element('li',v)));
  $('differences').replaceChildren(...data.statements.map(x=>element('li',x)));
+ $('processor').value=data.adapter;$('watch-days').value=String(data.days);
+ if(data.report)$('book-results').replaceChildren(...['Last comparison · '+new Date().toISOString()+' · '+(data.report.ok?data.report.count+' movements matched':'Review required'),...data.report.summary].map(v=>element('li',v)));
  $('profile').value=data.profile;refreshDesk(data);
  $('intent').hidden=true;
  $('offline').checked=data.offline;
@@ -362,12 +384,12 @@ function update(data,op){
  if(op==='select')checked=!!data.card;
  if(op==='enroll'||op==='return')checked=!!data.card;
  if(op==='renew')checked=false;
- if(!['status','recover','simulate','check','share'].includes(op)){showReview(data.review);showScreen(data.ticket)}
+ if(!['books','watch','arrival','status','recover','simulate','check','share'].includes(op)){showReview(data.review);showScreen(data.ticket)}
  if(review&&!data.routes.includes(review.route))showReview(null);
  $('rm').textContent=data.USDRM;$('dc').textContent=data.USDC;$('xl').textContent=data.XLM;
  $('account').textContent='Stellar Testnet address · '+data.address;
  $('issuer').textContent='USDC issuer · '+data.issuer;
- $('issue').textContent=data.errors.map(id=>(data.orders.find(o=>o.id===id)?.awaiting?'Awaiting operator evidence · ':'Review conflicting or missing evidence · ')+id.slice(0,12)).join(' | ');
+ $('issue').textContent=data.errors.map(id=>(data.orders.find(o=>o.id===id)?.awaiting?'Awaiting operator evidence · ':(data.reasons[id]||'Review conflicting or missing evidence')+' · ')+id.slice(0,12)).join(' | ');
  routeUI();
  const sig=JSON.stringify([data.offline,data.routes,data.methods,data.available,data.orders.map(({depositConfirmationRemainingMs,...rest})=>({...rest,minutes:Math.ceil(depositConfirmationRemainingMs/60000)}))]);
  if(sig!==rendered){
@@ -386,6 +408,8 @@ function update(data,op){
 }
 let line=Promise.resolve();
 function run(op,fields={}){
+ if(['view','resume','quote'].includes(op))fields.browser=$('separate').checked;
+ if(op==='simulate')fields.incoming=$('incoming-test').value;
  if(op==='status'&&busy)return;
  line=line.then(()=>perform(op,fields));
  return line;

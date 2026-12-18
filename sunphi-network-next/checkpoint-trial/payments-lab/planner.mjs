@@ -7,7 +7,7 @@ import {destination} from './partner.mjs';
 export function planCash(lab,value,country,currency,region){
  assert(lab.profile!=='business');
  lab.requireClearSequence();
- lab.accountView();
+ const funds=lab.accountView();
  destination(country,currency,region);
  const target=units(value,2);
  const route=lab.registry.payout('cash',undefined,country,currency).body;
@@ -16,7 +16,7 @@ export function planCash(lab,value,country,currency,region){
  const rule=lab.desk.rule({route:'cash',country,target:currency,output:String(target)});
  assert(rule.exact!==false,'Exact payout unavailable');
  assert(lab.desk.available(currency)>=target,'Insufficient operator funding');
- const available=BigInt(lab.db.prepare("SELECT units FROM balance WHERE asset='USDC'").get().units);
+ const available=BigInt(funds.available.replace('.',''));
  const used=available<need?available:need;
  const gap=need-used;
  let input=0n,output=0n;

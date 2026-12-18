@@ -62,6 +62,13 @@
 <p id="support" role="status"></p><p id="issue" role="status"></p><div id="pending" class="actions"></div><div id="orders" aria-live="polite"></div>
 </section></div>
 <details><summary>Simulator administration</summary><p>Pausing a route blocks new commitments. Submitted orders can still settle or return. Renewing test admission pauses all routes until they are enabled again.</p>
+<details id="audit"><summary>Partner simulation and balance checks</summary>
+<label><input id="separate" type="checkbox"> Open cash reviews and status in a separate test window</label>
+<label>Incoming USDC evidence<select id="incoming-test"><option value="complete">Complete</option><option value="delay">Delayed</option><option value="partial">Partial</option></select></label>
+<label>Test card operator<select id="processor"><option value="global">International demo</option><option value="local">Domestic demo · Philippines · whole PHP up to 15,000</option></select></label>
+<p>Changing the operator requires a fresh test card check.</p>
+<label>Recheck resolved disputes<select id="watch-days"><option value="1">1 day</option><option value="30">30 days</option><option value="90">90 days</option><option value="180">180 days</option></select></label>
+<button id="books">Compare operator balances</button><ul id="book-results" role="status"></ul></details>
 <details><summary>Settlement and contractor permissions</summary>
 <p>Available operator funds after holds and returns</p><p id="funding"></p>
 <details><summary>Compare test statement</summary>

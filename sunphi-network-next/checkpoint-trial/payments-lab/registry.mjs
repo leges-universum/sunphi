@@ -1,3 +1,4 @@
+import {bindToken} from './processors.mjs';
 import {examples,destinationFor} from './terms.mjs';
 import assert from 'node:assert/strict';
 import {FinancialOperatorRegister,decisionType,signDecision,atomic} from '../research/financial-operator-register.mjs';
@@ -146,7 +147,8 @@ export function simulatedCards(reg){
      const id=hash([context,grant]);
      db.prepare("INSERT OR IGNORE INTO enrollments VALUES(?,?,'pending')").run(id,hash([context,current.body.country]));
      db.prepare('INSERT OR IGNORE INTO card_windows VALUES(?,?)').run(id,reg.now()+600);
-     return {enrollment:id,url:origin+'/enroll/'+id};
+     bindToken({db},id);
+      return {enrollment:id,url:origin+'/enroll/'+id};
     },
     async lookup(id,context){
      const row=db.prepare('SELECT * FROM enrollments WHERE id=?').get(id);
@@ -171,7 +173,7 @@ export function simulatedCards(reg){
    db.prepare('INSERT OR IGNORE INTO saved_cards VALUES(?,?,?,?)').run(id,row.country,row.target,last4);
   },
   list(){
-   return db.prepare("SELECT token,country,currency,last4,expires FROM saved_cards JOIN card_windows ON id=token WHERE expires>? ORDER BY saved_cards.rowid DESC").all(reg.now());
+   return db.prepare("SELECT token,country,currency,last4,expires FROM saved_cards JOIN card_windows ON id=token WHERE EXISTS(SELECT 1 FROM token_scope t JOIN card_adapter a USING(adapter,revision) WHERE t.token=saved_cards.token) AND expires>? ORDER BY saved_cards.rowid DESC").all(reg.now());
   },
   forget(token){
    atomic(db,()=>{

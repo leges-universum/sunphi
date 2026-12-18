@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import {hash} from '../crypto.mjs';
 import {decimal,stellarScope,pickBalance} from './vault.mjs';
+import {capacity} from './position.mjs';
 import {portfolio} from '../wallet-assets.mjs';
 
 const alpha3={PH:'PHL',GB:'GBR',CA:'CAN',DE:'DEU',FR:'FRA'};
@@ -15,14 +16,14 @@ export function destination(country,currency,region){
 }
 export function testAccount(position,address,now){
  const scope=stellarScope(address);
- const units=pickBalance(position.balances,address);
+ const {available:units,spendable,reserve}=capacity(position,address,now);
  assert(Number.isSafeInteger(position.checkedAt)&&position.checkedAt<=now&&now-position.checkedAt<=60,'Stale test balance');
- assert(position.trustline&&position.xlm>=position.reserve+100n,'Missing trustline or insufficient XLM');
+ 
  const data={...scope,status:'observed',checkedAt:position.checkedAt*1000,availableAtomic:String(units),pendingAtomic:'0'};
  const row=portfolio({chain:'test',external:[data],now:now*1000}).assets.find(x=>x.address===address&&x.network===scope.network);
  assert(row.status==='observed'&&row.issuer===scope.issuer);
  return {available:decimal(units,7),account:address.slice(0,5)+'…'+address.slice(-5),
-  spendable:decimal(position.xlm-position.reserve,7),reserved:decimal(position.reserve,7)};
+  spendable:decimal(spendable,7),reserved:decimal(reserve,7)};
 }
 export class LocalPartner{
  constructor(db){

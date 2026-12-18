@@ -1,3 +1,5 @@
+import {wire} from './processors.mjs';
+import {move} from './balances.mjs';
 // Local fixtures only. The operator's books are independent of the test customer's balance.
 import {profile} from './payer.mjs';
 import assert from 'node:assert/strict';
@@ -121,6 +123,7 @@ export class Desk{
   if(q.company)this.db.prepare('UPDATE contracts SET used=NULL WHERE used=?').run(id);
  }
  createCard(q){
+  wire(this.provider,q,true);
   if(this.provider.prepare('SELECT 1 FROM payout_requests WHERE external=?').get(q.providerId))return this.checkCard(q);
   const request={external_id:q.providerId,payer:q.policy.operator,kind:'card',token:q.card.methodRef,amount:q.output,currency:q.target};
   assert(/^[a-f0-9]{64}$/.test(request.token));
@@ -137,6 +140,7 @@ export class Desk{
   return cardStatus(event.state);
  }
  checkCard(q,status='CREATED'){
+  wire(this.provider,q);
   const r=this.provider.prepare('SELECT * FROM payout_requests WHERE external=?').get(q.providerId);
   assert(r&&r.status===status&&r.review===hash(q)&&r.kind==='card'&&r.currency===q.target&&r.token===q.card.methodRef&&r.amount===q.output,'Card request changed');
  }
@@ -165,7 +169,9 @@ export class Desk{
  }
  record(q,event){
   if(!q.policy)return;
-  this.provider.prepare('INSERT INTO statement VALUES(?,?,?)').run(event.orderId,event.version,JSON.stringify(this.line(q,event)));
+  const line=this.line(q,event);
+  this.provider.prepare('INSERT INTO statement VALUES(?,?,?)').run(event.orderId,event.version,JSON.stringify(line));
+  if(q.snapshot)move(this.lab,q,event,line);
   if(q.route==='card'){
    const status=cardStatus(event.state);
    assert.equal(this.provider.prepare('UPDATE payout_requests SET status=? WHERE external=? AND review=?').run(status,q.providerId,hash(q)).changes,1);

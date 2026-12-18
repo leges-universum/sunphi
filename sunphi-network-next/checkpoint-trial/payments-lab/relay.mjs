@@ -33,7 +33,7 @@ export function drain(provider,now){
    assert.equal(widget.request.transaction.amount,widget.session.amount);
    const original=provider.prepare('SELECT * FROM ramps_sessions WHERE id=? AND mgi=? AND review=?').get(session.id,session.mgi,id);
    assert.deepEqual(JSON.parse(original.configuration),widget.session);
-   const {state,version:revision,credit,...binding}=status;
+   const {state,version:revision,credit,operation,...binding}=status;
    assert.equal(provider.prepare('SELECT binding FROM dispatch WHERE id=?').get(id).binding,hash(binding));
    matchNotice(hint,status);
    accepted+=provider.prepare('INSERT OR IGNORE INTO confirmed VALUES(?,?,?)').run(id,version,hash(status)).changes;

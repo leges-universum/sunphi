@@ -1,3 +1,8 @@
+import {preflight} from './position.mjs';
+import {setupInbound,verifyIncoming,pendingCredit,stageIncoming} from './inbound.mjs';
+import {capture,initSnapshots,watchDays,checkNotice} from './snapshots.mjs';
+import {contract,initCards} from './processors.mjs';
+import {initBooks} from './balances.mjs';
 import {TestRail} from './rail.mjs';
 import {planCash} from './planner.mjs';
 import {requirements} from './access.mjs';
@@ -111,6 +116,7 @@ export class Lab{
    this.close();throw Error('Mismatched test journal pair');
   }
   this.rail=new TestRail(file,this);
+  setupInbound(this);initSnapshots(this);initCards(this);initBooks(this);
   db.exec('CREATE TABLE IF NOT EXISTS card_pause(id TEXT PRIMARY KEY)');
   // Retire legacy previews only when there is no wallet order and no dispatch.
   for(const row of this.provider.prepare("SELECT external,review FROM payout_requests WHERE status='CREATED'").all()){
@@ -189,7 +195,7 @@ export class Lab{
   const {id:admission,body:r}=this.registry.payout(route,amount,country,currency);
   if(route==='cash'){
    this.requireClearSequence();this.accountView();this.checkConversion(options.conversion,amount,{country,currency,exact,region:options.region??null});
-   if(exact&&!options.conversion&&amount>account(this.db,'USDC')){
+   if(exact&&!options.conversion&&amount>BigInt(this.accountView().available.replace('.',''))){
     const plan=planCash(this,value,r.country,r.target,options.region);
     return this.quote('exchange',plan.debit,null,undefined,undefined,{fund:plan});
    }
@@ -203,7 +209,7 @@ export class Lab{
    card={enrollment,methodRef:check.methodRef,last4:check.last4};
   }
   if(route==='mobile'&&!company)this.checkMobile(options.wallet);
-  const q={format:3,...(company?{company}:route==='mobile'?{wallet:options.wallet}:{}),type:'DUEBYTE_OFFLINE_ORDER_V2',route,admission,operator:r.operator,owner:this.keys.customer.publicKey,
+  const q={format:3,snapshot:true,...(company?{company}:route==='mobile'?{wallet:options.wallet}:{}),type:'DUEBYTE_OFFLINE_ORDER_V2',route,admission,operator:r.operator,owner:this.keys.customer.publicKey,
    source:r.source,target:r.target,environment:'simulation',origin:r.origin,method:r.method,country:r.country,
    nonce:id(),expires:this.now()+300,...paymentTerms(route,amount,r),card,
    stellar:['card','mobile'].includes(route)?null:stellarScope(this.keys.stellar.publicKey()),
@@ -220,8 +226,10 @@ export class Lab{
     q.cardUntil=this.db.prepare('SELECT expires FROM card_windows WHERE id=?').get(enrollment).expires;
     q.expires=Math.min(q.expires,q.cardUntil);
     q.preview=true;
+    q.processor=contract(this,q);
    }
   }
+  if(q.stellar)q.capacity=preflight(this,q);
   if(route==='exchange'&&options.fund){
    const plan=options.fund;
    assert.deepEqual(plan,planCash(this,plan.amount,plan.country,plan.currency,plan.region));
@@ -262,12 +270,14 @@ export class Lab{
   assert(check.status==='verified'&&check.methodRef===q.card.methodRef&&check.last4===q.card.last4,'Card no longer eligible');
  }
  validate(q,reservedId){
+  if(!reservedId)assert(q.snapshot&&(!q.stellar||q.capacity)&&(q.route!=='card'||q.processor),'Review the signed quote again');
   if(!reservedId)assert((this.profile==='business')===!!q.company,'Business payouts are unavailable in this simulation');
   if(q.verification){
    assert(q.cardUntil>this.now(),'Verify your test card again');
    assert.deepEqual(q.verification,requirements(this,q.country,q.target),'Card requirements changed. Verify again and review a new quote.');
   }
   if(q.policy)this.desk.check(q,reservedId);
+  if(q.processor)assert.deepEqual(q.processor,contract(this,q),'Operator terms changed');
   if(q.exact)assert(q.exact===q.output&&q.policy?.exact!==false&&!q.company,'Exact payout unavailable');
   if(q.plan?.required){
    const p=q.plan;
@@ -288,6 +298,7 @@ export class Lab{
   for(const [k,v] of Object.entries(paymentTerms(q.route,BigInt(q.input),r)))assert(q[k]===v,'Quote changed');
   assert.equal(q.networkFee,q.route==='cash'?'100':'0');
   assert.deepEqual(q.stellar,r.asset);
+  if(q.capacity)preflight(this,q,reservedId);
   if(q.route==='cash'&&Object.hasOwn(q,'region'))this.partner.verify(q,this.now());
   if(q.route==='mobile'&&!q.company)this.checkMobile(q.wallet);
   assert.equal(q.to,q.company?hash(q.company):q.route==='mobile'?hash(['mobile',q.wallet,r.country,r.target]):q.route==='card'?hash(q.card):q.route==='cash'?this.keys.provider.publicKey():this.keys.stellar.publicKey());
@@ -309,7 +320,9 @@ export class Lab{
     this.requireClearSequence();
     this.accountView();this.checkConversion(q.conversion,BigInt(q.input),{country:q.country,currency:q.target,region:q.region,exact:q.exact});
     const event=request===undefined?{origin:q.origin,data:signRequest(q,orderId)}:request;
-    proof=signReviewedCash(this.keys.stellar,q,event,this.position(),this.now());
+    const position=this.position();
+    if(q.capacity)preflight(this,q,false,position);
+    proof=signReviewedCash(this.keys.stellar,q,event,position,this.now());
     this.db.prepare('INSERT INTO deposits VALUES(?,?,?)').run(orderId,proof.txHash,this.now());
    }else{
     const funding=this.funding(q);
@@ -480,12 +493,15 @@ export class Lab{
  emit(orderId,state,options={}){
   const o=this.order(orderId);
   const p=this.provider;
-  const version=p.prepare('SELECT COUNT(*) AS n FROM events WHERE id=?').get(orderId).n+1;
+  const version=p.prepare('SELECT COALESCE(MAX(version),0) AS n FROM events WHERE id=?').get(orderId).n+1;
   const event={...this.binding(o),state,version};
   if(['partial_return','returned','refunded'].includes(state))event.credit=reversal(p,o,state,options,id());
   if(state==='delivered')event.operation=recordCredit(p,o,id());
+  if(o.q.capacity&&state==='refunded'&&o.q.route==='cash')event.operation={tx:id(),op:0};
+  if(o.q.capacity&&event.operation)stageIncoming(this,o,event,options.incoming);
   const body=str(event),sig=Buffer.from(this.keys.provider.sign(Buffer.from(body))).toString('base64');
   p.prepare('INSERT INTO events VALUES(?,?,?,?)').run(orderId,version,body,sig);
+  capture(this,o,event,body,sig);
   this.desk.record(o.q,event);
   if(o.q.route==='cash'&&silent.has(state))return {event,sig};
   const hint=notify(this.keys.provider,o.q.route==='cash'&&o.q.policy?stellarNotice(event):wireEvent(o.q.route,event),this.now());
@@ -505,6 +521,7 @@ export class Lab{
    if(o.q.route==='cash'&&silent.has(state)){
     // Status-only stages have no webhook. Model one explicit status query.
     this.partner.confirm(result.event,result.sig);
+    checkNotice(this,result.event,result.sig);
     this.apply(result.event,result.sig);
    }else this.receive(result);
   }
@@ -532,8 +549,8 @@ export class Lab{
    assert(this.order(rest.orderId).q.route==='cash');
    event={...rest,state:cashState(source,direction,status)};
    // The simulated provider signs the canonical event separately for history replay.
-   const {credit,...other}=rest;
-   event={...this.binding(this.order(rest.orderId)),state:event.state,version:rest.version,...(credit?{credit}:{})};
+   const {credit,operation,...other}=rest;
+   event={...this.binding(this.order(rest.orderId)),state:event.state,version:rest.version,...(credit?{credit}:{}),...(operation?{operation}:{})};
    assert.deepEqual(other,{...this.binding(this.order(rest.orderId)),version:rest.version});
   }
   if(this.relayFile&&this.order(event.orderId).q.format===3&&(msg.source||msg.transaction)){
@@ -541,6 +558,7 @@ export class Lab{
    assert.equal(this.provider.prepare('SELECT digest FROM confirmed WHERE id=? AND version=?').get(event.orderId,event.version)?.digest,hash(event),'Unverified notification');
   }
   this.partner.confirm(event,sig);
+  checkNotice(this,event,sig);
   return this.apply(event,sig);
  }
  apply(event,sig){
@@ -548,7 +566,7 @@ export class Lab{
   return atomic(this.db,()=>{
    const {state,version,credit,operation,...binding}=event;
    assert(!credit||['partial_return','returned','refunded'].includes(state));
-   assert(!operation||state==='delivered');
+   assert(!operation||state==='delivered'||state==='refunded'&&this.order(event.orderId).q.route==='cash');
    const o=this.order(event.orderId);
    assert.deepEqual(binding,this.binding(o),'Payment evidence mismatch');
    if(version<=o.version){
@@ -561,6 +579,9 @@ export class Lab{
    if(state==='submitted'&&o.q.route==='cash'&&!o.q.rail){
     adjust(this.db,'XLM',-BigInt(o.q.networkFee));adjust(this.db,'seq',1n);
    }
+   if(o.q.capacity&&(state==='delivered'||state==='refunded'&&o.q.route==='cash')){
+    if(!verifyIncoming(this,o,event))return false;
+   }
    if(state==='delivered'){
     if(o.q.format===3||operation)verifyCredit(this.db,this.provider,o,operation);
     adjust(this.db,'USDC',BigInt(o.q.output));
@@ -568,6 +589,7 @@ export class Lab{
    if(['partial_return','returned','refunded'].includes(state))
     adjust(this.db,sourceAccount(o.q),applyReturn(this.db,o,version,state,credit));
    this.desk.post(o,event);
+   if(state==='resolved')this.db.prepare('INSERT OR REPLACE INTO watch_returns VALUES(?,?)').run(o.id,this.now());
    this.db.prepare('INSERT INTO history VALUES(?,?,?,?)').run(o.id,version,str(event),sig);
    this.db.prepare('INSERT INTO signed_events VALUES(?,?,?)').run(hash(event),o.id,this.now());
    this.db.prepare('UPDATE orders SET state=?,version=? WHERE id=?').run(state,version,o.id);
@@ -575,8 +597,9 @@ export class Lab{
   });
  }
  async recover(full=false){
-  const errors=[];
+  const errors=[];this.reviewReasons={};
   const pending=new Set(this.db.prepare("SELECT id FROM orders WHERE state='reserved'").all().map(row=>row.id));
+  for(const {id} of this.db.prepare("SELECT w.id FROM watch_returns w JOIN orders o ON o.id=w.id WHERE o.state='resolved' AND w.closed>=?").all(this.now()-86400*watchDays(this)))pending.add(id);
   if(full)for(const {id} of this.db.prepare("SELECT id FROM orders WHERE state IN ('paid_out','returned','refunded','resolved')").all())pending.add(id);
   // The inbox can be empty after a missed callback. Re-read outstanding instructions as well.
   for(const {id} of this.db.prepare("SELECT id FROM orders WHERE state NOT IN ('paid_out','delivered','returned','refunded','cancelled','resolved')").all())pending.add(id);
@@ -586,7 +609,13 @@ export class Lab{
     const order=await this.reconcile(id);
     if(full)this.desk.auditHistory(order);
     this.provider.prepare('DELETE FROM inbox WHERE id=? AND version<=?').run(id,order.version);
-   }catch{errors.push(id)}
+   }catch(error){
+    errors.push(id);
+    this.reviewReasons[id]=({'Missing earlier payment evidence':'Missing earlier signed status',
+     'Check incoming Stellar evidence':'Conflicting incoming USDC evidence',
+     'Conflicting status evidence':'Conflicting signed status',
+     'Operator statement needs review':'Operator statement needs review'})[error.message]||'Review conflicting or missing evidence';
+   }
   }
   return errors;
  }
@@ -607,7 +636,9 @@ export class Lab{
    const awaiting=state==='reserved'&&!this.provider.prepare('SELECT 1 FROM dispatch WHERE id=?').get(id)&&!!this.db.prepare('SELECT 1 FROM attempts WHERE order_id=?').get(id);
    const ledger=q.rail?this.rail.check(id):null;
    const cardHeld=state==='reserved'&&!!this.db.prepare('SELECT 1 FROM card_pause WHERE id=?').get(id);
-   return {id,awaiting,cardHeld,ledger,...deposit,route:q.route,state,version,output:q.output,input:q.input,transfer:proof.txHash??proof.reference,
+   let incoming;
+   try{if(q.capacity)incoming=pendingCredit(this,id)}catch{ /* Recovery reports unverifiable evidence separately. */ }
+   return {id,awaiting,cardHeld,ledger,incoming:incoming?{amount:decimal(BigInt(incoming.credit?.amount??q.output),7),retained:incoming.credit&&BigInt(incoming.credit.retained)>0n?decimal(BigInt(incoming.credit.retained),7):null,role:incoming.credit?'refund':'conversion'}:null,...deposit,route:q.route,state,version,output:q.output,input:q.input,transfer:proof.txHash??proof.reference,
     steps:this.db.prepare('SELECT body FROM history WHERE id=? ORDER BY version').all(id).map(r=>JSON.parse(r.body).state)};
   });
   return {available,methods,companyBalance:decimal(account(this.db,'B2C-TEST'),2),owner:this.keys.customer.publicKey,address:this.keys.stellar.publicKey(),routes,orders,
