@@ -118,3 +118,23 @@ input[aria-invalid=true]{border-color:#a52828}
 #statement{width:100%;box-sizing:border-box;padding:10px;border:1px solid currentColor;border-radius:6px;resize:vertical;font:14px/1.5 monospace;color:inherit;background:transparent}
 #differences{overflow-wrap:anywhere;padding-inline-start:20px}
 #required-card:empty{display:none}
+
+#find-order{align-items:end}
+#find-order label{flex:1 1 255px;min-width:0;margin:0}
+#find-order input{width:100%;margin:6px 0 0}
+#home button[aria-pressed=true]{background:#192c3b;color:white}
+#page-number,#audit-note{font-size:14px;overflow-wrap:anywhere}
+#orders article details,#notification-log{overflow-wrap:anywhere}
+#find-order button:focus-visible,#home button:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+@media screen and (prefers-color-scheme:dark){
+ :root{color-scheme:dark}
+ body{background:#050507;color:#f1f2f4}
+ section,main>form,#home>details,header,#receipt,#receipt .actions{background:#14171b;color:#f1f2f4;border-color:#3e4650}
+ .logo{filter:grayscale(1) invert(1)}
+ p,dt,#file-choice,.step,.intent,#receipt .total span{color:#bec5cd}
+ input,select,button,.primary,#orders article button:first-child{background:#1a1b1d;color:#f1f2f4;border-color:#424446}
+ button:hover,.primary:hover,#orders article button:hover,#home button[aria-pressed=true]{background:#303133;border-color:#777}
+ #review-head,.intent,#receipt .total,.balances{background:#232830;border-color:#424446}
+ #review-head strong,#receipt .total strong{color:#fff}
+ #quote-error,#password-hint,#receipt-error{color:#ffa8a8}
+}

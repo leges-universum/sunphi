@@ -1,3 +1,4 @@
+import {moneyText,fiatDigits} from './amounts.mjs';
 import {labels,receiptFor} from './receipt.mjs';
 import {cardIssue} from './card-policy.mjs';
 import {paymentTerms,exactDebit,examples,payoutMenus,destinationFor} from './terms.mjs';
@@ -85,7 +86,7 @@ function showRule(){
  const rule=snapshot.directory.find(r=>r.k===$('directory').value);
  if(!rule)return;
  const status=rule.stale?'Expired':rule.enabled?'Available':'Paused';
- const units=n=>(n/100).toFixed(2);
+ const units=n=>moneyText(n,fiatDigits(rule.currency));
  $('limits').textContent=[rule.operator,status,'Revision '+rule.version,units(rule.min)+' to '+units(rule.max)+' '+rule.currency,'Step '+units(rule.increment),'Decimals '+rule.precision].join(' · ');
  $('exact-rule').hidden=rule.kind!=='personal';
  $('exact-rule').textContent=rule.exact===false?'Allow exact payout':'Disable exact payout';
@@ -117,7 +118,7 @@ function refreshDesk(d){
  $('contract').replaceChildren(new Option(choices.length?'Select a contractor':'No approved credits',''),...choices.map(c=>new Option(c.payee+' · 200 USDRM · '+c.credit.slice(0,8),c.credit)));
  if(choices.some(c=>c.credit===credit))$('contract').value=credit;
  $('pending').replaceChildren(...d.drafts.flatMap(x=>{
-  const resume=button('Resume cash request · '+x.id.slice(0,8),()=>run('resume',{id:x.id}));
+  const resume=button((x.waiting?'Refresh pending cash details · ':'Resume cash request · ')+x.id.slice(0,8),()=>run('resume',{id:x.id}));
   resume.disabled=d.offline||!!d.errors.length;
   return [resume,button('Discard '+x.id.slice(0,8),()=>run('discard',{id:x.id}))];
  }));
@@ -217,7 +218,7 @@ function showReview(q){
  $('terms').replaceChildren();$('fault').value='normal';
  if(!q)return;
  for(const [k,v] of [
-  ['Card operator',q.processor],['Coverage',q.scope],
+  ['Card details',q.cardInfo],['Payout fee included',q.payoutFee],['Rounding',q.rounding],['Card operator',q.processor],['Coverage',q.scope],
   ['Amount set by',q.exact?'Exact payout':null],['Card checks',q.verification?.fields.join(' · ')],['Company',q.company?.company],['Representative',q.company?.representative],['Contractor',q.company?.payee],['DueByte credit',q.company?.credit.slice(0,12)],['Settlement operator',q.desk],
    ['Original pickup estimate',q.exchange?.prior?.net],['Earlier USDC requirement',q.exchange?.prior?.pickup],['Earlier network estimate',q.exchange?.prior?.gas],
    ['Conversion paid',q.exchange?.debit],['Conversion fee included',q.exchange?.fee],['USDC delivered',q.exchange?.net],
@@ -271,7 +272,7 @@ $('receipt-save').onclick=async()=>{
  $('receipt-save').disabled=true;$('receipt-error').hidden=true;
  try{
   const res=await fetch('/test',{method:'POST',headers:{'Content-Type':'application/json','X-Lab':key},
-   body:JSON.stringify({op:'receipt',id,state,version})});
+   body:JSON.stringify({op:'receipt',id,state,version,revision:o.track?.revision})});
   if(res.headers.get('content-type')!=='application/pdf'){
    if((await res.json()).locked){closeReceipt();await run('status');return}
    throw Error();
@@ -291,12 +292,17 @@ $('receipt-save').onclick=async()=>{
 };
 function draw(o){
  const row=document.createElement('article');row.dataset.id=o.id;
- const label=o.cardHeld?'Awaiting card confirmation':o.ledger?.result==='failed'?'Stellar payment failed':o.ledger?.result==='expired'?'Expired before inclusion':o.awaiting?'Awaiting operator evidence':o.route==='mobile'&&o.state==='credited'?'Credited to wallet':labels[o.state];
+ const label=o.track?.label||(o.route==='card'&&o.state==='failed'?'Card payout declined':null)||(o.cardHeld?'Awaiting card confirmation':o.ledger?.result==='failed'?'Stellar payment failed':o.ledger?.result==='expired'?'Expired before inclusion':o.awaiting?'Awaiting operator evidence':o.route==='mobile'&&o.state==='credited'?'Credited to wallet':labels[o.state]);
  row.append(element('h3',routes[o.route]+' · '+label),element('p',o.debit+' → '+o.net+(o.country?' · '+regions.of(o.country):'')));
  const path=['submitted',...steps[o.route]],idx=path.indexOf(o.state);
  const actions=element('div','');actions.className='actions';
  if(o.ledger)row.append(element('p','Stellar · '+(o.ledger.result||'Checking original transfer')+' · Network fee '+o.networkFee));
- if(o.cardHeld&&!snapshot.offline)actions.append(button('Confirm card payout',()=>run('confirmCard',{id:o.id})),button('Cancel card payout',()=>run('cancelCard',{id:o.id})));
+ const basis={id:o.id,from:o.state,version:o.version,revision:o.track?.revision};
+ if(o.cardHeld&&!snapshot.offline)actions.append(button('Confirm card payout',()=>run('confirmCard',basis)),button('Cancel card payout',()=>run('cancelCard',basis)));
+ if(o.track?.label)row.append(element('p','Credit is not confirmed. Check the original order. Do not send again.'));
+ if(!snapshot.offline)for(const stage of o.track?.actions||[]){
+  actions.append(button({booked:'Book payout',accepted:'Simulate acceptance',unknown:'Simulate timeout'}[stage],()=>run('track',{id:o.id,version:o.version,revision:o.track.revision,stage})));
+ }
  if(o.company)row.append(element('p',o.company.company+' → '+o.company.payee+' · '+o.company.credit.slice(0,12)));
  if(o.route==='cash'&&o.version>0&&!snapshot.offline)actions.append(button('View pickup status',()=>run('view',{id:o.id})));
  if(o.incoming){
@@ -305,7 +311,7 @@ function draw(o){
   if(!snapshot.offline)actions.append(button('Complete test ledger evidence',()=>run('arrival',{id:o.id})));
  }else
  for(const state of [idx>=0?path[idx+1]:null,...(faults[o.state]||[]),...(o.route==='cash'?more[o.state]||[]:[])].filter(Boolean)){
-  actions.append(button(state==='credited'&&o.route==='mobile'?'Credit wallet':scenario[state],()=>run('simulate',{id:o.id,state,drop:$('drop').checked})));
+  actions.append(button(state==='credited'&&o.route==='mobile'?'Credit wallet':scenario[state],()=>run('simulate',{...basis,state,drop:$('drop').checked})));
  }
  if(['card','mobile'].includes(o.route)&&['credited','partial_return'].includes(o.state)){
   const panel=details('Custom return',[]);
@@ -317,7 +323,7 @@ function draw(o){
   const fee=o.state==='credited'?field('Retain from original fee in USDRM (optional)'):null;
   const controls=element('div','');controls.className='actions';
   for(const [caption,state] of [['Return part','partial_return'],['Finish return','returned']])
-   controls.append(button(caption,()=>run('simulate',{id:o.id,state,amount:amount.value.trim(),retained:fee?.value.trim(),drop:$('drop').checked})));
+   controls.append(button(caption,()=>run('simulate',{...basis,state,amount:amount.value.trim(),retained:fee?.value.trim(),drop:$('drop').checked})));
   panel.append(controls);row.append(panel);
  }
  if(o.retained)row.append(element('p','Fee retained · '+o.retained));
@@ -327,11 +333,12 @@ function draw(o){
   row.append(element('p',minutes?'Deposit submitted · awaiting confirmation · up to '+minutes+' min. Do not send again.':'Confirmation delayed. Check status or get help. Do not send again.'));
  }
  if(snapshot.offline)row.append(element('p','Last known status. Reconnect to refresh.'));
- if(o.state==='submitted'||o.state==='processing')row.append(element('p','Waiting for confirmation. Check status before sending another instruction.'));
+ if(!o.track?.label&&(o.state==='submitted'||o.state==='processing'))row.append(element('p','Waiting for confirmation. Check status before sending another instruction.'));
  if(o.state==='refund_failed')row.append(element('p','The refund needs attention. Open Get help for a support reference.'));
  if(o.outstanding&&!o.incoming)row.append(element('p','Awaiting return · '+o.outstanding));
  if(o.state==='pending_anchor')row.append(element('p','Under review. Check the original order before taking further action.'));
  if(o.conversion)row.append(element('p','Linked conversion · '+o.conversion.slice(0,12)));
+ if(o.afterReturn)row.append(element('p','Remaining payout · '+o.afterReturn));
  if(o.returned)row.append(element('p','Returned so far · '+o.returned));
  if(o.state==='completed'&&!o.observation)row.append(element('p','Ready for collection in this simulation. No usable cash code exists.'));
  if(o.pickup&&!o.pickup.linked){
@@ -361,10 +368,10 @@ function draw(o){
  actions.append(button('Check status',async()=>{
   await run('check',{id:o.id});
   const current=snapshot.orders?.find(x=>x.id===o.id);
-  if(current&&!snapshot.offline&&$('error').hidden)$('support').textContent='Checked '+o.id.slice(0,12)+' · '+labels[current.state];
+  if(current&&!snapshot.offline&&$('error').hidden)$('support').textContent='Checked '+o.id.slice(0,12)+' · '+receiptFor(current).status;
  }));
  actions.append(button('Get help',()=>{
-  const report={reference:o.id.slice(0,12),route:o.route,status:labels[o.state],revision:o.version};
+  const report={reference:o.id.slice(0,12),route:o.route,status:label,revision:o.version,timeline:['Reserved',...o.steps.flatMap(s=>[labels[s],...(s==='processing'?(o.track?.events||[]).map(e=>({status:e.label,at:new Date(e.at*1000).toISOString()})):[])])],nextCheck:o.nextCheck||'Check the original order manually if needed'};
   $('support').textContent='Support reference '+report.reference+'. Keep the original order. Check its status before trying again. ';
   $('support').append(button('Save support summary',()=>{
    const link=document.createElement('a');
@@ -379,15 +386,42 @@ function draw(o){
  ]));
  return row;
 }
+let page={},trail=[],auditCursor=0,deliveryCursor=0;
+$('deliveries').onclick=()=>run('deliveries',{before:deliveryCursor});
+function browse(filter='all',search=''){
+ if(busy)return;
+ page={filter,search,before:0};trail=[];$('query').value=search;
+ return run('activity');
+}
+const tabs={'all-orders':'all',attention:'attention',returns:'returns'};
+for(const [id,key] of Object.entries(tabs))$(id).onclick=()=>browse(key);
+$('find-order').onsubmit=e=>{
+ e.preventDefault();
+ const term=$('query').value.trim().toLowerCase();
+ if(!/^[a-f0-9]{0,64}$/.test(term)){
+  $('error').hidden=false;$('error').textContent='Use the hexadecimal order reference';return;
+ }
+ browse('all',term);
+};
+$('clear-search').onclick=()=>browse();
+$('older').onclick=()=>{
+ if(!busy&&snapshot.page?.next){trail.push(page.before||0);page.before=snapshot.page.next;run('activity')}
+};
+$('newer').onclick=()=>{
+ if(!busy&&trail.length){page.before=trail.pop();run('activity')}
+};
+$('audit-local').onclick=()=>run('audit',{before:auditCursor});
 function update(data,op){
  snapshot=data;
  $('unlock').hidden=!data.locked;$('home').hidden=$('lock').hidden=!!data.locked;
  if(activeReceipt){
   const fresh=data.orders?.find(o=>o.id===activeReceipt.id);
   if(data.locked||!fresh)closeReceipt();
-  else if(fresh.version!==activeReceipt.version||fresh.state!==activeReceipt.state)showReceipt(fresh);
+  else if(fresh.track?.revision!==activeReceipt.track?.revision||fresh.version!==activeReceipt.version||fresh.state!==activeReceipt.state)showReceipt(fresh);
  }
  if(data.locked){
+  deliveryCursor=0;$('notification-log').replaceChildren();$('deliveries').textContent='Review notifications';
+  page={};trail=[];auditCursor=0;$('query').value='';$('audit-note').textContent='';$('audit-local').textContent='Check local history';
   checked=false;rendered='';showScreen(null);showReview(null);
   $('statement').value='';$('amount').readOnly=false;delete $('amount').dataset.previous;delete $('directory').dataset.sig;
    $('book-results').replaceChildren();
@@ -413,6 +447,23 @@ function update(data,op){
  $('offline').checked=data.offline;
  $('connection').hidden=!data.offline;
  $('recover').disabled=data.offline;
+ if(data.deliveries){
+  const {next,rows}=data.deliveries;
+  deliveryCursor=next||0;
+  $('deliveries').textContent=next?'Review older notifications':'Review notifications';
+  $('notification-log').replaceChildren(...(rows.length?rows.map(r=>element('li',[r.ref,r.reason,'Attempts '+r.attempts,r.next].join(' · '))):[element('li','No notifications waiting for review.')]));
+ }
+ if(data.audit){
+  auditCursor=data.audit.next||0;
+  $('audit-local').textContent=auditCursor?'Check next page':'Check local history';
+  $('audit-note').textContent='Checked '+data.audit.checked+' local orders. '+(data.audit.issues.length?'Review '+data.audit.issues.join(', '):'No discrepancies on this page.');
+ }
+ if(data.page){
+  for(const [id,key] of Object.entries(tabs))$(id).setAttribute('aria-pressed',String(data.page.filter===key));
+  $('attention').textContent='Needs attention ('+data.page.attention+')';
+  $('older').disabled=!data.page.next;$('newer').disabled=!trail.length;
+  $('page-number').textContent='Page '+(trail.length+1)+' · '+data.orders.length+' orders';
+ }
  $('share').checked=data.shared;
  $('reserve').textContent=data.position?'Reserved '+data.position.reserved+' XLM · Above reserve '+data.position.spendable+' XLM':'Test account unavailable';
  if(op==='requirements'||op==='exactRule')$('error').textContent='Operator terms changed. Review a new quote.';
@@ -422,7 +473,7 @@ function update(data,op){
  if(op==='select')checked=!!data.card;
  if(op==='enroll'||op==='return')checked=!!data.card;
  if(op==='renew')checked=false;
- if(!['books','watch','arrival','status','recover','simulate','check','share'].includes(op)){showReview(data.review);showScreen(data.ticket)}
+ if(!['books','watch','arrival','status','recover','simulate','check','share','activity','audit','track','deliveries'].includes(op)){showReview(data.review);showScreen(data.ticket)}
  if(review&&!data.routes.includes(review.route))showReview(null);
  $('rm').textContent=data.USDRM;$('dc').textContent=data.USDC;$('xl').textContent=data.XLM;
  $('account').textContent='Stellar Testnet address · '+data.address;
@@ -432,7 +483,7 @@ function update(data,op){
  const sig=JSON.stringify([data.offline,data.routes,data.methods,data.available,data.orders.map(({depositConfirmationRemainingMs,...rest})=>({...rest,minutes:Math.ceil(depositConfirmationRemainingMs/60000)}))]);
  if(sig!==rendered){
   rendered=sig;
-  $('orders').replaceChildren(...(data.orders.length?data.orders.map(draw):[element('p','No test orders yet.')]));
+  $('orders').replaceChildren(...(data.orders.length?data.orders.map(draw):[element('p',data.page?.filter==='all'&&!data.page.search&&!data.page.before?'No test orders yet.':'No orders match this view.')]));
   $('places').replaceChildren(...Object.entries(examples).flatMap(([route,rows])=>rows.map(d=>{
    const enable=!data.available[route]?.some(a=>pair(a)===pair(d));
    const b=button((enable?'Enable ':'Pause ')+routes[route]+' · '+pair(d),()=>run('place',{route,country:d.country,currency:d.target,enable}));
@@ -458,13 +509,13 @@ async function perform(op,fields={}){
  const freeze=['quote','enroll','select','forget','mobile'].includes(op);
  if(freeze)$('quote').inert=true;
  try{
-  const res=await fetch('/test',{method:'POST',headers:{'Content-Type':'application/json','X-Lab':key},body:JSON.stringify({op,...fields})});
+  const res=await fetch('/test',{method:'POST',headers:{'Content-Type':'application/json','X-Lab':key},body:JSON.stringify({op,...fields,page:op==='accept'?{}:page})});
   const data=await res.json();
   if(!res.ok)throw Object.assign(Error(),{testMessage:data.error});
   if(op==='backup'&&!data.locked){
    const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));
    link.download='duebyte-test-keys.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
-  }else update(data,op);
+  }else {if(op==='accept'){page={};trail=[];$('query').value=''}update(data,op)}
  }catch(e){
   if(op==='select'||op==='enroll'||op==='return'||op==='accept'&&review?.route==='card'){checked=false;routeUI()}
   if(['accept','return'].includes(op)){showScreen(null);showReview(null)}
@@ -510,7 +561,7 @@ $('quote').onsubmit=e=>{e.preventDefault();
   }
  }
  const c=snapshot.profile==='business'&&$('route').value==='mobile'&&snapshot.contracts.find(x=>x.credit===$('contract').value);
- run('quote',{...selection(),exact:$('side').value==='receive',contract:c?{credit:c.credit,payee:c.payee}:undefined,plan:$('route').value==='exchange'?$('plan').value:undefined,route:$('route').value,amount:$('amount').value})};
+ run('quote',{...selection(),delayed:$('late-quote').checked,exact:$('side').value==='receive',contract:c?{credit:c.credit,payee:c.payee}:undefined,plan:$('route').value==='exchange'?$('plan').value:undefined,route:$('route').value,amount:$('amount').value})};
 $('cancel').onclick=()=>run('cancel');
 $('accept').onclick=()=>{if(!review)return;$('accept').disabled=true;run('accept',{id:review.id,mode:$('fault').value})};
 $('offline').onchange=()=>run('offline',{enabled:$('offline').checked});

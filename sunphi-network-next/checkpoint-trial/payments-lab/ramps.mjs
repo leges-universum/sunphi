@@ -1,6 +1,7 @@
 // MoneyGram-shaped test data only. No HTTP client, production keys or functional pickup references.
 import assert from 'node:assert/strict';
 import {hash,verify} from '../crypto.mjs';
+import {creationFixture,receiveCreation,requireCreation} from './ramps-adapter.mjs';
 import {wireEvent} from './cash-status.mjs';
 const phases={submitted:'pending_user_transfer_start',funds_received:'pending_anchor',completed:'pending_user_transfer_complete',paid_out:'completed',refunded:'refunded'};
 export function stellarNotice(event){
@@ -23,15 +24,19 @@ export function syncedStatus(db,notice,sig){
  matchNotice(notice,event);
  return event;
 }
-export function remember(lab,offer){
+export function remember(lab,offer,delayed=false){
  const q=offer.q;
- const created={type:'RAMPS_TRANSACTION_CREATED',id:q.providerId,mgiTransactionId:q.mgiTransactionId};
- assert(q.route==='cash'&&q.owner===lab.keys.customer.publicKey&&created.id&&created.mgiTransactionId);
- lab.db.prepare('INSERT INTO cash_draft VALUES(?,?,?,?)').run(hash(q),q.owner,q.expires,JSON.stringify(offer));
- return created;
+ assert(!lab.db.prepare('SELECT 1 FROM orders WHERE id=?').get(hash(q)));
+ const record=creationFixture(lab,q,delayed);
+ receiveCreation(lab,offer,record);
+ lab.db.prepare('INSERT OR IGNORE INTO cash_draft VALUES(?,?,?,?)').run(hash(q),q.owner,q.expires,JSON.stringify(offer));
+ return JSON.parse(record.body).event;
 }
 export function pending(lab){
- return lab.db.prepare('SELECT id,expires FROM cash_draft WHERE owner=? AND expires>? ORDER BY rowid DESC LIMIT 8').all(lab.keys.customer.publicKey,lab.now());
+ return lab.db.prepare('SELECT id,expires,offer FROM cash_draft WHERE owner=? AND expires>? ORDER BY rowid DESC LIMIT 8').all(lab.keys.customer.publicKey,lab.now()).map(({id,expires,offer})=>{
+  try{requireCreation(lab,JSON.parse(offer).q);return {id,expires}}
+  catch{return {id,expires,waiting:true}}
+ });
 }
 export function reopen(lab,id){
  const row=lab.db.prepare('SELECT * FROM cash_draft WHERE id=? AND owner=?').get(id,lab.keys.customer.publicKey);
@@ -40,6 +45,11 @@ export function reopen(lab,id){
  assert(q.route==='cash'&&hash(q)===id&&verify(q,offer.signature,lab.keys.operator.publicKey));
  assert(!lab.db.prepare('SELECT 1 FROM orders WHERE id=?').get(id));
  lab.validate(q);lab.requireClearSequence();
+ if(q.calculation){
+  lab.partner.verify(q,lab.now());
+  receiveCreation(lab,offer,creationFixture(lab,q));
+  requireCreation(lab,q);
+ }
  return offer;
 }
 export function view(lab,id){

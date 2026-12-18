@@ -1,3 +1,4 @@
+import {sampleRule,moneyText,payoutUnits,exactUnits} from './amounts.mjs';
 // Offline examples only. Rates are in minor payout units per whole source unit.
 const destinations=Object.freeze([
  {country:'PH',target:'PHP',minor:5600},
@@ -22,9 +23,9 @@ export function paymentTerms(route,input,def){
  const row=route==='exchange'?null:destinationFor(route,def.country,def.target);
  const minor=route==='cash'&&def.pickupMinor?def.pickupMinor:row?.minor??null;
  if(row?.max&&input>BigInt(row.max)*10n**BigInt(def.scale))throw Error('Amount outside test limits');
- const output=minor===null?amount*99500n:amount*BigInt(minor)/10n**BigInt(def.scale);
+ const output=minor===null?amount*99500n:payoutUnits(input,sampleRule(row.target,def.scale,fee,minor));
  if(input<=fee||input>BigInt(def.limit)||output<=0n)throw Error('Amount outside test limits');
- return {input:String(input),output:String(output),fee:String(fee),rate:minor===null?'0.995':(minor/100).toFixed(2)};
+ return {input:String(input),output:String(output),fee:String(fee),rate:minor===null?'0.995':moneyText(minor,2)};
 }
 export function payoutMenus(country,currency,onChange){
  const names=new Intl.DisplayNames(['en'],{type:'region'});
@@ -51,7 +52,7 @@ export function exactDebit(route,net,def){
  if(!['card','cash','mobile'].includes(route)||net<=0n)throw Error('Exact payout unavailable');
  const rate=BigInt(route==='cash'&&def.pickupMinor?def.pickupMinor:destinationFor(route,def.country,def.target).minor);
  // Choose the smallest debit that produces exactly the requested payout.
- const input=(net*10n**BigInt(def.scale)+rate-1n)/rate+BigInt(def.fee);
+ const input=exactUnits(net,sampleRule(destinationFor(route,def.country,def.target).target,def.scale,def.fee,rate));
  if(paymentTerms(route,input,def).output!==String(net))throw Error('Amount cannot be paid exactly. Change the amount or enter a debit.');
  return input;
 }

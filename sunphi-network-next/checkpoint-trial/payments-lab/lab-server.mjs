@@ -1,7 +1,10 @@
+import {observe,tracking} from './card-events.mjs';
+import {deliveries,activity,receiptOrder,auditPage} from './activity.mjs';
 import {SessionService} from './sessions.mjs';
 import {releaseIncoming} from './inbound.mjs';
 import {pickup} from './pickup.mjs';
 import {cardIssue} from './card-policy.mjs';
+import {moneyText,fiatDigits} from './amounts.mjs';
 import {paymentTerms,exactDebit} from './terms.mjs';
 import {units} from './vault.mjs';
 import {selectProcessor} from './processors.mjs';
@@ -24,13 +27,14 @@ import {createBackup,openBackup,decimal,issuer} from './vault.mjs';
 import {signRequest} from './handoff.mjs';
 import {startScreen} from './screen.mjs';
 
-const assets=new Map([['/card-policy.mjs','text/javascript'],['/','text/html'],['/receipt.mjs','text/javascript'],['/letterhead.png','image/png'],['/terms.mjs','text/javascript'],['/client.mjs','text/javascript'],['/lab.css','text/css'],['/bridge.mjs','text/javascript'],
+const assets=new Map([['/amounts.mjs','text/javascript'],['/card-policy.mjs','text/javascript'],['/','text/html'],['/receipt.mjs','text/javascript'],['/letterhead.png','image/png'],['/terms.mjs','text/javascript'],['/client.mjs','text/javascript'],['/lab.css','text/css'],['/bridge.mjs','text/javascript'],
  ['/inter.woff2','font/woff2'],['/duebyte-wordmark-light-20261103.png','image/png']]);
 const routeLabel=r=>r==='cash'?'USDC':'USDRM';
 function display(q){
  const input=x=>decimal(BigInt(x),definitions[q.route].scale)+' '+routeLabel(q.route);
- return {processor:q.processor?.name,scope:q.processor?.scope,exact:!!q.exact,verification:q.verification,company:q.company,desk:q.policy?.operator,country:q.route==='exchange'?null:q.country,currency:q.target,debit:input(q.input),fee:input(q.fee),rate:q.rate,networkFee:decimal(BigInt(q.networkFee),7)+' XLM',
-  net:decimal(BigInt(q.output),q.route==='exchange'?7:2)+' '+q.target};
+ const f=q.card?.facts;
+ return {cardInfo:f?[f.issuer,f.kind,f.billing+' billing',f.speed].join(' · '):null,processor:q.processor?.name,scope:q.processor?.scope,exact:!!q.exact,verification:q.verification,company:q.company,desk:q.policy?.operator,country:q.route==='exchange'?null:q.country,currency:q.target,debit:input(q.input),fee:input(q.fee),rate:q.rate,networkFee:decimal(BigInt(q.networkFee),7)+' XLM',
+  rounding:q.calculation?.rounding,payoutFee:q.calculation?moneyText(q.calculation.payoutFee,q.calculation.digits)+' '+q.target:null,net:moneyText(q.output,q.route==='exchange'?7:fiatDigits(q.target))+' '+q.target};
 }
 export function startLab(directory,{interval=5000,idle=600000}={}){
  mkdirSync(directory,{mode:0o700,recursive:true});
@@ -108,6 +112,10 @@ export function startLab(directory,{interval=5000,idle=600000}={}){
    current.desk.revise(a.k,a.op==='exactRule'?{exact:rule.exact===false}:{checks:a.level});
    approval=null;card=null;offer=null;clearScreen();
   }
+  if(['confirmCard','cancelCard','simulate'].includes(a.op)){
+   const o=current.order(a.id);
+   assert(o.version===a.version&&o.state===a.from&&(o.q.route!=='card'||tracking(current,o).revision===a.revision),'Review the latest test status');
+  }
   if(a.op==='decline'){
    clearScreen();offer=null;
    assert(!offline);
@@ -116,7 +124,7 @@ export function startLab(directory,{interval=5000,idle=600000}={}){
   }
   if(a.op==='cancel'&&offer?.q.route==='cash')current.db.prepare('DELETE FROM cash_draft WHERE id=?').run(hash(offer.q));
   if(['refreshAll','dismiss','resume','discard','catalogue','grant','view','quote','enroll','route','renew','cancel'].includes(a.op)){clearScreen();offer=null}
-  if(offline&&['decline','resume','view','check','quote','accept','select','enroll','return','mobile'].includes(a.op))throw Error('Reconnect before continuing');
+  if(offline&&['track','decline','resume','view','check','quote','accept','select','enroll','return','mobile'].includes(a.op))throw Error('Reconnect before continuing');
   if(errors.length&&['resume','quote','accept'].includes(a.op))throw Error('Reconcile the original order first');
   if(a.op==='offline'){
    assert(typeof a.enabled==='boolean');
@@ -166,7 +174,7 @@ export function startLab(directory,{interval=5000,idle=600000}={}){
    offer=null;card=null;
    cardCountry=a.country;cardCurrency=a.currency;
    const d=current.registry.payout('card',undefined,a.country,a.currency).body;
-   const input=a.amount===undefined?null:a.exact?exactDebit('card',units(a.amount,2),d):units(a.amount,2);
+   const input=a.amount===undefined?null:a.exact?exactDebit('card',units(a.amount,fiatDigits(d.target)),d):units(a.amount,2);
    const output=input===null?null:paymentTerms('card',input,d).output;
    const policy=current.desk.rule({route:'card',country:d.country,target:d.target,output});
    assert(!a.exact||policy.exact!==false,'Exact payout unavailable');
@@ -197,6 +205,7 @@ export function startLab(directory,{interval=5000,idle=600000}={}){
     assert.deepEqual(result.spec,requirements(current,cardCountry,cardCurrency),'Card requirements changed. Verify again and review a new quote.');
     enrollment=result.enrollment;
     const check=await current.card.check(enrollment,cardCountry,cardCurrency);
+    if(check.reason&&check.status==='unsupported')throw Error(check.reason);
     if(check.status==='verified'){
      card=check.last4;
      approval={spec:result.spec,token:enrollment,until:current.db.prepare('SELECT expires FROM card_windows WHERE id=?').get(enrollment).expires};
@@ -215,9 +224,10 @@ export function startLab(directory,{interval=5000,idle=600000}={}){
    offer=null;
    assert(a.route!=='card'||card,'Select an eligible test card');
    if(a.route==='card')checkApproval(current,approval,enrollment,a.country,a.currency);
-   offer=a.op==='resume'?reopen(current,a.id):await current.quote(a.route,a.amount,enrollment,a.country,a.currency,{exact:a.exact,region:a.region,conversion:a.conversion,wallet,contract:a.contract,plan:a.plan});
+   offer=a.op==='resume'?reopen(current,a.id):await current.quote(a.route,a.amount,enrollment,a.country,a.currency,{exact:a.exact,region:a.region,conversion:a.conversion,wallet,contract:a.contract,plan:a.plan,delayed:a.delayed});
    const {q}=offer;
-   if(q.route==='cash'){
+   if(q.route==='cash'&&a.op==='quote'&&a.delayed===true)offer=null;
+   else if(q.route==='cash'){
     expected={...signRequest(q,hash(q)),access:screens.issue(current,q,'review'),session:current.partner.config(q)};
     ticket=cashTicket(q,a.browser);
    }else review=reviewOf(q);
@@ -272,6 +282,8 @@ export function startLab(directory,{interval=5000,idle=600000}={}){
    assert(!offline,'Reconnect before continuing');
    releaseIncoming(current,a.id);
    await current.reconcile(a.id);await sync();
+  }else if(a.op==='track'){
+   observe(current,a.id,a.version,a.revision,a.stage);
   }else if(a.op==='simulate'){
    const poll=current.order(a.id).q.route==='cash'&&silent.has(a.state);
    current.simulate(a.id,a.state,poll||offline||a.drop===true,{amount:a.amount,retained:a.retained,incoming:a.incoming});
@@ -281,9 +293,13 @@ export function startLab(directory,{interval=5000,idle=600000}={}){
    current.db.prepare('DELETE FROM followups WHERE id=?').run(a.id);
    await sync();
   }else if(a.op==='recover')await sync(true);
-  else assert(['availability','books','payer','cutoff','import','decline','requirements','exactRule','dismiss','status','unlock','cancel','receipt'].includes(a.op));
+  else assert(['availability','books','payer','cutoff','import','decline','requirements','exactRule','dismiss','status','unlock','cancel','receipt','activity','audit','deliveries'].includes(a.op));
   if(ticket)expectedUntil=Date.now()+60000;
-  const snapshot=current.summary(40);
+  const page=a.op==='receipt'?receiptOrder(current,a.id):activity(current,a.page);
+  const snapshot=current.summary(40,page);
+  snapshot.page=page.page;
+  if(a.op==='deliveries')snapshot.deliveries=deliveries(current,a.before);
+  if(a.op==='audit')snapshot.audit=auditPage(current,a.before);
   snapshot.reasons=current.reviewReasons??{};
   snapshot.pesoRate=current.pesoRate??5600;
   snapshot.estimate=current.estimate??100;
@@ -293,20 +309,27 @@ export function startLab(directory,{interval=5000,idle=600000}={}){
   const saved=current.card.list();
   if(card&&!saved.some(x=>x.token===enrollment))card=null;
   const orders=snapshot.orders.map(o=>{
-   const {q}=current.order(o.id);
+   const full=current.order(o.id),{q}=full;
+   const track=q.route==='card'?tracking(current,full):null;
+   const due=current.db.prepare('SELECT due FROM followups WHERE id=?').get(o.id)?.due;
    const partial=o.state==='partial_return';
+   const settlement=q.policy&&['partial_return','returned','disputed','resolved'].includes(o.state)?
+    current.db.prepare('SELECT paid,returned FROM funds WHERE id=? AND external=?').get(o.id,q.providerId):null;
+   const fiat=n=>moneyText(n,fiatDigits(q.target))+' '+q.target;
    const refund=partial||o.state.startsWith('refund_')||['failed','quote_expired'].includes(o.state);
    const amount=n=>decimal(n,definitions[q.route].scale)+' '+routeLabel(q.route);
    const debit=BigInt(q.input),{paid,held}=totals(current.db,o.id);
    const masked=q.company?q.company.payee+' · GCash':q.route==='mobile'?'GCash test wallet':q.to;
-   return {...o,...display(q),pickup:o.state==='delivered'?pickup(current,o.id,q):null,...(o.ledger?{networkFee:o.ledger.fee===null?'Pending':decimal(BigInt(o.ledger.fee),7)+' XLM'}:{}),plan:q.plan,conversion:q.conversion,region:q.region,
+   return {...o,...display(q),track,nextCheck:due&&due<1e11?new Date(due*1000).toISOString():null,pickup:o.state==='delivered'?pickup(current,o.id,q):null,...(o.ledger?{networkFee:o.ledger.fee===null?'Pending':decimal(BigInt(o.ledger.fee),7)+' XLM'}:{}),plan:q.plan,conversion:q.conversion,region:q.region,
+    originalPaid:settlement?.paid?fiat(settlement.paid):null,
+    afterReturn:settlement?.paid&&settlement.returned?fiat(settlement.paid-settlement.returned):null,
     outstanding:refund?amount(debit-paid-held):null,to:q.card?'Test card •••• '+q.card.last4:masked,
     retained:held?amount(held):null,returned:paid?amount(paid):null,providerId:q.providerId,mgiTransactionId:q.mgiTransactionId};
   });
   if(a.op==='receipt'){
    const order=orders.find(o=>o.id===a.id);
    assert(!offline,'Reconnect before continuing');
-   assert(order&&order.state===a.state&&order.version===a.version,'Review the latest test status');
+   assert(order&&order.state===a.state&&order.version===a.version&&(order.track?.revision??0)===(a.revision??0),'Review the latest test status');
    const {receiptPdf}=await import('./receipt-pdf.mjs');
    return receiptPdf(order);
   }
@@ -358,7 +381,7 @@ export function startLab(directory,{interval=5000,idle=600000}={}){
    res.end(JSON.stringify(result));
   }catch(e){
    res.statusCode=400;
-   const safe=['Refresh the Stellar fee estimate','Network fee exceeds the approved limit','Insufficient XLM above reserve','Fee payer changed','Insufficient XLM reserve','Complete the pending conversion first','Stale payer profile','Review the planned pickup again','Invalid statement cutoff','Check Stellar evidence before continuing','Uncertain dispatch. Restore provider evidence.','Conflicting status evidence','Secure card verification unavailable','Card requirements changed. Verify again and review a new quote.','Use the test statement format','Exact payout unavailable','Amount cannot be paid exactly. Change the amount or enter a debit.','Screen expired. Open a new test screen.','Verify your test card again','Check the contractor, credit and authority','Insufficient operator funding','Operator statement needs review','Card request changed','Check payout limits and increment','Operator terms changed','Refresh the test catalogue','Provider route unavailable','Check the remaining return amount','Invalid retained fee','Verify your test mobile wallet','Reconnect before continuing','Reconcile the original order first','Check your existing cash request','Select the original conversion amount','No Stellar account in this test backup','Select a province or territory','Stale test balance','Business payouts are unavailable in this simulation','Card no longer eligible','Insufficient test funds','Amount outside test limits','Enter a decimal amount','Too many decimal places',
+   const safe=['Card payout eligibility not confirmed for this route','Unconfirmed cash details','Different cash details','Use the hexadecimal order reference','Review the latest test status','Refresh the Stellar fee estimate','Network fee exceeds the approved limit','Insufficient XLM above reserve','Fee payer changed','Insufficient XLM reserve','Complete the pending conversion first','Stale payer profile','Review the planned pickup again','Invalid statement cutoff','Check Stellar evidence before continuing','Uncertain dispatch. Restore provider evidence.','Conflicting status evidence','Secure card verification unavailable','Card requirements changed. Verify again and review a new quote.','Use the test statement format','Exact payout unavailable','Amount cannot be paid exactly. Change the amount or enter a debit.','Screen expired. Open a new test screen.','Verify your test card again','Check the contractor, credit and authority','Insufficient operator funding','Operator statement needs review','Card request changed','Check payout limits and increment','Operator terms changed','Refresh the test catalogue','Provider route unavailable','Check the remaining return amount','Invalid retained fee','Verify your test mobile wallet','Reconnect before continuing','Reconcile the original order first','Check your existing cash request','Select the original conversion amount','No Stellar account in this test backup','Select a province or territory','Stale test balance','Business payouts are unavailable in this simulation','Card no longer eligible','Insufficient test funds','Amount outside test limits','Enter a decimal amount','Too many decimal places',
     'Check incoming Stellar evidence','Refresh the Stellar account and review again','Insufficient trustline capacity','Insufficient test USDC','Missing earlier payment evidence',
     'Select an eligible test card','Test processor unavailable','Incorrect test password or damaged backup',
     'Test journal missing','Mismatched test journal pair','Quote expired','Test processor unavailable',

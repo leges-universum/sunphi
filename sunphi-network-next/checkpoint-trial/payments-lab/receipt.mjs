@@ -3,9 +3,9 @@ const titles={mobile:'Mobile wallet receipt',card:'Card payout receipt',cash:'Ca
 const names=new Intl.DisplayNames(['en'],{type:'region'});
 export function receiptFor(o){
  const received=['paid_out','credited','delivered'].includes(o.state);
- const status=o.observation?'Verification pending':o.cardHeld?'Awaiting card confirmation':o.ledger?.result==='failed'?'Stellar payment failed':
-  o.ledger?.result==='expired'?'Expired before inclusion':o.depositSubmitted?'Awaiting confirmation':o.route==='mobile'&&o.state==='credited'?'Credited to wallet':labels[o.state]||'Unknown status';
- const note=o.observation?'Check the original order. Do not send again.':o.state==='delivered'&&o.plan?'USDC credited. Cash pickup is a separate transaction.':o.ledger?.result==='failed'?'USDC released. Only the simulated network fee was charged.':
+ const status=o.track?.label||(o.route==='card'&&o.state==='failed'?'Card payout declined':null)||(o.observation?'Verification pending':o.cardHeld?'Awaiting card confirmation':o.ledger?.result==='failed'?'Stellar payment failed':
+  o.ledger?.result==='expired'?'Expired before inclusion':o.depositSubmitted?'Awaiting confirmation':o.route==='mobile'&&o.state==='credited'?'Credited to wallet':labels[o.state]||'Unknown status');
+ const note=o.track?.label?'Credit is not confirmed. Check this order. Do not send again.':o.observation?'Check the original order. Do not send again.':o.state==='delivered'&&o.plan?'USDC credited. Cash pickup is a separate transaction.':o.ledger?.result==='failed'?'USDC released. Only the simulated network fee was charged.':
   o.ledger?.result==='expired'?'USDC released. No network fee was charged.':
   o.cardHeld?'Confirm or cancel this test payout in Activity.':
   o.state==='completed'?'Cash has not been collected. No usable pickup code exists.':
@@ -13,6 +13,9 @@ export function receiptFor(o){
   received?'Test funds only. No real money moved.':'The amount shown is from the original quote. No real money moved.';
  const rows=[
   ['Source amount',o.debit],
+  ['Original credit',o.originalPaid],['Remaining payout',o.afterReturn],
+  ['Card details',o.cardInfo],
+  ['Payout fee included',o.payoutFee],['Rounding',o.rounding],
   ['Service fee included',o.fee],
   ['Exchange rate','1 '+o.debit.split(' ')[1]+' = '+o.rate+' '+o.currency],
   ['Network fee (extra)',o.route==='cash'?o.networkFee:'None'],

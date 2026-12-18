@@ -38,17 +38,22 @@ export function pendingChecks(l,full,scheduled){
   const retry=l.db.prepare('SELECT * FROM followups WHERE id=?').get(id);
   enqueue({id,...retry},!retry?.failures);
  }
- if(!scheduled)for(const {id} of l.db.prepare('SELECT id FROM followups WHERE failures>0 LIMIT 32').all())pending.add(id);
- if(!scheduled&&!full){
-  for(const x of l.db.prepare("SELECT id FROM orders WHERE state NOT IN ('paid_out','returned','refunded','cancelled','delivered','credited','resolved')").all())pending.add(x.id);
+ if(!scheduled||full){
+  // A rotating manual pass includes blocked orders, independently of the timer.
+  const list=l.db.prepare(`SELECT o.rowid AS pos,o.id FROM orders o LEFT JOIN followups f ON f.id=o.id
+    LEFT JOIN watch_returns w ON w.id=o.id
+    WHERE o.rowid>? AND (f.failures>0 OR (o.state IN ('credited','resolved') AND w.closed>=?) OR o.state NOT IN ('paid_out','returned','refunded','cancelled','delivered','credited','resolved'))
+    ORDER BY o.rowid LIMIT 32`).all(l.manualCursor??0,now-window);
+  l.manualCursor=list.length===32?list.at(-1).pos:0;
+  const priority=list.map(x=>x.id);
+  return {ids:[...new Set([...priority,...pending])].slice(0,32),hints};
  }
- const items=full?l.db.prepare('SELECT id FROM orders WHERE state<>\'cancelled\'').all():
-  l.db.prepare(`SELECT o.id,o.state,w.closed,f.due FROM orders o LEFT JOIN watch_returns w ON w.id=o.id
+ const items=l.db.prepare(`SELECT o.id,o.state,w.closed,f.due FROM orders o LEFT JOIN watch_returns w ON w.id=o.id
   LEFT JOIN followups f ON f.id=o.id WHERE (f.due IS NULL OR f.due<=?) AND o.state NOT IN
   ('paid_out','returned','refunded','cancelled','delivered','refund_failed','failed','quote_expired')
   AND (o.state NOT IN ('credited','resolved') OR w.closed>=?) ORDER BY COALESCE(f.due,0),o.rowid LIMIT 32`).all(now,now-window);
  for(const row of items)enqueue(row);
- return {ids:full?[...pending]:[...pending].slice(0,32),hints};
+ return {ids:[...pending].slice(0,32),hints};
 }
 export function finishCheck(l,id,order,work){
  const p=l.provider;

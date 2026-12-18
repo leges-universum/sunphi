@@ -14,7 +14,10 @@ export function signReviewedCash(key,q,event,position,now){
  assert(q.route==='cash'&&q.environment==='simulation'&&event.origin===q.origin&&
    event.origin==='https://cash.duebyte.invalid','Unapproved signing origin');
  const expected=signRequest(q,order);
- assert(hash(expected)===hash(event.data),'Different payment request');
+ const tx=event.data?.transaction;
+ const data=tx?.requiredNetwork==='testnet'&&!Object.hasOwn(tx,'issuer')?
+  {...event.data,transaction:{...tx,issuer}}:event.data;
+ assert(hash(expected)===hash(data),'Different payment request');
  const {to,amount,memo}=event.data.transaction;
  const reviewed={...q.stellar,to:q.to,amount:decimal(BigInt(q.input),7),memo:q.memo,expires:q.expires,fee:q.networkFee,origin:q.origin,order};
  return signPayment(key,reviewed,{...reviewed,to,amount,memo:memo??null},position,now);

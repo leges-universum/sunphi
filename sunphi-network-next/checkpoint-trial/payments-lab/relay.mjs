@@ -9,13 +9,26 @@ import assert from 'node:assert/strict';
 import {existsSync} from 'node:fs';
 
 export function drain(provider,now){
- const waiting=provider.prepare(`SELECT n.* FROM notices n LEFT JOIN confirmed c USING(id,version)
-   WHERE c.id IS NULL ORDER BY n.arrived,n.version LIMIT 100`).all();
+ provider.exec(`CREATE TABLE IF NOT EXISTS delivery_review(
+  id TEXT,version INTEGER,fingerprint TEXT,reason TEXT,attempts INTEGER,due INTEGER,
+  PRIMARY KEY(id,version));
+  CREATE TABLE IF NOT EXISTS delivery_cursor(slot INTEGER PRIMARY KEY,pos INTEGER);
+  CREATE TRIGGER IF NOT EXISTS replaced_delivery AFTER UPDATE ON notices BEGIN
+    DELETE FROM delivery_review WHERE id=OLD.id AND version=OLD.version;
+  END;`);
+ const after=provider.prepare('SELECT pos FROM delivery_cursor WHERE slot=1').get()?.pos??0;
+ const query=`SELECT n.rowid AS pos,n.*,r.attempts FROM notices n
+  LEFT JOIN confirmed c USING(id,version) LEFT JOIN delivery_review r USING(id,version)
+  WHERE c.id IS NULL AND (r.due IS NULL OR r.due<=?) AND n.rowid`;
+ const waiting=provider.prepare(query+'>? ORDER BY n.rowid LIMIT 100').all(now,after);
+ if(after&&waiting.length<100)waiting.push(...provider.prepare(query+'<=? ORDER BY n.rowid LIMIT ?').all(now,after,100-waiting.length));
  let accepted=0,rejected=0;
  for(const row of waiting){
+  let reason="Invalid notification";
   try{
    const {id,version}=row;
    const session=provider.prepare('SELECT * FROM relay_sessions WHERE orderId=?').get(id);
+   if(!session){reason='Missing session';throw Error(reason)}
    const widget=JSON.parse(session.widget);
    const raw=Buffer.from(row.raw);
    assert(Number.isSafeInteger(row.arrived)&&row.arrived<=now+300);
@@ -25,6 +38,7 @@ export function drain(provider,now){
     assert.equal(queueHint(provider,hint,hash([row.header,raw.toString('base64')])),id);
    }
    const current=provider.prepare('SELECT * FROM events WHERE id=? AND version=?').get(id,version);
+   if(!current){reason="Missing evidence";throw Error(reason)}
    assert(current&&Keypair.fromPublicKey(session.signer).verify(Buffer.from(current.body),Buffer.from(current.sig,'base64')));
    const status=JSON.parse(current.body);
    assert.equal(status.orderId,id);
@@ -42,7 +56,15 @@ export function drain(provider,now){
    assert.equal(provider.prepare('SELECT binding FROM dispatch WHERE id=?').get(id).binding,hash(binding));
    matchNotice(hint,status);
    accepted+=provider.prepare('INSERT OR IGNORE INTO confirmed VALUES(?,?,?)').run(id,version,hash(status)).changes;
-  }catch{rejected++}
+   provider.prepare('DELETE FROM delivery_review WHERE id=? AND version=?').run(id,version);
+  }catch{
+   rejected++;
+   const attempts=(row.attempts||0)+1;
+   const due=reason==='Invalid notification'||attempts>=6?Number.MAX_SAFE_INTEGER:now+5*2**(attempts-1);
+   const fingerprint=hash([row.header??'',Buffer.from(row.raw??'').toString('base64')]);
+   provider.prepare('INSERT OR REPLACE INTO delivery_review VALUES(?,?,?,?,?,?)').run(row.id,row.version,fingerprint,reason,attempts,due);
+  }
+  provider.prepare('INSERT OR REPLACE INTO delivery_cursor VALUES(1,?)').run(row.pos);
  }
  return {accepted,rejected};
 }

@@ -16,7 +16,8 @@ import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {setup,totals,reversal,applyReturn,verifyCredit,recordCredit} from './settlement.mjs';
 import {LocalPartner,testAccount} from './partner.mjs';
-import {paymentTerms,exactDebit} from './terms.mjs';
+import {bindAmounts,fiatDigits} from './amounts.mjs';
+import {destinationFor,paymentTerms,exactDebit} from './terms.mjs';
 import {cashState,wireEvent} from './cash-status.mjs';
 import assert from 'node:assert/strict';
 import {randomBytes} from 'node:crypto';
@@ -70,6 +71,7 @@ function adjust(db,asset,delta){
  db.prepare('UPDATE balance SET units=? WHERE asset=?').run(String(n),asset);
 }
 import {Desk,sourceAccount} from './desk.mjs';
+import {requireCreation} from './ramps-adapter.mjs';
 import {remember,stellarNotice,syncedStatus} from './ramps.mjs';
 export class Lab{
  constructor(file,keys,clock=nowSec){
@@ -144,7 +146,10 @@ export class Lab{
   }
  }
  relay(){
-  if(!this.relayFile||!this.provider.prepare('SELECT 1 FROM notices LEFT JOIN confirmed USING(id,version) WHERE digest IS NULL LIMIT 1').get())return;
+  if(!this.relayFile)return;
+  const review=this.provider.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='delivery_review'").get();
+  const due=review?' LEFT JOIN delivery_review r USING(id,version) WHERE digest IS NULL AND (r.due IS NULL OR r.due<=?)':' WHERE digest IS NULL';
+  if(!this.provider.prepare('SELECT 1 FROM notices LEFT JOIN confirmed USING(id,version)'+due+' LIMIT 1').get(...(review?[this.now()]:[])))return;
   const result=spawnSync(process.execPath,[fileURLToPath(new URL('./relay.mjs',import.meta.url)),this.relayFile],
    {windowsHide:true,timeout:15000,env:{SystemRoot:process.env.SystemRoot,PATH:process.env.PATH}});
   // An invalid notice never authorises or vetoes an independently checked status query.
@@ -197,10 +202,10 @@ export class Lab{
   const company=business?this.desk.company(options.contract.credit,options.contract.payee):null;
   const exact=options.exact===true;
   if(exact)assert(!company&&route!=='exchange'&&(!options.conversion||this.order(options.conversion).q.plan?.required),'Exact payout unavailable');
-  const amount=exact?exactDebit(route,units(value,2),refreshed(this,this.registry.payout(route,undefined,country,currency).body)):units(value,definitions[route].scale);
+  const amount=exact?exactDebit(route,units(value,fiatDigits(currency??'PHP')),refreshed(this,this.registry.payout(route,undefined,country,currency).body)):units(value,definitions[route].scale);
   const {id:admission,body:r}=this.registry.payout(route,amount,country,currency);
   if(route==='cash'){
-   this.requireClearSequence();this.accountView();this.checkConversion(options.conversion,amount,{country,currency,exact:exact?String(units(value,2)):false,region:options.region??null});
+   this.requireClearSequence();this.accountView();this.checkConversion(options.conversion,amount,{country,currency,exact:exact?String(units(value,fiatDigits(r.target))):false,region:options.region??null});
    if(exact&&!options.conversion&&amount>BigInt(this.accountView().available.replace('.',''))){
     const plan=planCash(this,value,r.country,r.target,options.region);
     return this.quote('exchange',plan.debit,null,undefined,undefined,{fund:plan});
@@ -212,7 +217,7 @@ export class Lab{
   if(route==='card'){
    const check=await this.card.check(enrollment,r.country,r.target);
    assert(check.status==='verified','Select an eligible test card');
-   card={enrollment,methodRef:check.methodRef,last4:check.last4};
+   card={enrollment,methodRef:check.methodRef,last4:check.last4,facts:check.issuerFacts};
   }
   if(route==='mobile'&&!company)this.checkMobile(options.wallet);
   const q={format:3,snapshot:true,...(company?{company}:route==='mobile'?{wallet:options.wallet}:{}),type:'DUEBYTE_OFFLINE_ORDER_V2',route,admission,operator:r.operator,owner:this.keys.customer.publicKey,
@@ -240,6 +245,7 @@ export class Lab{
    q.expires=Math.min(q.expires,this.now()+120);
    q.feeReview={payer:q.stellar.address,operations:1,ceiling:q.networkFee,validUntil:q.expires};
   }
+  if(q.policy)q.calculation=bindAmounts(q,r,refreshed(this,r).pickupMinor&&q.route==='cash'?refreshed(this,r).pickupMinor:destinationFor(route,q.country,q.target).minor);
   if(q.stellar)q.capacity=preflight(this,q);
   if(route==='exchange'&&options.fund){
    const plan=options.fund;
@@ -256,13 +262,13 @@ export class Lab{
     fee:decimal(BigInt(pick.fee),7)+' USDC',gas:decimal(BigInt(this.position().fee??100),7)+' XLM'};
   }
   if(route==='cash'){
-   q.rail=1;
+   q.createdAt=q.expires-120;q.rail=1;
    q.region=options.region??null;
    q.conversion=options.conversion??null;
    this.partner.create(q);
   }
   const offer={q,signature:this.keys.operator.sign(q)};
-  if(route==='cash')remember(this,offer);
+  if(route==='cash')remember(this,offer,options.delayed===true);
   return offer;
  }
  order(orderId){
@@ -278,7 +284,7 @@ export class Lab{
   if(q.route==='mobile')return q.company?undefined:this.checkMobile(q.wallet);
   if(q.route!=='card')return;
   const check=await this.card.check(q.card.enrollment,q.country,q.target);
-  assert(check.status==='verified'&&check.methodRef===q.card.methodRef&&check.last4===q.card.last4,'Card no longer eligible');
+  assert(check.status==='verified'&&check.methodRef===q.card.methodRef&&check.last4===q.card.last4&&(!q.card.facts||hash(check.issuerFacts)===hash(q.card.facts)),'Card no longer eligible');
  }
  validate(q,reservedId){
   if(!reservedId)assert(q.snapshot&&(!q.stellar||q.capacity)&&(q.route!=='card'||q.processor),'Review the signed quote again');
@@ -311,6 +317,7 @@ export class Lab{
   assert(Number.isSafeInteger(q.expires)&&q.expires>this.now()&&q.expires<=this.now()+300,'Quote expired');
   for(const k of ['source','target','method','country','environment','origin'])assert(q[k]===r[k],'Wrong route');
   for(const [k,v] of Object.entries(paymentTerms(q.route,BigInt(q.input),refreshed(this,r))))assert(q[k]===v,'Quote changed');
+  if(q.calculation)assert.deepEqual(q.calculation,bindAmounts(q,r,q.route==='cash'&&refreshed(this,r).pickupMinor||destinationFor(q.route,q.country,q.target).minor),'Quote changed');
   assert.equal(q.networkFee,q.route==='cash'?(q.feeReview?q.capacity.fee:'100'):'0');
   if(q.plan?.gas)assert.equal(q.plan.gas,decimal(BigInt(this.position().fee??100),7)+' XLM','Refresh the Stellar fee estimate');
   assert.deepEqual(q.stellar,r.asset);
@@ -326,6 +333,7 @@ export class Lab{
   if(this.db.prepare('SELECT id FROM orders WHERE id=?').get(orderId))return this.order(orderId);
   assert(q.route==='exchange'||q.policy,'Review the signed quote again');
   this.validate(q);await this.eligible(q);
+  if(q.route==='cash')requireCreation(this,q);
   if(this.db.prepare('SELECT id FROM orders WHERE id=?').get(orderId))return this.order(orderId);
   atomic(this.db,()=>{
    if(this.db.prepare('SELECT id FROM orders WHERE id=?').get(orderId))return;
@@ -616,6 +624,14 @@ export class Lab{
  async recover(full=false,scheduled=false){
   const errors=[];this.reviewReasons={};
   const work=pendingChecks(this,full,scheduled);
+  if(full){
+   const rows=this.db.prepare("SELECT rowid AS pos,id FROM orders WHERE rowid>? AND state IN ('paid_out','credited','delivered','resolved','returned','refunded') ORDER BY rowid LIMIT 32").all(this.auditCursor??0);
+   this.auditCursor=rows.length===32?rows.at(-1).pos:0;
+   for(const {id} of rows){
+    try{this.desk.auditHistory(this.order(id))}
+    catch{retryCheck(this,id,{},'Operator statement needs review')}
+   }
+  }
   for(const id of work.ids){
    try{
     const order=await this.reconcile(id);
@@ -637,7 +653,7 @@ export class Lab{
   }
   return errors;
  }
- summary(limit=100){
+ summary(limit=100,selection=null){
   const available={},methods=[];
   const routes=Object.keys(definitions).filter(k=>{try{
    this.registry.require(k);methods.push(k);
@@ -649,7 +665,8 @@ export class Lab{
     });
    return available[k].length>0;
   }catch{return false}});
-  const orders=this.db.prepare('SELECT id FROM orders ORDER BY rowid DESC LIMIT ?').all(limit).map(({id})=>{
+  const rows=selection?selection.ids.map(id=>({id})):this.db.prepare('SELECT id FROM orders ORDER BY rowid DESC LIMIT ?').all(limit);
+  const orders=rows.map(({id})=>{
    const {q,state,proof,version}=this.order(id);
    const start=q.route==='cash'&&state==='submitted'?this.db.prepare('SELECT started FROM deposits WHERE orderId=?').get(id):null;
    const deposit=start?{providerStatus:'awaiting_funds',depositSubmitted:true,depositConfirmationRemainingMs:Math.max(0,start.started+1200-this.now())*1000}:{};

@@ -156,7 +156,7 @@ export class Desk{
    assert(row,error);prior=JSON.parse(row.entry);
   }
   const row={external:q.providerId,currency:q.target,amount:q.output,source:q.input,asset:q.source,fee:q.fee,feeAsset:q.source,networkFee:q.networkFee,networkAsset:q.route==='cash'?'XLM':null,creditId:q.company?.credit??null,conversion:q.conversion??null,
-   transfer:event.transfer,state,paid:prior.paid,returned:prior.returned,held:prior.held};
+   ...(q.calculation?{calculation:q.calculation}:{}),transfer:event.transfer,state,paid:prior.paid,returned:prior.returned,held:prior.held};
   if(state==='credited'||state==='paid_out'){row.paid=Number(q.output);row.held=0}
   if(['returned','refunded'].includes(state)){row.returned=row.paid;row.held=0}
   if(state==='partial_return'){
@@ -180,6 +180,7 @@ export class Desk{
   const row=this.provider.prepare('SELECT entry FROM statement WHERE id=? AND ver=?').get(o.id,version);
   assert(row,error);
   const s=JSON.parse(row.entry),q=o.q;
+  if(q.calculation)assert.deepEqual(s.calculation,q.calculation,error);
   assert(s.external===q.providerId&&s.transfer===(o.proof.reference??o.proof.txHash)&&s.amount===q.output&&s.currency===q.target&&s.asset===q.source&&s.source===q.input&&s.fee===q.fee&&s.feeAsset===q.source&&s.networkFee===q.networkFee&&s.networkAsset===(q.route==='cash'?'XLM':null)&&s.creditId===(q.company?.credit??null)&&s.conversion===(q.conversion??null),error);
   return s;
  }

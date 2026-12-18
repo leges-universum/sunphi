@@ -1,3 +1,4 @@
+import {issuerModes,checkIssuer} from './card-events.mjs';
 import {cardIssue} from './card-policy.mjs';
 import {selectProcessor,bindToken} from './processors.mjs';
 import {examples,destinationFor} from './terms.mjs';
@@ -161,13 +162,14 @@ export function simulatedCards(reg){
      const until=db.prepare('SELECT expires FROM card_windows WHERE id=?').get(id)?.expires;
      if(!until||until<=reg.now())row.mode='expired';
      if(row.mode==='offline')throw Error('Test processor unavailable');
-     return {...context,enrollment:id,checkedAt:reg.now(),status:['eligible','second','wrong-holder','purchases-only'].includes(row.mode)?'completed':row.mode,
+     return {...context,enrollment:id,checkedAt:reg.now(),status:['eligible','second','wrong-holder','purchases-only',...issuerModes].includes(row.mode)?'completed':row.mode,
       last4:row.mode==='second'?'8531':'4242',accountVerified:true,holderMatched:row.mode!=='wrong-holder',creditEligible:row.mode!=='purchases-only',methodRef:hash(['test-method',id])};
     }
    }});
   const result=await cardService({wallet,item,policy,route:start?'card-start':'card-status',q:{enrollment,password:true},
    post:(_origin,path,data)=>{assert.equal(_origin,origin);return post(path,data)},sign:keys.customer.sign,session:()=>{}});
   if(start)assert.equal(takeCardEnrollmentURL(wallet,result.launch.split('/').pop()),origin+'/enroll/'+result.enrollment);
+  if(!start&&result.status==='verified')return checkIssuer(reg,enrollment,result,current.body.country,current.body.target);
   return result;
  }
  db.exec("CREATE TABLE IF NOT EXISTS saved_cards(token TEXT PRIMARY KEY,country TEXT,currency TEXT,last4 TEXT)");
@@ -188,7 +190,7 @@ export function simulatedCards(reg){
    });
   },
   start:(country,currency)=>call(true,null,country,currency),check:(id,country,currency)=>call(false,id,country,currency),set(id,mode){
-  assert(['eligible','second','wrong-holder','purchases-only','offline','revoked','declined','expired'].includes(mode));
+  assert(['eligible','second','wrong-holder','purchases-only','offline','revoked','declined','expired',...issuerModes].includes(mode));
   assert.equal(db.prepare('UPDATE enrollments SET mode=? WHERE id=?').run(mode,id).changes,1);
  }};
 }
