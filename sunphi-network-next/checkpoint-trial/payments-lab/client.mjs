@@ -554,7 +554,7 @@ function update(data,op){
   $('error').textContent='Cash status changed. Check the original request and review again.';
   $('error').hidden=false;
  }
- $('unlock').hidden=!data.locked;$('home').hidden=$('lock').hidden=!!data.locked;
+ $('unlock').hidden=!data.locked;$('home').hidden=$('lock').hidden=!!data.locked;updateInternational(!!data.locked);
  if(activeReceipt){
   const fresh=data.orders?.find(o=>o.id===activeReceipt.id);
   if(data.locked||!fresh)closeReceipt();
@@ -743,6 +743,304 @@ $('accept').onclick=()=>{if(!review)return;$('accept').disabled=true;
 $('offline').onchange=()=>run('offline',{enabled:$('offline').checked});
 $('recover').onclick=()=>run('recover');
 $('renew').onclick=()=>run('renew');
+function internationalForm(call,choose,history,seed,lab){
+ const el=id=>document.getElementById('ix-'+id);
+ const menus={"destinations":{"BR":["Brazil","BRL",50000,"Pix"],"DE":["Germany","EUR",9200,"SEPA"],"MX":["Mexico","MXN",172000,"SPEI"],"PH":["Philippines","PHP",560000,"Bank"],"GB":["United Kingdom","GBP",7900,"Faster Payments"],"US":["United States","USD",10000,"ACH"],"JP":["Japan","JPY",1490000,"Bank"]},"recipients":{"self":"Myself · own card or cash","person":"Another person","contractor":"Independent contractor","company":"Company"},"methods":{"any":"All USD routes","card":"Card","bank":"Bank account","cash":"Cash pickup"}};
+ const fill=(id,obj)=>Object.entries(obj).forEach(([v,t])=>el(id).add(new Option(Array.isArray(t)?t[0]+' · '+t[1]:t,v)));
+ fill('to',menus.destinations);fill('kind',menus.recipients);fill('method',menus.methods);
+ for(let i=1;i<=20;i++)el('stage').add(new Option('Milestone '+i,String(i)));
+ const change={from:'origin',to:'country',kind:'kind',method:'method',amount:'usd',invoice:'invoice',stage:'stage'};
+ let epoch=0,choices=null,selected=null,preferred=null;
+ const feedback=s=>el('feedback').textContent=s;
+ function reset(input,route=null){
+  preferred=route;
+  input=input||{origin:'CA',country:'BR',kind:'contractor',method:'any',usd:'1000.00',invoice:'TEST-1001',stage:0};
+  for(const [id,key] of Object.entries(change))el(id).value=String(input[key]);
+  el('accepted').checked=false;
+  el('sort').value='net';
+  invalidate();
+ }
+ function business(){return ['company','contractor'].includes(el('kind').value)}
+ function invalidate(){
+  ++epoch;choices=null;selected=null;feedback('');el('results').replaceChildren();
+  el('compare').disabled=false;
+  el('business').hidden=!business();
+  el('consent').textContent=el('stage').value==='0'?'Invoice approved':'Milestone accepted';
+  for(const o of el('to').options)o.disabled=o.value===el('from').value;
+  if(el('from').value===el('to').value)el('to').value='BR';
+  const allowed=({self:['card','cash'],person:['card','bank'],contractor:['card','bank'],company:['bank']})[el('kind').value];
+  for(const o of el('method').options)o.disabled=o.value!=='any'&&!allowed.includes(o.value);
+  if(el('method').selectedOptions[0]?.disabled)el('method').value='any';
+  el('unit').textContent=el('method').value==='cash'?'Total debit · USDC':'Total debit · USD';
+  if(!business())el('accepted').checked=false;
+  if(!lab)for(const field of document.querySelectorAll('#ix select')){
+   const control=document.getElementById(field.id+'-picker');
+   if(control){
+    control.setAttribute('aria-label',field.parentElement.firstChild.textContent.trim()+' · '+field.selectedOptions[0]?.textContent);
+    field.dispatchEvent(new Event('input'));
+   }
+  }
+ }
+ function input(){
+  return {origin:el('from').value,country:el('to').value,kind:el('kind').value,method:el('method').value,usd:el('amount').value.trim(),
+   invoice:business()?el('invoice').value.trim().toUpperCase():'',stage:business()?Number(el('stage').value):0,accepted:lab&&business()&&el('accepted').checked};
+ }
+ function paint(){
+  if(!choices)return;
+  const root=el('results');root.replaceChildren();
+  const sort=el('sort').value;
+  const list=choices.routes.slice().sort((a,b)=>sort==='net'?b.net-a.net:sort==='time'?a.minutes-b.minutes:a.fees-b.fees);
+  for(const q of list){
+   const row=document.createElement('article');row.className='ix-row';row.dataset.route=q.id;
+   const show=(label,v)=>{
+    const cell=document.createElement('div'),small=document.createElement('small'),strong=document.createElement('strong');
+    small.textContent=label;strong.textContent=v;cell.append(small,strong);row.append(cell);
+   };
+   if(preferred===q.id)row.classList.add('ix-choice');
+   show(q.rail+(preferred===q.id?' · Selected':''),q.provider);
+   show('Recipient gets',intlMoney(q.net,q.currency));
+   show('Fee included',intlMoney(q.fees,q.source));
+   show('Rate per '+q.source,String(q.rate/10000)+' '+q.currency);
+   show('Estimate',q.minutes>=60?q.minutes/60+' h':q.minutes+' min');
+   const btn=document.createElement('button');btn.type='button';btn.textContent=lab?'Review':'Open in simulator ↗';
+   btn.setAttribute('aria-label',btn.textContent+' · '+q.provider+' '+q.rail);
+   btn.onclick=()=>{
+    if(!choices)return;
+    if(lab&&business()&&!el('accepted').checked){feedback('Confirm the invoice or milestone before review.');el('accepted').focus();return}
+    choose(choices,q,selected,btn,feedback);
+   };
+   row.append(btn);root.append(row);
+  }
+  if(list.length){
+   const note=document.createElement('p');note.className='ix-note';
+   note.textContent=list[0].source==='USDC'?'Cash pickup uses test Stellar USDC plus 0.0000100 XLM. No conversion from ΦSET.':'Funded directly by a test payer in USD. No ΦSET is deducted.';
+   root.append(note);
+  }
+ }
+ async function compareNow(){
+  invalidate();
+  const data=input(),rev=epoch;
+  if(!/^(0|[1-9]\d{0,4})(\.\d{1,2})?$/.test(data.usd)||+data.usd<10||+data.usd>10000){feedback('Enter 10 to 10,000 with up to two decimal places.');return}
+  if(business()&&!/^TEST-[A-Z0-9]{1,12}$/.test(data.invoice)){feedback('Use a test reference such as TEST-1001.');return}
+  el('compare').disabled=true;
+  try{
+   const result=await call(data);
+   if(epoch!==rev||!result)return;
+   choices=result;selected=data;
+   feedback(result.routes.length?(lab?'Prices valid for two minutes. Review one route.':'Choose a route to continue in a separate test profile.'):'No sample route. Change the method, recipient or country.');
+   paint();
+  }catch{if(epoch===rev)feedback('Could not load sample routes. Check the test profile and try again.')}
+  finally{if(epoch===rev)el('compare').disabled=false}
+ }
+ for(const id of Object.keys(change)){
+  const field=el(id);
+  field.addEventListener(field.tagName==='SELECT'?'change':'input',()=>{
+   el('accepted').checked=false;
+   preferred=null;
+   if(id==='kind')el('method').value='any';
+   if(id==='kind'&&business()&&!el('invoice').value)el('invoice').value='TEST-1001';
+   invalidate();
+  });
+ }
+ el('accepted').onchange=()=>{if(choices)compareNow();else invalidate()};
+ el('sort').onchange=paint;el('compare').onclick=compareNow;el('history-link').onclick=history;
+ reset(seed);
+ if(!lab)el('accepted').parentElement.hidden=true;
+ return {reset,invalidate,compareNow,feedback};
+}
+function intlMoney(amount,code){
+ const scale=code==='JPY'?1:100;
+ return (amount/scale).toLocaleString('en-US',{minimumFractionDigits:scale===1?0:2,maximumFractionDigits:scale===1?0:2})+' '+code;
+}
+
+function internationalWorkspace(key,onLock){
+ const el=id=>document.getElementById('ix-'+id),dialog=el('dialog');
+ const params=new URLSearchParams(location.hash.slice(1));
+ const enabled=params.get('panel')==='international';
+ let seed=null;
+ if(enabled&&params.get('input'))try{
+  const value=JSON.parse(params.get('input'));
+  if(value&&typeof value==='object'&&typeof value.invoice==='string'&&typeof value.usd==='string')seed=value;
+ }catch{}
+ let active=false,gen=0,pages=[null],next=null,sequence=0;
+ const menus={"destinations":{"BR":["Brazil","BRL",50000,"Pix"],"DE":["Germany","EUR",9200,"SEPA"],"MX":["Mexico","MXN",172000,"SPEI"],"PH":["Philippines","PHP",560000,"Bank"],"GB":["United Kingdom","GBP",7900,"Faster Payments"],"US":["United States","USD",10000,"ACH"],"JP":["Japan","JPY",1490000,"Bank"]},"recipients":{"self":"Myself · own card or cash","person":"Another person","contractor":"Independent contractor","company":"Company"},"methods":{"any":"All USD routes","card":"Card","bank":"Bank account","cash":"Cash pickup"}};
+ const fmt=sec=>new Date(sec*1000).toISOString().replace('T',' ').slice(0,19)+' UTC';
+ function node(tag,text,cls){
+  const n=document.createElement(tag);n.textContent=text??'';
+  if(cls)n.className=cls;
+  return n;
+ }
+ async function api(task,info={}){
+  const id=gen;
+  const res=await fetch('/test',{method:'POST',headers:{'Content-Type':'application/json','X-Lab':key},body:JSON.stringify({op:'international',task,...info})});
+  const data=await res.json();
+  if(id!==gen||!active)throw Error();
+  if(data.locked){close();onLock();throw Error()}
+  if(!res.ok)throw Error();
+  return data;
+ }
+ const form=internationalForm(input=>api('compare',{input}),review,()=>{el('log-title').focus();el('log').scrollIntoView()},null,true);
+ function save(doc,name){
+  const a=node('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(doc,null,2)],{type:'application/json'}));
+  a.download='DueByte-SIMULATION-'+name+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+ }
+ function button(parent,label,fn,cls=''){
+  const b=node('button',label,cls);b.type='button';
+  b.onclick=async()=>{
+   if(!active)return;
+   const start=gen;
+   b.disabled=true;
+   try{await fn()}
+   catch{if(start===gen)(dialog.open?el('alert'):el('feedback')).textContent='Could not verify this action. Refresh history before trying again.'}
+   finally{b.disabled=false}
+  };
+  parent.append(b);return b;
+ }
+ function entry(name,value){
+  const row=node('div');row.append(node('dt',name),node('dd',String(value)));el('summary').append(row);
+ }
+ function show(title,input,q,state){
+  const box=el('summary');box.replaceChildren();el('tools').replaceChildren();el('buttons').replaceChildren();
+  el('alert').textContent='';el('title').textContent=title;
+  if(state){
+   entry('Remaining credit',intlMoney(state.retained,q.currency));
+   entry('Originally quoted',intlMoney(q.net,q.currency));
+   entry('Confirmed credit',intlMoney(state.credited,q.currency));
+   entry('Returned',intlMoney(state.returned,q.currency));
+  }else entry('Recipient gets',intlMoney(q.net,q.currency));
+  entry('Total test debit',intlMoney(q.debit,q.source));
+  entry('Fee included',intlMoney(q.fees,q.source));
+  entry('Additional network fee',q.networkExtra);
+  entry('Example rate','1 '+q.source+' = '+q.rate/10000+' '+q.currency);
+  entry('Estimated time',q.minutes+' minutes');
+  entry('Sample route',q.provider+' · '+q.rail);
+  entry('Destination',input.origin+' → '+menus.destinations[input.country][0]);
+  entry('Recipient',menus.recipients[input.kind]);
+  if(input.invoice){entry('Test invoice',input.invoice);entry('Approved basis',input.stage?'Milestone '+input.stage:'Whole invoice')}
+  if(!dialog.open)dialog.showModal();
+  dialog.scrollTop=0;el('title').focus({preventScroll:true});
+ }
+ function review(result,q,input){
+  show('Review international payment',input,q);
+  el('stamp').textContent='Quote valid until '+fmt(result.expires);
+  const confirm=button(el('buttons'),'Confirm simulation',async()=>{
+   confirm.disabled=true;
+   try{
+    const row=await api('submit',{token:result.token,route:q.id});
+    pages=[null];form.invalidate();receipt(row);
+    await load();
+   }catch{
+    form.invalidate();dialog.close();form.feedback('Quote expired or unavailable. Check history before requesting a new quote.');
+   }
+  },'primary');
+  button(el('buttons'),'Back',()=>dialog.close());
+ }
+ function receipt(data){
+  const {order,state,status,events}=data;
+  show('International payment receipt',order.input,order.quote,state);
+  el('stamp').textContent=state.phase+' · '+fmt(state.at)+' · Revision '+state.seq;
+  entry('Order reference',order.id);entry('Provider reference',order.reference);
+  entry('Submitted',fmt(order.sent));entry('Statement conflicts',state.issues);
+  entry('Test signatures','Verified locally');
+  entry('Receipt digest',status.digest);
+  if(events.length)entry('Status history',events.map(e=>e.seq+' · '+({notice:'Credit reported',match:'Statement matched',timeout:'Timeout',delay:'Delayed',reject:'Rejected',partial:'Partial return',reverse:'Full return',mismatch:'Statement mismatch'})[e.kind]+' · '+fmt(e.at)).join('\n'));
+  const alert=el('alert'),tools=el('tools'),buttons=el('buttons');
+  alert.textContent=data.duplicate?'Duplicate blocked. Showing the existing order.':data.stale?'A newer status was found. The previous action was ignored.':
+   state.phase==='Review'?'Statement mismatch. Check the reference, currency and amounts.':state.phase==='Status unknown'?'Keep this order. Check its status before any retry.':'';
+  const act=async(kind,line)=>{
+   const fresh=await api('event',{id:order.id,version:state.seq,kind,line});
+   if(dialog.open)receipt(fresh);
+   await load();
+  };
+  if(data.actions.length){
+   const details=node('details'),group=node('div','','ix-pages');
+   details.append(node('summary','Reconcile test payment'),group);details.open=true;tools.append(details);
+   for(const [kind,label] of data.actions)button(group,label,()=>act(kind));
+   if(['Awaiting statement','Review'].includes(state.phase)){
+    const lab=node('label','Sample statement · amounts in minor units'),txt=node('textarea');
+    txt.rows=6;txt.value=JSON.stringify(data.sample,null,2);txt.spellcheck=false;txt.maxLength=500;
+    lab.append(txt);details.append(lab);
+    button(details,'Compare statement',()=>act('statement',JSON.parse(txt.value)));
+   }
+  }
+  button(buttons,'Save signed receipt',async()=>{
+   const {proof}=await api('export',{id:order.id});
+   if(proof.body.state.seq!==state.seq){alert.textContent='Status changed. Refresh the receipt before saving.';return}
+   save(proof,order.id+'-v'+state.seq);
+  },'primary');
+  button(buttons,'Print / Save PDF',()=>window.print());
+  const upload=node('input');upload.type='file';upload.hidden=true;upload.accept='.json';upload.setAttribute('aria-label','Server report');tools.append(upload);
+  upload.onchange=async()=>{
+   try{
+    const file=upload.files[0];if(!file||file.size>16384)throw Error();
+    const report=JSON.parse(await file.text());
+    if(report.digest!==status.digest)throw Error();
+    await api('check',{id:order.id,report});
+    if(upload.isConnected)alert.textContent='Server report matches this simulation. No payment status changed.';
+   }catch{if(upload.isConnected)alert.textContent='Report is invalid, outdated or for another order.'}
+   upload.value='';
+  };
+  button(buttons,'Compare Server report',()=>upload.click());
+  button(buttons,'Close',()=>dialog.close());
+ }
+ async function load(){
+  const seq=++sequence;
+  const list=await api('list',pages.at(-1)?{before:pages.at(-1)}:{});
+  if(!active||seq!==sequence)return;
+  el('pin').textContent=list.pin;
+  next=list.more;
+  const root=el('items');root.replaceChildren();
+  if(!list.items.length)root.append(node('p','No international test payments yet.'));
+  for(const row of list.items){
+   const q=row.quote;
+   const line=node('div','','ix-item');
+   const label=node('div');
+   label.append(node('strong',row.invoice?row.invoice+(row.stage?' · '+row.stage:''):row.id.slice(0,12)),node('br'),node('small',fmt(row.sent)));
+   line.append(label,node('span',q.provider+' · '+q.rail),node('span','Quoted '+intlMoney(q.net,q.currency)),node('span',row.phase));
+   button(line,'Receipt',async()=>receipt(await api('open',{id:row.id})));
+   root.append(line);
+  }
+  el('page').textContent='Page '+pages.length;
+  el('prev').disabled=pages.length===1;el('next').disabled=!next;
+ }
+ function refresh(){load().catch(()=>{if(active)form.feedback('Could not load history. Try refreshing.')})}
+ el('prev').onclick=()=>{if(pages.length>1)pages.pop();refresh()};
+ el('next').onclick=()=>{if(next)pages.push(next);next=null;refresh()};
+ el('refresh').onclick=()=>{pages=[null];refresh()};
+ function close(){
+  active=false;gen++;pages=[null];next=null;
+  dialog.close();el('work').hidden=true;
+  for(const id of ['pin','items','tools','summary','stamp','alert','buttons'])el(id).replaceChildren();
+  form.reset();
+ }
+ if(enabled){
+  if(['graphite','light'].includes(params.get('theme'))){
+   for(const sheet of document.styleSheets)for(const rule of sheet.cssRules){
+    if(rule.media?.mediaText.includes('prefers-color-scheme'))rule.media.mediaText=params.get('theme')==='graphite'?'screen':'not all';
+   }
+  }
+  document.title='International payments · DueByte Home simulator';
+  document.querySelector('main h1').textContent='International payments';
+  document.querySelector('main h1+p').textContent='Use a separate test profile. Never enter real invoices, card information or wallet credentials.';
+ }
+ return locked=>{
+  if(!enabled)return;
+  document.getElementById('home').hidden=true;
+  if(locked){if(active)close();return}
+  if(active)return;
+  active=true;el('work').hidden=false;
+  form.reset(seed,params.get('routeId'));seed=null;
+  refresh();
+  if(params.get('history')==='1')el('log-title').focus();
+  else if(params.has('input'))form.compareNow().then(()=>{
+   const row=Array.from(el('results').querySelectorAll('article')).find(n=>n.dataset.route===params.get('routeId'));
+   if(!row)return;
+   form.feedback('Review your selected route. Confirm the invoice or milestone first for business payments.');
+  });
+ };
+}
+
+const updateInternational=internationalWorkspace(key,()=>run('status'));
 const intent=new URLSearchParams(location.hash.slice(1));
 if(location.hash)history.replaceState(null,'',location.pathname);
 await run('status');

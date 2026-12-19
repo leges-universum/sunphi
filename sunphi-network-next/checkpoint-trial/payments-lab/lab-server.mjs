@@ -1,3 +1,4 @@
+import {international} from './desk220.mjs';
 import {heldCard} from './card-transport.mjs';
 import {recheckDraft} from './ramps.mjs';
 import {observe,tracking,freshCardStatus,providerNotice,statementFixture,information,infoNotice} from './card-events.mjs';
@@ -54,6 +55,7 @@ export function startLab(directory,{interval=5000,idle=600000,gatewayPath=join(d
   try{await publish(current,gateway,all);copyFailed=false}
   catch{copyFailed=true;if(all)throw Error('Test history unavailable. Check the original instruction.')}
  }
+ const pending220=new Map();
  const screens=new Screens();
  const partnerService=new SessionService();
  let transport;
@@ -69,6 +71,7 @@ export function startLab(directory,{interval=5000,idle=600000,gatewayPath=join(d
   queue=next.catch(()=>{});return next;
  }
  function lock(){
+  pending220.clear();
   savedHistory=null;copyFailed=false;cutoff=null;clearScreen();approval=null;current?.close();current=null;wallet=null;offline=false;shared=false;session=null;offer=null;enrollment=null;card=null;errors=[];
  }
  async function sync(full=false){
@@ -107,6 +110,7 @@ export function startLab(directory,{interval=5000,idle=600000,gatewayPath=join(d
   if(!current||session!==token||Date.now()-last>idle)return {locked:true,exists:existsSync(path)};
   if(a.op!=='status')last=Date.now();
   if(a.op==='lock'){lock();return {locked:true,exists:true}}
+  if(a.op==='international'){assert(!offline&&typeof a.task==='string');return international(current,a,pending220)}
   if(a.op==='backup'||a.op==='archive'){
    const {format,blob}=JSON.parse(readFileSync(path,'utf8'));
    if(a.op==='backup')return {format,blob};

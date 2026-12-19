@@ -258,6 +258,14 @@ const server=createServer(async(req,res)=>{let beforeSend=req.url==='/send';try{
   res.setHeader('Content-Type','application/json');
   res.end(JSON.stringify(view));return;
  }
+if(req.url==='/international-preview'){
+  assert(wallet&&token===sessionToken&&Object.keys(q).sort().join(',')==='input,route,theme,type');
+  const {issueInternational,preview}=await import('./payments-lab/entry.mjs');
+  assert(wallet&&token===sessionToken&&admittedEpoch===sessionEpoch);
+  const result=q.type==='compare'?preview(q.input):issueInternational(q,sessionEpoch);
+  res.setHeader('Content-Type','application/json');res.end(JSON.stringify(result));return;
+ }
+
  if(req.url==='/payment-preview'){
   assert(wallet&&token===sessionToken&&['amount,route','amount,country,currency,route','amount,country,currency,exact,route','amount,plan,route','adapter,amount,country,currency,route','adapter,amount,country,currency,exact,route'].includes(Object.keys(q).sort().join(',')));
   const {issueDemo}=await import('./payments-lab/entry.mjs');

@@ -1,3 +1,5 @@
+import {preview} from './desk220.mjs';
+export {preview};
 import {join} from 'node:path';
 import {homedir} from 'node:os';
 import {startLab} from './lab-server.mjs';
@@ -60,4 +62,19 @@ export async function stopLab(){
  ticket=null;
  if(instance)(await instance).server.close();
  instance=null;
+}
+
+export function issueInternational(data,epoch){
+ const {type,input,route,theme}=data;
+ assert(['light','graphite'].includes(theme));
+ const params=new URLSearchParams({panel:'international',theme});
+ if(type==='history'){
+  assert(input===null&&route==='');params.set('history','1');
+ }else{
+  assert(type==='review'&&input.accepted===false&&preview(input).routes.some(r=>r.id===route));
+  params.set('input',JSON.stringify(input));params.set('routeId',route);
+ }
+ const url='/payments-lab/'+randomBytes(32).toString('hex');
+ ticket={url,epoch,until:Date.now()+60000,intent:params.toString()};
+ return {url};
 }

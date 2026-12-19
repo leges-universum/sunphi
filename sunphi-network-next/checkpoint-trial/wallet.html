@@ -786,7 +786,71 @@ html:root #duebyte-wallet .venue-rate-editor button:not(:disabled):is(:hover,:fo
 #payouts #pay-estimate select[hidden]{display:none}
 #payouts #pay-plan-result:not(:empty){margin-top:12px;line-height:1.6;font-variant-numeric:tabular-nums}
 
-</style><link rel="stylesheet" href="/fund-stop-wallet.css"></head><body id="duebyte-wallet">
+</style><link rel="stylesheet" href="/fund-stop-wallet.css"><style>/* International payment controls share the host's typography and palette. */
+.ix{--ix-edge:var(--border,#c7d0db);--ix-sub:var(--muted,#526477);--ix-pad:var(--section,#f4f6f8);min-width:0;max-width:100%;overflow-wrap:anywhere}
+.ix :is(input,select,button){max-width:100%;min-width:0}
+.ix .ix-head,.ix .ix-pages{display:flex;align-items:center;flex-wrap:wrap;gap:10px 14px;margin:12px 0}
+.ix .ix-head{justify-content:space-between}
+.ix-head h2{margin:0}.ix-head img{width:131px;height:auto}
+.ix .ix-tag{font-size:11px;letter-spacing:.09em;text-transform:uppercase;font-weight:650;border:1px solid var(--ix-edge);border-radius:4px;padding:5px 9px}
+.ix .ix-fields{display:grid;gap:15px 20px;grid-template-columns:repeat(3,minmax(0,1fr));margin:20px 0;align-items:end}
+.ix .ix-fields label{display:grid;min-width:0;align-content:end;gap:7px;margin:0;font-size:13px;font-weight:600}
+#ix .ix-fields .theme-select{margin:0;height:44px;min-width:0}
+#ix .ix-fields input:not([type=checkbox]){height:44px;margin:0}
+#ix .ix-fields .theme-select span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#ix .ix-fields .theme-select::after{flex:none}
+.ix .ix-fields label.ix-check{display:flex;align-items:center;gap:10px;min-height:42px}
+.ix .ix-fields :is(input:not([type=checkbox]),select){margin:0;width:100%;min-width:0;height:44px;font-size:14px;box-sizing:border-box;padding:8px 10px;border-radius:2px}
+@supports(appearance:base-select){.ix .ix-fields select{display:flex;align-items:center;justify-content:space-between}}
+#ix-work .ix-tag{display:none}
+#ix-work,#ix-work .ix{--ix-edge:#c7d0db;--ix-sub:#526477}
+.ix .ix-fields input[type=checkbox]{margin:0;width:17px;height:17px;min-height:0;flex:none}
+.ix .ix-note,.ix small,.ix dt,.ix #ix-risk{color:var(--ix-sub);font-size:13px;line-height:1.55}
+.ix .ix-item,.ix .ix-row{display:grid;grid-template-columns:1fr 1.25fr 1fr 1fr .8fr auto;gap:12px 16px;align-items:center;border-top:1px solid var(--ix-edge);padding:17px 0;margin:0;min-width:0}
+.ix .ix-item{grid-template-columns:1.2fr 1.3fr 1fr 1fr auto}
+.ix .ix-row small,.ix .ix-row strong{display:block;min-width:0}
+.ix .ix-row strong,.ix .ix-item strong{color:inherit;font-size:14px}
+.ix .ix-item strong{display:inline}
+.ix .ix-row strong,.ix .ix-item{font-size:14px;font-variant-numeric:tabular-nums}
+.ix #ix-business{border-block:1px solid var(--ix-edge);padding:17px 0;margin:16px 0}
+.ix :is(#ix-amount,.ix-row div:nth-child(2) strong,dd){font-family:Consolas,monospace}
+.ix [hidden]{display:none!important}
+#ix-log{margin-top:20px}
+#ix-dialog{border:1px solid var(--ix-edge);width:min(630px,94vw);padding:22px;max-height:90vh;overflow:auto;border-radius:9px;background:#fff;color:#18232f}
+#ix-dialog::backdrop{background:rgba(0,0,0,.62)}
+#ix-dialog dl{display:block}
+#ix-summary>div{display:grid;grid-template-columns:36% 1fr;gap:12px;padding:8px 0;border-bottom:1px solid var(--ix-edge)}
+#ix-summary dd{white-space:pre-line;margin:0;text-align:right}
+#ix-summary>div:first-child dd{font-size:20px;font-weight:650}
+#ix-alert:not(:empty){padding:12px;background:var(--ix-pad);border:1px solid var(--ix-edge)}
+#ix-dialog textarea{display:block;width:100%;resize:vertical;background:var(--ix-pad);color:inherit;padding:10px;border:1px solid var(--ix-edge);font:13px/1.4 monospace}
+#ix-dialog .ix-pages button,.ix .ix-pages button{min-height:38px;font-size:13px}
+#ix-buttons{border-top:1px solid var(--ix-edge);padding-top:16px}
+#ix-work :is(input,select):focus,#ix-dialog textarea:focus{border-color:red;outline:none}
+:root[data-theme=graphite] .ix{--ix-edge:#3e4856;--ix-sub:#abb3bd;--ix-pad:#0a0d11}
+@media screen and (prefers-color-scheme:dark){
+ #ix-work,#ix-work .ix,#ix-dialog{--ix-edge:#3e4856;--ix-sub:#abb3bd;--ix-pad:#0a0d11}
+ #ix-dialog .ix-head img{background:#fff;border-radius:3px}
+ #ix-dialog{color:#f1f2f4;background:#14171b}
+ #ix-work :is(input,select):focus,#ix-dialog textarea:focus{border-color:#c4c8cf;outline:none}
+ #ix-work select option{background:#000}
+}
+@media(max-width:1000px){.ix .ix-fields,.ix .ix-row,.ix .ix-item{grid-template-columns:repeat(2,minmax(0,1fr))}.ix .ix-item button{justify-self:start}}
+@media(max-width:600px){.ix .ix-fields{grid-template-columns:minmax(0,1fr)}.ix .ix-row button{grid-column:1/-1}#ix-dialog{padding:14px}.ix .ix-item,.ix .ix-row{gap:10px}.ix .ix-row strong{font-size:13px}}
+@media print{
+ body:has(#ix-dialog[open])>:not(#ix-dialog),#ix-tools,#ix-buttons,#ix-alert{display:none!important}
+ body:has(#ix-dialog[open]){overflow:visible;background:white}
+ #ix-dialog[open]{position:static;margin:0;width:100%;max-width:none;max-height:none;overflow:visible;padding:0;border:none}
+ #ix-dialog::backdrop{background:transparent}
+ #ix-summary>div{break-inside:avoid;padding:3px 0}
+ #ix-dialog[open] :is(dd,dt,p){font-size:11px;line-height:1.35}
+ #ix-dialog[open] .ix-head{margin:0 0 8px}
+ #ix-dialog[open] #ix-summary>div:first-child dd{font-size:16px}
+ #ix-dialog[open] #ix-risk{display:block;color:#111}
+}
+
+.ix .ix-choice{background:var(--ix-pad);padding-inline:12px;box-shadow:inset 0 0 0 1px var(--ix-edge)}
+</style></head><body id="duebyte-wallet">
 <header><span class="duebyte-logo" role="img" aria-label="DueByte ΦX/ΦSET"><span class="duebyte-mark"></span></span><div class="wallet-header-actions"><button id="theme" type="button" aria-label="Switch to light theme" title="Switch to light theme"><svg class="theme-sun" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><svg class="theme-moon" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 13.2A8.5 8.5 0 0 1 10.8 3.5 8.5 8.5 0 1 0 20.5 13.2Z"/></svg></button></div></header>
 <main><div id="entry-layout"><div id="entry-intro"><p class="eyebrow">YOUR KEYS. YOUR INSTRUCTIONS.</p><h1>Welcome to DueByte Wallet</h1><p class="lead">Open your wallet, create a new one or restore an encrypted backup.</p><p class="hint">Each wallet has its own address and password. Keep an encrypted backup and its password safe; both are needed for recovery.</p><section class="connection-status"><div id="sync" class="sync" data-health="connecting"><span class="duebyte-coin duebyte-coin-solid" aria-hidden="true"><span class="duebyte-coin-body"><i class="duebyte-coin-rim" style="--facet:0"></i><i class="duebyte-coin-rim" style="--facet:1"></i><i class="duebyte-coin-rim" style="--facet:2"></i><i class="duebyte-coin-rim" style="--facet:3"></i><i class="duebyte-coin-rim" style="--facet:4"></i><i class="duebyte-coin-rim" style="--facet:5"></i><i class="duebyte-coin-rim" style="--facet:6"></i><i class="duebyte-coin-rim" style="--facet:7"></i><i class="duebyte-coin-rim" style="--facet:8"></i><i class="duebyte-coin-rim" style="--facet:9"></i><i class="duebyte-coin-rim" style="--facet:10"></i><i class="duebyte-coin-rim" style="--facet:11"></i><i class="duebyte-coin-rim" style="--facet:12"></i><i class="duebyte-coin-rim" style="--facet:13"></i><i class="duebyte-coin-rim" style="--facet:14"></i><i class="duebyte-coin-rim" style="--facet:15"></i><i class="duebyte-coin-rim" style="--facet:16"></i><i class="duebyte-coin-rim" style="--facet:17"></i><i class="duebyte-coin-rim" style="--facet:18"></i><i class="duebyte-coin-rim" style="--facet:19"></i><i class="duebyte-coin-rim" style="--facet:20"></i><i class="duebyte-coin-rim" style="--facet:21"></i><i class="duebyte-coin-rim" style="--facet:22"></i><i class="duebyte-coin-rim" style="--facet:23"></i><i class="duebyte-coin-rim" style="--facet:24"></i><i class="duebyte-coin-rim" style="--facet:25"></i><i class="duebyte-coin-rim" style="--facet:26"></i><i class="duebyte-coin-rim" style="--facet:27"></i><i class="duebyte-coin-rim" style="--facet:28"></i><i class="duebyte-coin-rim" style="--facet:29"></i><i class="duebyte-coin-rim" style="--facet:30"></i><i class="duebyte-coin-rim" style="--facet:31"></i></span></span><div><strong role="status"><span class="connection-dot" aria-hidden="true"></span><span id="phase">Verifying data</span></strong><small id="connection-help">Please wait for the first verification to finish.</small><small id="explain" hidden>Last successful check: <button id="check-time" type="button" class="check-value" aria-describedby="check-time-local" aria-expanded="false"></button><span id="check-time-local" role="tooltip" hidden></span> · block <span id="check-height" class="check-value"></span></small></div></div><p id="message" role="status"></p></section>
 </div><section id="entry" aria-labelledby="entry-title"><h2 id="entry-title">Unlock your wallet</h2>
@@ -805,7 +869,7 @@ html:root #duebyte-wallet .venue-rate-editor button:not(:disabled):is(:hover,:fo
 <details><summary>Forgot your password?</summary><p>Your password protects your private key. DueByte cannot reset it. An encrypted backup also requires its original password.</p></details>
 </section></div><div id="workspace-connection" hidden></div>
 <div id="funds" hidden><div id="workspace-tools"><span id="workspace-wallet"></span><div class="actions"><button id="quick-backup">Save encrypted backup</button><button id="switch-wallet">Switch wallet</button></div></div>
-<nav aria-label="Wallet sections"><button data-tab="overview" aria-current="page">Overview</button><button data-tab="send">Send</button><button data-tab="receive">Receive</button><button data-tab="activity">Activity</button><button data-tab="exchange">Exchange</button><button data-tab="networkManagement" hidden>Network management</button><button data-tab="financialOperations" hidden>Operator desk</button><button data-tab="security">Security</button></nav>
+<nav aria-label="Wallet sections"><button data-tab="overview" aria-current="page">Overview</button><button data-tab="send">Send</button><button data-tab="receive">Receive</button><button data-tab="activity">Activity</button><button data-tab="exchange">Exchange</button><button data-tab="international">International payments</button><button data-tab="networkManagement" hidden>Network management</button><button data-tab="financialOperations" hidden>Operator desk</button><button data-tab="security">Security</button></nav>
 <div class="workspace-head"><h1 id="screen-title">Wallet overview</h1><p id="screen-help">Check your available balance, then send or receive a payment.</p></div><p id="notice" role="status" aria-live="polite"></p>
 <div class="screen screen-grid" data-screen="overview"><section><small class="eyebrow">Available balance · <svg class="phi-sign" viewBox="0 0 100 100" width="1em" height="1em" fill="currentColor" aria-hidden="true" focusable="false"><g transform="translate(50 50) skewX(-13) translate(-50 -50)"><ellipse cx="50" cy="50" rx="36" ry="28" fill="none" stroke="currentColor" stroke-width="8.5"/><path d="M45.5 2H54.5V98H45.5Z"/></g></svg> ΦX</small><div class="value" id="available">—</div><p id="held"></p><div class="actions"><button data-go="send" class="primary">Send payment</button><button data-go="receive">Receive</button><button data-go="activity">View activity</button></div><p class="section-help">Only verified balances are shown. Reserved and recipient-locked amounts cannot be spent.</p></section><section><h2>Your wallet</h2><p class="eyebrow">Public address</p><p id="owner"></p><p class="hint">This address receives payments on the DueByte network. Your private key stays encrypted on this computer.</p><button data-go="security">Backup &amp; security</button></section><details id="wallet-rewards"><summary>Rewards</summary><dl aria-label="Rewards in ΦX"><div><dt>Accrued · ΦX</dt><dd aria-label="Accrued amount unavailable">—</dd></div><div><dt>Awaiting payment</dt><dd aria-label="Pending amount unavailable">—</dd></div><div><dt>Paid · ΦX</dt><dd aria-label="Paid amount unavailable">—</dd></div></dl><p class="hint">No confirmed reward statement is available for this wallet yet. Amounts are unavailable, not zero.</p></details></div>
 <div class="screen" data-screen="send" hidden><section><h2>Send payment</h2><form id="payment" novalidate><label for="recipient">Recipient public address</label><input id="recipient" autocomplete="off" spellcheck="false" aria-describedby="recipient-help"><p id="recipient-help" class="hint">Use a DueByte public address. Verify it with the recipient before confirming.</p><label for="amount">Amount · ΦX</label><input id="amount" inputmode="decimal" aria-describedby="fee-help"><div class="payment-options"><label class="check"><input id="delayed-send" type="checkbox" disabled aria-describedby="delayed-help">Send after 24 hours</label><p id="delayed-help" class="hint">Checking network availability.</p><label class="check"><input id="protection" type="checkbox" aria-describedby="lock-help">Lock recipient spending for 24 hours</label><p id="lock-help" class="hint">The recipient can spend the funds 24 hours after execution. With delayed sending, this clock starts after the sending delay. This limits onward transfers; it does not allow cancellation after execution.</p></div><p id="fee-help" class="hint">The verified network tariff and exact total are shown before you sign.</p><p id="payment-available" class="hint"></p><p id="payment-readiness" class="hint" role="status" aria-live="polite"></p><button class="primary" id="send" aria-describedby="payment-readiness payment-available">Review and send</button></form></section></div>
@@ -828,6 +892,31 @@ html:root #duebyte-wallet .venue-rate-editor button:not(:disabled):is(:hover,:fo
 <div class="actions"><button type="button" id="activity-prev" hidden>Previous</button><span id="activity-page"></span><button type="button" id="activity-next" hidden>Next</button><button type="button" id="activity-older" hidden>Load older network payments</button></div></section>
 <dialog id="activity-receipt" aria-labelledby="activity-receipt-title"><h2 id="activity-receipt-title">Operation receipt</h2><div id="activity-details"></div>
 <div class="actions"><button type="button" id="activity-save">Save receipt</button><button type="button" id="activity-close" autofocus>Close</button></div></dialog>
+<div class="screen" data-screen="international" hidden><section class="ix" id="ix">
+ <div class="ix-head"><h2>Compare routes</h2><span class="ix-tag">Simulation</span></div>
+ <p class="ix-note">Sample prices only. No funds move. No operator is connected.</p>
+ <div class="ix-fields">
+  <label>Sending from<select id="ix-from"><option value="CA">Canada</option><option value="GB">United Kingdom</option><option value="US">United States</option></select></label>
+  <label>Destination and currency<select id="ix-to"></select></label>
+  <label>Recipient<select id="ix-kind"></select></label>
+  <label>Delivery method<select id="ix-method"></select></label>
+  <label><span id="ix-unit">Total debit · USD</span><input id="ix-amount" maxlength="8" inputmode="decimal" autocomplete="off" value="1000.00"></label>
+  <label>Sort by<select id="ix-sort"><option value="net">Most received</option><option value="time">Fastest</option><option value="fees">Lowest fee</option></select></label>
+ </div>
+ <div id="ix-business" hidden>
+  <h3>Business payment</h3>
+  <div class="ix-fields">
+   <label>Test invoice<input id="ix-invoice" maxlength="17" autocomplete="off" value="TEST-1001"></label>
+   <label>Payment basis<select id="ix-stage"><option value="0">Whole invoice</option></select></label>
+   <label class="ix-check"><input type="checkbox" id="ix-accepted"><span id="ix-consent">Invoice approved</span></label>
+  </div>
+  <p class="ix-note">Use TEST- followed by 1–12 letters or numbers. Enter the amount for this payment only. Never use real customer details.</p>
+ </div>
+ <div class="ix-head"><button type="button" id="ix-compare" class="primary">Compare routes</button><button type="button" id="ix-history-link">Payment history</button></div>
+ <p class="ix-note" id="ix-feedback" role="status"></p>
+ <div id="ix-results"></div>
+</section>
+</div>
 <div class="screen" data-screen="exchange" hidden>
 <section id="payouts" aria-labelledby="payout-heading">
  <div class="pay-head"><h2 id="payout-heading">Exchange &amp; payouts</h2><span class="pay-badge">Simulation</span></div>
@@ -1101,7 +1190,7 @@ html:root #duebyte-wallet .venue-rate-editor button:not(:disabled):is(:hover,:fo
 <div class="actions"><button id="bond-export" hidden>Save request for server signatures</button><button id="bond-sign" class="primary" hidden>Sign bond authorization</button><button id="bond-recover" hidden>Save signed authorization</button><button id="bond-back">Close</button></div></dialog>
 <dialog id="collateral-review-dialog" aria-labelledby="collateral-review-title"><small class="eyebrow">Server collateral</small><h2 id="collateral-review-title">Review your contribution</h2><p id="collateral-review-node" class="address"></p><dl id="collateral-review-values"></dl><p id="collateral-review-expiry" class="hint"></p><p class="hint">Confirming sends this exact request to the server operator. After operator approval, this wallet submits the deposit automatically while unlocked. A deposit is complete only after network confirmation.</p><p id="collateral-error" role="alert"></p><div class="actions"><button id="collateral-confirm" class="primary">Confirm contribution</button><button id="collateral-back">Back</button></div></dialog>
 <dialog id="node-link-dialog" aria-labelledby="node-link-title"><small class="eyebrow">Node connection</small><h2 id="node-link-title">Confirm in two places</h2><p id="node-link-summary" class="address"></p><p class="hint">1. Sign and download this request. 2. Open it with the server approval command and compare the code. 3. Import the server approval here. No private key is shared.</p><p id="node-link-code" class="sunphi-code"></p><p id="node-link-warning" role="status"></p><p id="node-link-error" role="alert"></p><div class="actions"><button id="node-link-confirm" class="primary">Sign &amp; download request</button><button id="node-link-cancel">Back</button></div></dialog>
-</main><footer><span>DueByte · ΦX/ΦSET · 0.3.219</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a><span class="pq-signature-label">
+</main><footer><span>DueByte · ΦX/ΦSET · 0.3.220</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a><span class="pq-signature-label">
   <svg viewBox="0 0 22 27" aria-hidden="true" focusable="false"><path fill="#eb102a" d="M11 0 22 4.4V11c0 8-5 13-11 16C5 24 0 19 0 11V4.4Z"/><path d="m6.1 13.3 3.6 3.4 6.6-6.9" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
   <span>Post-quantum signatures<br>ML-DSA-44</span>
 </span></footer>
@@ -1575,7 +1664,7 @@ $('login').onsubmit=e=>{e.preventDefault();void credentials();};$('create').oncl
 for(const id of ['password','confirm-password','restore-password']){const input=$(id),wrap=document.createElement('div'),button=document.createElement('button');wrap.className='password-control';input.before(wrap);wrap.append(input,button);button.className='password-toggle';button.type='button';button.setAttribute('aria-controls',id);button.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>';const hidden=()=>{input.type='password';button.setAttribute('aria-label','Show password');button.title='Show password';button.setAttribute('aria-pressed','false');};hidden();button.onclick=()=>{const visible=input.type==='password';input.type=visible?'text':'password';button.setAttribute('aria-label',visible?'Hide password':'Show password');button.title=visible?'Hide password':'Show password';button.setAttribute('aria-pressed',String(visible));};document.addEventListener('visibilitychange',()=>{if(document.hidden)hidden();});input.addEventListener('blur',()=>{if(!input.value)hidden();});}
 for(const id of ['password','confirm-password'])$(id).oninput=()=>{$(id).removeAttribute('aria-invalid');$('form-message').textContent='';};
 $('switch-wallet').title='Lock this wallet and choose another saved wallet';$('lock').onclick=()=>action('/lock',{});$('switch-wallet').onclick=async()=>{if(await action('/lock',{}))setEntryMode('open');};
-const screens={financialOperations:['Operator desk','Review fiat payouts, deposits and approved exchange directions.'],networkManagement:['Network management','Manage operator admissions and the company reserve.'],overview:['Wallet overview','Check your available balance, then send or receive a payment.'],send:['Send payment','Enter the recipient and amount, review the total, then confirm.'],receive:['Receive','Share your public address. Your password and private key stay private.'],activity:['Wallet activity','Find an operation and open its receipt.'],exchange:['Exchange','Exchange ΦX and ΦSET. For fiat payments, choose a licensed operator that supports your currency and payout method.'],security:['Security','Protect access to your wallet and understand each payment option.']};
+const screens={international:['International payments','Compare sample routes, review business payments and open your test payment history.'],financialOperations:['Operator desk','Review fiat payouts, deposits and approved exchange directions.'],networkManagement:['Network management','Manage operator admissions and the company reserve.'],overview:['Wallet overview','Check your available balance, then send or receive a payment.'],send:['Send payment','Enter the recipient and amount, review the total, then confirm.'],receive:['Receive','Share your public address. Your password and private key stay private.'],activity:['Wallet activity','Find an operation and open its receipt.'],exchange:['Exchange','Exchange ΦX and ΦSET. For fiat payments, choose a licensed operator that supports your currency and payout method.'],security:['Security','Protect access to your wallet and understand each payment option.']};
 screens.collateral=['My nodes','See your nodes, deposited collateral and rewards.'];
 const collateralTab=document.createElement('button');collateralTab.dataset.tab='collateral';collateralTab.textContent='My nodes';document.querySelector('[data-tab=security]').before(collateralTab);
 screens.voting=['Discussion & voting','Questions awaiting your vote or review.'];
@@ -1899,11 +1988,149 @@ function cardIssue(adapter,country,target,output,rule={}){
 }
 const resetPaymentPreview=initPaymentPreview();
 
+function internationalForm(call,choose,history,seed,lab){
+ const el=id=>document.getElementById('ix-'+id);
+ const menus={"destinations":{"BR":["Brazil","BRL",50000,"Pix"],"DE":["Germany","EUR",9200,"SEPA"],"MX":["Mexico","MXN",172000,"SPEI"],"PH":["Philippines","PHP",560000,"Bank"],"GB":["United Kingdom","GBP",7900,"Faster Payments"],"US":["United States","USD",10000,"ACH"],"JP":["Japan","JPY",1490000,"Bank"]},"recipients":{"self":"Myself · own card or cash","person":"Another person","contractor":"Independent contractor","company":"Company"},"methods":{"any":"All USD routes","card":"Card","bank":"Bank account","cash":"Cash pickup"}};
+ const fill=(id,obj)=>Object.entries(obj).forEach(([v,t])=>el(id).add(new Option(Array.isArray(t)?t[0]+' · '+t[1]:t,v)));
+ fill('to',menus.destinations);fill('kind',menus.recipients);fill('method',menus.methods);
+ for(let i=1;i<=20;i++)el('stage').add(new Option('Milestone '+i,String(i)));
+ const change={from:'origin',to:'country',kind:'kind',method:'method',amount:'usd',invoice:'invoice',stage:'stage'};
+ let epoch=0,choices=null,selected=null,preferred=null;
+ const feedback=s=>el('feedback').textContent=s;
+ function reset(input,route=null){
+  preferred=route;
+  input=input||{origin:'CA',country:'BR',kind:'contractor',method:'any',usd:'1000.00',invoice:'TEST-1001',stage:0};
+  for(const [id,key] of Object.entries(change))el(id).value=String(input[key]);
+  el('accepted').checked=false;
+  el('sort').value='net';
+  invalidate();
+ }
+ function business(){return ['company','contractor'].includes(el('kind').value)}
+ function invalidate(){
+  ++epoch;choices=null;selected=null;feedback('');el('results').replaceChildren();
+  el('compare').disabled=false;
+  el('business').hidden=!business();
+  el('consent').textContent=el('stage').value==='0'?'Invoice approved':'Milestone accepted';
+  for(const o of el('to').options)o.disabled=o.value===el('from').value;
+  if(el('from').value===el('to').value)el('to').value='BR';
+  const allowed=({self:['card','cash'],person:['card','bank'],contractor:['card','bank'],company:['bank']})[el('kind').value];
+  for(const o of el('method').options)o.disabled=o.value!=='any'&&!allowed.includes(o.value);
+  if(el('method').selectedOptions[0]?.disabled)el('method').value='any';
+  el('unit').textContent=el('method').value==='cash'?'Total debit · USDC':'Total debit · USD';
+  if(!business())el('accepted').checked=false;
+  if(!lab)for(const field of document.querySelectorAll('#ix select')){
+   const control=document.getElementById(field.id+'-picker');
+   if(control){
+    control.setAttribute('aria-label',field.parentElement.firstChild.textContent.trim()+' · '+field.selectedOptions[0]?.textContent);
+    field.dispatchEvent(new Event('input'));
+   }
+  }
+ }
+ function input(){
+  return {origin:el('from').value,country:el('to').value,kind:el('kind').value,method:el('method').value,usd:el('amount').value.trim(),
+   invoice:business()?el('invoice').value.trim().toUpperCase():'',stage:business()?Number(el('stage').value):0,accepted:lab&&business()&&el('accepted').checked};
+ }
+ function paint(){
+  if(!choices)return;
+  const root=el('results');root.replaceChildren();
+  const sort=el('sort').value;
+  const list=choices.routes.slice().sort((a,b)=>sort==='net'?b.net-a.net:sort==='time'?a.minutes-b.minutes:a.fees-b.fees);
+  for(const q of list){
+   const row=document.createElement('article');row.className='ix-row';row.dataset.route=q.id;
+   const show=(label,v)=>{
+    const cell=document.createElement('div'),small=document.createElement('small'),strong=document.createElement('strong');
+    small.textContent=label;strong.textContent=v;cell.append(small,strong);row.append(cell);
+   };
+   if(preferred===q.id)row.classList.add('ix-choice');
+   show(q.rail+(preferred===q.id?' · Selected':''),q.provider);
+   show('Recipient gets',intlMoney(q.net,q.currency));
+   show('Fee included',intlMoney(q.fees,q.source));
+   show('Rate per '+q.source,String(q.rate/10000)+' '+q.currency);
+   show('Estimate',q.minutes>=60?q.minutes/60+' h':q.minutes+' min');
+   const btn=document.createElement('button');btn.type='button';btn.textContent=lab?'Review':'Open in simulator ↗';
+   btn.setAttribute('aria-label',btn.textContent+' · '+q.provider+' '+q.rail);
+   btn.onclick=()=>{
+    if(!choices)return;
+    if(lab&&business()&&!el('accepted').checked){feedback('Confirm the invoice or milestone before review.');el('accepted').focus();return}
+    choose(choices,q,selected,btn,feedback);
+   };
+   row.append(btn);root.append(row);
+  }
+  if(list.length){
+   const note=document.createElement('p');note.className='ix-note';
+   note.textContent=list[0].source==='USDC'?'Cash pickup uses test Stellar USDC plus 0.0000100 XLM. No conversion from ΦSET.':'Funded directly by a test payer in USD. No ΦSET is deducted.';
+   root.append(note);
+  }
+ }
+ async function compareNow(){
+  invalidate();
+  const data=input(),rev=epoch;
+  if(!/^(0|[1-9]\d{0,4})(\.\d{1,2})?$/.test(data.usd)||+data.usd<10||+data.usd>10000){feedback('Enter 10 to 10,000 with up to two decimal places.');return}
+  if(business()&&!/^TEST-[A-Z0-9]{1,12}$/.test(data.invoice)){feedback('Use a test reference such as TEST-1001.');return}
+  el('compare').disabled=true;
+  try{
+   const result=await call(data);
+   if(epoch!==rev||!result)return;
+   choices=result;selected=data;
+   feedback(result.routes.length?(lab?'Prices valid for two minutes. Review one route.':'Choose a route to continue in a separate test profile.'):'No sample route. Change the method, recipient or country.');
+   paint();
+  }catch{if(epoch===rev)feedback('Could not load sample routes. Check the test profile and try again.')}
+  finally{if(epoch===rev)el('compare').disabled=false}
+ }
+ for(const id of Object.keys(change)){
+  const field=el(id);
+  field.addEventListener(field.tagName==='SELECT'?'change':'input',()=>{
+   el('accepted').checked=false;
+   preferred=null;
+   if(id==='kind')el('method').value='any';
+   if(id==='kind'&&business()&&!el('invoice').value)el('invoice').value='TEST-1001';
+   invalidate();
+  });
+ }
+ el('accepted').onchange=()=>{if(choices)compareNow();else invalidate()};
+ el('sort').onchange=paint;el('compare').onclick=compareNow;el('history-link').onclick=history;
+ reset(seed);
+ if(!lab)el('accepted').parentElement.hidden=true;
+ return {reset,invalidate,compareNow,feedback};
+}
+function intlMoney(amount,code){
+ const scale=code==='JPY'?1:100;
+ return (amount/scale).toLocaleString('en-US',{minimumFractionDigits:scale===1?0:2,maximumFractionDigits:scale===1?0:2})+' '+code;
+}
+
+{
+ let transfer=0;
+ async function internationalRequest(type,input=null,route=''){
+  const session=token;
+  if(lastStatus?.locked!==false)throw Error();
+  const theme=document.documentElement.dataset.theme==='graphite'?'graphite':'light';
+  const data=await api('/international-preview',{type,input,route,theme});
+  if(session!==token||lastStatus?.locked!==false||document.getElementById('ix').closest('[hidden]'))throw Error();
+  return data;
+ }
+ async function launch(type,input,route,btn,feedback){
+  const current=++transfer;
+  btn.disabled=true;
+  try{
+   const {url}=await internationalRequest(type,input,route);
+   if(current!==transfer||!btn.isConnected||!/^\/payments-lab\/[a-f0-9]{64}$/.test(url))return;
+   const a=document.createElement('a');a.href=url;a.target='_blank';a.rel='noopener noreferrer';a.click();
+   feedback('Continue in the separate simulator window with a test password.');
+  }catch{feedback('The local simulator could not open. Please try again.')}
+  finally{btn.disabled=false}
+ }
+ const form=internationalForm(input=>internationalRequest('compare',input),
+   (result,q,input,btn,feedback)=>launch('review',input,q.id,btn,feedback),
+   ()=>launch('history',null,'',$('ix-history-link'),form.feedback),null,false);
+ new MutationObserver(()=>{if($('ix').closest('[hidden]')){transfer++;form.reset()}})
+   .observe($('ix').closest('[data-screen]'),{attributes:true,attributeFilter:['hidden']});
+}
+
 function selectTab(name){if((name==='networkManagement'&&!companyAccess())||(name==='financialOperations'&&!operatorAccess())||!screens[name]||(name==='voting'&&votingTab.hidden))return;if(name!=='security'&&passwordDialog.open)passwordDialog.close();const changed=document.querySelector('nav [data-tab][aria-current=page]')?.dataset.tab!==name;for(const b of document.querySelectorAll('[data-tab]')){if(b.dataset.tab===name)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');}for(const p of document.querySelectorAll('[data-screen]'))p.hidden=p.dataset.screen!==name;$('screen-title').textContent=screens[name][0];$('screen-help').textContent=name==='exchange'&&lastStatus?.features?.twoWayExchange?'Exchange ΦX and ΦSET. For fiat payments, choose a licensed operator that supports your currency and payout method.':screens[name][1];delete $('notice').dataset.kind;$('notice').textContent='';if(changed){
  document.querySelector('main').scrollTop=0;
  const title=$('screen-title');title.tabIndex=-1;title.focus({preventScroll:true});
  }if(name==='collateral'&&changed)void loadNodeConnections();}
-for(const b of document.querySelectorAll('[data-tab],[data-go]')){b.onclick=()=>selectTab(b.dataset.tab||b.dataset.go);if(b.dataset.tab){const icon=document.createElement('span');icon.className='nav-icon';icon.setAttribute('aria-hidden','true');const paths={overview:'<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M9 10h12"/>',send:'<path d="M6 18 18 6M6 6h12v12"/>',receive:'<path d="M18 6 6 18M6 6v12h12"/>',activity:'<path d="M8 6h13M8 12h13M8 18h13M3 6h1M3 12h1M3 18h1"/>',exchange:'<path d="M4 7h16m-4-4 4 4-4 4M20 17H4m4-4-4 4 4 4"/>',financialOperations:'<rect x="3" y="5" width="18" height="15" rx="2"/><path d="M3 10h18m-14 5h5"/>',networkManagement:'<circle cx="12" cy="5" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="19" cy="19" r="2"/><path d="m11 7-5 10m7-10 5 10M7 19h10"/>',security:'<path d="m12 3 8 3v5c0 5-8 10-8 10S4 16 4 11V6Z"/><path d="m8 12 3 3 5-6"/>'};icon.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">'+paths[b.dataset.tab]+'</svg>';b.prepend(icon);}}
+for(const b of document.querySelectorAll('[data-tab],[data-go]')){b.onclick=()=>selectTab(b.dataset.tab||b.dataset.go);if(b.dataset.tab){const icon=document.createElement('span');icon.className='nav-icon';icon.setAttribute('aria-hidden','true');const paths={international:'<circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/>',overview:'<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M9 10h12"/>',send:'<path d="M6 18 18 6M6 6h12v12"/>',receive:'<path d="M18 6 6 18M6 6v12h12"/>',activity:'<path d="M8 6h13M8 12h13M8 18h13M3 6h1M3 12h1M3 18h1"/>',exchange:'<path d="M4 7h16m-4-4 4 4-4 4M20 17H4m4-4-4 4 4 4"/>',financialOperations:'<rect x="3" y="5" width="18" height="15" rx="2"/><path d="M3 10h18m-14 5h5"/>',networkManagement:'<circle cx="12" cy="5" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="19" cy="19" r="2"/><path d="m11 7-5 10m7-10 5 10M7 19h10"/>',security:'<path d="m12 3 8 3v5c0 5-8 10-8 10S4 16 4 11V6Z"/><path d="m8 12 3 3 5-6"/>'};icon.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">'+paths[b.dataset.tab]+'</svg>';b.prepend(icon);}}
 collateralTab.querySelector('.nav-icon').innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg>';
 votingTab.querySelector('.nav-icon').textContent='✓';
 
