@@ -749,12 +749,12 @@ function internationalForm(call,choose,history,seed,lab){
  const fill=(id,obj)=>Object.entries(obj).forEach(([v,t])=>el(id).add(new Option(Array.isArray(t)?t[0]+' · '+t[1]:t,v)));
  fill('to',menus.destinations);fill('kind',menus.recipients);fill('method',menus.methods);
  for(let i=1;i<=20;i++)el('stage').add(new Option('Milestone '+i,String(i)));
- const change={from:'origin',to:'country',kind:'kind',method:'method',amount:'usd',invoice:'invoice',stage:'stage'};
+ const change={from:'origin',to:'country',kind:'kind',method:'method',amount:'usd',invoice:'invoice',stage:'stage',funding:'funding',payer:'payer',supplier:'supplier',contract:'contract',budget:'budget'};
  let epoch=0,choices=null,selected=null,preferred=null;
  const feedback=s=>el('feedback').textContent=s;
  function reset(input,route=null){
   preferred=route;
-  input=input||{origin:'CA',country:'BR',kind:'contractor',method:'any',usd:'1000.00',invoice:'TEST-1001',stage:0};
+  input={payer:"TEST-BUYER",supplier:"TEST-SELLER",contract:"TEST-WORK",budget:"25000.00",funding:"direct",...(input||{origin:'CA',country:'BR',kind:'contractor',method:'any',usd:'1000.00',invoice:'TEST-1001',stage:0})};
   for(const [id,key] of Object.entries(change))el(id).value=String(input[key]);
   el('accepted').checked=false;
   el('sort').value='net';
@@ -771,6 +771,9 @@ function internationalForm(call,choose,history,seed,lab){
   const allowed=({self:['card','cash'],person:['card','bank'],contractor:['card','bank'],company:['bank']})[el('kind').value];
   for(const o of el('method').options)o.disabled=o.value!=='any'&&!allowed.includes(o.value);
   if(el('method').selectedOptions[0]?.disabled)el('method').value='any';
+  const cash=el('method').value==='cash';
+  for(const o of el('funding').options)o.disabled=(o.value==='stellar')!==cash||o.value==='balance'&&!['contractor','company'].includes(el('kind').value);
+  if(!el('funding').selectedOptions[0]||el('funding').selectedOptions[0].disabled)el('funding').value=cash?'stellar':'direct';
   el('unit').textContent=el('method').value==='cash'?'Total debit · USDC':'Total debit · USD';
   if(!business())el('accepted').checked=false;
   if(!lab)for(const field of document.querySelectorAll('#ix select')){
@@ -783,6 +786,8 @@ function internationalForm(call,choose,history,seed,lab){
  }
  function input(){
   return {origin:el('from').value,country:el('to').value,kind:el('kind').value,method:el('method').value,usd:el('amount').value.trim(),
+   funding:el('funding').value,
+   ...Object.fromEntries(['payer','supplier','contract','budget'].map(k=>[k,business()?el(k).value.trim().toUpperCase():''])),
    invoice:business()?el('invoice').value.trim().toUpperCase():'',stage:business()?Number(el('stage').value):0,accepted:lab&&business()&&el('accepted').checked};
  }
  function paint(){
@@ -798,6 +803,7 @@ function internationalForm(call,choose,history,seed,lab){
    };
    if(preferred===q.id)row.classList.add('ix-choice');
    show(q.rail+(preferred===q.id?' · Selected':''),q.provider);
+   row.firstChild.append(Object.assign(document.createElement('small'),{textContent:q.documentedMethod?'Documented method · sample route':'Sample route'}));
    show('Recipient gets',intlMoney(q.net,q.currency));
    show('Fee included',intlMoney(q.fees,q.source));
    show('Rate per '+q.source,String(q.rate/10000)+' '+q.currency);
@@ -814,6 +820,8 @@ function internationalForm(call,choose,history,seed,lab){
   if(list.length){
    const note=document.createElement('p');note.className='ix-note';
    note.textContent=list[0].source==='USDC'?'Cash pickup uses test Stellar USDC plus 0.0000100 XLM. No conversion from ΦSET.':'Funded directly by a test payer in USD. No ΦSET is deducted.';
+   if(list[0].funding==='balance')note.textContent='Example corporate balance. Provider eligibility is unconfirmed.';
+   note.textContent+=' Sample limits '+intlMoney(list[0].minimum,list[0].source)+' – '+intlMoney(list[0].maximum,list[0].source)+'. No confirmed partner routes.';
    root.append(note);
   }
  }
@@ -821,7 +829,8 @@ function internationalForm(call,choose,history,seed,lab){
   invalidate();
   const data=input(),rev=epoch;
   if(!/^(0|[1-9]\d{0,4})(\.\d{1,2})?$/.test(data.usd)||+data.usd<10||+data.usd>10000){feedback('Enter 10 to 10,000 with up to two decimal places.');return}
-  if(business()&&!/^TEST-[A-Z0-9]{1,12}$/.test(data.invoice)){feedback('Use a test reference such as TEST-1001.');return}
+  if(business()&&(!/^[1-9]\d{0,6}(\.\d{1,2})?$/.test(data.budget)||+data.budget<+data.usd)){feedback('Enter a contract limit at least as large as this payment.');return}
+  if(business()&&[data.invoice,data.payer,data.supplier,data.contract].some(v=>!/^TEST-[A-Z0-9]{1,12}$/.test(v))){feedback('Use a test reference such as TEST-1001.');return}
   el('compare').disabled=true;
   try{
    const result=await call(data);
@@ -837,7 +846,10 @@ function internationalForm(call,choose,history,seed,lab){
   field.addEventListener(field.tagName==='SELECT'?'change':'input',()=>{
    el('accepted').checked=false;
    preferred=null;
-   if(id==='kind')el('method').value='any';
+   if(id==='kind'){
+    el('method').value='any';
+    if(business())for(const [k,v] of Object.entries({payer:'TEST-BUYER',supplier:'TEST-SELLER',contract:'TEST-WORK',budget:'25000.00'}))if(!el(k).value)el(k).value=v;
+   }
    if(id==='kind'&&business()&&!el('invoice').value)el('invoice').value='TEST-1001';
    invalidate();
   });
@@ -905,7 +917,8 @@ function internationalWorkspace(key,onLock){
   if(state){
    entry('Remaining credit',intlMoney(state.retained,q.currency));
    entry('Originally quoted',intlMoney(q.net,q.currency));
-   entry('Confirmed credit',intlMoney(state.credited,q.currency));
+   entry('Reported amount',state.reported?intlMoney(q.net,q.currency):'No credit report');
+   entry('Matched credit',intlMoney(state.credited,q.currency));
    entry('Returned',intlMoney(state.returned,q.currency));
   }else entry('Recipient gets',intlMoney(q.net,q.currency));
   entry('Total test debit',intlMoney(q.debit,q.source));
@@ -915,6 +928,12 @@ function internationalWorkspace(key,onLock){
   entry('Estimated time',q.minutes+' minutes');
   entry('Sample route',q.provider+' · '+q.rail);
   entry('Destination',input.origin+' → '+menus.destinations[input.country][0]);
+  if(input.contract){
+   entry('Payer / supplier',input.payer+' / '+input.supplier);
+   entry('Contract / limit',input.contract+' · '+input.budget+' USD');
+  }
+  entry('Funding',({balance:'Corporate balance',stellar:'Stellar USDC',direct:'Direct USD'})[input.funding]||'Earlier simulation');
+  entry('Test schedule',q.revision||'Original · 220');
   entry('Recipient',menus.recipients[input.kind]);
   if(input.invoice){entry('Test invoice',input.invoice);entry('Approved basis',input.stage?'Milestone '+input.stage:'Whole invoice')}
   if(!dialog.open)dialog.showModal();
@@ -923,10 +942,29 @@ function internationalWorkspace(key,onLock){
  function review(result,q,input){
   show('Review international payment',input,q);
   el('stamp').textContent='Quote valid until '+fmt(result.expires);
+  let retry=null;
   const confirm=button(el('buttons'),'Confirm simulation',async()=>{
    confirm.disabled=true;
    try{
-    const row=await api('submit',{token:result.token,route:q.id});
+    const row=await api('submit',{token:result.token,route:q.id,retry});
+    if(row.blocked){
+     if(row.blocked==='retry'){
+      retry=row.previous;
+      el('alert').textContent='The previous attempt was rejected. Review all terms and approve this new attempt separately.';
+      confirm.textContent='Approve new simulation attempt';
+      return;
+     }
+     const reasons={
+      contract:'Check the original sending country, contract limit and recipient type.',
+      limit:'This payment exceeds the remaining contract limit.',
+      legacy:'This invoice is already in earlier test history. Review it first.',
+      changed:'The original obligation has different terms. Review its history before making changes.',
+      overlap:'A whole invoice and its milestones cannot both be paid.',
+      stale:'The previous attempt changed. Check payment history.'
+     };
+     el('alert').textContent=reasons[row.blocked]||'Review the original order.';
+     confirm.remove();return;
+    }
     pages=[null];form.invalidate();receipt(row);
     await load();
    }catch{
@@ -939,6 +977,11 @@ function internationalWorkspace(key,onLock){
   const {order,state,status,events}=data;
   show('International payment receipt',order.input,order.quote,state);
   el('stamp').textContent=state.phase+' · '+fmt(state.at)+' · Revision '+state.seq;
+  const nextStep={Submitted:'Wait for an operator report.',Delayed:'Check the original reference. Do not resend.',Rejected:'Review the reason before starting a new attempt.',Review:'Compare the original statement.',Returned:'Record the return. No automatic retry.','Partly returned':'Check the remaining credit.','Status unknown':'Look up this reference before retrying.','Awaiting statement':'Compare the statement before marking as credited.',Credited:'Keep this test receipt.'};
+  entry('Next step',nextStep[state.phase]);
+  entry('Last evidence',fmt(state.at));
+  entry('Attempt',order.attempt||1);
+  if(order.previous)entry('Previous reference',order.previous);
   entry('Order reference',order.id);entry('Provider reference',order.reference);
   entry('Submitted',fmt(order.sent));entry('Statement conflicts',state.issues);
   entry('Test signatures','Verified locally');
@@ -974,28 +1017,37 @@ function internationalWorkspace(key,onLock){
    try{
     const file=upload.files[0];if(!file||file.size>16384)throw Error();
     const report=JSON.parse(await file.text());
-    if(report.digest!==status.digest)throw Error();
-    await api('check',{id:order.id,report});
-    if(upload.isConnected)alert.textContent='Server report matches this simulation. No payment status changed.';
+    if((report.body?.status?.digest??report.digest)!==status.digest)throw Error();
+    const checked=await api('check',{id:order.id,report,reviewer:el('reviewer').value.trim()});
+    if(upload.isConnected)alert.textContent=checked.role?
+     'Signed test '+checked.role+' · '+checked.finding+' · Freshness '+checked.freshness+' · '+fmt(checked.at)+'. No status changed.':
+     'Unsigned Server report matches this simulation. No identity or bank credit verified.';
    }catch{if(upload.isConnected)alert.textContent='Report is invalid, outdated or for another order.'}
    upload.value='';
   };
+  const trust=node('label','Reviewer or operator fingerprint · signed reports only');
+  const pinField=node('input');pinField.maxLength=64;pinField.autocomplete='off';pinField.value=el('reviewer').value;
+  pinField.placeholder='Verify separately before comparing';
+  pinField.oninput=()=>el('reviewer').value=pinField.value;
+  trust.append(pinField);tools.append(trust);
   button(buttons,'Compare Server report',()=>upload.click());
   button(buttons,'Close',()=>dialog.close());
  }
  async function load(){
+  clearReview();
   const seq=++sequence;
-  const list=await api('list',pages.at(-1)?{before:pages.at(-1)}:{});
+  const list=await api('list',{attention:el('attention').checked,before:pages.at(-1)??undefined});
   if(!active||seq!==sequence)return;
   el('pin').textContent=list.pin;
   next=list.more;
   const root=el('items');root.replaceChildren();
-  if(!list.items.length)root.append(node('p','No international test payments yet.'));
+  if(!list.items.length)root.append(node('p',el('attention').checked?'No payments need attention.':'No international test payments yet.'));
   for(const row of list.items){
    const q=row.quote;
    const line=node('div','','ix-item');
    const label=node('div');
-   label.append(node('strong',row.invoice?row.invoice+(row.stage?' · '+row.stage:''):row.id.slice(0,12)),node('br'),node('small',fmt(row.sent)));
+   if(row.attention)line.classList.add('ix-flag');
+   label.append(node('strong',row.invoice?row.invoice+(row.stage?' · '+row.stage:''):row.id.slice(0,12)),node('br'),node('small',[row.supplier,fmt(row.sent),row.attempt>1?'Attempt '+row.attempt:''].filter(Boolean).join(' · ')));
    line.append(label,node('span',q.provider+' · '+q.rail),node('span','Quoted '+intlMoney(q.net,q.currency)),node('span',row.phase));
    button(line,'Receipt',async()=>receipt(await api('open',{id:row.id})));
    root.append(line);
@@ -1007,7 +1059,31 @@ function internationalWorkspace(key,onLock){
  el('prev').onclick=()=>{if(pages.length>1)pages.pop();refresh()};
  el('next').onclick=()=>{if(next)pages.push(next);next=null;refresh()};
  el('refresh').onclick=()=>{pages=[null];refresh()};
+ let batch=null,importId=0;
+ function clearReview(){
+  ++importId;batch=null;el('counts').textContent='';el('export').disabled=true;el('file').value='';
+ }
+ el('attention').onchange=()=>{pages=[null];next=null;refresh()};
+ el('template').onclick=async()=>{try{save(await api('template'),'test-rows')}catch{if(active)el('counts').textContent='Could not prepare a sample.'}};
+ el('import').onclick=()=>el('file').click();
+ el('file').onchange=async()=>{
+  const file=el('file').files[0];
+  clearReview();
+  const id=importId;
+  try{
+   if(!file||file.size>500000)throw Error();
+   const rows=JSON.parse(await file.text());
+   if(id!==importId||!active)return;
+   const result=await api('statement',{rows});
+   if(id!==importId)return;
+   batch=result;
+   el('counts').textContent=Object.entries(result.counts).map(([label,n])=>label+' '+n).join(' · ')||'No test rows.';
+   el('export').disabled=false;
+  }catch{if(id===importId&&active)el('counts').textContent='Invalid test statement. Use the sample JSON format.'}
+ };
+ el('export').onclick=()=>{if(batch)save({...batch,lines:batch.lines.filter(r=>r.result!=='Matched')},'exceptions')};
  function close(){
+  clearReview();el('reviewer').value='';el('attention').checked=false;
   active=false;gen++;pages=[null];next=null;
   dialog.close();el('work').hidden=true;
   for(const id of ['pin','items','tools','summary','stamp','alert','buttons'])el(id).replaceChildren();

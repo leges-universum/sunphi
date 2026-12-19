@@ -3,17 +3,26 @@ import {exact,hash,verify} from '../crypto.mjs';
 import {isPQOwner} from '../pq-owner-address.mjs';
 import {adapters,business,compare} from './routes.mjs';
 
-export const scope='duebyte/offline-payout-demo/v1';
+import {quotes} from './policy221.mjs';
+export const scope='duebyte/offline-payout-demo/v2';
+const legacy='duebyte/offline-payout-demo/v1';
 export const actions={
  timeout:'Simulate timeout',delay:'Report delay',notice:'Report credit',match:'Match statement',
  mismatch:'Conflicting statement',reject:'Reject payout',partial:'Return half',reverse:'Return all'
 };
 export function instruction(order){
- exact(order,['scope','id','input','quote','quoted','sent','reference']);
- assert(order.scope===scope&&typeof order.id==='string'&&/^[a-f0-9]{32}$/.test(order.id));
+ const fields=['scope','id','input','quote','quoted','sent','reference'];
+ if(order.scope===scope){
+  fields.push('attempt','previous');
+  assert(Number.isSafeInteger(order.attempt)&&order.attempt>=1);
+  assert(order.attempt===1?order.previous===null:business(order.input.kind)&&typeof order.previous==='string'&&/^[a-f0-9]{32}$/.test(order.previous)&&order.previous!==order.id);
+ }else assert.equal(order.scope,legacy);
+ exact(order,fields);
+ assert(typeof order.id==='string'&&/^[a-f0-9]{32}$/.test(order.id));
  assert(Number.isSafeInteger(order.quoted)&&order.quoted>0&&Number.isSafeInteger(order.sent));
  assert(order.sent>=order.quoted&&order.sent<order.quoted+120,'Quote expired');
- const route=compare(order.input).find(r=>r.id===order.quote.id);
+ const routes=order.scope===legacy?compare(order.input):quotes(order.input,order.quote.revision);
+ const route=routes.find(r=>r.id===order.quote.id);
  assert(route&&(!business(order.input.kind)||order.input.accepted),'Acceptance required');
  assert.deepEqual(order.quote,route);
  const adapter=adapters.find(a=>a.id===route.id);
@@ -85,7 +94,7 @@ export function identity(keys){
 export function seal(keys,order,events,approval){
  const profile=identity(keys);
  const payer=business(order.input.kind)?'company':'customer';
- const request={scope,profile,order};
+ const request={scope:order.scope,profile,order};
  const consent=approval??keys[payer].sign(request);
  const body={request,consent,events,state:replay(order,events)};
  return {body,signature:keys.operator.sign(body)};
@@ -98,14 +107,14 @@ export function inspect(proof,pin,now=Math.floor(Date.now()/1000)){
  exact(request,['scope','profile','order']);
  const {order,profile}=request;
  exact(profile,['company','customer','operator']);
- assert(request.scope===scope&&hash(profile)===pin,'Unexpected test identity');
+ assert(request.scope===order.scope&&hash(profile)===pin,'Unexpected test identity');
  assert(new Set(Object.values(profile)).size===3&&Object.values(profile).every(k=>typeof k==='string'&&k.length<5000&&isPQOwner(k)));
  assert(verify(body,signature,profile.operator),'Invalid test statement');
  assert(verify(request,consent,profile[business(order.input.kind)?'company':'customer']),'Invalid test approval');
  const actual=replay(order,events);
  assert.deepEqual(state,actual);
  assert(actual.at<=now+60,'Future statement');
- return {scope,pin,id:order.id,version:state.seq,orderDigest:hash(request),digest:hash(proof),
+ return {scope:order.scope,pin,id:order.id,version:state.seq,orderDigest:hash(request),digest:hash(proof),
   status:state.phase,asOf:state.at,net:state.retained,currency:order.quote.currency,
   simulation:true,networkCreditVerified:false,bankCreditVerified:false};
 }

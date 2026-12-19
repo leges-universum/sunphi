@@ -265,3 +265,17 @@ html:root body .home-search .search-head input.search-query:is([type=text],:focu
 }
 
 .ix .ix-choice{background:var(--ix-pad);padding-inline:12px;box-shadow:inset 0 0 0 1px var(--ix-edge)}
+
+.ix .ix-filter{display:flex;align-items:center;gap:9px;margin:0}
+.ix .ix-filter input{width:17px;height:17px;margin:0}
+.ix #ix-budget{font-family:Consolas,monospace}
+.ix .ix-flag>span:last-of-type{font-weight:650}
+.ix #ix-counts{font-variant-numeric:tabular-nums}
+#ix-tools label,#ix-log details label{display:grid;gap:7px;min-width:0;margin-block:12px}
+#ix-tools input:not([type=file]),#ix-reviewer{width:100%;min-width:0;box-sizing:border-box}
+#ix-dialog .ix-pages{gap:12px}
+@media print{
+ #ix-dialog[open] :is(dd,dt,p){font-size:10px;line-height:1.2}
+ #ix-summary>div{padding:2px 0}
+ #ix-dialog[open] #ix-risk{display:block}
+}

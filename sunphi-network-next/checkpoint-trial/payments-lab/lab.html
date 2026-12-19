@@ -26,16 +26,21 @@
   <label>Recipient<select id="ix-kind"></select></label>
   <label>Delivery method<select id="ix-method"></select></label>
   <label><span id="ix-unit">Total debit · USD</span><input id="ix-amount" maxlength="8" inputmode="decimal" autocomplete="off" value="1000.00"></label>
+  <label>Funding method<select id="ix-funding"><option value="direct">Direct · USD</option><option value="balance">Corporate balance · USD</option><option value="stellar">Stellar · USDC</option></select></label>
   <label>Sort by<select id="ix-sort"><option value="net">Most received</option><option value="time">Fastest</option><option value="fees">Lowest fee</option></select></label>
  </div>
  <div id="ix-business" hidden>
-  <h3>Business payment</h3>
+  <h3>Approved work</h3>
   <div class="ix-fields">
+   <label>Test payer<input id="ix-payer" maxlength="17" autocomplete="off"></label>
+   <label>Test supplier<input id="ix-supplier" maxlength="17" autocomplete="off"></label>
+   <label>Test contract<input id="ix-contract" maxlength="17" autocomplete="off"></label>
+   <label>Contract limit · USD<input id="ix-budget" inputmode="decimal" maxlength="10" autocomplete="off"></label>
    <label>Test invoice<input id="ix-invoice" maxlength="17" autocomplete="off" value="TEST-1001"></label>
    <label>Payment basis<select id="ix-stage"><option value="0">Whole invoice</option></select></label>
    <label class="ix-check"><input type="checkbox" id="ix-accepted"><span id="ix-consent">Invoice approved</span></label>
   </div>
-  <p class="ix-note">Use TEST- followed by 1–12 letters or numbers. Enter the amount for this payment only. Never use real customer details.</p>
+  <p class="ix-note">Use TEST- followed by 1–12 letters or numbers. The limit covers all invoices under this contract. Returns do not increase the limit. Never use real customer details.</p>
  </div>
  <div class="ix-head"><button type="button" id="ix-compare" class="primary">Compare routes</button><button type="button" id="ix-history-link">Payment history</button></div>
  <p class="ix-note" id="ix-feedback" role="status"></p>
@@ -43,13 +48,19 @@
 </section>
 
  <section id="ix-log">
-  <div class="ix-head"><h2 tabindex="-1" id="ix-log-title">Payment history</h2><button type="button" id="ix-refresh">Refresh</button></div>
+  <div class="ix-head"><h2 tabindex="-1" id="ix-log-title">Payment history</h2><div class="ix-pages"><label class="ix-filter"><input type="checkbox" id="ix-attention"> Needs attention</label><button type="button" id="ix-refresh">Refresh</button></div></div>
   <p class="ix-note">International simulations on this device. Select an entry to review the receipt and reconcile the outcome.</p>
   <div id="ix-items"></div>
   <div class="ix-pages"><button type="button" id="ix-prev">Previous</button><span id="ix-page" aria-live="polite"></span><button type="button" id="ix-next">Next</button></div>
+  <details><summary>Reconcile test statements</summary>
+   <p>Download test rows, edit the example amounts in minor units, then compare a JSON file. This check cannot change a payment.</p>
+   <div class="ix-pages"><button id="ix-template">Save sample rows</button><button id="ix-import">Compare test file</button><input type="file" id="ix-file" accept=".json" hidden><button id="ix-export" disabled>Save exceptions</button></div>
+   <p role="status" id="ix-counts"></p>
+  </details>
   <details><summary>Verify with Server</summary>
    <p>Save a signed test receipt. Give the reviewer this test profile fingerprint separately. Compare the returned JSON report in the receipt.</p>
    <code id="ix-pin"></code>
+   <label>Independent reviewer or operator fingerprint<input id="ix-reviewer" maxlength="64" autocomplete="off" placeholder="Use a separately verified test fingerprint"></label>
    <p>Only simulated instructions and events are signed. No bank credit or network settlement is verified. Keep exported files separate from real payment records.</p>
   </details>
  </section>
