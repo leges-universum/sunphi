@@ -34,6 +34,23 @@ export function companion(path,signer,now=()=>Math.floor(Date.now()/1000)){
   assert.equal(envelope(r.id).body,r.body,problem);
   if(early.mgiTransactionId)release(r.id);
  }
+ // A provider read can reconstruct an inbox only for an already funded, reviewed test intent.
+ // The independent status receipt commits to the original economic terms through the quote hash.
+ function recoverCompletion(q,message,record,receipt){
+  const review=hash(q),wallet=q.stellar?.address,id=q.providerId;
+  assert(q.environment==='simulation'&&q.route==='cash'&&message.data?.type==='RAMPS_TRANSACTION_COMPLETE'&&
+   message.data.payload?.id===id&&message.data.payload?.walletAddress===wallet&&!envelope(id),problem);
+  const ticket=api.session(wallet,message.frame,null,review);
+  try{
+   const result=api.message(ticket.token,message);
+   assert(result.readOnly,problem);
+   if(!receipt)return result;
+   const e=verify({...record,review,wallet,id});
+   assert(e.mgiTransactionId===q.mgiTransactionId&&JSON.parse(receipt.body).mgiTransactionId===e.mgiTransactionId,problem);
+   return api.recover(ticket.token,id,receipt,()=>
+    db.prepare('INSERT INTO envelopes VALUES(?,?,?,?,?,?)').run(signer,id,review,wallet,record.body,record.signature));
+  }finally{api.cancel(ticket.token)}
+ }
  function release(id){
   const event=verify(envelope(id));
   const state=api.view(id,event.walletAddress);
@@ -71,7 +88,7 @@ export function companion(path,signer,now=()=>Math.floor(Date.now()/1000)){
     assert(event.providerId===id&&event.mgiTransactionId===e.mgiTransactionId&&event.orderId===env.review&&event.version===row.version,problem);
     const binding=db.prepare('SELECT tx FROM ramp_signed WHERE scope=? AND id=?').get(hash(['simulated-ramps',signer]),id);
     assert(binding&&event.transfer===binding.tx,problem);
-    return {...e,status:event.state==='submitted'?'awaiting_funds':event.state,revision:event.version,depositSubmitted:true};
+    return {...e,status:event.state==='submitted'?'awaiting_funds':event.state,revision:event.version,reviewResolved:event.state==='completed'&&api.view(id,e.walletAddress).status==='pending_anchor',depositSubmitted:true};
    },true);
   }finally{source.close()}
  }
@@ -95,9 +112,9 @@ export function companion(path,signer,now=()=>Math.floor(Date.now()/1000)){
   assert(r.review===event.orderId&&event.mgiTransactionId===e.mgiTransactionId&&Keypair.fromPublicKey(signer).verify(Buffer.from(JSON.stringify(event)),Buffer.from(sig,'base64')),problem);
   const state=api.view(event.providerId,r.wallet);
   if(!synchronized&&state.needsReview&&!state.stale&&state.status!=='refund_failed')return;
-  api.observe(event.providerId,{...e,status:event.state==='submitted'?'awaiting_funds':event.state,revision:event.version,depositSubmitted:true});
+  api.observe(event.providerId,{...e,status:event.state==='submitted'?'awaiting_funds':event.state,revision:event.version,reviewResolved:event.state==='completed'&&state.status==='pending_anchor',depositSubmitted:true});
  }
- return {register,query,record,widgetSignal,follow,failed:api.failed,guarded,sync:api.sync,receive:api.receive,observe:api.observe,submitted:bound,close:()=>db.close(),
+ return {register,recoverCompletion,query,record,widgetSignal,follow,failed:api.failed,guarded,sync:api.sync,receive:api.receive,observe:api.observe,submitted:bound,close:()=>db.close(),
   drain(){
    const batch=db.prepare("SELECT e.id FROM envelopes e JOIN links l ON e.id=l.id AND e.wallet=l.wallet WHERE e.signer=? AND l.scope=? AND l.phase='created' LIMIT 16").all(signer,hash(['simulated-ramps',signer]));
    for(const row of batch)release(row.id);

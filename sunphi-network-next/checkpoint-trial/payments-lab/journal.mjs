@@ -279,6 +279,9 @@ export class Lab{
    }
   }
   if(route==='cash'){
+   // Test schedule only. Keep both charges inside the quoted fee.
+   const partner=BigInt(q.fee)/2n;
+   q.cashFees={partner:String(partner),mgi:String(BigInt(q.fee)-partner)};
    q.expires=Math.min(q.expires,this.now()+120);
    q.feeReview={payer:q.stellar.address,operations:1,ceiling:q.networkFee,validUntil:q.expires};
   }
@@ -619,7 +622,7 @@ export class Lab{
   const o=this.order(orderId);
   if(o.q.route==='card'&&['processing','credited'].includes(o.state)){
    const t=tracking(this,o);
-   assert(!t.conflict&&!t.duplicate&&(!t.reported||t.confirm===state&&(!t.checked||options.checkedRevision===t.revision)),'Review the latest test status');
+   assert(!t.info?.open&&!t.needsLookup&&!t.conflict&&!t.duplicate&&(!t.reported||t.confirm===state&&(!t.checked||options.checkedRevision===t.revision)),'Review the latest test status');
   }
   if(o.q.companion)assert(!cashReview(this,o.q,o.state),'Check the original cash request');
   assert(!final.has(o.state)||o.state==='credited','Final state');

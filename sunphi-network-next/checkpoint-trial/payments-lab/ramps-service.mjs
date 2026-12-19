@@ -12,6 +12,8 @@ export function boundary(db,signer,now,deadlineMs=10000){
  assert(Number.isSafeInteger(deadlineMs)&&deadlineMs>0&&deadlineMs<=30000);
  const present=row=>{
   const result=cashView(row);
+  if((row.phase==='completed'||row.phase==='awaiting_funds')&&review(row.mgi))
+   return {...result,ready:false,status:'review',canSign:false,needsReview:true,reviewHold:true};
   if(row.phase==='completed'&&(row.failures||!row.verified||now()<row.verified||now()-row.verified>=120))
    return {...result,ready:false,needsReview:true,stale:true};
   return result;
@@ -19,6 +21,8 @@ export function boundary(db,signer,now,deadlineMs=10000){
  Keypair.fromPublicKey(signer);
  const scope=hash(['simulated-ramps',signer]);
  db.exec(`CREATE TABLE IF NOT EXISTS links(scope TEXT,id TEXT,wallet TEXT,mgi TEXT,phase TEXT,PRIMARY KEY(scope,id),UNIQUE(scope,mgi));
+ CREATE TABLE IF NOT EXISTS review218(scope TEXT,mgi TEXT,stamp INTEGER,PRIMARY KEY(scope,mgi));
+ CREATE TABLE IF NOT EXISTS recovery218(scope TEXT,id TEXT,wallet TEXT,intent TEXT,mgi TEXT,PRIMARY KEY(scope,id));
  CREATE TABLE IF NOT EXISTS repeated217(scope TEXT,digest TEXT,at INTEGER,PRIMARY KEY(scope,digest));
  CREATE TABLE IF NOT EXISTS recent217(scope TEXT,mgi TEXT,fingerprint TEXT,at INTEGER,PRIMARY KEY(scope,mgi));
  CREATE TABLE IF NOT EXISTS deliveries210(scope TEXT,digest TEXT,mgi TEXT,seen INTEGER,PRIMARY KEY(scope,digest));`);
@@ -32,17 +36,19 @@ export function boundary(db,signer,now,deadlineMs=10000){
   db.exec('ALTER TABLE ramp_work ADD COLUMN '+col+' INTEGER DEFAULT 0');
  db.prepare("UPDATE ramp_work SET pending=1,signable=0 WHERE scope=? AND id IN (SELECT id FROM links JOIN deliveries210 USING(scope,mgi) WHERE scope=? AND seen=0)").run(scope,scope);
  const stopped=phase=>terminal.has(phase)||['failed','quote_expired','refund_failed'].includes(phase);
+ const review=mgi=>db.prepare('SELECT stamp FROM review218 WHERE scope=? AND mgi=?').get(scope,mgi);
  const grants=new Map(),running=new Map();
  function wake(id){
   db.prepare('INSERT INTO ramp_work(scope,id,due) VALUES(?,?,?) ON CONFLICT(scope,id) DO UPDATE SET due=excluded.due,revision=revision+1,signable=0').run(scope,id,now());
  }
  function get(id){return db.prepare('SELECT * FROM links JOIN ramp_work USING(scope,id) WHERE scope=? AND id=?').get(scope,id)}
- function session(wallet,frame,id=null){
+ function session(wallet,frame,id=null,intent=null){
+  if(intent!==null)assert(!id&&/^[a-f0-9]{64}$/.test(intent),ok);
   Keypair.fromPublicKey(wallet);assert(frame&&(!id||get(id)?.wallet===wallet),ok);
   const token=randomBytes(32).toString('hex');
   for(const [k,v] of grants)if(v.expires<=now())grants.delete(k);
   assert(grants.size<64);
-  grants.set(token,{frame,wallet,id,view:id!==null,expires:now()+3600});
+  grants.set(token,{frame,wallet,intent,id,view:id!==null,expires:now()+3600});
   return {token,mode:id?'view':'off-ramp',transactionId:id};
  }
  function message(token,e){
@@ -52,7 +58,21 @@ export function boundary(db,signer,now,deadlineMs=10000){
   if(['RAMPS_TRANSACTION_COMPLETE','RAMPS_TRANSACTION_FAILED','RAMPS_CANCEL'].includes(type)){
    if(grant.id)assert(p?.id===grant.id,ok);
    if(type!=='RAMPS_TRANSACTION_COMPLETE')grants.delete(token);
-   if(!grant.id){assert(type!=='RAMPS_TRANSACTION_COMPLETE',ok);return {checkStatus:false}}
+   if(!grant.id){
+    if(type!=='RAMPS_TRANSACTION_COMPLETE')return {checkStatus:false};
+    assert(grant.intent&&validId(p?.id)&&p.walletAddress===grant.wallet&&p.type==='cash-out'&&p.chain==='stellar'&&p.asset==='USDC'&&p.walletType==='non-custodial',ok);
+    assert(!get(p.id)&&(!grant.missing||grant.missing===p.id),ok);
+    const mgi=p.mgiTransactionId??null;
+    assert(mgi===null||validId(mgi),ok);
+    const saved=orphan(p.id);
+    if(saved)assert(saved.wallet===grant.wallet&&saved.intent===grant.intent&&(!mgi||!saved.mgi||saved.mgi===mgi),ok);
+    else {
+     assert(db.prepare('SELECT count(*) n FROM recovery218 WHERE scope=?').get(scope).n<256,ok);
+     db.prepare('INSERT INTO recovery218 VALUES(?,?,?,?,?)').run(scope,p.id,grant.wallet,grant.intent,mgi);
+    }
+    grant.missing=p.id;
+    return {id:p.id,checkStatus:true,readOnly:true};
+   }
    atomic(db,()=>{
     wake(grant.id);
     if(type!=='RAMPS_TRANSACTION_COMPLETE')
@@ -62,6 +82,12 @@ export function boundary(db,signer,now,deadlineMs=10000){
   }
   assert(type==='RAMPS_TRANSACTION_CREATED'&&!grant.view&&p.type==='cash-out'&&p.chain==='stellar'&&p.asset==='USDC'&&
    p.walletType==='non-custodial'&&p.walletAddress===grant.wallet&&validId(p.id)&&(!grant.id||grant.id===p.id),ok);
+  if(grant.missing)assert(grant.missing===p.id,ok);
+  if(orphan(p.id)){
+   const r=orphan(p.id);
+   assert(r.intent===grant.intent&&r.wallet===grant.wallet&&(!r.mgi||!p.mgiTransactionId||r.mgi===p.mgiTransactionId),ok);
+   return {id:p.id,checkStatus:true,readOnly:true};
+  }
   const old=get(p.id),mgi=p.mgiTransactionId??old?.mgi??null;
   assert(!old||old.wallet===grant.wallet);
   assert((mgi===null||validId(mgi))&&(!old?.mgi||old.mgi===mgi),ok);
@@ -70,6 +96,28 @@ export function boundary(db,signer,now,deadlineMs=10000){
   atomic(db,()=>{db.prepare("INSERT INTO links VALUES(?,?,?,?,'created') ON CONFLICT(scope,id) DO UPDATE SET mgi=excluded.mgi").run(scope,p.id,grant.wallet,mgi);wake(p.id)});
   grant.id=p.id;
   return {id:p.id,waiting:!mgi};
+ }
+ function orphan(id){return db.prepare('SELECT * FROM recovery218 WHERE scope=? AND id=?').get(scope,id)}
+ // A completion is only a pointer. Require the original signed simulation
+ // evidence and a submitted deposit before restoring a read-only link.
+ function recover(token,id,receipt,saveEnvelope=null){
+  const grant=grants.get(token),r=orphan(id);
+  assert(grant&&grant.expires>now()&&r&&grant.intent===r.intent&&grant.wallet===r.wallet&&!grant.id&&(!grant.missing||grant.missing===id),ok);
+  assert(receipt&&Keypair.fromPublicKey(signer).verify(Buffer.from(receipt.body),Buffer.from(receipt.signature,'base64')),ok);
+  const e=JSON.parse(receipt.body);
+  assert(e.environment==='simulation'&&e.review===r.intent&&e.id===id&&e.walletAddress===r.wallet&&e.type==='cash-out'&&
+   e.chain==='stellar'&&e.asset==='USDC'&&e.walletType==='non-custodial'&&validId(e.mgiTransactionId)&&(!r.mgi||r.mgi===e.mgiTransactionId)&&
+   e.depositSubmitted===true&&e.status==='funds_received',ok);
+  atomic(db,()=>{
+   assert(!get(id)&&orphan(id)?.intent===e.review,ok);
+   db.prepare("INSERT INTO links VALUES(?,?,?,?,'funds_received')").run(scope,id,r.wallet,e.mgiTransactionId);
+   wake(id);
+   db.prepare('UPDATE ramp_work SET sent=1,pending=1 WHERE scope=? AND id=?').run(scope,id);
+   if(saveEnvelope)saveEnvelope();
+   db.prepare('DELETE FROM recovery218 WHERE scope=? AND id=?').run(scope,id);
+  });
+  grant.id=id;grant.view=true;
+  return present(get(id));
  }
  function receive(header,raw){
   const m=/^t=(\d{10}),\s*s=([A-Za-z0-9+/]{86}==)$/.exec(header);
@@ -87,7 +135,8 @@ export function boundary(db,signer,now,deadlineMs=10000){
    const previous=db.prepare('SELECT * FROM recent217 WHERE scope=? AND mgi=?').get(scope,t.id);
    const digest=hash([m[1],m[2]]);
    if(db.prepare('SELECT 1 FROM repeated217 WHERE scope=? AND digest=?').get(scope,digest))return false;
-   if(fingerprint&&previous?.fingerprint===fingerprint&&at>=previous.at&&at-previous.at<=3900){
+   const holdNotice=t.status==='pending_anchor'||t.status==='PROCESSING';
+   if(fingerprint&&(!holdNotice||review(t.id))&&previous?.fingerprint===fingerprint&&at>=previous.at&&at-previous.at<=3900){
     // An exact replay of this suppressed retry must not look like a later transition.
     db.prepare('INSERT INTO repeated217 VALUES(?,?,?)').run(scope,digest,at);
     db.prepare('DELETE FROM repeated217 WHERE scope=? AND (at<? OR rowid IN (SELECT rowid FROM repeated217 WHERE scope=? ORDER BY rowid DESC LIMIT -1 OFFSET 1024))').run(scope,at-4200,scope);
@@ -98,6 +147,8 @@ export function boundary(db,signer,now,deadlineMs=10000){
    db.prepare('INSERT OR REPLACE INTO recent217 VALUES(?,?,?,?)').run(scope,t.id,fingerprint,at);
    db.prepare('DELETE FROM recent217 WHERE scope=? AND (at<? OR rowid IN (SELECT rowid FROM recent217 WHERE scope=? ORDER BY rowid DESC LIMIT -1 OFFSET 512))').run(scope,at-3900,scope);
    const link=db.prepare('SELECT id FROM links WHERE scope=? AND mgi=?').get(scope,t.id);
+   if(holdNotice)
+    db.prepare('INSERT OR REPLACE INTO review218 VALUES(?,?,?)').run(scope,t.id,link?get(link.id).stamp:0);
    if(inserted&&link&&!get(link.id).conflict){
     wake(link.id);
     db.prepare('UPDATE ramp_work SET pending=1 WHERE scope=? AND id=?').run(scope,link.id);
@@ -177,6 +228,9 @@ export function boundary(db,signer,now,deadlineMs=10000){
     assert(!row.conflict&&mayObserve(row.phase,next),ok);
     const sent=row.sent||Number(r.depositSubmitted===true||['funds_received','completed','paid_out'].includes(next));
     const unseen=mgi&&db.prepare('SELECT 1 FROM deliveries210 WHERE scope=? AND mgi=? AND rowid>? AND seen=0').get(scope,mgi,end);
+    const hold=review(mgi);
+    if(!unseen&&hold&&(terminal.has(next)||next==='completed'&&r.reviewResolved===true&&stamp>hold.stamp))
+     db.prepare('DELETE FROM review218 WHERE scope=? AND mgi=?').run(scope,mgi);
     const stop=stopped(next);
     let due=stop?null:now()+30;
     if(unseen)due=now();
@@ -210,5 +264,5 @@ export function boundary(db,signer,now,deadlineMs=10000){
   return db.isTransaction?commit():atomic(db,commit);
  }
  function view(id,wallet){const row=get(id);assert(row&&row.wallet===wallet,ok);return present(row)}
- return {session,message,receive,sync,observe,waiting,tick,submitted,view,failed,cancel:token=>grants.delete(token)};
+ return {session,message,recover,receive,sync,observe,waiting,tick,submitted,view,failed,cancel:token=>grants.delete(token)};
 }

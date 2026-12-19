@@ -10,12 +10,15 @@ function setup(l){
 function expected(q){
  assert(q.route==='cash'&&q.environment==='simulation'&&q.providerId&&q.mgiTransactionId&&q.calculation);
  const fee=Number(moneyText(q.fee,7));
+ const parts=q.cashFees??{mgi:q.fee,partner:'0'};
+ assert([parts.mgi,parts.partner].every(n=>typeof n==='string'&&/^(0|[1-9][0-9]*)$/.test(n))&&
+  BigInt(parts.mgi)+BigInt(parts.partner)===BigInt(q.fee),'Different cash details');
  return {session:hash(['cash-session',q.owner,q.nonce]),review:hash(q),network:'testnet',
   type:'RAMPS_TRANSACTION_CREATED',event:{id:q.providerId,mgiTransactionId:q.mgiTransactionId,
    type:'cash-out',status:'created',chain:'stellar',asset:'USDC',walletType:'non-custodial',
    walletAddress:q.stellar.address,amount:Number(moneyText(q.input,7)),createdAt:new Date(q.createdAt*1000).toISOString(),
    quoteExpiresAt:new Date(q.expires*1000).toISOString(),
-   fees:{currency:'USDC',mgi:fee,partner:0,total:fee},
+   fees:{currency:'USDC',mgi:Number(moneyText(parts.mgi,7)),partner:Number(moneyText(parts.partner,7)),total:fee},
    sendPrincipal:Number(moneyText(BigInt(q.input)-BigInt(q.fee),7)),
    destinationCurrency:q.target,destinationAmount:Number(moneyText(q.output,q.calculation.digits)),exchangeRate:Number(q.rate)}};
 }

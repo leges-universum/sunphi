@@ -351,10 +351,14 @@ export function startLab(directory,{interval=5000,idle=600000,gatewayPath=join(d
    assert(o.q.route==='card'&&o.state==='processing'&&a.version===o.version);
    if(a.op==='rfi') {
     assert(['10000','30000','40000','50000'].includes(a.code));
-    infoNotice(current,o,a.request,a.infoVersion,a.code);
+    if(a.next!==undefined){
+     const count=tracking(current,o).requests.length;
+     assert(count>0&&a.next===count&&a.code==='10000'&&a.request===null);
+     infoNotice(current,o,hash(['additional-rfi',o.q.operator,o.id,count]),0,a.code,current.now()+3600);
+    }else infoNotice(current,o,a.request,a.infoVersion,a.code);
    }else{
     const item=information(current,o);
-    assert(item?.code==='10000'&&a.request===item.id&&a.infoVersion===item.version);
+    assert(!item?.overdue&&item?.code==='10000'&&a.request===item.id&&a.infoVersion===item.version);
     clearScreen();offer=null;
     expected={type:'TEST_RFI_RETURN',order:o.id,request:item.id,version:o.version,revision:item.version};
     ticket={...screen.issue(expected),browser:true};
@@ -455,6 +459,7 @@ export function startLab(directory,{interval=5000,idle=600000,gatewayPath=join(d
  }
  let expectedUntil=0;
  function operatorInfo(q,s){
+  if(q.route==='cash'&&q.cashFees)return {mgiFee:moneyText(q.cashFees.mgi,7)+' USDC',partnerFee:moneyText(q.cashFees.partner,7)+' USDC'};
   if(!q.fundingFX)return {};
   const money=v=>moneyText(v,2)+' USD';
   return {operatorAmount:money(q.cardPlan.amounts.funding.amount),operatorRate:'1 USD = 56 PHP',

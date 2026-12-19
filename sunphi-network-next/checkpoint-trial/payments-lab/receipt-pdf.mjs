@@ -22,7 +22,9 @@ export function receiptPdf(order){
  doc.setFillColor('#EDF3F6').rect(44,139,507,78,'F');
  text(r.caption,60,163,11,muted);
  text(r.net,60,197,23,ink,'bold');
- text(r.status,534,185,12,ink,'bold','right');
+ doc.setFont('helvetica','bold').setFontSize(11);
+ const statusLines=doc.splitTextToSize(r.status,238);
+ statusLines.forEach((s,i)=>text(s,534,184+(i-(statusLines.length-1)/2)*14,11,ink,'bold','right'));
  text(r.note,44,240,10,muted);
  // Fit a linked pickup, its province and partial returns above the simulation disclaimer.
  doc.setFont('courier','normal').setFontSize(9.6);

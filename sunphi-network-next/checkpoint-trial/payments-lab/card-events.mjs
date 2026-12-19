@@ -32,6 +32,12 @@ export function checkIssuer(reg,token,check,country,currency){
 // Numeric partner statuses are observations only. Ledger changes still require
 // the original signed event, statement and funding reconciliation.
 const additions={
+ '30210':['Invalid beneficiary details','failed'],
+ '30305':['Transaction limit exceeded','failed'],
+ '40000':['Transfer cancelled','failed'],
+ '90202':['Recipient unsupported','failed'],
+ '90331':['Daily receiving limit reached','failed'],
+ '60000':['Cash status on a card payout',null],
  '10000':['Created',null],'20000':['Confirmed',null],'50000':['Submitted',null],
  '30500':['Operator funding unavailable','failed'],
  '90380':['Possible duplicate. Check the original payout',null],
@@ -43,6 +49,14 @@ const codes={
  '30400':['Payer temporarily unavailable','failed'],
  '70000':['Completion reported','credited'], '80000':['Reversal reported','returned'],
  '90000':['Declined by payout partner','failed'], '99999':['Unrecognized status',null]
+};
+const guidance={
+ '30210':'Verify recipient details with the provider.',
+ '30305':'Check the allowed amount before proceeding.',
+ '40000':'Check the original transfer for a return.',
+ '90202':'Confirm eligible cards with the provider.',
+ '90331':'Ask when the receiving limit resets.',
+ '60000':'Check the original card payout with support.'
 };
 const stages={...Object.fromEntries(Object.entries(codes).map(([k,[label]])=>[k,label])),booked:'Booked',accepted:'Accepted for processing',unknown:'Outcome unknown'};
 function identity(o){
@@ -57,30 +71,42 @@ function normalize(code){
 }
 // A signed test information request is independent of the transaction journal.
 // This table never contains documents, free text, a card identifier or a URL.
-export function information(l,o){
- l.provider.exec('CREATE TABLE IF NOT EXISTS card_information(id TEXT PRIMARY KEY,body TEXT,sig TEXT)');
- const row=l.provider.prepare('SELECT body,sig FROM card_information WHERE id=?').get(o.id);
- if(!row)return null;
- const item=read(l,row);
- assert(item.namespace==='rfi'&&item.order===o.id&&item.request===o.q.providerId&&
-  item.id===hash(['test-rfi',o.id,o.q.providerId])&&Object.hasOwn(infoStates,item.code),issue);
- const code=transitions[item.code]&&l.now()>=item.due?'30000':item.code;
- return {...item,code,label:infoStates[code],open:!!transitions[code]};
+function requests(l,o){
+ l.provider.exec('CREATE TABLE IF NOT EXISTS card_information(id TEXT PRIMARY KEY,body TEXT,sig TEXT); CREATE TABLE IF NOT EXISTS rfi218(parent TEXT,id TEXT,body TEXT,sig TEXT,PRIMARY KEY(parent,id))');
+ const legacy=l.provider.prepare('SELECT body,sig FROM card_information WHERE id=?').get(o.id);
+ const list=l.provider.prepare('SELECT id,body,sig FROM rfi218 WHERE parent=?').all(o.id);
+ const first=hash(['test-rfi',o.id,o.q.providerId]);
+ if(legacy&&!list.some(x=>x.id===first))list.push({...legacy,id:first});
+ return list.map(row=>{
+  const item=read(l,row);
+  assert(item.namespace==='rfi'&&item.order===o.id&&item.request===o.q.providerId&&item.id===row.id&&
+   (!item.provider||item.provider===o.q.operator)&&Object.hasOwn(infoStates,item.code),issue);
+  const open=!!transitions[item.code],overdue=open&&l.now()>=item.due;
+  return {...item,open,overdue,label:overdue?'Deadline reached. Check the request with the provider':infoStates[item.code]};
+ }).sort((a,b)=>Number(b.open)-Number(a.open)||a.due-b.due||a.id.localeCompare(b.id));
 }
-export function infoNotice(l,o,request,version,value){
- const code=normalize(value),previous=information(l,o);
- const id=hash(['test-rfi',o.id,o.q.providerId]);
- assert(o.q.route==='card'&&o.state==='processing'&&l.order(o.id).version===o.version&&
-  (previous?request===id:request===null)&&Object.hasOwn(infoStates,code),issue);
- if(previous?.code===code)return previous;
+export function information(l,o){return requests(l,o)[0]??null}
+export function infoNotice(l,o,request,version,value,deadline){
+ const code=normalize(value),all=requests(l,o);
+ const id=request??hash(['test-rfi',o.id,o.q.providerId]);
+ const previous=all.find(x=>x.id===id);
+ assert(o.q.route==='card'&&o.state==='processing'&&l.order(o.id).version===o.version&&Object.hasOwn(infoStates,code),issue);
+ if(previous?.code===code){
+  assert(deadline===undefined||deadline===previous.due,issue);
+  return previous;
+ }
+ if(!previous)assert(!l.provider.prepare('SELECT 1 FROM rfi218 WHERE id=? AND parent<>?').get(id,o.id),issue);
+ const now=l.now(),due=previous?.due??deadline??now+86400;
+ assert(Number.isSafeInteger(due)&&due>0&&due<8640000000000&&(deadline===undefined||deadline===due),issue);
  assert(version===(previous?.version??0)&&
-  (previous?transitions[previous.code]?.includes(code):code==='10000'),issue);
- const now=l.now();
- const item={namespace:'rfi',id,order:o.id,request:o.q.providerId,version:version+1,
-  code,at:now,due:previous?.due??now+86400};
+  (previous?transitions[previous.code]?.includes(code)&&(!previous.overdue||code!=='20000'):
+   code==='10000'&&all.length<32&&(request===null||deadline!==undefined&&/^[a-f0-9]{64}$/.test(request))),issue);
+ if(previous?.overdue&&code==='50000')assert(previous.code==='20000',issue);
+ const item={namespace:'rfi',id,provider:o.q.operator,order:o.id,request:o.q.providerId,version:version+1,
+  code,at:now,due,barrier:tracking(l,o).revision};
  const row=sign(l,item);
- l.provider.prepare('INSERT OR REPLACE INTO card_information VALUES(?,?,?)').run(o.id,row.body,row.sig);
- return information(l,o);
+ l.provider.prepare('INSERT OR REPLACE INTO rfi218 VALUES(?,?,?,?)').run(o.id,id,row.body,row.sig);
+ return requests(l,o).find(x=>x.id===id);
 }
 export function tracking(l,o){
  l.provider.exec('CREATE TABLE IF NOT EXISTS card_tracking(id TEXT, seq INTEGER, body TEXT, sig TEXT, PRIMARY KEY(id,seq))');
@@ -97,28 +123,39 @@ export function tracking(l,o){
  const last=events.at(-1),open=o.state==='processing';
  const confirmed=events.findLast(e=>['booked','accepted'].includes(e.stage));
  // Arrival order does not establish precedence. Only a signed lookup can lift a hold.
- let outcome=null,conflict=false,duplicate=false,checked=false;
- for(const e of events){
+ let outcome=null,conflict=false,duplicate=false,checked=false,highest=null,lookupSeq=0;
+ const rank={'10000':1,'20000':2,'20110':2,'50000':3};
+ for(const [index,e] of events.entries()){
   if(e.version!==o.version)continue;
   const result=codes[e.stage]?.[1];
   if(e.lookup){
-   assert(result&&(conflict||duplicate),issue);
+   assert(result,issue);
+   highest=e;lookupSeq=index+1;
    outcome=result;conflict=duplicate=false;checked=true;
   }else if(e.stage==='90380')duplicate=true;
+  else if(e.stage==='60000')conflict=true;
+  else if(rank[e.stage]){
+   if(outcome||rank[e.stage]<rank[highest?.stage])conflict=true;
+   else highest=e;
+  }
   else if(result){
    if(outcome&&outcome!==result)conflict=true;
+   else highest=e;
    outcome=result;
   }
  }
- const blocked=conflict||duplicate;
+ const items=requests(l,o),info=items[0]??null;
+ const needsLookup=open&&items.some(x=>lookupSeq<=(x.barrier??0));
+ const blocked=conflict||duplicate||needsLookup||info?.open;
+ const milestone=highest&&stages[highest.stage];
  const signal=last&&codes[last.stage];
  const pending=!!signal&&last.version===o.version;
  const failed=signal?.[1]==='failed'&&o.state==='failed'&&last.version+1===o.version;
  const actions=open&&!pending?['booked','accepted','unknown'].filter(k=>k!==last?.stage&&
   (k==='unknown'||k==='accepted'||!events.some(e=>e.stage==='accepted'))):[];
- const info=information(l,o);
+ 
  const report=signal?{namespace:'transaction',code:last.raw??last.stage,reference:o.q.providerId,at:last.at}:null;
- return {events,info,report,actions,conflict,duplicate,checked,revision:events.length,label:conflict?'Conflicting reports. Check the original payout':duplicate?codes['90380'][0]:pending||open||failed?last?.label:null,code:report?.code??null,reported:pending,confirm:pending&&!blocked&&!info?.open?signal[1]:null,
+ return {events,info,reference:o.q.providerId,guidance:guidance[last?.stage]??null,informationCount:items.filter(x=>x.open).length,requests:items,needsLookup,milestone,report,actions,conflict,duplicate,checked,revision:events.length,label:conflict&&last?.stage==='60000'?stages['60000']:conflict&&milestone?milestone+' · Conflicting reports':conflict?'Conflicting reports. Check the original payout':duplicate?codes['90380'][0]:pending||open||failed?last?.label:null,code:report?.code??null,reported:pending,confirm:pending&&!blocked&&!info?.open?signal[1]:null,
   stale:pending||open&&last?.stage==='unknown',lastKnown:confirmed?.label??null,checkedAt:confirmed?.at??null};
 }
 export function observe(l,id,version,revision,stage,raw,lookup=false){
@@ -128,7 +165,7 @@ export function observe(l,id,version,revision,stage,raw,lookup=false){
    o.state==='credited'&&code)&&version===o.version&&
   !l.provider.prepare('SELECT 1 FROM events WHERE id=? AND version>?').get(id,version),'Review the latest test status');
  const current=tracking(l,o);
- if(lookup)assert((current.conflict||current.duplicate)&&['70000','30000'].includes(stage)&&raw===stage,issue);
+ if(lookup)assert(!current.info?.open&&(current.conflict||current.duplicate||current.needsLookup)&&['70000','30000','40000'].includes(stage)&&raw===stage,issue);
  if(!lookup&&current.events.at(-1)?.stage===stage&&current.events.at(-1)?.raw===raw&&Object.hasOwn(stages,stage))return current;
  if(raw!==undefined)assert(normalize(raw)===raw&&(Object.hasOwn(codes,raw)?raw:'99999')===stage,issue);
  assert(current.revision===revision&&(code?

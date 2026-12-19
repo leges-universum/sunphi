@@ -260,7 +260,7 @@ function showReview(q){
    ['Available for pickup',q.exchange?.available],['Estimate changed',q.exchange?.changed?'Review the new terms or keep your USDC.':null],
    ['Original pickup estimate',q.exchange?.prior?.net],['Earlier USDC requirement',q.exchange?.prior?.pickup],['Earlier network estimate',q.exchange?.prior?.gas],
    ['Conversion paid',q.exchange?.debit],['Conversion fee included',q.exchange?.fee],['USDC delivered',q.exchange?.net],
-  ['Operator funding',q.operatorAmount],['Funding rate',q.operatorRate],['Region',q.region],['Payout country',q.country&&regions.of(q.country)],[q.exchange?'USDC used for pickup':'You send',q.debit],['Service fee included',q.fee],['Rate',q.rate],
+  ['Operator funding',q.operatorAmount],['Funding rate',q.operatorRate],['Region',q.region],['Payout country',q.country&&regions.of(q.country)],[q.exchange?'USDC used for pickup':'You send',q.debit],['Service fee included',q.fee],['MoneyGram share',q.mgiFee],['Partner share',q.partnerFee],['Rate',q.rate],
   [q.route==='cash'?'Maximum network fee · Your XLM':'Additional network fee',q.networkFee],['Destination',q.to],['Memo ID',q.memo],
   ['Existing USDC used',q.plan?.use],['Required for pickup',q.plan?.pickup],['Remaining after pickup',q.plan?.change],
    ['Estimated cash',q.plan?.net],['Estimated pickup fee',q.plan?.fee],['Additional pickup network fee',q.plan?.gas],['Estimate only',q.plan?'Pickup needs a separate quote and approval.':null],
@@ -353,6 +353,8 @@ function draw(o){
   if(report.code==='30400')row.append(element('p','Payer temporarily unavailable. Check the original order before choosing another route.'));
   else if(o.track.events.at(-1)?.stage==='99999')row.append(element('p','Unknown response. Check status before trying again.'));
  }
+ if(o.track?.guidance)row.append(element('p',o.track.guidance));
+ if(o.track?.informationCount>1)row.append(element('p',o.track.informationCount+' outstanding requests · Earliest deadline first'));
  if(o.track?.info){
   const info=o.track.info;
   row.append(element('p',info.label+' · Request '+info.id.slice(0,12)+' · Due '+new Date(info.due*1000).toISOString()));
@@ -370,7 +372,7 @@ function draw(o){
  if(!snapshot.offline&&o.route==='card'&&['processing','credited'].includes(o.state)){
   const panel=details('Test provider status',[]);
   const choice=element('select','');choice.setAttribute('aria-label','Sample provider status');
-  const variants=o.state==='credited'?[[80000,'Reversal']]:[[10000,'Created'],[20000,'Confirmed'],[50000,'Submitted'],[30500,'Operator funding unavailable'],[90380,'Possible duplicate'],[90400,'Payout partner unavailable'],[20110,'Under review'],[30000,'Rejected'],[30400,'Payer unavailable'],[70000,'Completed'],[90000,'Declined']];
+  const variants=o.state==='credited'?[[80000,'Reversal']]:[[10000,'Created'],[20000,'Confirmed'],[50000,'Submitted'],[30210,'Recipient details'],[30305,'Transaction limit'],[40000,'Cancelled'],[90202,'Unsupported recipient'],[90331,'Daily receiving limit'],[60000,'Unexpected cash status'],[30500,'Operator funding unavailable'],[90380,'Possible duplicate'],[90400,'Payout partner unavailable'],[20110,'Under review'],[30000,'Rejected'],[30400,'Payer unavailable'],[70000,'Completed'],[90000,'Declined']];
   for(const [code,name] of [...variants,[99999,'Unknown']])choice.add(new Option(code+' · '+name,code));
   const controls=element('div','');controls.className='actions';
   controls.append(button('Load status',()=>run('decision',{...basis,code:Number(choice.value)})));
@@ -379,17 +381,18 @@ function draw(o){
    const ref={...basis,request:info?.id??null,infoVersion:info?.version??0};
    const sample=(name,code)=>button(name,()=>run('rfi',{...ref,code}));
    if(!info)controls.append(sample('Request test information','10000'));
+   if(info&&o.track.requests.length<32)controls.append(button('Add test request',()=>run('rfi',{...basis,request:null,infoVersion:0,code:'10000',next:o.track.requests.length})));
    if(info?.open){
     controls.append(sample('Expire request','30000'),sample('Cancel information request','40000'));
-    if(info.code==='10000')actions.append(button('Review information request',()=>run('rfiScreen',ref)));
+    if(info.code==='10000'&&!info.overdue)actions.append(button('Review information request',()=>run('rfiScreen',ref)));
     if(info.code==='20000')controls.append(sample('Close information request','50000'));
    }
   }
   panel.append(choice,controls);row.append(panel);
-  if(o.track?.conflict||o.track?.duplicate){
+  if(!o.track?.info?.open&&(o.track?.conflict||o.track?.duplicate||o.track?.needsLookup)){
    row.append(element('p','Settlement is on hold. Check the original transfer and compare the statement.'));
-   for(const [code,name] of [[70000,'completed'],[30000,'rejected']])
-    actions.append(button('Test lookup · '+name,()=>run('lookupStatus',{...basis,reference:o.track.report.reference,code})));
+   for(const [code,name] of [[70000,'completed'],[30000,'rejected'],[40000,'cancelled']])
+    actions.append(button('Test lookup · '+name,()=>run('lookupStatus',{...basis,reference:o.track.reference,code})));
   }
   if(o.track?.confirm)actions.append(button('Confirm test statement',()=>run('evidence',{...basis,result:o.track.confirm})));
  }
@@ -406,7 +409,7 @@ function draw(o){
   if(o.incoming.retained)row.append(element('p','Fee retained · '+o.incoming.retained+' USDC'));
   if(!snapshot.offline)actions.append(button('Complete test ledger evidence',()=>run('arrival',{id:o.id})));
  }else
- if(!o.needsReview&&!o.track?.reported&&!o.track?.info?.open)for(const state of [idx>=0?path[idx+1]:null,...(faults[o.state]||[]),...(o.route==='cash'?more[o.state]||[]:[])].filter(Boolean)){
+ if(!o.needsReview&&!o.track?.reported&&!o.track?.info?.open&&!o.track?.needsLookup)for(const state of [idx>=0?path[idx+1]:null,...(faults[o.state]||[]),...(o.route==='cash'?more[o.state]||[]:[])].filter(Boolean)){
   actions.append(button(state==='credited'&&o.route==='mobile'?'Credit wallet':scenario[state],()=>run('simulate',{...basis,state,drop:$('drop').checked})));
  }
  if(!o.track?.reported&&['card','mobile'].includes(o.route)&&['credited','partial_return'].includes(o.state)){
@@ -553,7 +556,7 @@ function update(data,op){
  if(activeReceipt){
   const fresh=data.orders?.find(o=>o.id===activeReceipt.id);
   if(data.locked||!fresh)closeReceipt();
-  else if(connectionChanged||fresh.verifiedAt!==activeReceipt.verifiedAt||fresh.needsReview!==activeReceipt.needsReview||fresh.track?.info?.code!==activeReceipt.track?.info?.code||fresh.track?.revision!==activeReceipt.track?.revision||fresh.version!==activeReceipt.version||fresh.state!==activeReceipt.state)showReceipt(fresh);
+  else if(connectionChanged||fresh.verifiedAt!==activeReceipt.verifiedAt||fresh.needsReview!==activeReceipt.needsReview||fresh.track?.info?.code!==activeReceipt.track?.info?.code||fresh.track?.info?.overdue!==activeReceipt.track?.info?.overdue||fresh.track?.informationCount!==activeReceipt.track?.informationCount||fresh.track?.revision!==activeReceipt.track?.revision||fresh.version!==activeReceipt.version||fresh.state!==activeReceipt.state)showReceipt(fresh);
  }
  if(data.locked){
   draftBefore=0;draftTrail=[];$('draft-nav').replaceChildren();$('copies').replaceChildren();$('guard').replaceChildren();
