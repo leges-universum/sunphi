@@ -1,3 +1,5 @@
+const dbLabAmount=v=>typeof v==='string'?v.replace(/(\d) USDRM\b/g,'$1 ΦSET'):v;
+const dbLabValue=(k,v)=>['Source amount','You send','Service fee included','Payout fee included','Conversion paid','Conversion fee included','Exchange rate','MoneyGram share','Partner share','Operator funding','Funding rate','Operator return','Returned so far','Awaiting return','Original credit','Remaining payout','Fee retained'].includes(k)?dbLabAmount(v):v;
 import {moneyText,fiatDigits} from './amounts.mjs';
 import {labels,receiptFor} from './receipt.mjs';
 import {cardIssue} from './card-policy.mjs';
@@ -137,7 +139,7 @@ function refreshDesk(d){
  const open=d.contracts.filter(c=>!c.used);
  $('permissions').replaceChildren(...open.map(c=>button((c.authority?'Revoke ':'Approve ')+c.payee,()=>run('grant',{credit:c.credit,enable:!c.authority}))));
  const choices=open.filter(c=>c.authority);
- $('contract').replaceChildren(new Option(choices.length?'Select a contractor':'No approved credits',''),...choices.map(c=>new Option(c.payee+' · 200 USDRM · '+c.credit.slice(0,8),c.credit)));
+ $('contract').replaceChildren(new Option(choices.length?'Select a contractor':'No approved credits',''),...choices.map(c=>new Option(c.payee+' · 200 ΦSET · '+c.credit.slice(0,8),c.credit)));
  if(choices.some(c=>c.credit===credit))$('contract').value=credit;
  $('pending').replaceChildren(...d.drafts.flatMap(x=>{
   if(x.needsReview)return [element('p','Check the original cash request · '+x.id.slice(0,8))];
@@ -191,7 +193,7 @@ function routeUI(){
  $('pickup-plan').hidden=r!=='exchange';
  $('task-title').textContent={mobile:'Credit a mobile wallet',cash:'Collect cash',exchange:'Convert to USDC',card:'Transfer to card'}[r];
  $('phase').textContent=review?'02 / Review':$('screen').hidden?'01 / Details':'01 / Verification';
- $('balance-hint').textContent=contractor?'Demo Works · '+snapshot.companyBalance+' USDRM':'Test balance · '+(r==='cash'?snapshot.USDC+' USDC':snapshot.USDRM+' USDRM');
+ $('balance-hint').textContent=contractor?'Demo Works · '+snapshot.companyBalance+' ΦSET':'Test balance · '+(r==='cash'?snapshot.USDC+' USDC':snapshot.USDRM+' ΦSET');
  $('cards').hidden=r!=='card';
   const fx=r==='card'&&$('country').value==='PH'&&$('currency').value==='PHP';
   $('usd-funding').hidden=$('use-usd').disabled=!fx;
@@ -203,10 +205,10 @@ function routeUI(){
  $('side').querySelector('[value="receive"]').disabled=!supported;
  const exact=$('side').value==='receive';
  $('required-card').textContent=r==='card'&&rule?.spec?(rule.spec.allowed?'Hosted test checks · '+rule.spec.fields.join(' · '):'Secure card verification unavailable'):'';
- $('amountLabel').textContent=exact?'Exact payout in '+($('currency').value||'selected currency'):'Debit in '+(r==='cash'?'USDC':'USDRM')+' · Maximum '+max;
+ $('amountLabel').textContent=exact?'Exact payout in '+($('currency').value||'selected currency'):'Debit in '+(r==='cash'?'USDC':'ΦSET')+' · Maximum '+max;
  $('guide').textContent=snapshot.profile==='business'&&!contractor?'Personal accounts only. Choose Mobile wallet for a business payout.':snapshot.offline?'Reconnect before starting an instruction.':snapshot.errors.length?'Reconcile the original order first.':!enabled?'This route is paused.':{
   mobile:'Philippines · PHP. This example uses a fictional wallet reference. No phone number is needed.',
-  cash:'MoneyGram Ramps simulation. Use Stellar USDC. Convert USDRM separately if needed. Ready for pickup means the cash is still uncollected.',
+  cash:'MoneyGram Ramps simulation. Use Stellar USDC. Convert ΦSET separately if needed. Ready for pickup means the cash is still uncollected.',
   card:'A simulated payout to an existing card that accepts incoming credits. No card number is required.',
   exchange:'This is a separate trade. If a later cash quote expires, your test USDC stays in your account.'
  }[r];
@@ -214,8 +216,8 @@ function routeUI(){
  if(enabled&&!contractor){
   $('guide').textContent+=' Personal test profile · '+({mobile:'Mobile wallet simulation',cash:'MoneyGram simulation',card:'Card processor simulation',exchange:'Exchange simulation'})[r]+'.';
   if(r==='cash')$('guide').textContent+=' Test identity check at pickup. Allow for a network fee in XLM.';
-  if(exact&&r==='cash'&&!conversion)$('guide').textContent='Use available USDC first. If you need more, review a separate USDRM conversion before pickup.';
-  if(conversion)$('guide').textContent+=' Converted '+conversion.debit+' to '+conversion.net+'. Only the pickup needs confirmation.';
+  if(exact&&r==='cash'&&!conversion)$('guide').textContent='Use available USDC first. If you need more, review a separate ΦSET conversion before pickup.';
+  if(conversion)$('guide').textContent+=' Converted '+dbLabAmount(conversion.debit)+' to '+conversion.net+'. Only the pickup needs confirmation.';
  }
  if(exact&&!supported)$('guide').textContent='Exact payout unavailable. Choose You send to continue.';
  if(cashBlocked)$('guide').textContent='Cash pickup is '+({stale:'awaiting a fresh availability check',paused:'paused for this account',checking:'being checked'})[snapshot.cashAvailability.state]+'. Refresh cash availability under Simulator administration.';
@@ -266,7 +268,7 @@ function showReview(q){
    ['Estimated cash',q.plan?.net],['Estimated pickup fee',q.plan?.fee],['Additional pickup network fee',q.plan?.gas],['Estimate only',q.plan?'Pickup needs a separate quote and approval.':null],
    ['Stellar test issuer',['card','mobile'].includes(q.route)?null:snapshot.issuer],['Valid until',new Date(q.expires*1000).toLocaleString('en-GB')],
   ['Test operator',q.origin],['Order ID',q.id]
- ])if(v)$('terms').append(element('dt',k),element('dd',v));
+ ])if(v)$('terms').append(element('dt',k),element('dd',dbLabValue(k,v)));
  $('accept').disabled=false;
 }
 const dialog=$('receipt');
@@ -284,11 +286,11 @@ function showReceipt(o){
  retryPickup.disabled=!!snapshot.offline;
  const r=receiptFor(o);
  activeReceipt=o;
- for(const field of ['title','caption','net','status','note'])$('receipt-'+field).textContent=r[field];
+ for(const field of ['title','caption','net','status','note'])$('receipt-'+field).textContent=field==='net'?dbLabAmount(r[field]):r[field];
  for(const [id,rows] of [['receipt-lines',r.rows],['receipt-ids',r.references]]){
   $(id).replaceChildren(...rows.map(([k,v])=>{
    const row=document.createElement('div');
-   row.append(element('dt',k),element('dd',v));return row;
+   row.append(element('dt',k),element('dd',dbLabValue(k,v)));return row;
   }));
  }
  $('receipt-error').hidden=true;
@@ -341,7 +343,7 @@ $('receipt-save').onclick=async()=>{
 function draw(o){
  const row=document.createElement('article');row.dataset.id=o.id;
  const label=o.needsReview?'Status needs review':o.track?.label||(o.route==='card'&&o.state==='failed'?'Card payout declined':null)||(o.creationUnknown?'Check the original card request':o.cardHeld?'Awaiting card confirmation':o.ledger?.result==='failed'?'Stellar payment failed':o.ledger?.result==='expired'?'Expired before inclusion':o.awaiting?'Awaiting operator evidence':o.route==='mobile'&&o.state==='credited'?'Credited to wallet':labels[o.state]);
- row.append(element('h3',routes[o.route]+' · '+label),element('p',o.debit+' → '+o.net+(o.country?' · '+regions.of(o.country):'')));
+ row.append(element('h3',routes[o.route]+' · '+label),element('p',dbLabAmount(o.debit)+' → '+dbLabAmount(o.net)+(o.country?' · '+regions.of(o.country):'')));
  const path=['submitted',...steps[o.route]],idx=path.indexOf(o.state);
  const actions=element('div','');actions.className='actions';
  if(o.ledger)row.append(element('p','Stellar · '+(o.ledger.result||'Checking original transfer')+' · Network fee '+o.networkFee));
@@ -418,14 +420,14 @@ function draw(o){
    const l=element('label',title),input=document.createElement('input');
    input.inputMode='decimal';input.maxLength=14;input.placeholder='0.00';l.append(input);panel.append(l);return input;
   };
-  const amount=field('Return amount in USDRM');
-  const fee=o.state==='credited'?field('Retain from original fee in USDRM (optional)'):null;
+  const amount=field('Return amount in ΦSET');
+  const fee=o.state==='credited'?field('Retain from original fee in ΦSET (optional)'):null;
   const controls=element('div','');controls.className='actions';
   for(const [caption,state] of [['Return part','partial_return'],['Finish return','returned']])
    controls.append(button(caption,()=>run('simulate',{...basis,state,amount:amount.value.trim(),retained:fee?.value.trim(),drop:$('drop').checked})));
   panel.append(controls);row.append(panel);
  }
- if(o.retained)row.append(element('p','Fee retained · '+o.retained));
+ if(o.retained)row.append(element('p','Fee retained · '+dbLabAmount(o.retained)));
  if(o.needsReview&&o.state==='completed')row.append(element('p','Status unavailable. Check again.'+(o.verifiedAt?' Last verified '+new Date(o.verifiedAt*1000).toISOString():'')));
  if(o.needsReview)row.append(element('p','Check the original request. Do not travel for pickup or send another transfer.'));
   else if(o.observation)row.append(element('p','Operator update · '+o.observation));
@@ -436,11 +438,11 @@ function draw(o){
  if(snapshot.offline)row.append(element('p',(o.verifiedAt?'Last verified '+new Date(o.verifiedAt*1000).toISOString()+'. ':'Last known status. ')+'Reconnect to refresh.'));
  if(!o.track?.label&&(o.state==='submitted'||o.state==='processing'))row.append(element('p','Waiting for confirmation. Check status before sending another instruction.'));
  if(o.state==='refund_failed')row.append(element('p','Refund needs attention · Support reference '+o.id.slice(0,12)+(o.verifiedAt?' · Last verified '+new Date(o.verifiedAt*1000).toISOString():'')));
- if(o.outstanding&&!o.incoming)row.append(element('p','Awaiting return · '+o.outstanding));
+ if(o.outstanding&&!o.incoming)row.append(element('p','Awaiting return · '+dbLabAmount(o.outstanding)));
  if(o.state==='pending_anchor')row.append(element('p','Under review. Check the original order before taking further action.'));
  if(o.conversion)row.append(element('p','Linked conversion · '+o.conversion.slice(0,12)));
- if(o.afterReturn)row.append(element('p','Remaining payout · '+o.afterReturn));
- if(o.returned)row.append(element('p','Returned so far · '+o.returned));
+ if(o.afterReturn)row.append(element('p','Remaining payout · '+dbLabAmount(o.afterReturn)));
+ if(o.returned)row.append(element('p','Returned so far · '+dbLabAmount(o.returned)));
  if(!o.needsReview&&o.state==='completed'&&!o.observation)row.append(element('p','Ready for collection in this simulation. No usable cash code exists.'));
  if(o.pickup&&!o.pickup.linked){
   const p=o.pickup;
@@ -490,7 +492,7 @@ function draw(o){
  actions.append(button('Open receipt',()=>showReceipt(o)));
  row.append(actions,details('History and test references',[
   ['Reserved',...(o.needsReview?[]:o.steps).map(s=>labels[s]||s),o.state==='cancelled'?'Cancelled':null].filter(Boolean).join(' → '),
-  'Order '+o.id,'Transfer '+o.transfer,'Provider '+o.providerId,!o.needsReview&&o.mgiTransactionId&&'MoneyGram transaction ID '+o.mgiTransactionId,'Destination '+o.to,'Service fee '+o.fee,'Network fee '+o.networkFee
+  'Order '+o.id,'Transfer '+o.transfer,'Provider '+o.providerId,!o.needsReview&&o.mgiTransactionId&&'MoneyGram transaction ID '+o.mgiTransactionId,'Destination '+o.to,'Service fee '+dbLabAmount(o.fee),'Network fee '+o.networkFee
  ]));
  return row;
 }
@@ -759,7 +761,7 @@ applyIntent: if(Object.hasOwn(routes,selected)&&/^(0|[1-9]\d{0,5})(\.\d{1,7})?$/
  setRoute(selected,row);$('amount').value=sample;
  const exact=row&&intent.get('exact')==='1';
  if(exact)$('side').value='receive';
- $('intent').textContent=routes[selected]+' · '+(exact?'Receive '+sample+' '+row.target:sample+(selected==='cash'?' USDC':' USDRM')+(row?' → '+row.target+' · '+regions.of(row.country):''))+' · Test funds only';
+ $('intent').textContent=routes[selected]+' · '+(exact?'Receive '+sample+' '+row.target:sample+(selected==='cash'?' USDC':' ΦSET')+(row?' → '+row.target+' · '+regions.of(row.country):''))+' · Test funds only';
  $('intent').hidden=false;
 }
 setInterval(()=>{pickupControls();if(review)$('validity').textContent='Quote expires in '+Math.max(0,Math.ceil(review.expires-Date.now()/1000))+' seconds'},1000);

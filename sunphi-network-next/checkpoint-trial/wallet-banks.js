@@ -1,7 +1,7 @@
 // Banking controls in the ordinary Home wallet. Amounts are simulated USD cents.
 (()=>{
   // Keep protocol values, ids and signed directions unchanged.
-  const symbol=v=>v==='USDB'||v==='DBUSD'?'USDRM':v;
+  const symbol=v=>v==='USDB'||v==='DBUSD'?'ΦSET':dbNetworkLabel(v);
   const directionLabel=v=>v.split('/').map(symbol).join('/');
   const el=(tag,value,cls)=>{const n=document.createElement(tag);if(value!=null)n.textContent=value;if(cls)n.className=cls;return n;};
   const screen=name=>document.querySelector('[data-screen="'+name+'"]');
@@ -92,7 +92,7 @@
   const currency={};
   function message(text){(dialog.open?error:$('notice')).textContent=text;}
   function issuingBankRecord(parent){
-    const heading=el('h2','USDRM issuing bank');
+    const heading=el('h2','ΦSET issuing bank');
     heading.id='usdb-bank-record-title';
     const record=el('dl',null,'issuer-record');
     record.setAttribute('aria-labelledby',heading.id);
@@ -118,7 +118,7 @@
   const companyPanel=el('section',null,'wallet-bank-controls'),companyAddress='dbq1_HxoKwFy3xcjo5AMx3miEC75vWBLFdvcTb4HPSeTu-es';
   companyPanel.classList.add('company-issue');
   css.append('.company-issue{padding:16px}.company-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:12px 16px}.company-issue details{padding:12px 16px}.company-issue summary{cursor:pointer}.company-issue input:focus-visible{outline:1px solid var(--accent);outline-offset:1px}.company-issue .wallet-bank-actions{align-items:end;margin:12px 0}.company-issue .wallet-bank-actions label{flex:1 1 10rem}');
-  companyPanel.append(el('h2','Credit USDRM from company reserves'));
+  companyPanel.append(el('h2','Credit ΦSET from company reserves'));
   const companyStatus=el('p'),step=el('p'),depositForm=el('details'),form=el('div',null,'company-form');
   step.setAttribute('role','status');
   depositForm.append(el('summary','1. Declare USD held in reserve'),form);
@@ -146,7 +146,7 @@
   datePick.onchange=()=>{if(datePick.value){const [y,m,d]=datePick.value.split('-');dateText.value=m+'/'+d+'/'+y;dateText.setCustomValidity('');}};
   calendar.onclick=()=>{datePick.value=isoValueDate(false);datePick.showPicker();};
   const issueLine=el('div',null,'company-credit-line'),history=el('details'),list=el('div'),pager=el('div',null,'wallet-bank-actions');
-  const amountLabel=el('label','Amount to credit'),quantity=el('output'),digits=el('span'),unit=el('span','USDRM','credit-unit');
+  const amountLabel=el('label','Amount to credit'),quantity=el('output'),digits=el('span'),unit=el('span','ΦSET','credit-unit');
   quantity.id='company-credit-amount';amountLabel.htmlFor=quantity.id;quantity.setAttribute('aria-live','polite');
   quantity.append(digits,' ',unit);issueLine.append(amountLabel,quantity);
   const issueStep=el('section',null,'company-credit'),issueHint=el('p');
@@ -168,7 +168,7 @@
     const verified=!lastStatus.error&&Number.isSafeInteger(cents)&&cents>=0;
     row.querySelector('.asset-amount').textContent=verified?cash(cents):'—';
     row.querySelector('.asset-status').textContent=verified?'Verified by DueByte':'Awaiting verified balance';
-    quote.textContent=verified?'Available balance · '+cash(cents)+' USDRM':'Checking available USDRM.';
+    quote.textContent=verified?'Available balance · '+cash(cents)+' ΦSET':'Checking available ΦSET.';
   }
   const cash=c=>(c/100).toFixed(2),available=d=>d.cents-d.used;
   let funding,waiting=null,continueDeposit=null;
@@ -179,7 +179,7 @@
     if(issueStep.hidden)return;
     if(funding){
       digits.textContent=fmt(available(funding));
-      issueHint.textContent='Confirmed deposit: '+cash(funding.cents)+' USD'+(funding.used?' · Previously issued: '+cash(funding.used)+' USDRM':'')+'.';
+      issueHint.textContent='Confirmed deposit: '+cash(funding.cents)+' USD'+(funding.used?' · Previously issued: '+cash(funding.used)+' ΦSET':'')+'.';
       generate.disabled=false;return;
     }
     digits.textContent=/^\d{1,9}(\.\d{1,2})?$/.test(draft)?fmt(Math.round(Number(draft)*100)):'—';
@@ -207,7 +207,7 @@
     try{
       const view=await companyCall('view');companyView=view;
       drawCompanyBalance();
-      companyStatus.textContent='Declared reserve: '+cash(view.head.reservedCents)+' USD · Issued: '+cash(view.head.issuedCents)+' USDRM';
+      companyStatus.textContent='Declared reserve: '+cash(view.head.reservedCents)+' USD · Issued: '+cash(view.head.issuedCents)+' ΦSET';
       const receipt=view.confirmed?.find(row=>row.kind==='issue')?.ref;
       waiting=view.pending??null;
       const canDeclare=view.head.reservedCents<1000,canIssue=view.deposits.length>0;
@@ -232,7 +232,7 @@
     finally{if(epoch===companyEpoch)companyRefreshing=false;}
   }
   async function showCompanyReceipt(ref){
-    const fields=await companyCall('receipt',{ref});modal('USDRM issuance receipt',fields);
+    const fields=await companyCall('receipt',{ref});modal('ΦSET issuance receipt',fields);
     button(actions,'Save PDF',async()=>download(await companyCall('pdf',{ref}),'DueByte-USDRM-'+ref+'.pdf'));
   }
   async function companyHistory(page=1){
@@ -241,8 +241,8 @@
     companyThrough=r.through;list.replaceChildren();pager.replaceChildren();
     if(!r.through){list.textContent='No issuance records.';return;}
     const table=el('table',null,'issuance-table'),thead=el('thead'),header=el('tr'),body=el('tbody');
-    const columns=['Posted (UTC)','Entry no.','Block','Credit (USDRM)','Receipt'];
-    table.setAttribute('aria-label','Confirmed USDRM credits');
+    const columns=['Posted (UTC)','Entry no.','Block','Credit (ΦSET)','Receipt'];
+    table.setAttribute('aria-label','Confirmed ΦSET credits');
     for(const label of columns){const th=el('th',label);th.scope='col';header.append(th);}
     thead.append(header);table.append(thead,body);list.append(table);
     for(const row of r.rows){
@@ -271,7 +271,7 @@
   }
   history.ontoggle=()=>{if(history.open)void loadHistory();};
   function signCompany(route,fields,args){
-    modal(route==='declare'?'Confirm company reserve declaration':'Confirm USDRM credit',fields);
+    modal(route==='declare'?'Confirm company reserve declaration':'Confirm ΦSET credit',fields);
     const password=field(confirm,'Company wallet password',input('password',''));
     const signature=button(actions,route==='declare'?'Sign declaration':'Sign credit',async()=>{
       if(!password.value){password.focus();throw Error('Enter the company wallet password to sign.');}
@@ -290,14 +290,14 @@
     if(!companyView)throw Error('Refresh the verified reserve first.');
     const args={};for(const [name,i] of Object.entries(companyInputs)){args[name]=i.value.trim();if(!args[name])throw Error('Complete all deposit details.');}
     args.cents=parseCents(args.cents);args.valueDate=isoValueDate();
-    signCompany('declare',{'Declaration':'I confirm that the company’s own USD have been finally credited and set aside for USDRM.','Account holder':args.holder,'Reserve bank':args.bank,'USD account':args.account,'Posting reference':args.posting,'Value date':dateText.value,'Reserve':cash(args.cents)+' USD','USDRM to credit':cash(args.cents)+' USDRM'},args);
+    signCompany('declare',{'Declaration':'I confirm that the company’s own USD have been finally credited and set aside for ΦSET.','Account holder':args.holder,'Reserve bank':args.bank,'USD account':args.account,'Posting reference':args.posting,'Value date':dateText.value,'Reserve':cash(args.cents)+' USD','ΦSET to credit':cash(args.cents)+' ΦSET'},args);
   }
   function reviewIssue(){
     const d=funding,cents=available(d);
-    signCompany('issue',{'Amount':cash(cents)+' USDRM','Issued to':companyAddress,'Reserve evidence':'Company-signed declaration',...d.details,'Deposit reference':d.reference},
+    signCompany('issue',{'Amount':cash(cents)+' ΦSET','Issued to':companyAddress,'Reserve evidence':'Company-signed declaration',...d.details,'Deposit reference':d.reference},
       {deposit:d.reference,used:d.used,cents});
   }
-  const generate=button(issueLine,'Credit USDRM',()=>{if(funding)reviewIssue();else reviewDeclaration();});
+  const generate=button(issueLine,'Credit ΦSET',()=>{if(funding)reviewIssue();else reviewDeclaration();});
   css.append('.company-date-field{display:grid;align-content:start;gap:6px}.company-date{display:flex;align-items:stretch;gap:6px;position:relative}.company-date input[type=text]{min-width:0;flex:1}.company-date input[type=date]{position:absolute;right:0;bottom:0;opacity:0;pointer-events:none;width:1px;height:1px;padding:0}.company-date button{padding:0 10px}');
   css.append(`
     .issuance-register{container-type:inline-size;min-width:0}
@@ -375,8 +375,8 @@ return drawCompany;
   }
   const customer=el('div');customer.id='usdb-board-controls';
   const sellForm=el('div',null,'wallet-bank-controls');customer.append(sellForm);
-  const sale=field(sellForm,'Total to spend · USDRM',input('text','0.00'));sale.inputMode='decimal';
-  sellForm.append(el('p','Request a rate from all server exchanges. Compare the DUBYT amounts and choose an exchange yourself. Requests and selections on this board are indicative.','hint'));
+  const sale=field(sellForm,'Total to spend · ΦSET',input('text','0.00'));sale.inputMode='decimal';
+  sellForm.append(el('p','Request a rate from all server exchanges. Compare the ΦX amounts and choose an exchange yourself. Requests and selections on this board are indicative.','hint'));
   const boardMessage=el('p',null,'hint');sellForm.append(boardMessage);
   const customerRows=el('div');customer.append(customerRows);
   const board=(kind,data={},nonce=crypto.randomUUID())=>call('board-'+kind,{data,nonce});
@@ -386,7 +386,7 @@ return drawCompany;
   const utc=ms=>new Date(ms).toISOString().slice(11,19)+' UTC';
   const post=button(sellForm,'Review exchange request',()=>{
     const cents=amount(sale);
-    modal('Exchange request',{Amount:fmt(cents)+' USDRM',Visibility:'All verified server exchanges',Validity:'24 hours',Status:'Request for rates · No funds reserved'});
+    modal('Exchange request',{Amount:fmt(cents)+' ΦSET',Visibility:'All verified server exchanges',Validity:'24 hours',Status:'Request for rates · No funds reserved'});
     const key='dbusd-board-post/'+current();
     button(actions,'Publish request',async()=>{
       const prior=JSON.parse(sessionStorage.getItem(key)||'null');
@@ -402,7 +402,7 @@ return drawCompany;
     const data=await board('mine',{after});customerRows.replaceChildren(el('h3','My exchange requests'));
     if(!data.rows.length)customerRows.append(el('p','No requests on this page.','hint'));
     for(const r of data.rows){
-      const row=item(customerRows,fmt(r.cents)+' USDRM · '+r.status);
+      const row=item(customerRows,fmt(r.cents)+' ΦSET · '+r.status);
       row.append(el('span',r.id,'address'));
       button(row,r.status==='selected'?'View selection':'Compare offers',()=>showOffers(r));
       if(r.status==='open')button(row,'Cancel request',async()=>{await board('cancel',{request:r.id});await myRequests();});
@@ -412,22 +412,22 @@ return drawCompany;
   }
   async function showOffers(r,after=0,directory=false){
     const data=await board(directory?'directory':'offers',{request:r.id,after});
-    customerRows.replaceChildren(el('h3',(directory?'Published exchange rates for ':'Offers for ')+fmt(r.cents)+' USDRM'));
+    customerRows.replaceChildren(el('h3',(directory?'Published exchange rates for ':'Offers for ')+fmt(r.cents)+' ΦSET'));
     if(!data.rows.length)customerRows.append(el('p',directory?'No exchanges have a current published rate.':'No individual offers yet. Browse published rates to choose an exchange now.','hint'));
     if(directory||data.status==='open')button(customerRows,directory?'Individual offers':'Browse all exchange rates',()=>showOffers(r,0,!directory));
     for(const o of data.rows){
-      const row=item(customerRows,'You receive '+micro(o.receiveMicro)+' DUBYT');
+      const row=item(customerRows,'You receive '+micro(o.receiveMicro)+' ΦX');
       row.append(el('span','Server '+o.node,'address'),el('span','Operator '+o.owner,'address'),
-        el('span','Rate · '+micro(o.rateMicro)+' DUBYT per USDRM'),el('span','Bank terms recorded with this offer'));
+        el('span','Rate · '+micro(o.rateMicro)+' ΦX per ΦSET'),el('span','Bank terms recorded with this offer'));
       if(data.choice===o.id)row.append(el('strong','Selected by you · No funds transferred'));
       else if(directory||data.status==='open'){
         row.append(el('span','Offer expires at '+utc(o.expires)));
         button(row,'Choose this exchange',()=>{
           const source=$('exchange-pay-coin-address').value.trim(),dest=$('exchange-receive-coin-address').value.trim();
-          if(source!==current())throw Error('Select the wallet that owns the USDRM being offered.');
+          if(source!==current())throw Error('Select the wallet that owns the ΦSET being offered.');
           if(dest!==current()&&dest!==o.owner)throw Error('Use your wallet or the node wallet on this offer.');
-          modal('Review exchange choice',{'Sending address':source,'Receiving address':dest,'Server node':o.node,'Exchange wallet':o.owner,'You sell':fmt(r.cents)+' USDRM',
-            'Exchange rate':micro(o.rateMicro)+' DUBYT per USDRM','You receive':micro(o.receiveMicro)+' DUBYT',Status:'Indicative selection · No funds transferred'});
+          modal('Review exchange choice',{'Sending address':source,'Receiving address':dest,'Server node':o.node,'Exchange wallet':o.owner,'You sell':fmt(r.cents)+' ΦSET',
+            'Exchange rate':micro(o.rateMicro)+' ΦX per ΦSET','You receive':micro(o.receiveMicro)+' ΦX',Status:'Indicative selection · No funds transferred'});
           const nonce=crypto.randomUUID();
           button(actions,'Confirm choice',async()=>{await board(directory?'choose-rate':'choose',directory?{request:r.id,offer:o.id}:{offer:o.id},nonce);dialog.close();await showOffers(r);});
         });
@@ -658,7 +658,7 @@ return drawCompany;
       return numerator*1000000n%denominator===0n?decimals(rate,6):String(numerator/n)+'/'+String(denominator/n);
     }
     const lotValue=lot=>'protected/'+lot.posting;
-    const lotName=lot=>'USDRM · '+decimals(lot.remainingMicro,6)+' DUBYT at '+rateLabel(lot)+' USDRM/DUBYT · '+lot.asset;
+    const lotName=lot=>'ΦSET · '+decimals(lot.remainingMicro,6)+' ΦX at '+rateLabel(lot)+' ΦSET/ΦX · '+lot.asset;
     function selectedLot(){return purchaseOwner===current()&&pay.value==='DUBYT'&&purchaseRows.find(r=>lotValue(r)===receive.value);}
     function showProtection(){
       hedgeQuote=null;
@@ -671,8 +671,8 @@ return drawCompany;
       const q=match?BigInt(match[1])*1000000n+BigInt((match[2]||'').padEnd(6,'0')):0n;
       const total=BigInt(lot.purchasedMicro),remaining=BigInt(lot.remainingMicro),opened=BigInt(lot.rateNumeratorCents);
       const cents=q>0n&&q<=remaining?(total-remaining+q)*opened/total-(total-remaining)*opened/total:0n;
-      payout.textContent=cents>0n?'You receive '+decimals(cents,2)+' USDRM.':
-        'Enter an available quantity worth at least 0.01 USDRM.';
+      payout.textContent=cents>0n?'You receive '+decimals(cents,2)+' ΦSET.':
+        'Enter an available quantity worth at least 0.01 ΦSET.';
       picker.replaceChildren(new Option('Personal hedge pool',''));
       picker.disabled=true;exchange.disabled=!(cents>0n&&lot.native&&nativePolicy);beneficiaries.hidden=cardRow.hidden=true;
       if(!exchange.disabled)hedgeQuote={offset:lot.offset,lot:lot.id,previousUsed:lot.used,quantity:String(q),minCents:Number(cents),policy:nativePolicy.policy,destination:nativePolicy.returnInventory};
@@ -683,8 +683,8 @@ return drawCompany;
       const quote={...hedgeQuote},who=current(),generation=loadGeneration;
       const valid=()=>who===current()&&generation===loadGeneration;
       confirmDialog.replaceChildren(el('h2','Review hedge exchange'),
-        el('p','Return '+decimals(quote.quantity,6)+' DUBYT for '+decimals(quote.minCents,2)+' USDRM.'),
-        el('p','USDRM receiving wallet: '+who),el('p','DUBYT return address: '+quote.destination));
+        el('p','Return '+decimals(quote.quantity,6)+' ΦX for '+decimals(quote.minCents,2)+' ΦSET.'),
+        el('p','ΦSET receiving wallet: '+who),el('p','ΦX return address: '+quote.destination));
       const password=field(confirmDialog,'Wallet password',input('password')),status=el('p'),actions=el('div',null,'wallet-bank-actions');
       status.setAttribute('role','status');confirmDialog.append(status,actions);
       button(actions,'Confirm exchange',async()=>{
@@ -700,7 +700,7 @@ return drawCompany;
           if(!valid())return;
           if(!result.receipt){status.textContent='Awaiting confirmation. Reference: '+result.reference;return;}
           const r=result.receipt;confirmDialog.close();quantity.value='';purchaseHeight=null;await refreshPurchaseRows(true);
-          if(valid())modal('Hedge exchange receipt',{'USDRM credited':decimals(r.cents,2)+' USDRM','DUBYT returned':decimals(r.quantity,6)+' DUBYT','Remaining in lot':decimals(r.remaining,6)+' DUBYT · '+decimals(r.availableCents,2)+' USDRM','Block':String(r.height),'Reference':result.reference});
+          if(valid())modal('Hedge exchange receipt',{'ΦSET credited':decimals(r.cents,2)+' ΦSET','ΦX returned':decimals(r.quantity,6)+' ΦX','Remaining in lot':decimals(r.remaining,6)+' ΦX · '+decimals(r.availableCents,2)+' ΦSET','Block':String(r.height),'Reference':result.reference});
         }catch(e){if(valid())status.textContent=e.message;}finally{signingHedge=false;}
       });
       button(actions,'Back',()=>confirmDialog.close());confirmDialog.onclose=()=>{password.value='';};confirmDialog.showModal();password.focus();
@@ -713,7 +713,7 @@ return drawCompany;
       try{
         const {reference,receipt:r}=await api('/reserve/native/latest',{});
         if(tag!==activityRead||current()!==who||screen('activity').hidden||!reference)return;
-        latestExercise.textContent=r?'Hedge exchange · '+decimals(r.quantity,6)+' DUBYT → '+decimals(r.cents,2)+' USDRM · Block '+r.height+' · '+reference:'Hedge exchange awaiting confirmation · '+reference;
+        latestExercise.textContent=r?'Hedge exchange · '+decimals(r.quantity,6)+' ΦX → '+decimals(r.cents,2)+' ΦSET · Block '+r.height+' · '+reference:'Hedge exchange awaiting confirmation · '+reference;
         latestExercise.hidden=false;
       }catch{/* The regular Activity feed remains available during a peer outage. */}
     }
@@ -769,7 +769,7 @@ return drawCompany;
     const treasuryPanel=el('section',null,'wallet-bank-controls'),treasuryStatus=el('div');
     const treasuryRead=el('button','Read reserve balances and postings'),older=el('button','Earlier Ethereum transfers');
     older.hidden=true;
-    treasuryPanel.append(el('h2','Reserve balances and USDRM allocations'),treasuryRead,treasuryStatus,older);
+    treasuryPanel.append(el('h2','Reserve balances and ΦSET allocations'),treasuryRead,treasuryStatus,older);
     screen('networkManagement').append(treasuryPanel);
     let historyCursor=null,treasuryGeneration=0;
     async function readTreasury(past){
@@ -793,8 +793,8 @@ return drawCompany;
             else if(!after&&!data.lots.length)line('No confirmed reserve postings.');
             for(const lot of data.lots){
               line(lot.posting+' · '+decimals(lot.netUnits,lot.asset==='USD'?2:6)+' '+lot.asset+' · From '+(lot.sender||'unidentified source')+' to '+lot.reserveAccount+
-                (lot.issueRef?' · '+decimals(lot.fundCents??lot.companyCents,2)+' USDRM to '+(lot.fundAccount?'the Stabilization Fund':lot.companyWallet)+' · '+decimals(lot.rateNumeratorCents,2)+' USDRM to '+lot.escrow+
-                 ' for '+lot.beneficiary+' · '+decimals(lot.releasedCents,2)+' USDRM released to that wallet.':' · Awaiting issuance.'));
+                (lot.issueRef?' · '+decimals(lot.fundCents??lot.companyCents,2)+' ΦSET to '+(lot.fundAccount?'the Stabilization Fund':lot.companyWallet)+' · '+decimals(lot.rateNumeratorCents,2)+' ΦSET to '+lot.escrow+
+                 ' for '+lot.beneficiary+' · '+decimals(lot.releasedCents,2)+' ΦSET released to that wallet.':' · Awaiting issuance.'));
             }
             after=data.next;
           }while(after);
@@ -816,16 +816,16 @@ return drawCompany;
     buyBox.append(el('summary','Protected purchase through Leges Universum LLC'));
     const ordinaryBox=el('details',null,'wallet-bank-controls'),marketState=el('p'),marketLinks=el('div',null,'actions');
     const checkMarkets=el('button','Check Kraken markets');checkMarkets.type='button';marketState.setAttribute('role','status');
-    ordinaryBox.append(el('summary','Buy or sell DUBYT on Kraken'),el('p','Trade from your own Kraken account at market or limit prices. Personal purchase protection applies only to the separate company route.'),checkMarkets,marketState,marketLinks);
+    ordinaryBox.append(el('summary','Buy or sell ΦX on Kraken'),el('p','Trade from your own Kraken account at market or limit prices. Personal purchase protection applies only to the separate company route.'),checkMarkets,marketState,marketLinks);
     async function refreshMarkets(){
       checkMarkets.disabled=true;marketLinks.replaceChildren();marketState.textContent='Checking Kraken…';
       try{
         const data=await api('/reserve/buy/markets',{});
         for(const {quote,url} of data.markets){
           if(!['USD','USDC','USDT'].includes(quote)||url!=='https://pro.kraken.com/app/trade/dubyt-'+quote.toLowerCase())continue;
-          const link=el('a','Trade DUBYT/'+quote+' on Kraken');link.href=url;link.target='_blank';link.rel='noopener noreferrer';marketLinks.append(link);
+          const link=el('a','Trade ΦX/'+quote+' on Kraken');link.href=url;link.target='_blank';link.rel='noopener noreferrer';marketLinks.append(link);
         }
-        marketState.textContent=marketLinks.childElementCount?'Choose an available market.':'Kraken currently lists no online DUBYT market for USD, USDC or USDT.';
+        marketState.textContent=marketLinks.childElementCount?'Choose an available market.':'Kraken currently lists no online ΦX market for USD, USDC or USDT.';
       }catch{marketState.textContent='Kraken market availability could not be verified.';}
       finally{checkMarkets.disabled=false;}
     }
@@ -835,7 +835,7 @@ return drawCompany;
     const buyField=(title,control)=>{const label=el('label',title);label.append(control);buyForm.append(label);return control;};
     const settlement=buyField('Payment asset',el('select'));
     for(const a of ['USD','USDC','USDT'])settlement.add(new Option(a,a));
-    const buyQty=buyField('DUBYT quantity',el('input')),buyLimit=buyField('Maximum total payment including fees',el('input'));
+    const buyQty=buyField('ΦX quantity',el('input')),buyLimit=buyField('Maximum total payment including fees',el('input'));
     for(const input of [buyQty,buyLimit]){input.required=true;input.inputMode='decimal';}
     const reviewBuy=el('button','Review request');reviewBuy.type='submit';buyForm.append(reviewBuy);
     const reviewBox=el('div',null,'wallet-bank-controls'),summary=el('p');
@@ -853,7 +853,7 @@ return drawCompany;
       if(epoch!==buyEpoch||who!==current()||!companyAccess())return;
       intakeStatus.replaceChildren();for(const {intent:i} of data.requests){
         const expired=i.expires<=Date.now()/1000;
-        intakeStatus.append(el('p',i.id+' · '+decimals(i.quantityMicro,6)+' DUBYT · up to '+
+        intakeStatus.append(el('p',i.id+' · '+decimals(i.quantityMicro,6)+' ΦX · up to '+
           decimals(i.maxDebitUnits,i.asset==='USD'?2:6)+' '+i.asset+' · '+i.wallet+' · '+(expired?'Expired':'Received for review')));
         if(!expired){const native=i.domain==='BUY_DUBYT_WITH_NATIVE_HEDGE_LOCK_V1',prepare=el('button',native?'Export signed purchase for settlement':'Export for network registration');prepare.type='button';intakeStatus.append(prepare);
           prepare.onclick=async()=>{try{const draft=await api('/reserve/buy/prepare',{id:i.id});
@@ -882,7 +882,7 @@ return drawCompany;
       a.href=href;a.download=name+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(href),1000);
     }
     function showPacket(packet){
-      const line=el('p','Saved locally · '+packet.intent.id+' · '+decimals(packet.intent.quantityMicro,6)+' DUBYT');
+      const line=el('p','Saved locally · '+packet.intent.id+' · '+decimals(packet.intent.quantityMicro,6)+' ΦX');
       const download=el('button','Export signed request');download.type='button';
       download.onclick=()=>{if(packet.intent.wallet!==current()||packet.intent.network!==lastStatus?.network)return;
         downloadBuyFile(packet,'DueByte-buy-'+packet.intent.id);};
@@ -901,9 +901,9 @@ return drawCompany;
         const now=Math.floor(Date.now()/1000),asset=settlement.value;
         reviewed={domain:nativePolicy?'BUY_DUBYT_WITH_NATIVE_HEDGE_LOCK_V1':'REGISTER_PROTECTED_BUY_REQUEST_V1',...(nativePolicy?{reservePolicy:nativePolicy.policy}:{}),network:lastStatus.network,venue:'Kraken',route:'company_account',wallet,id:crypto.randomUUID(),asset,
           quantityMicro:asBuyUnits(buyQty.value,6),maxDebitUnits:asBuyUnits(buyLimit.value,asset==='USD'?2:6),created:now,expires:now+(nativePolicy?300:86400)};
-        summary.textContent='Buy '+decimals(reviewed.quantityMicro,6)+' DUBYT for up to '+decimals(reviewed.maxDebitUnits,asset==='USD'?2:6)+' '+asset+
+        summary.textContent='Buy '+decimals(reviewed.quantityMicro,6)+' ΦX for up to '+decimals(reviewed.maxDebitUnits,asset==='USD'?2:6)+' '+asset+
           ', including fees. Execution through Leges Universum LLC. Receiving wallet: '+wallet+'. Expires '+new Date(reviewed.expires*1000).toISOString()+'.';
-        if(nativePolicy)summary.textContent+=' The delivered DUBYT will be locked in this purchase lot. Exercising the lot returns DUBYT for 95% of its purchase value in USDRM.';
+        if(nativePolicy)summary.textContent+=' The delivered ΦX will be locked in this purchase lot. Exercising the lot returns ΦX for 95% of its purchase value in ΦSET.';
         buyStatus.textContent='';buyForm.hidden=true;reviewBox.hidden=false;pw.focus();
       }catch(error){buyStatus.textContent=error.message;}
     };
@@ -951,7 +951,7 @@ return drawCompany;
         address.readOnly=fiat;
         if(fiat)address.value=current()||'';
         address.hidden=label.hidden=false;
-        if(fiat&&!native(coin.value)){label.textContent=pay.value==='USDB'?'Operator wallet receiving USDRM':'Operator wallet';address.value='';}
+        if(fiat&&!native(coin.value)){label.textContent=pay.value==='USDB'?'Operator wallet receiving ΦSET':'Operator wallet';address.value='';}
       }
       const buying=Boolean(nativePolicy&&receive.value==='DUBYT'&&['USD','USDC','USDT'].includes(pay.value));
       buyBox.hidden=Boolean(nativePolicy)&&!buying;
@@ -1025,7 +1025,7 @@ return drawCompany;
             confirmDialog.close();clearDetails();
             const receipt={'Order':r.id,'Order status':r.state,'Paid amount requested':money(q.inputMinor,pay.value),
               'Net amount quoted':money(q.outputMinor,receive.value),'Operator':q.operator,'Wallet':q.customer};
-            if(r.reference){receipt['Network payment reference']=r.reference;receipt['USDRM funding']=r.funding?.confirmed?'Confirmed':'Awaiting verified credit';}
+            if(r.reference){receipt['Network payment reference']=r.reference;receipt['ΦSET funding']=r.funding?.confirmed?'Confirmed':'Awaiting verified credit';}
             modal('Exchange order receipt',receipt);
             if(pay.value!=='USDB'&&r.state==='awaiting-funds')bankDetails(dialog,r.id,q,'Deposit instructions');
             button(dialog.querySelector('.wallet-bank-actions')||dialog,'Save receipt',()=>download(new Blob([JSON.stringify(receipt,null,2)],{type:'application/json'}),'DueByte-order-'+r.id+'.json'));
@@ -1108,8 +1108,8 @@ return drawCompany;
       section.ontoggle=()=>{epoch++;stack.splice(1);if(section.open)void draw();else content.replaceChildren();};
     }
     journal(clientHistory,'Fiat exchange history','customer','all');
-    journal(desk,'USDRM received for fiat payouts','operator','payout');
-    journal(desk,'Fiat deposits for USDRM credit','operator','deposit');
+    journal(desk,'ΦSET received for fiat payouts','operator','payout');
+    journal(desk,'Fiat deposits for ΦSET credit','operator','deposit');
 
     let directoryNetwork=null;
     function hideDesk(){
@@ -1343,9 +1343,9 @@ return drawCompany;
     const section=el('section'),form=el('div',null,'wallet-bank-controls');
     section.append(el('h2','Server exchange'),el('p',n.id,'address'),el('p','Local settings. Funded trading will be available after network activation.','hint'),form);
     venueTerms(form,n);
-    const rate=field(form,'Purchase rate · DUBYT per USDRM',input('text','e.g. 2.000000'));
+    const rate=field(form,'Purchase rate · ΦX per ΦSET',input('text','e.g. 2.000000'));
     rate.inputMode='decimal';if(n.terms)rate.value=String(n.terms.rateMicro/1000000);
-    const batch=field(form,'Target bank redemption · USDRM',input('text','e.g. 10000.00'));
+    const batch=field(form,'Target bank redemption · ΦSET',input('text','e.g. 10000.00'));
     batch.inputMode='decimal';if(n.terms)batch.value=(n.terms.batchCents/100).toFixed(2);
     button(form,'Save exchange settings',async()=>{
       const value=rate.value.trim();if(!/^\d{1,7}(\.\d{1,6})?$/.test(value))throw Error('Enter a positive rate with up to six decimal places.');
@@ -1368,13 +1368,13 @@ return drawCompany;
       inbox.replaceChildren(el('h3',kind==='inbox'?'Open requests from all wallets':'Your selected offers'));
       if(!data.rows.length)inbox.append(el('p','No requests on this page.','hint'));
       for(const r of data.rows){
-        const row=item(inbox,fmt(r.cents)+' USDRM');row.append(el('span',r.id,'address'));
-        if(kind==='selections')row.append(el('p','Selected · '+micro(r.receiveMicro)+' DUBYT at '+micro(r.rateMicro)+' DUBYT per USDRM'));
+        const row=item(inbox,fmt(r.cents)+' ΦSET');row.append(el('span',r.id,'address'));
+        if(kind==='selections')row.append(el('p','Selected · '+micro(r.receiveMicro)+' ΦX at '+micro(r.rateMicro)+' ΦX per ΦSET'));
         else if(n.terms){
           const rateMicro=n.terms.rateMicro;
           button(row,'Review offer',()=>{
-            modal('Quote this request',{Request:r.id,'Seller offers':fmt(r.cents)+' USDRM','Your rate':micro(rateMicro)+' DUBYT per USDRM',
-              'Seller receives':micro(BigInt(r.cents)*BigInt(rateMicro)/100n)+' DUBYT',Validity:'Up to 5 minutes',Status:'Indicative offer'});
+            modal('Quote this request',{Request:r.id,'Seller offers':fmt(r.cents)+' ΦSET','Your rate':micro(rateMicro)+' ΦX per ΦSET',
+              'Seller receives':micro(BigInt(r.cents)*BigInt(rateMicro)/100n)+' ΦX',Validity:'Up to 5 minutes',Status:'Indicative offer'});
             const nonce=crypto.randomUUID();button(actions,'Send offer',async()=>{await board('offer',{node:n.id,request:r.id,rateMicro},nonce);dialog.close();message('Offer sent. The seller can choose any responding exchange.');});
           });
         }else row.append(el('p','Save a purchase rate above to quote this request.','hint'));
@@ -1386,7 +1386,7 @@ return drawCompany;
       section.refreshRequests=()=>{if(!loading)void loadInbox(listKind,cursor);};
       if(n.terms)button(form,'Publish saved rate for 24 hours',async()=>{
         const nonce=crypto.randomUUID();
-        modal('Publish exchange rate',{'Server node':n.id,'Saved purchase rate':micro(n.terms.rateMicro)+' DUBYT per USDRM',
+        modal('Publish exchange rate',{'Server node':n.id,'Saved purchase rate':micro(n.terms.rateMicro)+' ΦX per ΦSET',
           'Test issuing bank':issuer,Validity:'24 hours',Status:'Any seller may select this indicative rate.'});
         button(actions,'Publish rate',async()=>{await board('publish-rate',{node:n.id,rateMicro:n.terms.rateMicro},nonce);
           dialog.close();message('Your rate is listed for 24 hours.');});
@@ -1440,9 +1440,9 @@ return drawCompany;
   const offer=el('a','Read the bank’s public offer');offer.target='_blank';offer.rel='noopener';top.append(offer);
   const grid=el('div',null,'wallet-bank-grid');bank.append(grid);
   function card(title){const n=el('section');grid.append(n);n.append(el('h2',title));const body=el('div',null,'wallet-bank-controls');n.append(body);return body;}
-  const deposit=card('Deposit USD and receive USDRM');
+  const deposit=card('Deposit USD and receive ΦSET');
   field(deposit,'Deposit currency',select(['USD']));
-  deposit.append(el('p','Bank API offline. You can review a test invoice. With a connected bank, each dollar of a confirmed USD deposit credits one USDRM to this wallet.','hint'));
+  deposit.append(el('p','Bank API offline. You can review a test invoice. With a connected bank, each dollar of a confirmed USD deposit credits one ΦSET to this wallet.','hint'));
   const funding=field(deposit,'Amount · USD',input('text','0.00'));funding.inputMode='decimal';
   button(deposit,'Review deposit invoice',()=>review('invoice',funding));
   const account=card('My USD payout account');
@@ -1451,7 +1451,7 @@ return drawCompany;
   const routing=field(account,'Routing number',input('text','9 digits')),number=field(account,'Account number',input('text','Include leading zeros')),iban=field(account,'IBAN',input('text','IBAN with country code')),bic=field(account,'BIC / SWIFT',input('text','8 or 11 characters'));
   rail.onchange=()=>{routing.parentElement.hidden=number.parentElement.hidden=rail.value!=='US ACH';iban.parentElement.hidden=bic.parentElement.hidden=rail.value==='US ACH';};rail.onchange();
   button(account,'Save payout account',async()=>{await call('account',{account:{holder:holder.value,bank:bankName.value,currency:'USD',...(rail.value==='US ACH'?{rail:'US_ACH',routing:routing.value,number:number.value}:{rail:'SWIFT_IBAN',iban:iban.value,bic:bic.value})}});for(const i of [holder,bankName,routing,number,iban,bic])i.value='';await refresh();message('Payout account saved.');});
-  const redeem=card('Redeem USDRM'),destination=el('p',null,'hint');redeem.append(destination);const withdrawal=field(redeem,'Amount · USDRM',input('text','0.00'));withdrawal.inputMode='decimal';button(redeem,'Review redemption application',()=>review('redeem',withdrawal));
+  const redeem=card('Redeem ΦSET'),destination=el('p',null,'hint');redeem.append(destination);const withdrawal=field(redeem,'Amount · ΦSET',input('text','0.00'));withdrawal.inputMode='decimal';button(redeem,'Review redemption application',()=>review('redeem',withdrawal));
   for(const [panel,amount] of [[deposit,funding],[redeem,withdrawal]]){
     panel.parentElement.classList.add('bank-amount-first');
     panel.prepend(amount.parentElement);
@@ -1465,11 +1465,11 @@ return drawCompany;
     for(const b of tasks.children)b.setAttribute('aria-pressed',String(b.dataset.task===value));
     docs.previousElementSibling.textContent=value==='deposit'?'Deposit invoices':'Redemption applications';draw();
   }
-  for(const [key,label] of [['deposit','Deposit USD and receive USDRM'],['redeem','Redeem USDRM']]){
+  for(const [key,label] of [['deposit','Deposit USD and receive ΦSET'],['redeem','Redeem ΦSET']]){
     const b=button(tasks,label,()=>selectBankTask(key));b.dataset.task=key;b.setAttribute('aria-pressed',String(key==='deposit'));
   }
   account.parentElement.hidden=redeem.parentElement.hidden=true;
-  button(redeem,'Exchange for DUBYT',()=>{selectTab('exchange');const pay=$('exchange-pay-coin');pay.value='USDB';pay.dispatchEvent(new Event('change'));const amount=$('exchange-hub').classList.contains('funded-active')?$('funded-exchange-amount'):$('native-exchange-amount');amount.value=withdrawal.value;amount.dispatchEvent(new Event('input'));amount.focus();});
+  button(redeem,'Exchange for ΦX',()=>{selectTab('exchange');const pay=$('exchange-pay-coin');pay.value='USDB';pay.dispatchEvent(new Event('change'));const amount=$('exchange-hub').classList.contains('funded-active')?$('funded-exchange-amount'):$('native-exchange-amount');amount.value=withdrawal.value;amount.dispatchEvent(new Event('input'));amount.focus();});
   function assetSelector(name,title){
     const wrap=el('div',null,'wallet-bank-controls'),s=field(wrap,title,select(['DUBYT','DBUSD']));currency[name]=s;
     const native=name==='send'?$('payment'):name==='receive'?$('receive-address').closest('section'):$('wallet-activity');
@@ -1479,7 +1479,7 @@ return drawCompany;
       invalidate();
       const dbusd=s.value==='DBUSD';screen(name).dataset.currency=s.value;
       if(name==='send')switchPayment(dbusd);
-      if(name==='receive')native.querySelector('h2').textContent=dbusd?'Receive USDRM':'Receive DUBYT';
+      if(name==='receive')native.querySelector('h2').textContent=dbusd?'Receive ΦSET':'Receive ΦX';
       if(name==='activity'){area.hidden=!dbusd;alignSearch(dbusd)}
       if(dbusd)void refresh();
     };
@@ -1505,7 +1505,7 @@ return drawCompany;
     if($('payment-review').open)$('payment-review').close();
     clearNativeSendReview();
     [to.value,payment.value]=drafts.get(rm)??['',''];
-    form.querySelector('[for=amount]').textContent='Amount · '+form.dataset.asset;
+    form.querySelector('[for=amount]').textContent='Amount · '+(rm?'ΦSET':'ΦX');
     payment.setAttribute('aria-describedby',rm?'bank-send-status':'fee-help');
     dubyt.inert=rm;sf.inert=!rm;
     $('send').type=rm?'button':'submit';
@@ -1513,7 +1513,7 @@ return drawCompany;
     if(lastStatus)renderPaymentReadiness(lastStatus);
   }
   quote.id='bank-send-status';
-  // A USDRM submit must never enter the native DUBYT quote path.
+  // A ΦSET submit must never enter the native ΦX quote path.
   form.addEventListener('submit',e=>{
     if(activeRM){e.preventDefault();e.stopImmediatePropagation();if(!reviewButton.disabled)reviewButton.click()}
   },true);
@@ -1524,20 +1524,20 @@ return drawCompany;
   let watchingPayment=0;
   const paymentRoute=(route,data={})=>call('company-usdb/payment-'+route,data);
   function showConfirmed(receipt){
-    modal('USDRM payment receipt',{'Amount':fmt(receipt.cents)+' USDRM','Network fee':fmt(receipt.feeCents)+' USDRM',
+    modal('ΦSET payment receipt',{'Amount':fmt(receipt.cents)+' ΦSET','Network fee':fmt(receipt.feeCents)+' ΦSET',
       'Sending address':receipt.source,'Receiving address':receipt.recipient,'Payment reference':receipt.reference,
       'Block':String(receipt.height),'Time (UTC)':new Date(receipt.time*1000).toISOString().replace('T',' ').slice(0,19),'Status':'Confirmed'});
     if(activeRM)payment.value='';drafts.delete(true);void refresh();
   }
   async function trackPayment(reference){
     const owner=current(),ticket=++watchingPayment;
-    modal('USDRM payment',{'Payment reference':reference,'Status':'Awaiting network confirmation'});
+    modal('ΦSET payment',{'Payment reference':reference,'Status':'Awaiting network confirmation'});
     button(actions,'Retry signed payment',async()=>{const result=await paymentRoute('retry',{reference});if(result.confirmed)showConfirmed(result.receipt);});
     for(let i=0;i<60;i++){
-      if(ticket!==watchingPayment||current()!==owner||!dialog.open||title.textContent!=='USDRM payment')return;
+      if(ticket!==watchingPayment||current()!==owner||!dialog.open||title.textContent!=='ΦSET payment')return;
       try{
         const state=await paymentRoute('status',{reference});
-        if(state.confirmed&&ticket===watchingPayment&&dialog.open&&title.textContent==='USDRM payment'){showConfirmed(state.receipt);return;}
+        if(state.confirmed&&ticket===watchingPayment&&dialog.open&&title.textContent==='ΦSET payment'){showConfirmed(state.receipt);return;}
       }catch(e){if(ticket===watchingPayment&&dialog.open)error.textContent=e.message;}
       await new Promise(resolve=>setTimeout(resolve,2000));
     }
@@ -1550,16 +1550,16 @@ return drawCompany;
     const still=draftGuard(),state=await paymentRoute('status');if(!still())return;
     if(state.confirmed)showConfirmed(state.receipt);
     else if(state.reference)void trackPayment(state.reference);
-    else message('No signed USDRM payments from this wallet on this device.');
+    else message('No signed ΦSET payments from this wallet on this device.');
   });
   async function reviewDirectPayment(){
     const m=/^(\d+)(?:\.(\d{1,2}))?$/.exec(payment.value.trim());
     const cents=m?Number(m[1])*100+Number((m[2]??'').padEnd(2,'0')):0;
-    if(!Number.isSafeInteger(cents)||cents<=0)throw Error('Enter a positive USDRM amount with up to two decimal places.');
+    if(!Number.isSafeInteger(cents)||cents<=0)throw Error('Enter a positive ΦSET amount with up to two decimal places.');
     if (/^(?:A{43}|0+|0[xX]0+)$/.test(to.value.trim())) throw Error('A zero address does not retire units. Choose a receiving wallet.');
     const still=draftGuard(),p=await paymentRoute('review',{recipient:to.value.trim(),cents});if(!still())return;
-    modal('Review USDRM payment',{'Series':p.series,'Sending address':p.source,'Receiving address':p.recipient,Amount:fmt(p.cents)+' USDRM',
-      'Network fee':fmt(p.feeCents)+' USDRM','Available balance':fmt(p.availableCents)+' USDRM'});
+    modal('Review ΦSET payment',{'Series':p.series,'Sending address':p.source,'Receiving address':p.recipient,Amount:fmt(p.cents)+' ΦSET',
+      'Network fee':fmt(p.feeCents)+' ΦSET','Available balance':fmt(p.availableCents)+' ΦSET'});
     const password=field(confirm,'Wallet password',input('password',''));password.autocomplete='current-password';
     button(actions,'Sign and send',async()=>{
       if(!still()||current()!==p.source||!dialog.open)throw Error('Open the sending wallet again.');
@@ -1593,7 +1593,7 @@ return drawCompany;
         if(JSON.stringify(packet)!==JSON.stringify(recorded))throw Error('This file does not match an example receipt.');
         return openReceipt(recorded);
       }
-      if(body?.domain!=='DUEBYTE_HOME_BANK_DOCUMENT_PREVIEW_V1'||typeof body.issuer!=='string')throw Error('Select a saved USDRM receipt.');
+      if(body?.domain!=='DUEBYTE_HOME_BANK_DOCUMENT_PREVIEW_V1'||typeof body.issuer!=='string')throw Error('Select a saved ΦSET receipt.');
       const entry={issuer:body.issuer,kind:body.kind,ref:body.ref},recorded=await call('receipt',entry);
       if(packet.signature!==recorded.packet.signature||packet.publicKey!==recorded.packet.publicKey||packet.algorithm!==recorded.packet.algorithm||
          JSON.stringify(body)!==JSON.stringify(recorded.packet.body))throw Error('This file does not match the recorded signed receipt.');
@@ -1641,16 +1641,16 @@ return drawCompany;
     const cents=amount(i),bankName=issuer,recipient=to.value.trim(),version=state.account?.version;
     if(kind==='send'){
       const still=draftGuard(),p=await call('payment-preview',{recipient,cents});if(!still())return;
-      modal('Review USDRM payment',{Sender:p.sender,Recipient:p.recipient,Amount:fmt(p.cents)+' USDRM','Available balance':'0.00 USDRM',Status:'Sending is unavailable until a bank issues USDRM.'});return;
+      modal('Review ΦSET payment',{Sender:p.sender,Recipient:p.recipient,Amount:fmt(p.cents)+' ΦSET','Available balance':'0.00 ΦSET',Status:'Sending is unavailable until a bank issues ΦSET.'});return;
     }
     const account=kind==='redeem'&&version?await call('redemption-preview',{version}):null;
     if(!state||state.owner!==current()||issuer!==bankName)return;
-    const label=kind==='invoice'?'Deposit payment invoice':'USDRM redemption application';
-    const units=kind==='invoice'?'USD':'USDRM';
+    const label=kind==='invoice'?'Deposit payment invoice':'ΦSET redemption application';
+    const units=kind==='invoice'?'USD':'ΦSET';
     const minimum=kind==='invoice'?state.minimums.depositCents:state.minimums.redemptionCents;
     if(cents<minimum){
       modal(label,{'Issuing bank':issuer,Amount:fmt(cents)+' '+units,Minimum:fmt(minimum)+' '+units,Shortfall:fmt(minimum-cents)+' '+units});
-      if(kind==='redeem')button(actions,'Exchange for DUBYT',()=>{dialog.close();selectTab('exchange');const pay=$('exchange-pay-coin');pay.value='USDB';pay.dispatchEvent(new Event('change'));const amount=$('exchange-hub').classList.contains('funded-active')?$('funded-exchange-amount'):$('native-exchange-amount');amount.value=i.value;amount.dispatchEvent(new Event('input'));amount.focus();});return;
+      if(kind==='redeem')button(actions,'Exchange for ΦX',()=>{dialog.close();selectTab('exchange');const pay=$('exchange-pay-coin');pay.value='USDB';pay.dispatchEvent(new Event('change'));const amount=$('exchange-hub').classList.contains('funded-active')?$('funded-exchange-amount'):$('native-exchange-amount');amount.value=i.value;amount.dispatchEvent(new Event('input'));amount.focus();});return;
     }
     if(issuer!==bankName)return;
     modal(label,{'Issuing bank':issuer,Amount:fmt(cents)+' '+units,Wallet:current(),...(account?{'Account holder':account.holder,'Receiving bank':account.bank,...(account.iban?{IBAN:account.iban,BIC:account.bic}:{'Routing number':account.routing,'Account number':account.number})}:kind==='redeem'?{'USD payout account':'No payout account saved'}:{}),Status:'Local draft · Not submitted to a bank'});
@@ -1672,23 +1672,23 @@ return drawCompany;
   async function openReceipt(entry){
     const {issuer,kind,ref}=entry;const e=await call('receipt',{issuer,kind,ref});
     if(kind==='example'){
-      modal('Test transfer receipt',{'Example ID':ref,'Issuing bank':issuer,Direction:e.direction,Amount:fmt(e.cents)+' USDRM',Sender:e.sender,Recipient:e.recipient,'Network fee':fmt(e.fee)+' USDRM',Status:'Illustration only · No transfer or block'});
+      modal('Test transfer receipt',{'Example ID':ref,'Issuing bank':issuer,Direction:e.direction,Amount:fmt(e.cents)+' ΦSET',Sender:e.sender,Recipient:e.recipient,'Network fee':fmt(e.fee)+' ΦSET',Status:'Illustration only · No transfer or block'});
       button(actions,'Save receipt',()=>download(new Blob([JSON.stringify(e,null,2)],{type:'application/json'}),'DueByte-'+ref+'.json'));return;
     }
     const b=e.packet.body;
     const copy=kind==='redeem'?await call('application',{issuer,ref}):null;
-    modal(labels[kind]+' receipt',{'Issuing bank':issuer,Amount:fmt(e.cents)+' '+(kind==='invoice'?'USD':'USDRM'),'Document ID':ref,Wallet:e.owner,...(copy?{'Account holder':copy.account.holder,'Receiving bank':copy.account.bank,...(copy.account.iban?{IBAN:copy.account.iban,BIC:copy.account.bic}:{'Routing number':copy.account.routing,'Account number':copy.account.number}),Consent:copy.consent}:{}),Signed:b.at,Algorithm:e.packet.algorithm,Status:'Local draft · Not submitted to a bank'});
+    modal(labels[kind]+' receipt',{'Issuing bank':issuer,Amount:fmt(e.cents)+' '+(kind==='invoice'?'USD':'ΦSET'),'Document ID':ref,Wallet:e.owner,...(copy?{'Account holder':copy.account.holder,'Receiving bank':copy.account.bank,...(copy.account.iban?{IBAN:copy.account.iban,BIC:copy.account.bic}:{'Routing number':copy.account.routing,'Account number':copy.account.number}),Consent:copy.consent}:{}),Signed:b.at,Algorithm:e.packet.algorithm,Status:'Local draft · Not submitted to a bank'});
     if(b.offer){const link=el('a','Read the accepted public offer of '+b.issuer);link.href=b.offer.path;link.target='_blank';link.rel='noopener';confirm.append(link);}
     button(actions,'Save receipt',()=>download(new Blob([JSON.stringify(e.packet,null,2)],{type:'application/json'}),'DueByte-'+ref+'.json'));
     if(['invoice','redeem'].includes(kind))button(actions,'Download printable PDF',async()=>download(await call(kind==='invoice'?'invoice-pdf':'redemption-pdf',{ref,issuer}),'DueByte-'+ref+'.pdf'));
   }
   function listRow(parent,e){
     const li=el(parent===rows?'li':'div',null,'wallet-bank-actions'),info=el('div');info.style.flex='1';
-    info.append(el('strong',labels[e.kind]),el('p',(e.direction?e.direction+' · ':'')+fmt(e.cents)+' '+(e.kind==='invoice'?'USD':'USDRM')+' · '+e.issuer));li.append(info);button(li,'Open receipt',()=>openReceipt(e));parent.append(li);
+    info.append(el('strong',labels[e.kind]),el('p',(e.direction?e.direction+' · ':'')+fmt(e.cents)+' '+(e.kind==='invoice'?'USD':'ΦSET')+' · '+e.issuer));li.append(info);button(li,'Open receipt',()=>openReceipt(e));parent.append(li);
   }
   // The bank preview and network transfer histories have independent data sources.
   const statement=el('div',null,'usdb-statement');
-  const ledger=el('table');ledger.setAttribute('aria-label','Confirmed USDRM payments');
+  const ledger=el('table');ledger.setAttribute('aria-label','Confirmed ΦSET payments');
   const headings=['Date / time (UTC)','Operation','Counterparty address','Amount','Block','Receipt'];
   const headingRow=ledger.createTHead().insertRow();
   for(const label of headings){const th=el('th',label);th.scope='col';headingRow.append(th);}
@@ -1723,7 +1723,7 @@ return drawCompany;
   const historyVisible=()=>workingHistory()&&current()&&!activity.hidden&&
     document.querySelector('[data-tab="activity"]')?.getAttribute('aria-current')==='page';
   function showHistoryReceipt(r){
-    modal('USDRM payment receipt',{'Amount':fmt(r.cents)+' USDRM','Network fee':fmt(r.feeCents)+' USDRM',
+    modal('ΦSET payment receipt',{'Amount':fmt(r.cents)+' ΦSET','Network fee':fmt(r.feeCents)+' ΦSET',
       'Sending address':r.source,'Receiving address':r.recipient,'Transaction hash':r.txHash,
       'Payment reference':r.reference,'Block':String(r.height),'Time (UTC)':new Date(r.time*1000).toISOString()
         .replace('T',' ').slice(0,19),'Status':'Confirmed'});
@@ -1754,12 +1754,12 @@ return drawCompany;
         stamp.dateTime=iso;stamp.append(el('small',iso.slice(11,19)));cells[0].append(stamp);
         cells[1].append(el('span',sent?'Transfer sent':'Transfer received'));
         cells[2].append(el('span',sent?r.recipient:r.source));
-        cells[3].append(el('span',(sent?'−':'+')+fmt(r.cents)+' USDRM'));cells[3].classList.toggle('credit',!sent);
+        cells[3].append(el('span',(sent?'−':'+')+fmt(r.cents)+' ΦSET'));cells[3].classList.toggle('credit',!sent);
         cells[4].append(el('span',String(r.height)));
         button(cells[5],'Open receipt',()=>showHistoryReceipt(r));
       }
       statement.hidden=!result.rows.length;
-      historyNote.textContent=result.more?'Checking earlier payments…':result.rows.length?'':term?'No matching payments.':'No confirmed USDRM payments.';
+      historyNote.textContent=result.more?'Checking earlier payments…':result.rows.length?'':term?'No matching payments.':'No confirmed ΦSET payments.';
       if(result.pages>1){
         const change=delta=>{activityPage+=delta;activityGeneration++;refreshNetworkActivity();};
         button(historyPages,'‹ Previous',()=>change(-1)).disabled=result.page===1;
@@ -1775,7 +1775,7 @@ return drawCompany;
     });
   }
 
-  function drawHistory(){refreshNetworkActivity();rows.replaceChildren();if(!state)return;const query=search.value.toLowerCase().trim();for(const e of state.history)if(!(workingHistory()&&e.kind==='example')&&[labels[e.kind],e.issuer,e.ref,fmt(e.cents),e.owner,e.recipient].join(' ').toLowerCase().includes(query))listRow(rows,e);if(!rows.children.length&&!workingHistory())rows.append(el('li',query?'No matching operations.':'No USDRM operations yet.'));}
+  function drawHistory(){refreshNetworkActivity();rows.replaceChildren();if(!state)return;const query=search.value.toLowerCase().trim();for(const e of state.history)if(!(workingHistory()&&e.kind==='example')&&[labels[e.kind],e.issuer,e.ref,fmt(e.cents),e.owner,e.recipient].join(' ').toLowerCase().includes(query))listRow(rows,e);if(!rows.children.length&&!workingHistory())rows.append(el('li',query?'No matching operations.':'No ΦSET operations yet.'));}
   function draw(){
     const s=state;address.textContent=current()||'—';offer.href='/wallet-bank/offer/'+1;offer.textContent='Test issuing bank · deposit and redemption terms';
     post.hidden=reload.hidden=!s?.boardAvailable;
@@ -1783,29 +1783,29 @@ return drawCompany;
     if(!s?.boardAvailable)customerRows.replaceChildren();
     let row=$('asset-cards').querySelector('[data-asset=DBUSD]');const native=$('asset-cards').querySelector('[data-asset=DUBYT]');
     if(!row&&native){
-      row=el('tr');row.dataset.asset='DBUSD';const wrap=el('div',null,'asset-address'),cell=el('td',null,'asset-address-cell'),name=el('th','USDRM','asset-name');name.scope='row';name.title='DueByte USD ReserveMark';
+      row=el('tr');row.dataset.asset='DBUSD';const wrap=el('div',null,'asset-address'),cell=el('td',null,'asset-address-cell'),name=el('th','ΦSET','asset-name');name.prepend(dbCurrencySign('settlement'));name.scope='row';name.title='Phi Settlement';
       const copy=el('button','Copy','asset-copy');
       copy.type='button';
-      copy.setAttribute('aria-label','Copy USDRM public address');
-      copy.onclick=()=>{const owner=current();if(owner)copyAddressButton(copy,owner,$('asset-message'),'USDRM public address copied.');};
+      copy.setAttribute('aria-label','Copy ΦSET public address');
+      copy.onclick=()=>{const owner=current();if(owner)copyAddressButton(copy,owner,$('asset-message'),'ΦSET public address copied.');};
       wrap.append(el('p',null,'address'),copy);cell.append(wrap);row.append(name,el('td',null,'asset-amount'),el('td','Awaiting verified balance','asset-status'),cell);native.after(row);
     }
     receiveCopy.hidden=!current();
     if(row){row.children[1].textContent='—';row.querySelector('.asset-status').textContent='Awaiting verified balance';row.querySelector('.address').textContent=current()||'—';row.querySelector('.asset-copy').hidden=!current();}
     drawCompany();
     lastDirectPayment.hidden=lastStatus?.network!=='duebyte-trial-fresh-20261109-v45';
-    quote.textContent=lastDirectPayment.hidden?'No issuing bank is connected.':row?.querySelector('.asset-status')?.textContent==='Verified by DueByte'?'Available balance · '+row.querySelector('.asset-amount').textContent+' USDRM':'Checking available USDRM.';
+    quote.textContent=lastDirectPayment.hidden?'No issuing bank is connected.':row?.querySelector('.asset-status')?.textContent==='Verified by DueByte'?'Available balance · '+row.querySelector('.asset-amount').textContent+' ΦSET':'Checking available ΦSET.';
     const savedAccount=s?.account?s.account.bank+' · ending '+s.account.ending:null;
     accountHint.textContent=savedAccount?'Saved account: '+savedAccount+'. Enter new details to replace it.':'Save fictional account details for your redemption drafts.';
-    destination.textContent='Minimum direct redemption · 500.00 USDRM. '+(savedAccount?'Payout to '+savedAccount+'.':'Save a payout account before signing.');
+    destination.textContent='Minimum direct redemption · 500.00 ΦSET. '+(savedAccount?'Payout to '+savedAccount+'.':'Save a payout account before signing.');
     docs.replaceChildren();for(const e of s?.documents||[])if(e.kind===(bankTask==='deposit'?'invoice':'redeem'))listRow(docs,e);if(!docs.children.length)docs.append(el('p','Documents you sign for '+issuer+' will appear here.','hint'));
     drawHistory();drawRewards();drawExchanges();
   }
   function drawRewards(){
     function annotate(parent,text){let p=parent.querySelector('.bank-fee-value');if(!p){p=el('span',null,'bank-fee-value');p.style.display='block';parent.append(p);}p.textContent=text;}
-    for(const n of $('wallet-rewards').querySelectorAll('dl>div'))annotate(n,'0.00 USDRM');
+    for(const n of $('wallet-rewards').querySelectorAll('dl>div'))annotate(n,'0.00 ΦSET');
     for(const card of $('nodes-list').querySelectorAll('[data-node]'))for(const metric of card.querySelectorAll('[data-reward]')){
-      annotate(metric,'0.00 USDRM');
+      annotate(metric,'0.00 ΦSET');
     }
   }
   async function refresh(){const gen=++generation,owner=current();if(!owner)return;try{const s=await call('state');if(gen===generation&&owner===current()){state=s;draw();}}catch(e){if(gen===generation&&owner===current()){state=null;draw();message(e.message);}}}

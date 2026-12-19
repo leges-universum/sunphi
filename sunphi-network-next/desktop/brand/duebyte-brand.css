@@ -9,3 +9,10 @@
 .duebyte-mark img,.duebyte-type{display:none!important}
 :root:is([data-theme=dark],[data-theme=graphite]) .duebyte-mark{background-image:url('./duebyte-wordmark-dark-20261103.png');mix-blend-mode:screen}
 @media(max-width:480px){.duebyte-mark{width:136px;height:47px;background-size:181.33px auto;background-position:-17.44px -7.85px}}
+
+/* Keep the original compact wordmark and descender, replace its caption only. */
+header .duebyte-logo .duebyte-mark{background:none!important;position:relative}
+header .duebyte-logo .duebyte-mark::before{content:"";position:absolute;inset:0;background:url("./duebyte-wordmark-light-20261103.png") -80px -13px/208px auto no-repeat;clip-path:polygon(0 0,100% 0,100% 100%,54% 100%,54% 71%,0 71%)}
+header .duebyte-logo .duebyte-mark::after{content:"ΦX/ΦSET";position:absolute;left:2px;top:32px;font:700 9px/1 Arial,sans-serif;letter-spacing:1px;color:#996400}
+:root:is([data-theme=dark],[data-theme=graphite]) header .duebyte-logo .duebyte-mark::before{background-image:url("./duebyte-wordmark-dark-20261103.png")}
+:root:is([data-theme=dark],[data-theme=graphite]) header .duebyte-logo .duebyte-mark::after{color:#e4b955}
