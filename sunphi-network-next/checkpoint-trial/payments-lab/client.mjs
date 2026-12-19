@@ -169,7 +169,8 @@ function routeUI(){
  }
  for(const o of $('plan').options)o.disabled=!!o.value&&!snapshot.available.cash?.some(d=>pair(d)===o.value);
  const valid=r==='exchange'?!$('plan').selectedOptions[0]?.disabled:allowed.some(d=>d.country===$('country').value&&(!$('currency').value||d.target===$('currency').value));
- const enabled=snapshot.routes.includes(r)&&valid&&!snapshot.offline&&!snapshot.errors.length;
+ const cashBlocked=r==='cash'&&snapshot.cashAvailability.state!=='available';
+ const enabled=!cashBlocked&&snapshot.routes.includes(r)&&valid&&!snapshot.offline&&!snapshot.errors.length;
  const province=r==='cash'&&$('country').value==='CA';
  $('province').hidden=$('region').disabled=!province;
  const incomplete=r!=='exchange'&&!$('currency').value||province&&!$('region').value;
@@ -217,6 +218,7 @@ function routeUI(){
   if(conversion)$('guide').textContent+=' Converted '+conversion.debit+' to '+conversion.net+'. Only the pickup needs confirmation.';
  }
  if(exact&&!supported)$('guide').textContent='Exact payout unavailable. Choose You send to continue.';
+ if(cashBlocked)$('guide').textContent='Cash pickup is '+({stale:'awaiting a fresh availability check',paused:'paused for this account',checking:'being checked'})[snapshot.cashAvailability.state]+'. Refresh cash availability under Simulator administration.';
  $('preview').disabled=exact&&!supported||!enabled||incomplete||(r==='mobile'&&(contractor?!$('contract').value:!snapshot.mobileVerified))||(r==='card'&&(!checked||!snapshot.card));
  $('enroll').disabled=!enabled||incomplete;
  if(r==='card'){
@@ -338,13 +340,13 @@ $('receipt-save').onclick=async()=>{
 };
 function draw(o){
  const row=document.createElement('article');row.dataset.id=o.id;
- const label=o.needsReview?'Status needs review':o.track?.label||(o.route==='card'&&o.state==='failed'?'Card payout declined':null)||(o.cardHeld?'Awaiting card confirmation':o.ledger?.result==='failed'?'Stellar payment failed':o.ledger?.result==='expired'?'Expired before inclusion':o.awaiting?'Awaiting operator evidence':o.route==='mobile'&&o.state==='credited'?'Credited to wallet':labels[o.state]);
+ const label=o.needsReview?'Status needs review':o.track?.label||(o.route==='card'&&o.state==='failed'?'Card payout declined':null)||(o.creationUnknown?'Check the original card request':o.cardHeld?'Awaiting card confirmation':o.ledger?.result==='failed'?'Stellar payment failed':o.ledger?.result==='expired'?'Expired before inclusion':o.awaiting?'Awaiting operator evidence':o.route==='mobile'&&o.state==='credited'?'Credited to wallet':labels[o.state]);
  row.append(element('h3',routes[o.route]+' · '+label),element('p',o.debit+' → '+o.net+(o.country?' · '+regions.of(o.country):'')));
  const path=['submitted',...steps[o.route]],idx=path.indexOf(o.state);
  const actions=element('div','');actions.className='actions';
  if(o.ledger)row.append(element('p','Stellar · '+(o.ledger.result||'Checking original transfer')+' · Network fee '+o.networkFee));
  const basis={id:o.id,from:o.state,version:o.version,revision:o.track?.revision};
- if(o.cardHeld&&!snapshot.offline)actions.append(button('Confirm card payout',()=>run('confirmCard',basis)),button('Cancel card payout',()=>run('cancelCard',basis)));
+ if(o.cardHeld&&!snapshot.offline)actions.append(o.creationUnknown?button('Look up original request',()=>run('lookupCreate',basis)):button('Confirm card payout',()=>run('confirmCard',basis)),button('Cancel card payout',()=>run('cancelCard',basis)));
  if(o.track?.report){
   const report=o.track.report;
   row.append(element('p','Transaction '+report.code+' · '+new Date(report.at*1000).toISOString()));
@@ -368,7 +370,7 @@ function draw(o){
  if(!snapshot.offline&&o.route==='card'&&['processing','credited'].includes(o.state)){
   const panel=details('Test provider status',[]);
   const choice=element('select','');choice.setAttribute('aria-label','Sample provider status');
-  const variants=o.state==='credited'?[[80000,'Reversal']]:[[20110,'Under review'],[30000,'Rejected'],[30400,'Payer unavailable'],[70000,'Completed'],[90000,'Declined']];
+  const variants=o.state==='credited'?[[80000,'Reversal']]:[[10000,'Created'],[20000,'Confirmed'],[50000,'Submitted'],[30500,'Operator funding unavailable'],[90380,'Possible duplicate'],[90400,'Payout partner unavailable'],[20110,'Under review'],[30000,'Rejected'],[30400,'Payer unavailable'],[70000,'Completed'],[90000,'Declined']];
   for(const [code,name] of [...variants,[99999,'Unknown']])choice.add(new Option(code+' · '+name,code));
   const controls=element('div','');controls.className='actions';
   controls.append(button('Load status',()=>run('decision',{...basis,code:Number(choice.value)})));
@@ -384,10 +386,21 @@ function draw(o){
    }
   }
   panel.append(choice,controls);row.append(panel);
-  if(o.track?.confirm)actions.append(button('Confirm test statement',()=>run('evidence',basis)));
+  if(o.track?.conflict||o.track?.duplicate){
+   row.append(element('p','Settlement is on hold. Check the original transfer and compare the statement.'));
+   for(const [code,name] of [[70000,'completed'],[30000,'rejected']])
+    actions.append(button('Test lookup · '+name,()=>run('lookupStatus',{...basis,reference:o.track.report.reference,code})));
+  }
+  if(o.track?.confirm)actions.append(button('Confirm test statement',()=>run('evidence',{...basis,result:o.track.confirm})));
  }
  if(o.company)row.append(element('p',o.company.company+' → '+o.company.payee+' · '+o.company.credit.slice(0,12)));
  if(!o.needsReview&&o.route==='cash'&&o.version>0&&!snapshot.offline)actions.append(button('View pickup status',()=>run('view',{id:o.id})));
+ if(o.route==='cash'&&o.state==='completed'&&!o.needsReview&&!snapshot.offline){
+  const sample=details('Test pickup notification',[]),controls=element('div','');controls.className='actions';
+  for(const [name,type] of [['Simulate widget failure','RAMPS_TRANSACTION_FAILED'],['Simulate widget cancellation','RAMPS_CANCEL']])
+   controls.append(button(name,()=>run('widgetSignal',{...basis,type})));
+  sample.append(controls);row.append(sample);
+ }
  if(o.incoming){
   row.append(element('p','Awaiting verified '+o.incoming.role+' · '+o.incoming.amount+' USDC. Credit is not spendable yet.'));
   if(o.incoming.retained)row.append(element('p','Fee retained · '+o.incoming.retained+' USDC'));
@@ -507,7 +520,9 @@ $('newer').onclick=()=>{
  if(!busy&&trail.length){page.before=trail.pop();run('activity')}
 };
 $('audit-local').onclick=()=>run('audit',{before:auditCursor});
+for(const b of document.querySelectorAll('[data-availability]'))b.onclick=()=>run('cashAvailability',{state:b.dataset.availability,revision:snapshot.cashAvailability.revision});
 function update(data,op){
+ if(data.cashAvailability)$('cash-health').textContent='Cash pickup availability · '+data.cashAvailability.state;
  const connectionChanged=snapshot?.offline!==data.offline;
  snapshot=data;
  const hold=$('card-hold'),blocked=data.locked?null:data.heldCard;
@@ -752,3 +767,120 @@ setInterval(()=>{
  }
  if(snapshot&&!snapshot.locked&&!document.hidden)run('status');
 },3000);
+
+// Search is transient. The original control remains responsible for selection and change events.
+const homeSearch=(()=>{
+ let active=null;
+ const dismiss=(anchor,focus=false)=>{
+  if(!active||active.anchor!==anchor)return;
+  const {popup,controller,watch,controls,expanded}=active;
+  active=null;controller.abort();watch.disconnect();popup.remove();
+  for(const [attr,value] of [['aria-expanded',expanded],['aria-controls',controls]])
+   if(value===null)anchor.removeAttribute(attr);else anchor.setAttribute(attr,value);
+  if(focus&&anchor.isConnected&&!anchor.disabled)anchor.focus({preventScroll:true});
+ };
+ const eligible=o=>!o.hidden&&!o.matches(':disabled')&&!o.closest('optgroup[hidden]')&&
+  (o.dataset.walletId??o.value??'').trim()!==''&&o.textContent.trim()!=='';
+ const fold=s=>s.normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().trim();
+ function open(anchor,source,choose,title,initial=''){
+  if(active?.anchor===anchor){dismiss(anchor,true);return true}
+  if(active)dismiss(active.anchor);
+  const options=[...(source.options||source.children)].filter(eligible);
+  if(options.length<6||anchor.disabled)return false;
+  const controller=new AbortController(),{signal}=controller;
+  const make=(tag,cl)=>Object.assign(document.createElement(tag),{className:cl});
+  const popup=make('div','home-search'),head=make('div','search-head'),input=make('input','search-query'),
+   list=make('div','search-list'),empty=make('div','search-empty');
+  popup.setAttribute('role','group');popup.setAttribute('aria-label',title);
+  popup.id='home-option-search';list.id=popup.id+'-list';
+  head.append(input);popup.append(head,list,empty);
+  list.setAttribute('role','listbox');list.setAttribute('aria-label',title);
+  input.type='text';input.autocomplete='off';input.spellcheck=false;
+  input.placeholder='Search '+title.toLowerCase()+'…';input.setAttribute('aria-label','Search '+title);
+  input.setAttribute('role','combobox');input.setAttribute('aria-controls',list.id);
+  input.setAttribute('aria-expanded','true');input.setAttribute('aria-autocomplete','list');
+  input.value=initial;
+  empty.setAttribute('role','status');empty.textContent='No matches';
+  const signature=()=>JSON.stringify([anchor.disabled,...[...(source.options||source.children)].map(o=>[o.textContent,o.dataset.walletId??o.value,eligible(o)])]);
+  const start=signature();
+  const watch=new MutationObserver(()=>{if(signature()!==start)dismiss(anchor)});
+  watch.observe(source,{attributes:true,childList:true,subtree:true,characterData:true});
+  active={anchor,popup,controller,watch,controls:anchor.getAttribute('aria-controls'),expanded:anchor.getAttribute('aria-expanded')};
+  anchor.setAttribute('aria-controls',popup.id);anchor.setAttribute('aria-expanded','true');
+  const rect=anchor.getBoundingClientRect(),below=innerHeight-rect.bottom;
+  const above=below<285&&rect.top>below;
+  const width=Math.min(innerWidth-16,Math.max(rect.width,215));
+  popup.style.width=width+'px';
+  popup.style.left=Math.max(8,Math.min(rect.left,innerWidth-width-8))+'px';
+  popup.style.maxHeight=Math.min(318,Math.max(88,(above?rect.top:below)-14))+'px';
+  popup.style[above?'bottom':'top']=(above?innerHeight-rect.top:rect.bottom)+4+'px';
+  let rows=[],current;
+  function highlight(row){
+   current?.classList.remove('pointed');current=row;
+   if(!row){input.removeAttribute('aria-activedescendant');return}
+   row.classList.add('pointed');input.setAttribute('aria-activedescendant',row.id);
+   const r=row.getBoundingClientRect(),viewport=list.getBoundingClientRect();
+   if(r.top<viewport.top)list.scrollTop-=viewport.top-r.top;
+   else if(r.bottom>viewport.bottom)list.scrollTop+=r.bottom-viewport.bottom;
+  }
+  function select(o){
+   const valid=signature()===start&&!anchor.disabled;
+   if(valid&&!source.contains(o))o=[...(source.options||source.children)].filter(eligible)[options.indexOf(o)];
+   dismiss(anchor,true);if(valid&&o&&eligible(o))choose(o);
+  }
+  function filter(){
+   const query=fold(input.value);list.replaceChildren();current=null;
+   rows=options.filter(o=>fold(o.textContent+' '+(o.value||'')).includes(query)).map((o,i)=>{
+    const row=make('div','search-option');row.id=list.id+'-'+i;
+    row.textContent=o.textContent;row.setAttribute('role','option');
+    row.setAttribute('aria-selected',String(o.selected??(o.getAttribute('aria-selected')==='true')));
+    row.onpointermove=()=>{if(current!==row)highlight(row)};
+    row.onmousedown=e=>e.preventDefault();row.onclick=()=>select(o);
+    list.append(row);return row;
+   });
+   empty.hidden=!!rows.length;list.scrollTop=0;
+   highlight(query?rows[0]:rows.find(r=>r.getAttribute('aria-selected')==='true')||rows[0]);
+  }
+  input.oninput=filter;
+  input.onkeydown=e=>{
+   if(e.isComposing)return;
+   if(e.key==='Tab'){dismiss(anchor,true);return}
+   if(!['ArrowUp','ArrowDown','Enter','Escape'].includes(e.key))return;
+   e.preventDefault();e.stopPropagation();
+   if(e.key==='Escape')return dismiss(anchor,true);
+   if(e.key==='Enter')return current?.click();
+   if(rows.length)highlight(rows[(rows.indexOf(current)+(e.key==='ArrowUp'?-1:1)+rows.length)%rows.length]);
+  };
+  const removed=new MutationObserver(()=>{
+   if(!anchor.isConnected||!anchor.getClientRects().length||anchor.disabled)dismiss(anchor);
+  });
+  removed.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden','disabled']});
+  signal.addEventListener('abort',()=>removed.disconnect(),{once:true});
+  const outside=e=>{if(!popup.contains(e.target)&&!anchor.contains(e.target))dismiss(anchor)};
+  document.addEventListener('pointerdown',outside,{capture:true,signal});
+  document.addEventListener('focusin',outside,{capture:true,signal});
+  document.addEventListener('scroll',e=>{
+   if(!popup.contains(e.target)&&Math.abs(anchor.getBoundingClientRect().top-rect.top)>1)dismiss(anchor);
+  },{capture:true,signal});
+  window.addEventListener('resize',()=>dismiss(anchor),{signal});
+  source.addEventListener('change',()=>dismiss(anchor),{signal});
+  (anchor.closest('dialog[open]')||document.body).append(popup);
+  input.focus({preventScroll:true});filter();return true;
+ }
+ function native(e){
+  const el=e.target.closest?.('select');
+  if(!el||el.multiple||el.size>1||el.disabled||el.hidden||e.defaultPrevented)return;
+  const key=e.type==='keydown';
+  if(key&&(e.ctrlKey||e.metaKey||!['Enter',' ','ArrowUp','ArrowDown','F4'].includes(e.key)&&e.key.length!==1))return;
+  if(!key&&e.button!==0)return;
+  const title=el.getAttribute('aria-label')||el.labels?.[0]?.firstChild?.textContent.trim()||'options';
+  if(open(el,el,o=>{
+   if(el.selectedIndex===o.index)return;
+   el.selectedIndex=o.index;
+   for(const name of ['input','change'])el.dispatchEvent(new Event(name,{bubbles:true}));
+  },title,key&&e.key.length===1?e.key.trim():'')){e.preventDefault();e.stopPropagation()}
+ }
+ document.addEventListener('pointerdown',native,true);
+ document.addEventListener('keydown',native,true);
+ return {open,dismiss,owns:(anchor,target)=>active?.anchor===anchor&&active.popup.contains(target)};
+})();

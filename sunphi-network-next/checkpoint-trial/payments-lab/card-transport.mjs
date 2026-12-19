@@ -67,6 +67,11 @@ export function observation(db,o,stage,hold=stage==='unknown'){
 }
 export function heldCard(l){
  init(l.provider);
+ const pending=l.db.prepare("SELECT id FROM orders WHERE state='reserved' AND json_extract(offer,'$.q.route')='card' AND id IN (SELECT id FROM create_check) LIMIT 1").get();
+ if(pending){
+  const original=l.order(pending.id);
+  return {id:original.id,last4:original.q.card.last4};
+ }
  const row=l.provider.prepare('SELECT order_id FROM test_transport WHERE uncertain=1 ORDER BY rowid LIMIT 1').get();
  if(!row)return null;
  const o=l.order(row.order_id);

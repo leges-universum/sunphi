@@ -83,14 +83,21 @@ export function companion(path,signer,now=()=>Math.floor(Date.now()/1000)){
    bound(id,wallet,tx,revision);
   });
  }
- function record(event,sig){
+ function widgetSignal(id,review,type){
+  const r=envelope(id),event=verify(r);
+  assert(r.review===review&&['RAMPS_TRANSACTION_FAILED','RAMPS_CANCEL'].includes(type),problem);
+  const source={},session=api.session(event.walletAddress,source,id);
+  try{return api.message(session.token,{source,origin:'https://cash.duebyte.invalid',data:{type,payload:{id}}})}
+  finally{api.cancel(session.token)}
+ }
+ function record(event,sig,synchronized=false){
   const r=envelope(event.providerId),e=verify(r);
   assert(r.review===event.orderId&&event.mgiTransactionId===e.mgiTransactionId&&Keypair.fromPublicKey(signer).verify(Buffer.from(JSON.stringify(event)),Buffer.from(sig,'base64')),problem);
   const state=api.view(event.providerId,r.wallet);
-  if(state.needsReview&&!state.stale&&state.status!=='refund_failed')return;
+  if(!synchronized&&state.needsReview&&!state.stale&&state.status!=='refund_failed')return;
   api.observe(event.providerId,{...e,status:event.state==='submitted'?'awaiting_funds':event.state,revision:event.version,depositSubmitted:true});
  }
- return {register,query,record,follow,failed:api.failed,guarded,sync:api.sync,receive:api.receive,observe:api.observe,submitted:bound,close:()=>db.close(),
+ return {register,query,record,widgetSignal,follow,failed:api.failed,guarded,sync:api.sync,receive:api.receive,observe:api.observe,submitted:bound,close:()=>db.close(),
   drain(){
    const batch=db.prepare("SELECT e.id FROM envelopes e JOIN links l ON e.id=l.id AND e.wallet=l.wallet WHERE e.signer=? AND l.scope=? AND l.phase='created' LIMIT 16").all(signer,hash(['simulated-ramps',signer]));
    for(const row of batch)release(row.id);
@@ -105,7 +112,7 @@ export function currentReview(l,offer){
  const q=offer.q;
  if(!q.companion)return true;
  const state=consult(l,q).state;
- return state.canSign&&state.revision===offer.cashRevision&&q.expires>l.now();
+ return l.cashAvailable(q)&&state.canSign&&state.revision===offer.cashRevision&&q.expires>l.now();
 }
 export function verifiedAt(l,q){
  if(q.companion)try{return consult(l,q).state.verified||null}catch{}

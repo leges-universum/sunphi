@@ -50,6 +50,8 @@
 </form>
 <div id="review" hidden><div id="review-head" tabindex="-1"><span id="review-label">Recipient gets</span><strong id="review-net"></strong><p id="validity"></p></div><dl id="terms"></dl>
 <details><summary>Delivery test</summary><label>Simulated interruption<select id="fault"><option value="normal">None</option><option value="lost-reply">Drop the first reply</option><option value="before-send">Stop before dispatch</option><option value="uncertain">Await operator evidence</option>
+<option data-route="card" value="create-timeout">Lose the creation reply</option>
+<option data-route="card" value="confirm-timeout">Lose the confirmation reply</option>
 <option data-route="card" value="card-hold">Pause before card confirmation</option>
 <option data-route="cash" value="ledger-lost">Lose the Stellar response</option>
 <option data-route="cash" value="ledger-fail">Include a failed payment with a fee</option>
@@ -74,6 +76,8 @@
 <p id="support" role="status"></p><p id="issue" role="status"></p><div id="pending" class="actions"></div><div class="actions" id="draft-nav"></div><div id="orders" aria-live="polite"></div>
 </section></div>
 <details><summary>Simulator administration</summary>
+<p id="cash-health" role="status"></p>
+<div class="actions"><button data-availability="paused">Pause cash pickup</button><button data-availability="checking">Simulate pending check</button><button data-availability="stale">Expire availability</button><button data-availability="available">Refresh cash availability</button></div>
 <div class="actions"><button id="audit-local">Check local history</button><span id="audit-note" role="status"></span></div><p>Pausing a route blocks new commitments. Submitted orders can still settle or return. Renewing test admission pauses all routes until they are enabled again.</p>
 <div class="actions"><button id="deliveries">Review notifications</button></div>
 <ul id="notification-log" aria-live="polite"></ul>

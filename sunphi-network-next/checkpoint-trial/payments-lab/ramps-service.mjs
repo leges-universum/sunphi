@@ -19,6 +19,8 @@ export function boundary(db,signer,now,deadlineMs=10000){
  Keypair.fromPublicKey(signer);
  const scope=hash(['simulated-ramps',signer]);
  db.exec(`CREATE TABLE IF NOT EXISTS links(scope TEXT,id TEXT,wallet TEXT,mgi TEXT,phase TEXT,PRIMARY KEY(scope,id),UNIQUE(scope,mgi));
+ CREATE TABLE IF NOT EXISTS repeated217(scope TEXT,digest TEXT,at INTEGER,PRIMARY KEY(scope,digest));
+ CREATE TABLE IF NOT EXISTS recent217(scope TEXT,mgi TEXT,fingerprint TEXT,at INTEGER,PRIMARY KEY(scope,mgi));
  CREATE TABLE IF NOT EXISTS deliveries210(scope TEXT,digest TEXT,mgi TEXT,seen INTEGER,PRIMARY KEY(scope,digest));`);
  db.exec(`CREATE TABLE IF NOT EXISTS ramp_work(scope TEXT,id TEXT,due INTEGER,failures INTEGER DEFAULT 0,
   revision INTEGER DEFAULT 0,sent INTEGER DEFAULT 0,conflict INTEGER DEFAULT 0,stamp INTEGER DEFAULT 0,PRIMARY KEY(scope,id));
@@ -48,9 +50,15 @@ export function boundary(db,signer,now,deadlineMs=10000){
   assert(grant&&grant.expires>now()&&e.origin===origin&&e.source===grant.frame,ok);
   const {type,payload:p}=e.data;
   if(['RAMPS_TRANSACTION_COMPLETE','RAMPS_TRANSACTION_FAILED','RAMPS_CANCEL'].includes(type)){
+   if(grant.id)assert(p?.id===grant.id,ok);
    if(type!=='RAMPS_TRANSACTION_COMPLETE')grants.delete(token);
-   if(!grant.id&&type!=='RAMPS_TRANSACTION_COMPLETE')return {checkStatus:false};
-   assert(grant.id&&p.id===grant.id);wake(grant.id);return {id:grant.id,checkStatus:true};
+   if(!grant.id){assert(type!=='RAMPS_TRANSACTION_COMPLETE',ok);return {checkStatus:false}}
+   atomic(db,()=>{
+    wake(grant.id);
+    if(type!=='RAMPS_TRANSACTION_COMPLETE')
+     db.prepare('UPDATE ramp_work SET pending=1 WHERE scope=? AND id=?').run(scope,grant.id);
+   });
+   return {id:grant.id,checkStatus:true};
   }
   assert(type==='RAMPS_TRANSACTION_CREATED'&&!grant.view&&p.type==='cash-out'&&p.chain==='stellar'&&p.asset==='USDC'&&
    p.walletType==='non-custodial'&&p.walletAddress===grant.wallet&&validId(p.id)&&(!grant.id||grant.id===p.id),ok);
@@ -70,7 +78,25 @@ export function boundary(db,signer,now,deadlineMs=10000){
   const {transaction:t}=JSON.parse(raw.toString());
   assert(t?.kind==='withdrawal'&&validId(t.id)&&!Object.hasOwn(t,'network'));
   return atomic(db,()=>{
-   const inserted=db.prepare('INSERT OR IGNORE INTO deliveries210 VALUES(?,?,?,0)').run(scope,hash([header,raw.toString('base64')]),t.id).changes===1;
+   // Only coalesce adjacent equivalent signed notices. Preserve reference changes and A/B/A.
+   const subs=t.sub_statuses??[];
+   assert(Array.isArray(subs)&&subs.every(s=>typeof s==='string'));
+   const fingerprint=typeof t.status==='string'&&t.status?hash([t.id,t.status,[...new Set(subs)].sort(),
+    t.transaction_id??null,t.reference??null,t.external_id??null,t.stellar_transaction_id??null,t.transaction_hash??null]):null;
+   const at=now();
+   const previous=db.prepare('SELECT * FROM recent217 WHERE scope=? AND mgi=?').get(scope,t.id);
+   const digest=hash([m[1],m[2]]);
+   if(db.prepare('SELECT 1 FROM repeated217 WHERE scope=? AND digest=?').get(scope,digest))return false;
+   if(fingerprint&&previous?.fingerprint===fingerprint&&at>=previous.at&&at-previous.at<=3900){
+    // An exact replay of this suppressed retry must not look like a later transition.
+    db.prepare('INSERT INTO repeated217 VALUES(?,?,?)').run(scope,digest,at);
+    db.prepare('DELETE FROM repeated217 WHERE scope=? AND (at<? OR rowid IN (SELECT rowid FROM repeated217 WHERE scope=? ORDER BY rowid DESC LIMIT -1 OFFSET 1024))').run(scope,at-4200,scope);
+    return false;
+   }
+   const inserted=db.prepare('INSERT OR IGNORE INTO deliveries210 VALUES(?,?,?,0)').run(scope,hash(['t='+m[1]+',s='+m[2],raw.toString('base64')]),t.id).changes===1;
+   if(!inserted)return false;
+   db.prepare('INSERT OR REPLACE INTO recent217 VALUES(?,?,?,?)').run(scope,t.id,fingerprint,at);
+   db.prepare('DELETE FROM recent217 WHERE scope=? AND (at<? OR rowid IN (SELECT rowid FROM recent217 WHERE scope=? ORDER BY rowid DESC LIMIT -1 OFFSET 512))').run(scope,at-3900,scope);
    const link=db.prepare('SELECT id FROM links WHERE scope=? AND mgi=?').get(scope,t.id);
    if(inserted&&link&&!get(link.id).conflict){
     wake(link.id);

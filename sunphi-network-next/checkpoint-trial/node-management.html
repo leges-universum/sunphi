@@ -107,7 +107,153 @@ select option:not(:hover):not(:focus):not(:active) { background-color:#000 }
 <section><h2>Software updates</h2><p id="updates"></p><p id="job"></p><button id="check">Check for updates</button><button id="install" class="primary" hidden>Review update</button><label id="automatic-label" hidden><input id="automatic" type="checkbox"> Install verified Home updates automatically</label></section>
 <section id="storage-panel" hidden aria-labelledby="storage-heading"><details><summary id="storage-heading">Disk space</summary><div id="storage-readings"></div></details></section></main>
 <dialog id="review" aria-labelledby="review-title"><h2 id="review-title"></h2><p id="review-summary" class="address"></p><p id="review-note"></p><div class="actions"><button id="confirm" class="primary">Confirm</button><button id="back">Back</button></div></dialog>
-<script type="module">
+<style>/* Header stays in place while only the choices scroll. */
+.home-search {
+ position:fixed;z-index:10000;display:flex;flex-direction:column;box-sizing:border-box;
+ padding:4px;margin:0;background:var(--surface,#fff);color:var(--ink,#111317);
+ border:1px solid var(--strong,#bdc8d2);border-radius:4px;box-shadow:0 4px 12px #0002;
+ font:inherit;font-size:14px;text-align:left;
+}
+.home-search .search-head{position:relative;flex:none;border-bottom:1px solid var(--line,#80889066);margin:0 0 4px}
+.home-search .search-head::before,.home-search .search-head::after{content:"";position:absolute;pointer-events:none;color:inherit;opacity:.65}
+.home-search .search-head::before{width:10px;height:10px;border:1.5px solid currentColor;border-radius:50%;left:12px;top:13px}
+.home-search .search-head::after{width:6px;height:1.5px;background:currentColor;transform:rotate(45deg);left:22px;top:25px}
+html:root body .home-search .search-head input.search-query:is([type=text],:focus){
+ display:block;box-sizing:border-box;width:100%;min-width:0;height:40px;min-height:40px;margin:0;padding:0 10px 0 34px;
+ font:inherit;color:inherit;background:transparent;border:none;box-shadow:none;outline:none;border-radius:0;
+}
+.home-search .search-query::placeholder{color:inherit;opacity:.64}
+.search-list{overflow-y:auto;overscroll-behavior:contain;min-height:0}
+.search-option,.search-empty{position:relative;min-height:38px;display:flex;align-items:center;box-sizing:border-box;padding:8px 13px;overflow-wrap:anywhere}
+.search-empty[hidden]{display:none}
+.search-empty{opacity:.72}
+.search-option{cursor:pointer;border-radius:2px}
+.search-option[aria-selected=true]::after{content:"";margin-left:auto;flex:none;width:6px;height:10px;border:solid var(--accent,#e22);border-width:0 2px 2px 0;transform:rotate(45deg)}
+.search-list .pointed,.search-list .search-option:hover{background:#111317;color:white;box-shadow:inset 2px 0 var(--accent,#e22)}
+
+@scope (:root:not([data-theme=light])) {
+.home-search{background:#000;color:var(--ink,#f1f2f4);border-color:transparent;box-shadow:inset 0 0 0 .5px #c4c9cf,0 4px 12px #0002}
+.search-list .pointed,.search-list .search-option:hover{background:var(--section,#24292f);color:var(--ink,#f1f2f4);box-shadow:none}
+.search-list .pointed::before{content:"";position:absolute;left:4px;top:50%;transform:translateY(-50%);background:#e2e6ea;width:4px;height:4px;border-radius:50%;pointer-events:none}
+}</style><script type="module">
+// Search is transient. The original control remains responsible for selection and change events.
+const homeSearch=(()=>{
+ let active=null;
+ const dismiss=(anchor,focus=false)=>{
+  if(!active||active.anchor!==anchor)return;
+  const {popup,controller,watch,controls,expanded}=active;
+  active=null;controller.abort();watch.disconnect();popup.remove();
+  for(const [attr,value] of [['aria-expanded',expanded],['aria-controls',controls]])
+   if(value===null)anchor.removeAttribute(attr);else anchor.setAttribute(attr,value);
+  if(focus&&anchor.isConnected&&!anchor.disabled)anchor.focus({preventScroll:true});
+ };
+ const eligible=o=>!o.hidden&&!o.matches(':disabled')&&!o.closest('optgroup[hidden]')&&
+  (o.dataset.walletId??o.value??'').trim()!==''&&o.textContent.trim()!=='';
+ const fold=s=>s.normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().trim();
+ function open(anchor,source,choose,title,initial=''){
+  if(active?.anchor===anchor){dismiss(anchor,true);return true}
+  if(active)dismiss(active.anchor);
+  const options=[...(source.options||source.children)].filter(eligible);
+  if(options.length<6||anchor.disabled)return false;
+  const controller=new AbortController(),{signal}=controller;
+  const make=(tag,cl)=>Object.assign(document.createElement(tag),{className:cl});
+  const popup=make('div','home-search'),head=make('div','search-head'),input=make('input','search-query'),
+   list=make('div','search-list'),empty=make('div','search-empty');
+  popup.setAttribute('role','group');popup.setAttribute('aria-label',title);
+  popup.id='home-option-search';list.id=popup.id+'-list';
+  head.append(input);popup.append(head,list,empty);
+  list.setAttribute('role','listbox');list.setAttribute('aria-label',title);
+  input.type='text';input.autocomplete='off';input.spellcheck=false;
+  input.placeholder='Search '+title.toLowerCase()+'…';input.setAttribute('aria-label','Search '+title);
+  input.setAttribute('role','combobox');input.setAttribute('aria-controls',list.id);
+  input.setAttribute('aria-expanded','true');input.setAttribute('aria-autocomplete','list');
+  input.value=initial;
+  empty.setAttribute('role','status');empty.textContent='No matches';
+  const signature=()=>JSON.stringify([anchor.disabled,...[...(source.options||source.children)].map(o=>[o.textContent,o.dataset.walletId??o.value,eligible(o)])]);
+  const start=signature();
+  const watch=new MutationObserver(()=>{if(signature()!==start)dismiss(anchor)});
+  watch.observe(source,{attributes:true,childList:true,subtree:true,characterData:true});
+  active={anchor,popup,controller,watch,controls:anchor.getAttribute('aria-controls'),expanded:anchor.getAttribute('aria-expanded')};
+  anchor.setAttribute('aria-controls',popup.id);anchor.setAttribute('aria-expanded','true');
+  const rect=anchor.getBoundingClientRect(),below=innerHeight-rect.bottom;
+  const above=below<285&&rect.top>below;
+  const width=Math.min(innerWidth-16,Math.max(rect.width,215));
+  popup.style.width=width+'px';
+  popup.style.left=Math.max(8,Math.min(rect.left,innerWidth-width-8))+'px';
+  popup.style.maxHeight=Math.min(318,Math.max(88,(above?rect.top:below)-14))+'px';
+  popup.style[above?'bottom':'top']=(above?innerHeight-rect.top:rect.bottom)+4+'px';
+  let rows=[],current;
+  function highlight(row){
+   current?.classList.remove('pointed');current=row;
+   if(!row){input.removeAttribute('aria-activedescendant');return}
+   row.classList.add('pointed');input.setAttribute('aria-activedescendant',row.id);
+   const r=row.getBoundingClientRect(),viewport=list.getBoundingClientRect();
+   if(r.top<viewport.top)list.scrollTop-=viewport.top-r.top;
+   else if(r.bottom>viewport.bottom)list.scrollTop+=r.bottom-viewport.bottom;
+  }
+  function select(o){
+   const valid=signature()===start&&!anchor.disabled;
+   if(valid&&!source.contains(o))o=[...(source.options||source.children)].filter(eligible)[options.indexOf(o)];
+   dismiss(anchor,true);if(valid&&o&&eligible(o))choose(o);
+  }
+  function filter(){
+   const query=fold(input.value);list.replaceChildren();current=null;
+   rows=options.filter(o=>fold(o.textContent+' '+(o.value||'')).includes(query)).map((o,i)=>{
+    const row=make('div','search-option');row.id=list.id+'-'+i;
+    row.textContent=o.textContent;row.setAttribute('role','option');
+    row.setAttribute('aria-selected',String(o.selected??(o.getAttribute('aria-selected')==='true')));
+    row.onpointermove=()=>{if(current!==row)highlight(row)};
+    row.onmousedown=e=>e.preventDefault();row.onclick=()=>select(o);
+    list.append(row);return row;
+   });
+   empty.hidden=!!rows.length;list.scrollTop=0;
+   highlight(query?rows[0]:rows.find(r=>r.getAttribute('aria-selected')==='true')||rows[0]);
+  }
+  input.oninput=filter;
+  input.onkeydown=e=>{
+   if(e.isComposing)return;
+   if(e.key==='Tab'){dismiss(anchor,true);return}
+   if(!['ArrowUp','ArrowDown','Enter','Escape'].includes(e.key))return;
+   e.preventDefault();e.stopPropagation();
+   if(e.key==='Escape')return dismiss(anchor,true);
+   if(e.key==='Enter')return current?.click();
+   if(rows.length)highlight(rows[(rows.indexOf(current)+(e.key==='ArrowUp'?-1:1)+rows.length)%rows.length]);
+  };
+  const removed=new MutationObserver(()=>{
+   if(!anchor.isConnected||!anchor.getClientRects().length||anchor.disabled)dismiss(anchor);
+  });
+  removed.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden','disabled']});
+  signal.addEventListener('abort',()=>removed.disconnect(),{once:true});
+  const outside=e=>{if(!popup.contains(e.target)&&!anchor.contains(e.target))dismiss(anchor)};
+  document.addEventListener('pointerdown',outside,{capture:true,signal});
+  document.addEventListener('focusin',outside,{capture:true,signal});
+  document.addEventListener('scroll',e=>{
+   if(!popup.contains(e.target)&&Math.abs(anchor.getBoundingClientRect().top-rect.top)>1)dismiss(anchor);
+  },{capture:true,signal});
+  window.addEventListener('resize',()=>dismiss(anchor),{signal});
+  source.addEventListener('change',()=>dismiss(anchor),{signal});
+  (anchor.closest('dialog[open]')||document.body).append(popup);
+  input.focus({preventScroll:true});filter();return true;
+ }
+ function native(e){
+  const el=e.target.closest?.('select');
+  if(!el||el.multiple||el.size>1||el.disabled||el.hidden||e.defaultPrevented)return;
+  const key=e.type==='keydown';
+  if(key&&(e.ctrlKey||e.metaKey||!['Enter',' ','ArrowUp','ArrowDown','F4'].includes(e.key)&&e.key.length!==1))return;
+  if(!key&&e.button!==0)return;
+  const title=el.getAttribute('aria-label')||el.labels?.[0]?.firstChild?.textContent.trim()||'options';
+  if(open(el,el,o=>{
+   if(el.selectedIndex===o.index)return;
+   el.selectedIndex=o.index;
+   for(const name of ['input','change'])el.dispatchEvent(new Event(name,{bubbles:true}));
+  },title,key&&e.key.length===1?e.key.trim():'')){e.preventDefault();e.stopPropagation()}
+ }
+ document.addEventListener('pointerdown',native,true);
+ document.addEventListener('keydown',native,true);
+ return {open,dismiss,owns:(anchor,target)=>active?.anchor===anchor&&active.popup.contains(target)};
+})();
+
+
 const publicNetworkName=value=>value==='duebyte-trial-fresh-20261109-v45'?'DueByte Post-Quantum':value;
 import {renderStorage,localDateTime} from "/storage-display.mjs";
 const $=id=>document.getElementById(id);let csrf=null,busy=false,confirmAction=null,current=null;const el=(tag,text)=>{const e=document.createElement(tag);e.textContent=text;return e;};
