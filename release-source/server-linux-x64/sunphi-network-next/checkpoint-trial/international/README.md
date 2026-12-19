@@ -2,7 +2,27 @@
 
 Use the bundled Linux runtime from the Server directory. All files and keys in these examples are disposable. Do not use real identities, bank records, wallets or provider credentials. The companion does not run in the validator. No command connects to a provider.
 
+## Shared test budget
+
+Use one operator directory for all participating profiles. Keep the directory private and persistent. Obtain its fingerprint independently and enter it in Home before approving the draft. Bind each known PROFILE to its authorised synthetic payer. Replace PROFILE in these examples.
+
+```sh
+tool=sunphi-network-next/checkpoint-trial/international
+node "$tool/companion.mjs" init op operator
+node "$tool/companion.mjs" bind op TEST-BUYER PROFILE
+node "$tool/companion.mjs" reserve op draft.json PROFILE > approval.json
+node "$tool/companion.mjs" lookup op draft.json PROFILE > copy.json
+```
+
+Reserve only the approved first attempt before expiry. After any uncertain reply use lookup with the original file. Import the signed response using the operator fingerprint. An unbound simulation has no shared reservation. There is no automatic release, retry, public anchor or live transfer. Do not fork, clone or reset the journal. Signed revision gaps and contradictory reports require independent investigation. Preserve every version in order. A matching statement row cannot clear a review. Statement comparison stops above 1,000 orders per profile.
+
+For private fixtures only, pin a separate synthetic issuer once using `fixture op synthetic ISSUER_FINGERPRINT`. Then use `message op receipt.json PROFILE fixture.json` for Paysend card or dLocal bank samples. Unsigned provider notices for those routes are then blocked. Statement events remain synthetic. The sample schemas in provider222.mjs do not implement a live provider API.
+
+For more than 1,000 records, specify a positive page number after PROFILE for the statement command. Pages follow each journal's own insertion order, oldest first. Compare by reference within each window. Page numbers are not shared identifiers between journals.
+
 ## File verification
+
+For the Sun·Phi exercise, run `milestone reviewer-directory package.json PROFILE trusted-parties.json`. Supply independent test keys under buyer and supplier and the profile fingerprint under profile. Use the same trusted keys for the study. Signed delivery and acceptance, an optional later dispute, the signed receipt and the statement are evaluated separately. The local journal retains digests and review flags. No bank credit or network transaction is established.
 
 In the Home test profile use **Payment history**, **Receipt**, then **Save signed receipt**. Obtain the profile fingerprint independently under **Verify with Server**. Pass it as PROFILE below. A fingerprint included in the same untrusted file cannot establish identity.
 

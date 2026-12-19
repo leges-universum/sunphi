@@ -2,10 +2,11 @@ import assert from 'node:assert/strict';
 import {randomBytes} from 'node:crypto';
 import {hash} from '../crypto.mjs';
 import {business,destinations,recipients,methods} from '../international/routes.mjs';
-import {identity,scope,inspect,seal,nextActions,actions,lineFor} from '../international/evidence.mjs';
+import {identity,destination,scope,inspect,seal,nextActions,actions,lineFor} from '../international/evidence.mjs';
 
 import {quotes,obligationId,reserve} from '../international/policy221.mjs';
-import {attention,checkReport,reconcile} from '../international/reconcile.mjs';
+import {journal,decision,trail,observe} from '../international/review222.mjs';
+import {attention,reconcile} from '../international/reconcile.mjs';
 
 const nonce=()=>randomBytes(16).toString('hex');
 const menus={destinations,recipients,methods};
@@ -15,29 +16,55 @@ export function preview(input){
 export function international(lab,msg,pending){
  const {db,keys}=lab,pin=hash(identity(keys)),now=lab.now();
  db.exec('CREATE TABLE IF NOT EXISTS demo_international (n INTEGER PRIMARY KEY, id TEXT UNIQUE, obligation TEXT UNIQUE, proof TEXT NOT NULL)');
+ journal(db);
+ db.exec("CREATE INDEX IF NOT EXISTS ix_contract ON demo_international(json_extract(proof,'$.body.request.order.input.contract'))");
  const record=id=>JSON.parse(db.prepare('SELECT proof FROM demo_international WHERE id=?').get(id).proof);
  function details(proof){
   const status=inspect(proof,pin,now),{state,events,request:{order}}=proof.body;
-  return {status,order,state,events,actions:nextActions(state).map(k=>[k,actions[k]]),
+  const flags=decision(db,order.id);
+  const draft=!!order.destination?.operator&&!flags.reserved;
+  const phase=flags.review?'Review':draft?'Awaiting reservation':state.phase;
+  const permitted=nextActions(state).filter(k=>!flags.review||['reverse','partial','mismatch'].includes(k));
+  return {status,order,state,events,...flags,draft,phase,reports:trail(db,order.id),actions:draft?[]:permitted.map(k=>[k,actions[k]]),
    sample:lineFor(order,state,'match')};
  }
  function history(before=Number.MAX_SAFE_INTEGER){
   assert(Number.isSafeInteger(before)&&before>0);
-  const filter=msg.attention?"AND json_extract(proof,'$.body.state.phase') NOT IN ('Submitted','Credited')":'';
+  const filter=msg.attention?`AND (json_extract(proof,'$.body.state.phase') NOT IN ('Submitted','Credited')
+    OR EXISTS(SELECT 1 FROM ix_cases c WHERE c.id=demo_international.id AND c.issue=1)
+    OR (json_extract(proof,'$.body.request.order.destination.operator') IS NOT NULL AND
+      NOT EXISTS(SELECT 1 FROM ix_cases c WHERE c.id=demo_international.id AND c.reserved=1)))`:'';
   const rows=db.prepare('SELECT n,proof FROM demo_international WHERE n<? '+filter+' ORDER BY n DESC LIMIT 11').all(before);
   const items=rows.slice(0,10).map(row=>{
-   const {order,status}=details(JSON.parse(row.proof));
-   return {id:order.id,sent:order.sent,invoice:order.input.invoice,supplier:order.input.supplier,attempt:order.attempt,attention:attention(status.status),stage:order.input.stage,quote:order.quote,phase:status.status};
+   const {order,phase}=details(JSON.parse(row.proof));
+   return {id:order.id,sent:order.sent,invoice:order.input.invoice,supplier:order.input.supplier,attempt:order.attempt,attention:attention(phase)||phase==='Awaiting reservation',stage:order.input.stage,quote:order.quote,phase};
   });
-  return {items,more:rows.length>10?rows[9].n:null};
+  const count=db.prepare('SELECT COUNT(*) AS n FROM demo_international').get().n;
+  return {items,more:rows.length>10?rows[9].n:null,statementPages:Math.max(1,Math.ceil(count/1000))};
  }
- function records(businessOnly=false){
-  const list=db.prepare('SELECT proof FROM demo_international '+(businessOnly?'WHERE obligation IS NOT NULL ':'')+'ORDER BY n DESC LIMIT 1001').all();
-  assert(list.length<=1000,'Use a smaller test profile');
-  return list.map(r=>{const {order,state}=details(JSON.parse(r.proof));return {order,state}});
+ function records(input){
+  const key="json_extract(proof,'$.body.request.order.input.contract')";
+  const query=input?'WHERE '+key+'=? OR ('+key+" IS NULL AND json_extract(proof,'$.body.request.order.input.invoice')=?)":
+   'ORDER BY n DESC LIMIT 1001';
+  const page=msg.page;
+  if(page!=null)assert(Number.isSafeInteger(page)&&page>0&&page<=1000000);
+  const list=!input&&page!=null?
+    db.prepare('SELECT proof FROM demo_international ORDER BY n LIMIT 1000 OFFSET ?').all((page-1)*1000):
+    db.prepare('SELECT proof FROM demo_international '+query).all(...input?[input.contract,input.invoice]:[]);
+  if(!input&&page>1)assert(list.length);
+  assert(input||list.length<=1000,'Statement limit exceeded');
+  return list.map(r=>{
+   const p=JSON.parse(r.proof);
+   inspect(p,pin,now);
+   const {state,request:{order}}=p.body;
+   const flags=decision(db,order.id);
+   const review=flags.review||!!order.destination?.operator&&!flags.reserved;
+   return {order,state:input&&review?{...state,phase:'Review'}:state,review};
+  });
  }
- if(msg.task==='statement')return reconcile(records(),msg.rows);
+ if(msg.task==='statement')return {...reconcile(records(),msg.rows),page:msg.page??1};
  if(msg.task==='template')return records().map(({order,state})=>lineFor(order,state,'match'));
+ if(msg.task==='trail')return trail(db,msg.id,msg.before);
  if(msg.task==='list')return {pin,...history(msg.before)};
  if(msg.task==='compare'){
   const report=preview(msg.input);
@@ -58,7 +85,7 @@ export function international(lab,msg,pending){
   const status=inspect(proof,pin,now);
   if(msg.report?.body){
    assert.equal(msg.report.body.reference,proof.body.request.order.reference);
-   return checkReport(msg.report,status,msg.reviewer,now,proof.body.request.profile);
+   return observe(db,msg.report,status,msg.reviewer,now,proof);
   }
   assert.deepEqual(status,msg.report);
   return {matched:true};
@@ -68,35 +95,47 @@ export function international(lab,msg,pending){
   let proof;
   if(msg.task==='submit'){
    const saved=db.prepare('SELECT proof FROM demo_international WHERE id=?').get(msg.token);
+   const target=q=>{
+    if(msg.schema!==undefined)assert.equal(msg.schema,q.method);
+    return destination(q,msg.slot,msg.operator??null);
+   };
    if(saved){
     proof=JSON.parse(saved.proof);
-    assert.equal(proof.body.request.order.quote.id,msg.route);
+    const {order}=proof.body.request;
+    assert.equal(order.quote.id,msg.route);
+    if(order.destination)assert.deepEqual(order.destination,target(order.quote));
    }else{
     const offer=pending.get(msg.token);
     const {input,routes,quoted}=offer??{};
     assert(input&&now>=quoted&&now<quoted+120,'Refresh quotes');
     const quote=routes.find(r=>r.id===msg.route);
-    assert(quote);
+    assert(quote&&now<quoted+quote.ttl);
+    assert.deepEqual(quote,quotes(input).find(q=>q.id===msg.route));
+    const dest=target(quote);
+    assert(!dest.operator||business(input.kind));
     assert(!business(input.kind)||input.accepted);
-    const consent=offer.retry?.route===msg.route&&offer.retry.id===msg.retry?msg.retry:null;
-    const plan=reserve(input,business(input.kind)?records(true):[],consent);
+    const consent=offer.retry?.route===msg.route&&offer.retry.id===msg.retry&&offer.retry.destination===hash(dest)?msg.retry:null;
+    const plan=reserve(input,business(input.kind)?records(input):[],consent);
     if(plan.blocked||plan.existing){
      const existing=plan.existing?details(record(plan.existing)):null;
      db.exec('COMMIT');
-     if(plan.blocked==='retry')offer.retry={id:plan.previous,route:msg.route};
+     if(plan.blocked==='retry')offer.retry={id:plan.previous,route:msg.route,destination:hash(dest)};
      else pending.delete(msg.token);
+     if(existing&&hash(existing.order.destination??destination(existing.order.quote))!==hash(dest))return {blocked:'changed'};
      return existing?{...existing,duplicate:true}:plan;
     }
     const {attempt,previous}=plan;
     const obligation=business(input.kind)?obligationId(input)+':'+attempt:null;
-    const order={scope,input,quote,attempt,previous,id:msg.token,quoted,sent:now,reference:quote.id.toUpperCase()+'-'+msg.token};
+    const order={scope,destination:dest,input,quote,attempt,previous,id:msg.token,quoted,sent:now,reference:quote.id.toUpperCase()+'-'+msg.token};
     proof=seal(keys,order,[]);
     db.prepare('INSERT INTO demo_international(id,obligation,proof) VALUES(?,?,?)').run(order.id,obligation,JSON.stringify(proof));
    }
   }else{
    assert(msg.task==='event');
    proof=record(msg.id);
-   const {order,state,events}=details(proof);
+   const {order,state,events,draft}=details(proof);
+   assert(!draft,'Awaiting reservation');
+   assert(!decision(db,order.id).review||['reverse','partial','mismatch'].includes(msg.kind),'Review required');
    if(msg.version!==state.seq){
     assert(Number.isInteger(msg.version)&&msg.version>=0&&msg.version<state.seq);
     db.exec('COMMIT');

@@ -279,3 +279,8 @@ html:root body .home-search .search-head input.search-query:is([type=text],:focu
  #ix-summary>div{padding:2px 0}
  #ix-dialog[open] #ix-risk{display:block}
 }
+
+.ix-requires{display:block;margin-top:.4rem;overflow-wrap:anywhere}
+#ix-tools>label{display:grid;gap:.45rem;margin-block:.85rem}
+#ix-tools select,#ix-tools input{width:100%;min-width:0;max-width:100%;box-sizing:border-box}
+.ix-report{overflow-wrap:anywhere;font-size:.9em}

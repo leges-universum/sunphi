@@ -9,6 +9,10 @@ import {pqOwnerAddress,signPQConsent} from '../pq-owner-address.mjs';
 import {scope,inspect,compareHistory} from './evidence.mjs';
 import {reserve,obligationId} from './policy221.mjs';
 import {providerState,reconcile} from './reconcile.mjs';
+import {recordReport} from './review222.mjs';
+import {init,bind,reservation} from './reserve222.mjs';
+import {translate} from './provider222.mjs';
+import {remember} from './milestone222.mjs';
 process.umask(0o077);
 function load(file,max=262144){
  const s=lstatSync(file);assert(s.isFile()&&s.size>0&&s.size<=max);
@@ -26,7 +30,7 @@ function main([cmd,dir,file,pin,eventFile,...extra]){
   writeFileSync(join(dir,'role'),file,{flag:'wx'});
   return {role:file,fingerprint:hash(pub(key))};
  }
- assert(['review','event','statement'].includes(cmd));
+ assert(['review','event','statement','reserve','lookup','bind','message','fixture','milestone'].includes(cmd));
  assert(lstatSync(dir).isDirectory());
  if(process.platform!=='win32')assert((statSync(dir).mode&0o077)===0);
  const role=readFileSync(join(dir,'role'),'utf8');
@@ -39,14 +43,45 @@ function main([cmd,dir,file,pin,eventFile,...extra]){
   const who=hash([role,signer]);
   db.prepare('INSERT OR IGNORE INTO journal_identity VALUES(1,?)').run(who);
   assert.equal(db.prepare('SELECT who FROM journal_identity WHERE id=1').get().who,who);
-  function history(){
-   const list=db.prepare('SELECT proof FROM accepted WHERE owner=? LIMIT 1001').all(pin);
-   assert(list.length<=1000);
-   return list.map(r=>{const p=JSON.parse(r.proof);inspect(p,pin);return receipt(p)});
+  init(db);
+  if(cmd==='milestone'){
+   assert(role==='reviewer');
+   const parties=load(eventFile,16384);
+   assert(parties.profile===pin&&!Object.values(parties).includes(signer));
+   const result=remember(db,load(file,500000),parties);
+   db.exec('COMMIT');return result;
+  }
+  db.exec(`CREATE TABLE IF NOT EXISTS ix_source(singleton INTEGER PRIMARY KEY,pin TEXT);
+   CREATE TABLE IF NOT EXISTS ix_inputs(owner TEXT,id TEXT,eid TEXT,digest TEXT,doc TEXT,PRIMARY KEY(owner,id,digest));
+   CREATE INDEX IF NOT EXISTS ix_contract ON accepted(owner,json_extract(proof,'$.body.request.order.input.contract'))`);
+  if(cmd==='bind'||cmd==='fixture'){
+   assert(role==='operator'&&!eventFile&&pin!==hash(signer));
+   if(cmd==='fixture'){
+    assert(file==='synthetic');
+    db.prepare('INSERT OR IGNORE INTO ix_source VALUES(1,?)').run(pin);
+    assert.equal(db.prepare('SELECT pin FROM ix_source').get().pin,pin);
+   }else bind(db,pin,file);
+   db.exec('COMMIT');return {simulation:true,bound:true};
+  }
+  function history(input){
+   const path="json_extract(proof,'$.body.request.order.input.contract')";
+   const query=input?' AND ('+path+'=? OR ('+path+" IS NULL AND json_extract(proof,'$.body.request.order.input.invoice')=?))":'';
+   const list=!input&&eventFile?
+    db.prepare('SELECT proof,issue FROM accepted WHERE owner=? ORDER BY rowid LIMIT 1000 OFFSET ?').all(pin,(Number(eventFile)-1)*1000):
+    db.prepare('SELECT proof,issue FROM accepted WHERE owner=?'+query+(input?'':' ORDER BY rowid LIMIT 1001')).all(pin,...input?[input.contract,input.invoice]:[]);
+   if(!input&&Number(eventFile)>1)assert(list.length);
+   assert(input||list.length<=1000,'Statement limit exceeded');
+   return list.map(r=>{
+    const p=JSON.parse(r.proof);inspect(p,pin);
+    const item=receipt(p);
+    if(input&&r.issue)item.state={...item.state,phase:'Review'};
+    return {...item,review:!!r.issue};
+   });
   }
   if(cmd==='statement'){
-   assert(!eventFile);
+   assert(!eventFile||/^[1-9][0-9]{0,5}$/.test(eventFile));
    const report=reconcile(history(),load(file,500000));
+   report.page=Number(eventFile||1);
    db.exec('COMMIT');return report;
   }
   const proof=load(file),status=inspect(proof,pin),{order}=receipt(proof);
@@ -58,37 +93,62 @@ function main([cmd,dir,file,pin,eventFile,...extra]){
    compareHistory(previous,proof,pin);
    freshness=status.version===previous.body.state.seq?'Unchanged':'Advanced';
   }else if(status.scope===scope&&order.input.invoice){
-   const rows=history();
+   const rows=history(order.input);
    const check=reserve(order.input,rows,order.previous);
    assert(!check.blocked&&!check.existing&&check.attempt===order.attempt&&check.previous===order.previous);
    assert(rows.every(r=>!r.order.input.contract||obligationId(r.order.input)!==obligationId(order.input)||r.order.attempt!==order.attempt));
   }
   db.prepare('INSERT INTO accepted(owner,id,proof) VALUES(?,?,?) ON CONFLICT(owner,id) DO UPDATE SET proof=excluded.proof').run(pin,status.id,JSON.stringify(proof));
+  let reserved=null,issue=!!old?.issue,inputs=[];
   let finding='Receipt verified locally';
   if(role==='operator'){
-   let conflict=!!old?.issue;
-   if(cmd==='event'){
-    const event=load(eventFile,4096);
+   const now=Math.floor(Date.now()/1000);
+   reserved=reservation(db,cmd,pin,hash(signer),proof,status,now);
+   if(cmd==='event'||cmd==='message'){
+    const rawInput=load(eventFile,32768);
+    const source=db.prepare('SELECT pin FROM ix_source').get()?.pin;
+    let event=rawInput;
+    if(cmd==='message'){
+     assert(source&&source!==pin&&!Object.values(proof.body.request.profile).some(k=>hash(k)===source));
+     event=translate(rawInput,order,source,now);
+    }else if(source&&['paysend-card','dlocal-bank'].includes(order.quote.id))assert(event.source==='statement');
+    const prior=db.prepare('SELECT doc FROM ix_inputs WHERE owner=? AND id=?').all(pin,status.id);
+    for(const {doc} of prior){
+     const prev=JSON.parse(doc);
+     if(prev.body&&rawInput.body&&prev.body.accepted!==rawInput.body.accepted)throw Error('Acceptance changed');
+     if((prev.body??prev).id===event.id&&hash(prev.body??prev)!==hash(rawInput.body??rawInput))issue=true;
+    }
+    db.prepare('INSERT OR IGNORE INTO ix_inputs VALUES(?,?,?,?,?)').run(pin,status.id,event.id,hash(rawInput.body??rawInput),JSON.stringify(rawInput));
     providerState(order,[event],false);
     const raw=canonical(event);
     const stored=db.prepare('SELECT payload FROM events WHERE owner=? AND id=? AND eid=?').get(pin,status.id,event.id);
     if(!stored)db.prepare('INSERT INTO events VALUES(?,?,?,?)').run(pin,status.id,event.id,raw);
     else if(stored.payload!==raw){
-     conflict=true;
-     db.prepare('UPDATE accepted SET issue=1 WHERE owner=? AND id=?').run(pin,status.id);
+     issue=true;
     }
    }else assert(!eventFile);
    const events=db.prepare('SELECT payload FROM events WHERE owner=? AND id=? LIMIT 257').all(pin,status.id).map(r=>JSON.parse(r.payload));
-   finding=providerState(order,events,conflict);
-   if((finding==='Reports matched'&&['Rejected','Returned','Partly returned'].includes(status.status))||
-      (finding==='Rejection reported'&&proof.body.state.confirmed)||
-      (finding.includes('return matched')||finding==='Return matched')&&
-      !events.some(e=>e.source==='statement'&&e.row.returned===proof.body.state.returned&&e.row.returned>0))finding='Review';
+   inputs=db.prepare('SELECT digest FROM ix_inputs WHERE owner=? AND id=? ORDER BY digest').all(pin,status.id).map(r=>r.digest);
+   assert(inputs.length<=512);
+   finding=providerState(order,events,issue);
+   const latest=events.filter(e=>e.source==='statement').sort((a,b)=>b.sequence-a.sequence)[0]?.row;
+   const state=proof.body.state;
+   if(latest&&(latest.currency!==order.quote.currency||latest.credited!==order.quote.net||
+     latest.returned!==state.returned||state.confirmed&&latest.credited-latest.returned!==state.retained||
+     state.phase==='Rejected'))issue=true;
+   if(finding==='Review'||finding==='Rejection reported'&&(state.confirmed||state.reported)||
+      state.phase==='Rejected'&&events.some(e=>e.status==='PAID'))issue=true;
+   if(issue){
+    finding='Review';
+    db.prepare('UPDATE accepted SET issue=1 WHERE owner=? AND id=?').run(pin,status.id);
+   }
+   inputs.push(...events.map(e=>hash(e)).sort());
   }else assert(cmd==='review'&&!eventFile);
-  const body={scope:'duebyte/test-independent-review/v1',role,signer,at:Math.floor(Date.now()/1000),status,freshness,finding,reference:order.reference};
-  const signature=signPQConsent(Buffer.from(canonical(body)),key);
+  const body={scope:'duebyte/test-independent-review/v2',role,signer,at:Math.floor(Date.now()/1000),
+    status,freshness,finding,reference:order.reference,review:issue,reservation:reserved};
+  const signed=recordReport(db,pin,body,{receipt:status.digest,inputs},info=>signPQConsent(Buffer.from(canonical(info)),key));
   db.exec('COMMIT');
-  return {body,signature};
+  return signed;
  }finally{db.close()}
 }
 try{console.log(JSON.stringify(main(process.argv.slice(2))))}

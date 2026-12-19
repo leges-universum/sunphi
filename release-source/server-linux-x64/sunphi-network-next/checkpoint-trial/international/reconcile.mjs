@@ -21,20 +21,20 @@ export function reconcile(orders,rows){
   group.push(r);index.set(reference,group);
  }
  const lines=[],counts={};
- function add(result,reference,order,row){
-  counts[result]=(counts[result]??0)+1;
-  lines.push({reference,result,invoice:order?.input.invoice||'',stage:order?.input.stage??null,
+ function add(result,reference,order,row,review=false){
+  const outcome=review?'Review':result;counts[outcome]=(counts[outcome]??0)+1;
+  lines.push({reference,result:outcome,rowResult:result,review,invoice:order?.input.invoice||'',stage:order?.input.stage??null,
    currency:order?.quote.currency??null,quoted:order?.quote.net??null,
    reportedCurrency:row?.currency??null,reported:row?.credited??null,returned:row?.returned??null});
  }
  const seen=new Set();
- for(const {order,state} of orders){
+ for(const {order,state,review} of orders){
   const ref=order.reference,group=index.get(ref)??[],row=group[0];
   assert(!seen.has(ref));seen.add(ref);index.delete(ref);
   const result=group.length>1?'Duplicate':!row?'Missing':
    row.currency!==order.quote.currency||row.credited!==order.quote.net||row.returned!==state.returned?'Mismatch':
    state.phase==='Review'||!state.confirmed?'Check status':'Matched';
-  add(result,ref,order,row);
+  add(result,ref,order,row,!!review);
  }
  for(const [ref,group] of index)add(group.length>1?'Duplicate':'Unknown',ref,null,group[0]);
  return {scope:'duebyte/test-reconciliation/v1',simulation:true,counts,lines};
@@ -42,15 +42,23 @@ export function reconcile(orders,rows){
 export function checkReport(envelope,status,pin,now,profile){
  exact(envelope,['body','signature']);
  const b=envelope.body;
- exact(b,['scope','role','signer','at','status','freshness','finding','reference']);
- assert(b.scope==='duebyte/test-independent-review/v1'&&['reviewer','operator'].includes(b.role));
+ const legacy=b.scope==='duebyte/test-independent-review/v1';
+ exact(b,['scope','role','signer','at','status','freshness','finding','reference',...(legacy?[]:['revision','previous','evidence','review','reservation'])]);
+ if(!legacy){
+  const digest=s=>typeof s==='string'&&/^[a-f0-9]{64}$/.test(s);
+  assert(Number.isSafeInteger(b.revision)&&b.revision>0&&digest(b.evidence));
+  assert(b.revision===1?b.previous===null:digest(b.previous));
+  assert(typeof b.review==='boolean'&&(b.finding!=='Review'||b.review));
+  assert(b.reservation===null||b.role==='operator'&&b.reservation===status.orderDigest);
+ }
+ assert((legacy||b.scope==='duebyte/test-independent-review/v2')&&['reviewer','operator'].includes(b.role));
  assert(isPQOwner(b.signer)&&hash(b.signer)===pin&&!Object.values(profile).includes(b.signer));
  assert(verify(b,envelope.signature,b.signer));
  assert.deepEqual(b.status,status);
  assert(Number.isSafeInteger(b.at)&&b.at>=status.asOf&&b.at<=now+60);
  assert(['Unknown','Unchanged','Advanced'].includes(b.freshness));
  assert(typeof b.finding==='string'&&b.finding.length<=100);
- return {matched:true,role:b.role,at:b.at,freshness:b.freshness,finding:b.finding};
+ return {legacy,matched:true,role:b.role,at:b.at,freshness:b.freshness,finding:b.finding};
 }
 export function providerState(order,events,conflict){
  const ref=order.reference;
@@ -73,7 +81,8 @@ export function providerState(order,events,conflict){
    continue;
   }
   assert(['notice','lookup'].includes(e.source)&&e.row===null);
-  assert(['TIMEOUT','PENDING','DELIVERED','ON_HOLD','ON_HOLD_BY_COMPLIANCE','PAID','REJECTED','CANCELLED'].includes(e.status));
+  assert(['REVIEW','TIMEOUT','PENDING','DELIVERED','ON_HOLD','ON_HOLD_BY_COMPLIANCE','PAID','REJECTED','CANCELLED'].includes(e.status));
+  if(e.status==='REVIEW'){conflict=true;continue}
   if(e.status==='TIMEOUT'){timeout=true;lookup=false;continue}
   if(e.source==='lookup'){lookup=e.status==='PAID';timeout=false}
   if(e.status==='PAID'){paid=true;if(e.source==='notice')notice=true}

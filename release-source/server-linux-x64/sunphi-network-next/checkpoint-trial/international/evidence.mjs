@@ -4,7 +4,13 @@ import {isPQOwner} from '../pq-owner-address.mjs';
 import {adapters,business,compare} from './routes.mjs';
 
 import {quotes} from './policy221.mjs';
-export const scope='duebyte/offline-payout-demo/v2';
+const previous='duebyte/offline-payout-demo/v2';
+export const scope='duebyte/offline-payout-demo/v3';
+export function destination(quote,slot='A',operator=null){
+ assert(['A','B'].includes(slot));
+ assert(operator===null||typeof operator==='string'&&/^[a-f0-9]{64}$/.test(operator));
+ return {slot,token:'TEST-'+quote.id.toUpperCase()+'-'+slot,operator};
+}
 const legacy='duebyte/offline-payout-demo/v1';
 export const actions={
  timeout:'Simulate timeout',delay:'Report delay',notice:'Report credit',match:'Match statement',
@@ -13,6 +19,12 @@ export const actions={
 export function instruction(order){
  const fields=['scope','id','input','quote','quoted','sent','reference'];
  if(order.scope===scope){
+  fields.push('destination');
+  const {slot,operator}=order.destination;
+  assert.deepEqual(order.destination,destination(order.quote,slot,operator));
+  assert(operator===null||business(order.input.kind));
+ }
+ if(order.scope===scope||order.scope===previous){
   fields.push('attempt','previous');
   assert(Number.isSafeInteger(order.attempt)&&order.attempt>=1);
   assert(order.attempt===1?order.previous===null:business(order.input.kind)&&typeof order.previous==='string'&&/^[a-f0-9]{32}$/.test(order.previous)&&order.previous!==order.id);
