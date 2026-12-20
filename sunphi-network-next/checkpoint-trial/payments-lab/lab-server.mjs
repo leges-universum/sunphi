@@ -38,7 +38,7 @@ import {widgetRequest,failure} from './widget-contract.mjs';
 import {signRequest} from './handoff.mjs';
 import {startScreen} from './screen.mjs';
 
-const assets=new Map([['/previous226.mjs','text/javascript'],['/escrow.mjs','text/javascript'],['/escrow-ui.mjs','text/javascript'],['/escrow.css','text/css'],['/amounts.mjs','text/javascript'],['/card-policy.mjs','text/javascript'],['/','text/html'],['/receipt.mjs','text/javascript'],['/letterhead.png','image/png'],['/terms.mjs','text/javascript'],['/client.mjs','text/javascript'],['/lab.css','text/css'],['/bridge.mjs','text/javascript'],
+const assets=new Map([['/contracts-ui.mjs','text/javascript'],['/previous226.mjs','text/javascript'],['/escrow.mjs','text/javascript'],['/escrow-ui.mjs','text/javascript'],['/escrow.css','text/css'],['/amounts.mjs','text/javascript'],['/card-policy.mjs','text/javascript'],['/','text/html'],['/receipt.mjs','text/javascript'],['/letterhead.png','image/png'],['/terms.mjs','text/javascript'],['/client.mjs','text/javascript'],['/lab.css','text/css'],['/bridge.mjs','text/javascript'],
  ['/inter.woff2','font/woff2'],['/duebyte-wordmark-light-20261103.png','image/png']]);
 const routeLabel=r=>r==='cash'?'USDC':'USDRM';
 function display(q){
@@ -81,7 +81,11 @@ export function startLab(directory,{agentDirectory=()=>[],interval=5000,idle=600
  async function sync(full=false){
   if(!current)return;
   if(Date.now()-last>idle)return lock();
-  if(!offline){errors=await current.recover(full,true);await mirror()}
+  if(!offline){
+    errors=await current.recover(full,true);await mirror();
+    if(current.db.prepare("SELECT 1 FROM sqlite_master WHERE name='pilot229'").get())
+      currentTrade(current,{task:'tick229'},agentDirectory());
+  }
  }
  const timer=setInterval(()=>serial(sync).catch(()=>{}),interval);
  timer.unref();

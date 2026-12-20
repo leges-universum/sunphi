@@ -1,3 +1,4 @@
+import {contract} from './local229.mjs';
 // Local test profiles only. All writes are serialized by the lab and an immediate transaction.
 import {randomBytes} from 'node:crypto';
 import {statfsSync} from 'node:fs';
@@ -54,6 +55,7 @@ function transact(lab,q,directory){
   }
   const incoming=Object.fromEntries(directory.map(r=>[r.agent,r]));
   if(hash(incoming)!==hash(s.directory))append(op,'Registry','directory',directory);
+  if(q.task==='tick229'){contract(lab,s,null,q);return {}}
   let session=active.get(lab);
   if(q.task==='login'){
     const {role,password}=q;assert(roles.includes(role));
@@ -72,6 +74,7 @@ function transact(lab,q,directory){
     return {previous:!!db.prepare("SELECT 1 FROM sqlite_master WHERE name='escrow226_profiles'").get(),roles,existing:Object.keys(s.profiles),legacy:!!db.prepare("SELECT 1 FROM sqlite_master WHERE name='escrow225'").get()};
   }else assert(session&&q.ticket===session.ticket&&session.key.publicKey===s.profiles[session.role]);
   const {role,key,ticket}=session;
+  if(q.task==='contract')return contract(lab,s,session,q);
   if(q.task==='application'){
     assert(['Agent','Standby'].includes(role));
     return {file:application({customer:key},q.kind)};
@@ -127,6 +130,7 @@ function transact(lab,q,directory){
 }
 export function local(lab,q,directory){
   const db=lab.db;
+  if(q.task==='contract')local(lab,{task:'tick229'},directory);
   db.exec('BEGIN IMMEDIATE');
   try{
     const result=transact(lab,q,directory);

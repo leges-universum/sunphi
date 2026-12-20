@@ -1,0 +1,136 @@
+import {reasons} from './escrow.mjs';
+const utc=t=>t?new Date(t*1000).toISOString().replace('T',' ').replace('.000Z',' UTC'):'No automatic decision';
+const hex=b=>Array.from(new Uint8Array(b),v=>v.toString(16).padStart(2,'0')).join('');
+export async function contracts({desk,dialog,call,bind,esc,money,val,btn,field,select,row,strip,save,$,role,profiles,back,exit}){
+ let focus='',page=0,model,checked=null;
+ const send=extra=>call('contract',extra);
+ const labels={nominate:'Confirm reviewers',consent:'Accept standby appointment',approve:'Approve these terms',fund:'Lock TEST funds',
+   start:'Begin review',withdraw:'Step down',take:'Take over',cancel:'Cancel invitation',acceptPanel:'Confirm independence and accept',
+   declinePanel:'Decline appointment',review:'Begin final review',recuse:'Recuse',jointRelease:'Vote for release',jointRefund:'Vote for refund',
+   saveBalance:'Keep remaining balance',quote:'Quote fee',release:'Release',refund:'Refund',request:'Withdraw',renew:'Revise agreement'};
+ const choice=(id,label,values)=>select(id,label,values);
+ const tick=(id,text)=>'<label class="row"><input type="checkbox" id="'+id+'">'+text+'</label>';
+ const file='<label>Private test document · checked on this device<input type="file" id="privateDoc"></label>';
+ async function digest(salt,id='privateDoc'){
+   const f=$(id).files[0];
+   if(!f||!f.size||f.size>8*1024*1024||!/^[a-f0-9]{32}$/.test(salt))throw Error('Select a test file up to 8 MiB and enter its 32-character salt.');
+   const b=new Uint8Array(32+f.size);b.set(new TextEncoder().encode(salt));b.set(new Uint8Array(await f.arrayBuffer()),32);
+   return hex(await crypto.subtle.digest('SHA-256',b));
+ }
+ function editor(d){
+   const c=d?.contract,r=model.reviewers;
+   if(!r.Agent||!r.Standby||!profiles.includes('Recipient'))return '<p>Set up an eligible agent, standby and recipient first.</p>';
+   return '<section><h2>'+(d?'Replace terms and reset both approvals':'New milestone')+'</h2>'+
+    (d?'':field('ref229','Test order ID','DEMO-'+hex(crypto.getRandomValues(new Uint8Array(4))).toUpperCase()))+
+    field('amount229','Principal · TEST',d?(d.amount/100).toFixed(2):'6000')+
+    choice('kind229','Obligation',['Goods','Contract work','Services'])+
+    field('reference','Contract reference',c?.reference||'SAMPLE-01')+field('version','Document version',c?.version||'1')+
+    field('milestone','Milestone',c?.milestone||'First delivery')+field('criterion','Acceptance criterion',c?.criterion||'Signed delivery receipt matches the order')+
+    field('evidenceBy','Evidence deadline · UTC',new Date((model.now+864000)*1000).toISOString())+
+    field('dispute','Dispute procedure',c?.dispute||'External review followed by joint decision')+
+    field('primary','Agent · verify address',r.Agent.id)+field('standby','Standby · verify address',r.Standby.id)+
+    (!d&&r.Arbiter&&r.Alternate?tick('panel229','Invite both final reviewers · '+esc(r.Arbiter.id)+' and '+esc(r.Alternate.id)):'')+
+    file.replace('privateDoc','draftDoc')+field('draftSalt','Share this private salt and the file off-platform before submitting',hex(crypto.getRandomValues(new Uint8Array(16))))+
+    '<p>One milestone. The payer adds the fee. The first half is paid at start and the remainder on decision. The service bond covers the advance. No automatic award. If every reviewer is unavailable the funds can remain held until both parties agree.</p>'+
+    row(btn('create229',d?'Replace terms':'Invite recipient',true))+'</section>';
+ }
+ function modal(d){
+   dialog.innerHTML='<div class="stack"><h2 id="caption">Test escrow receipt · '+esc(d.ref)+'</h2>'+
+    strip([['Decision',d.stage],['Principal · TEST',money(d.amount)],['Service fee',money(d.completion+d.advance)]])+
+    '<p>'+esc(d.contract.reference+' · '+d.contract.milestone)+' · '+esc(d.contract.criterion)+'</p>'+
+    (d.report?'<b>'+esc(d.report.by+' · '+d.report.evidence)+'</b><p>'+esc(d.report.detail.findings.map(f=>f.label).join(', ')+' '+d.report.detail.note)+'</p>':'<p>No individual report. Check the agreement status and joint votes.</p>')+
+    (d.attempts||[]).map(a=>'<article><b>'+esc(a.id+' · '+a.status)+'</b><p>'+esc(a.quote.route)+' · '+money(a.quote.amount)+' TEST · Fee charged '+money(a.charged)+' · Held '+money(a.held)+' · Returned '+money(a.returned)+'</p></article>').join('')+
+    row(btn('proof229','Save signed escrow proof')+btn('print229','Print')+btn('close229','Close'))+'</div>';
+   $('proof229').onclick=()=>save(d.proof,d.ref+'-escrow');$('print229').onclick=()=>window.print();
+   $('close229').onclick=()=>dialog.close();dialog.showModal();
+ }
+ async function show(data){
+   model=data;checked=null;
+   const list=[...data.cases].reverse();
+   const d=list.find(x=>x.ref===focus)||list[0];focus=d?.ref||'';
+   const can=a=>!!d?.invite.actions.includes(a);
+   const act=async(action,input={})=>show(await send({action,ref:d.ref,input,invite:d.invite}));
+   const party=['Recipient','Payer'].includes(role);
+   const verify=async()=>{
+     if(await digest(val('salt'))!==d.contract.commitment)throw Error('The document or salt differs from the agreed version.');
+   };
+   let html='<section><span class="tag">CONTRACT ESCROW · TEST ONLY</span><h2>'+role+' · One milestone</h2><p>Fictional data only. Independent TEST balances. Server time '+utc(data.now)+'. Refresh to check deadlines. Exchange documents and negotiate privately.</p>'+
+     row(btn('refresh229','Refresh')+btn('switch','Switch profile')+btn('legacy229','Earlier workflow'))+'</section>';
+   if(list.length)html+='<section><h2>My agreements</h2>'+row(list.slice(page*5,page*5+5).map((x,i)=>btn('select'+i,esc(x.ref+' · '+x.stage),x===d)).join(''))+
+     row((page?btn('prev229','Previous'):'')+(list.length>(page+1)*5?btn('next229','Next'):''))+'</section>';
+   if(d){
+    html+='<section><h2>'+esc(d.ref)+' · '+esc(d.stage)+'</h2>'+
+      '<p>'+esc(d.todo.map(x=>x.role+' · '+labels[x.action]).join(' / ')||'No action required')+'</p><b>'+utc(d.deadline)+'</b>'+
+      strip([['Fee · TEST',money(d.fee)],['Advance',money(d.advance??Math.floor(d.fee/2))],['Completion',money(d.completion??0)],['Bond held',money(d.bond??Object.values(d.bonds).reduce((a,b)=>a+b,0))]])+
+      '<p>50% at start, remainder on decision. Each appointed service reviewer posts half the fee. After a missed deadline or withdrawal the bond restores an advance. A change in authority alone does not forfeit it. After 2 days to start or 14 to decide, allow 3 days for standby and 7 for external review, then 7 per agreed final reviewer. Funds may remain held indefinitely if both parties cannot agree.</p>';
+    if(d.contract){
+      const c=d.contract;
+      html+='<h3>'+money(d.amount)+' TEST · '+esc(c.kind+' · '+c.reference+' v'+c.version)+'</h3><p>'+esc(c.milestone+' · '+c.criterion)+'</p><p>Evidence due '+utc(c.evidenceBy)+' · '+esc(c.dispute)+'</p>'+
+        '<p>'+esc(Object.entries(d.appointed).map(([name,r])=>name+' '+r.id+' · '+r.kind).join(' / '))+'</p>'+
+        '<p>Approved by '+esc(d.approvals.join(', ')||'neither party')+' · Payer total '+money(d.amount+d.fee)+' TEST · Recovered '+money(d.recovered)+'</p>'+
+        '<p>'+esc(Object.entries(d.votes).map(([r,v])=>r+' · '+labels[v]).join(' / '))+'</p>';
+    }
+    if(can('approve')||can('release')||can('fund'))html+=file+field('salt','Private document salt');
+    if(can('quote'))html+=choice('mode229','Fee basis',['Fixed','Percent'])+field('fee229','Fee · TEST or percent','7')+row(btn('quote229','Offer fee and post bond'));
+    if(can('release'))html+=choice('outcome229','Decision',['Release','Refund'])+choice('evidence229','Evidence',['Consistent','Conflicting','Missing'])+'<div class="stack" id="codes229"></div>'+
+      field('note229','Private explanation · required for Other')+tick('confirmed229','I have reviewed the evidence')+row(btn('decide229','Sign decision',true));
+    html+=row(d.invite.actions.filter(a=>!['request','quote','renew','release','refund'].includes(a)).map(a=>btn('a'+a,labels[a])).join('')+(d.proof?btn('receipt229','Escrow receipt'):'')+(can('renew')?btn('revise229','Revise terms'):''));
+    if(d.report)html+='<p>'+esc(d.report.detail.findings.map(f=>f.label).join(', ')+' · '+d.report.detail.note)+'</p>';
+    html+='</section>';
+    if(d.attempts){
+      html+='<section><h2>Recipient withdrawals · TEST</h2>'+strip([['Available',money(d.available)],['Held',money(d.attempts.reduce((s,a)=>s+a.held,0))],['24 h limit left',money(data.remaining)],['Kept',money(d.saved)]])+
+       '<p>Self only. Simulated limits of 10 to 5,000 TEST per request and 5,000 per rolling day across all contracts and methods. No external route is enabled.</p>';
+      if(can('request'))html+=choice('method229','Test method',Object.keys(data.eligible).filter(k=>data.eligible[k]))+field('part229','Amount including fee · TEST')+row(btn('preview229','Check quote'))+'<div class="stack" id="price229"></div>';
+      for(const [i,a] of d.attempts.entries())html+='<article><h3>'+esc(a.id+' · '+a.status)+' · '+money(a.quote.amount)+' TEST</h3><p>Fee charged '+money(a.charged)+' · Returned '+money(a.returned)+'</p>'+
+       row((a.held?[...(!a.phase?['Lost']:[]),'Waiting','Failed','Credit']:a.status==='Credited'?['Return']:[]).map(k=>btn(k+i,'Simulate '+({Lost:'lost response',Waiting:'pending',Failed:'rejection',Credit:'completion',Return:'return'}[k]))).join(''))+'</article>';
+      html+='</section>';
+    }
+   }
+   if(role==='Payer')html+='<div id="editor229" class="stack">'+editor()+'</div>';
+   desk.innerHTML=html;
+   bind('switch',exit);bind('legacy229',back);bind('refresh229',async()=>show(await send({})));
+   list.slice(page*5,page*5+5).forEach((x,i)=>bind('select'+i,()=>{focus=x.ref;return show(model)}));
+   bind('prev229',()=>{page--;focus=list[page*5].ref;return show(model)});
+   bind('next229',()=>{page++;focus=list[page*5].ref;return show(model)});
+   function setup(edit){
+     bind('create229',async()=>{
+       const contract={commitment:await digest(val('draftSalt'),'draftDoc'),kind:val('kind229'),evidenceBy:Math.floor(Date.parse(val('evidenceBy'))/1000)};
+       for(const k of ['reference','version','milestone','criterion','dispute'])contract[k]=val(k);
+       const ref=edit?d.ref:val('ref229'),input={amount:val('amount229'),contract,primary:val('primary'),standby:val('standby'),panel:edit?!!d.appointed.Arbiter:!!$('panel229')?.checked};
+       const result=await send({action:edit?'renew':'create',ref,input,invite:edit?d.invite:null});
+       focus=ref;page=0;return show(result);
+     });
+   }
+   setup(false);
+   bind('revise229',()=>{$('editor229').innerHTML=editor(d);$('kind229').value=d.contract.kind;setup(true);$('editor229').scrollIntoView()});
+   bind('receipt229',()=>modal(d));
+   for(const a of d?.invite.actions||[])bind('a'+a,async()=>{
+     if(['approve','fund'].includes(a))await verify();
+     await act(a,a==='acceptPanel'?{independent:true,terms:d.terms}:{});
+   });
+   bind('quote229',()=>act('quote',{mode:val('mode229'),value:val('fee229')}));
+   if(can('release')){
+     const update=()=>$('codes229').innerHTML=Object.entries(reasons[val('outcome229').toLowerCase()]).map(([k,v])=>tick(k,esc(v))).join('');
+     $('outcome229').onchange=update;update();
+     bind('decide229',async()=>{
+       await verify();
+       const action=val('outcome229').toLowerCase(),codes=Object.keys(reasons[action]).filter(k=>$(k).checked);
+       if(!codes.length||!$('confirmed229').checked)throw Error('Select reasons and confirm review.');
+       if(codes.some(k=>k.endsWith('99'))&&val('note229').length<12)throw Error('Explain the other reason in at least 12 characters.');
+       await act(action,{codes,confirmed:true,note:val('note229'),document:d.contract.commitment,evidence:val('evidence229')});
+     });
+   }
+   bind('preview229',async()=>{
+     checked=null;$('price229').replaceChildren();
+     const value=val('part229');
+     if(!/^\d{1,4}(\.\d{1,2})?$/.test(value))throw Error('Enter a TEST amount with up to two decimals.');
+     const {quote:q}=await send({action:'preview',ref:d.ref,input:{amount:Math.round(Number(value)*100),route:val('method229')},invite:d.invite});
+     checked=q;
+     $('price229').innerHTML='<p>'+esc(model.limits[q.route].name)+' · '+money(q.amount)+' TEST · Fee '+money(q.fee)+' TEST · Rate '+money(q.rate)+' · Receive '+money(q.net)+' '+q.currency+' · Remaining '+money(d.available-q.amount)+' TEST · Valid until '+utc(q.expires)+'</p>'+row(btn('reserve229','Reserve TEST amount',true));
+     $('part229').oninput=$('method229').onchange=()=>{checked=null;$('price229').replaceChildren()};
+     bind('reserve229',()=>act('request',checked));
+   });
+   d?.attempts?.forEach((a,i)=>{for(const kind of ['Lost','Waiting','Credit','Failed','Return'])bind(kind+i,()=>act('simulate',{id:a.id,kind}))});
+ }
+ await show(await send({}));
+}

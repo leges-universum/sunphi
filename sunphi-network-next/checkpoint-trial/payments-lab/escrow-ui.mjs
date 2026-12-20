@@ -1,3 +1,4 @@
+import {contracts} from './contracts-ui.mjs';
 import {reasons,rehearsal,display,payer} from './escrow.mjs';
 export function escrowPanel(key,onLock){
  const params=new URLSearchParams(location.hash.slice(1));
@@ -98,7 +99,7 @@ async function mount(host,key,onLock){
    const task=o=>o.message;
    const pending=orders.filter(task);
    const header='<div class="row between"><div><span class="tag">ESCROW · TEST DAY '+u.day+'</span><h2>'+role+'</h2></div>'+
-     row((role==='Payer'?btn('advance','Advance 1 day'):'')+btn('refresh','Refresh')+btn('switch','Switch profile'))+'</div>'+
+     row(btn('milestones','Contract escrow',true)+(role==='Payer'?btn('advance','Advance 1 day · legacy test'):'')+btn('refresh','Refresh')+btn('switch','Switch profile'))+'</div>'+
      (role==='Counsel'?'':'<div class="row between"><span class="meta">Available test balance · '+money(u.balance)+' TEST'+(role==='Recipient'?' plus order balances':'')+'</span>'+
        (pending.length?btn('inbox',pending.length+' pending · '+task(pending[0])+' · '+pending[0].ref):'<small>No pending actions</small>')+'</div>');
    let body='';
@@ -124,6 +125,7 @@ async function mount(host,key,onLock){
      if(role==='Recipient')body+='<details><summary>Verify with Server</summary><div class="stack"><p>Private journal for all test orders, including withdrawal details. Keep it private. Notes and passwords are excluded.</p><small>Profile · '+u.pin+'</small><small>Revision · '+u.head+'</small>'+row(btn('export','Save signed journal'))+'</div></details>';
    }
    desk.innerHTML=header+body;
+   bind('milestones',()=>contracts({desk,dialog,call,bind,esc,money,val,btn,field,select,row,strip,save,$,role,profiles:u.existing,back:render,exit:async()=>login(await call('logout'))}));
    bind('switch',async()=>login(await call('logout')));
    bind('refresh',async()=>{u=await call('read');render()});
    bind('advance',()=>act('advance',{},''));
