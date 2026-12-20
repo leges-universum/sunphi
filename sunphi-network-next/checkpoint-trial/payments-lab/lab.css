@@ -284,3 +284,13 @@ html:root body .home-search .search-head input.search-query:is([type=text],:focu
 #ix-tools>label{display:grid;gap:.45rem;margin-block:.85rem}
 #ix-tools select,#ix-tools input{width:100%;min-width:0;max-width:100%;box-sizing:border-box}
 .ix-report{overflow-wrap:anywhere;font-size:.9em}
+
+.ix .ix-lines {display:grid; gap:.45rem; margin-block:.6rem; max-height:18rem;overflow:auto}
+.ix .ix-lines p {margin:0; padding:.45rem .65rem; border-bottom:1px solid currentColor; overflow-wrap:anywhere}
+.ix #ix-batch-nav:not([hidden]) {display:flex;flex-wrap:wrap;align-items:center;gap:.75rem;margin-block:1rem}
+.ix #ix-batch-nav[hidden]{display:none}
+#ix-dialog dd {overflow-wrap:anywhere}
+#ix-dialog .ix-parts {display:flex;gap:.75rem;align-items:end;flex-wrap:wrap;margin-block:1rem}
+#ix-dialog .ix-parts label {max-width:10rem}
+#ix-dialog .ix-parts input {width:100%;min-width:0}
+@media print {#ix-dialog .ix-parts {display:none}}

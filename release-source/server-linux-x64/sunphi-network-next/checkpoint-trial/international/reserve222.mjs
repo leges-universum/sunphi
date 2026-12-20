@@ -22,7 +22,7 @@ export function reservation(db,cmd,pin,operator,proof,status,now){
  const x=order.input;
  const bound=order.destination?.operator;
  if(!bound){assert(!['reserve','lookup'].includes(cmd));return null}
- assert(order.scope===scope&&operator===bound&&x.invoice&&x.accepted);
+ assert((order.scope===scope||order.scope==='duebyte/offline-payout-demo/v3')&&operator===bound&&x.invoice&&x.accepted);
  assert(db.prepare('SELECT 1 FROM ix_payers WHERE pin=? AND payer=?').get(pin,x.payer));
  const obligation=obligationId(x),contract=contractId(x);
  const existing=db.prepare('SELECT * FROM ix_reserved WHERE obligation=?').get(obligation);
@@ -30,7 +30,7 @@ export function reservation(db,cmd,pin,operator,proof,status,now){
   assert(existing.digest===status.orderDigest&&existing.owner===pin,'Lookup original approval');
   return existing.digest;
  }
- assert(cmd==='reserve'&&status.version===0&&order.attempt===1);
+ assert(order.scope===scope&&cmd==='reserve'&&status.version===0&&order.attempt===1);
  assert(now>=order.sent&&now<order.quoted+order.quote.ttl);
  const terms=hash([x.origin,x.kind,limit(x)]);
  const prior=db.prepare(`SELECT sum(amount) total, min(terms) lo,max(terms) hi,

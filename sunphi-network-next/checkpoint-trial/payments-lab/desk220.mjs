@@ -6,6 +6,9 @@ import {identity,destination,scope,inspect,seal,nextActions,actions,lineFor} fro
 
 import {quotes,obligationId,reserve} from '../international/policy221.mjs';
 import {journal,decision,trail,observe} from '../international/review222.mjs';
+import {batch,samplePages,sampleRow} from '../international/batch223.mjs';
+import {pricing} from '../international/pricing223.mjs';
+import {checkCase} from '../international/case223.mjs';
 import {attention,reconcile} from '../international/reconcile.mjs';
 
 const nonce=()=>randomBytes(16).toString('hex');
@@ -23,7 +26,7 @@ export function international(lab,msg,pending){
   const status=inspect(proof,pin,now),{state,events,request:{order}}=proof.body;
   const flags=decision(db,order.id);
   const draft=!!order.destination?.operator&&!flags.reserved;
-  const phase=flags.review?'Review':draft?'Awaiting reservation':state.phase;
+  const phase=flags.pause|| (flags.review?'Review':draft?'Awaiting reservation':state.phase);
   const permitted=nextActions(state).filter(k=>!flags.review||['reverse','partial','mismatch'].includes(k));
   return {status,order,state,events,...flags,draft,phase,reports:trail(db,order.id),actions:draft?[]:permitted.map(k=>[k,actions[k]]),
    sample:lineFor(order,state,'match')};
@@ -31,22 +34,23 @@ export function international(lab,msg,pending){
  function history(before=Number.MAX_SAFE_INTEGER){
   assert(Number.isSafeInteger(before)&&before>0);
   const filter=msg.attention?`AND (json_extract(proof,'$.body.state.phase') NOT IN ('Submitted','Credited')
+    OR EXISTS(SELECT 1 FROM ix_paused p WHERE p.id=demo_international.id)
     OR EXISTS(SELECT 1 FROM ix_cases c WHERE c.id=demo_international.id AND c.issue=1)
     OR (json_extract(proof,'$.body.request.order.destination.operator') IS NOT NULL AND
       NOT EXISTS(SELECT 1 FROM ix_cases c WHERE c.id=demo_international.id AND c.reserved=1)))`:'';
   const rows=db.prepare('SELECT n,proof FROM demo_international WHERE n<? '+filter+' ORDER BY n DESC LIMIT 11').all(before);
   const items=rows.slice(0,10).map(row=>{
    const {order,phase}=details(JSON.parse(row.proof));
-   return {id:order.id,sent:order.sent,invoice:order.input.invoice,supplier:order.input.supplier,attempt:order.attempt,attention:attention(phase)||phase==='Awaiting reservation',stage:order.input.stage,quote:order.quote,phase};
+   return {id:order.id,sent:order.sent,invoice:order.input.invoice,supplier:order.input.supplier,attempt:order.attempt,attention:['On hold','Recheck after hold','Incomplete journal'].includes(phase)||attention(phase)||phase==='Awaiting reservation',stage:order.input.stage,quote:order.quote,phase};
   });
   const count=db.prepare('SELECT COUNT(*) AS n FROM demo_international').get().n;
   return {items,more:rows.length>10?rows[9].n:null,statementPages:Math.max(1,Math.ceil(count/1000))};
  }
- function records(input){
+ function records(input,page=msg.page){
   const key="json_extract(proof,'$.body.request.order.input.contract')";
   const query=input?'WHERE '+key+'=? OR ('+key+" IS NULL AND json_extract(proof,'$.body.request.order.input.invoice')=?)":
    'ORDER BY n DESC LIMIT 1001';
-  const page=msg.page;
+
   if(page!=null)assert(Number.isSafeInteger(page)&&page>0&&page<=1000000);
   const list=!input&&page!=null?
     db.prepare('SELECT proof FROM demo_international ORDER BY n LIMIT 1000 OFFSET ?').all((page-1)*1000):
@@ -62,7 +66,40 @@ export function international(lab,msg,pending){
    return {order,state:input&&review?{...state,phase:'Review'}:state,review};
   });
  }
- if(msg.task==='statement')return {...reconcile(records(),msg.rows),page:msg.page??1};
+ if(msg.task==='case')return checkCase(msg.doc,msg.pin);
+ function* all(){
+  const count=db.prepare('SELECT count(*) n FROM demo_international').get().n;
+  for(let i=0;i<count;i+=1000)yield* records(null,1+i/1000);
+ }
+ if(msg.task==='batch'||msg.task==='sampleBatch'){
+  db.exec('BEGIN IMMEDIATE');
+  try{
+   let result;
+   if(msg.task==='batch')result=batch(db,pin,msg.file,all,msg.index);
+   else{
+    const {order}=details(record(msg.id));
+    const from=order.sent-order.sent%86400,to=from+86400;
+    const rows=[];
+    for(const item of all())if(item.order.quote.provider===order.quote.provider&&item.order.sent>=from&&item.order.sent<to){
+     assert(rows.length<20000);rows.push(sampleRow(item));
+    }
+    const parts=samplePages(pin,order.quote.provider,from,to,rows.reverse(),msg.revision);
+    assert(Number.isInteger(msg.index)&&parts[msg.index-1]);
+    result=parts[msg.index-1];
+   }
+   db.exec('COMMIT');return result;
+  }catch(e){db.exec('ROLLBACK');throw e}
+ }
+ if(msg.task==='statement'){
+  const multi=db.prepare('SELECT count(*) n FROM demo_international').get().n>1000;
+  if(multi){
+   const refs=new Set(msg.rows.map(r=>r.reference));
+   const selected=[];
+   for(const item of all())if(refs.has(item.order.reference))selected.push(item);
+   return {...reconcile(selected,msg.rows),partial:true,page:msg.page??1};
+  }
+  return {...reconcile(records(),msg.rows),page:msg.page??1};
+ }
  if(msg.task==='template')return records().map(({order,state})=>lineFor(order,state,'match'));
  if(msg.task==='trail')return trail(db,msg.id,msg.before);
  if(msg.task==='list')return {pin,...history(msg.before)};
@@ -72,7 +109,7 @@ export function international(lab,msg,pending){
   if(pending.size>=32)pending.delete(pending.keys().next().value);
   const token=nonce();
   pending.set(token,{input:msg.input,routes:report.routes,quoted:now});
-  return {...report,token,expires:now+120};
+  return {...report,token,expires:now+120,terms:Object.fromEntries(report.routes.map(q=>[q.id,pricing(token,now,q)]))};
  }
  if(msg.task==='open')return details(record(msg.id));
  if(msg.task==='export'){
@@ -111,6 +148,8 @@ export function international(lab,msg,pending){
     const quote=routes.find(r=>r.id===msg.route);
     assert(quote&&now<quoted+quote.ttl);
     assert.deepEqual(quote,quotes(input).find(q=>q.id===msg.route));
+    const price=pricing(msg.token,quoted,quote);
+    if(msg.quoteId!==undefined)assert.equal(msg.quoteId,price.quoteId);
     const dest=target(quote);
     assert(!dest.operator||business(input.kind));
     assert(!business(input.kind)||input.accepted);
@@ -126,7 +165,7 @@ export function international(lab,msg,pending){
     }
     const {attempt,previous}=plan;
     const obligation=business(input.kind)?obligationId(input)+':'+attempt:null;
-    const order={scope,destination:dest,input,quote,attempt,previous,id:msg.token,quoted,sent:now,reference:quote.id.toUpperCase()+'-'+msg.token};
+    const order={scope,pricing:price,destination:dest,input,quote,attempt,previous,id:msg.token,quoted,sent:now,reference:quote.id.toUpperCase()+'-'+msg.token};
     proof=seal(keys,order,[]);
     db.prepare('INSERT INTO demo_international(id,obligation,proof) VALUES(?,?,?)').run(order.id,obligation,JSON.stringify(proof));
    }

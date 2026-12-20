@@ -11,7 +11,9 @@ import {reserve,obligationId} from './policy221.mjs';
 import {providerState,reconcile} from './reconcile.mjs';
 import {recordReport} from './review222.mjs';
 import {init,bind,reservation} from './reserve222.mjs';
-import {translate} from './provider222.mjs';
+import {decode} from './messages223.mjs';
+import {enroll,approve,register,validateContract} from './authority223.mjs';
+import {batch} from './batch223.mjs';
 import {remember} from './milestone222.mjs';
 process.umask(0o077);
 function load(file,max=262144){
@@ -23,19 +25,24 @@ const receipt=p=>({order:p.body.request.order,state:p.body.state});
 function main([cmd,dir,file,pin,eventFile,...extra]){
  assert(!extra.length);
  if(cmd==='init'){
-  assert(['operator','reviewer'].includes(file)&&!pin&&!eventFile);
+  assert(['operator','reviewer','authority'].includes(file)&&!pin&&!eventFile);
   mkdirSync(dir,{mode:0o700});
   const key=generateKeyPairSync('ml-dsa-44').privateKey;
   writeFileSync(join(dir,'simulation.key'),key.export({format:'der',type:'pkcs8'}),{flag:'wx',mode:0o600});
   writeFileSync(join(dir,'role'),file,{flag:'wx'});
   return {role:file,fingerprint:hash(pub(key))};
  }
- assert(['review','event','statement','reserve','lookup','bind','message','fixture','milestone'].includes(cmd));
+ assert(['review','event','statement','reserve','lookup','bind','message','fixture','milestone','authority','contract','issue','batch'].includes(cmd));
  assert(lstatSync(dir).isDirectory());
  if(process.platform!=='win32')assert((statSync(dir).mode&0o077)===0);
  const role=readFileSync(join(dir,'role'),'utf8');
  const key=createPrivateKey({key:readFileSync(join(dir,'simulation.key')),format:'der',type:'pkcs8'});
  const signer=pub(key);
+ if(cmd==='issue'){
+  assert(role==='authority'&&!pin&&!eventFile);
+  const body=load(file);validateContract(body);
+  return {body,signer,signature:signPQConsent(Buffer.from(canonical(body)),key)};
+ }
  assert(['reviewer','operator'].includes(role)&&/^[a-f0-9]{64}$/.test(pin));
  const db=new DatabaseSync(join(dir,'reviews.db'));
  try{
@@ -44,6 +51,16 @@ function main([cmd,dir,file,pin,eventFile,...extra]){
   db.prepare('INSERT OR IGNORE INTO journal_identity VALUES(1,?)').run(who);
   assert.equal(db.prepare('SELECT who FROM journal_identity WHERE id=1').get().who,who);
   init(db);
+  db.exec('CREATE TABLE IF NOT EXISTS ix_wait(owner TEXT,id TEXT,PRIMARY KEY(owner,id))');
+  if(cmd==='authority'||cmd==='contract'){
+   assert(role==='operator'&&!eventFile);
+   if(cmd==='authority')enroll(db,dir,file,pin,hash(signer));
+   else{
+    const doc=load(file);assert(hash(doc.signer)===pin);
+    register(db,dir,hash(signer),doc);
+   }
+   db.exec('COMMIT');return {simulation:true,accepted:true};
+  }
   if(cmd==='milestone'){
    assert(role==='reviewer');
    const parties=load(eventFile,16384);
@@ -63,20 +80,33 @@ function main([cmd,dir,file,pin,eventFile,...extra]){
    }else bind(db,pin,file);
    db.exec('COMMIT');return {simulation:true,bound:true};
   }
-  function history(input){
+  function history(input,offset){
    const path="json_extract(proof,'$.body.request.order.input.contract')";
    const query=input?' AND ('+path+'=? OR ('+path+" IS NULL AND json_extract(proof,'$.body.request.order.input.invoice')=?))":'';
-   const list=!input&&eventFile?
+   const list=offset!==undefined?
+    db.prepare('SELECT proof,issue FROM accepted WHERE owner=? ORDER BY rowid LIMIT 1000 OFFSET ?').all(pin,offset):
+    !input&&eventFile?
     db.prepare('SELECT proof,issue FROM accepted WHERE owner=? ORDER BY rowid LIMIT 1000 OFFSET ?').all(pin,(Number(eventFile)-1)*1000):
     db.prepare('SELECT proof,issue FROM accepted WHERE owner=?'+query+(input?'':' ORDER BY rowid LIMIT 1001')).all(pin,...input?[input.contract,input.invoice]:[]);
-   if(!input&&Number(eventFile)>1)assert(list.length);
+   if(offset===undefined&&!input&&Number(eventFile)>1)assert(list.length);
    assert(input||list.length<=1000,'Statement limit exceeded');
    return list.map(r=>{
     const p=JSON.parse(r.proof);inspect(p,pin);
     const item=receipt(p);
+    if(db.prepare('SELECT 1 FROM ix_wait WHERE owner=? AND id=?').get(pin,item.order.id))r.issue=1;
     if(input&&r.issue)item.state={...item.state,phase:'Review'};
     return {...item,review:!!r.issue};
    });
+  }
+  if(cmd==='batch'){
+   function* records(){
+    for(let i=0;;i+=1000){
+     const part=history(null,i);yield* part;
+     if(part.length<1000)break;
+    }
+   }
+   const report=batch(db,pin,load(file,900000),records,Number(eventFile||1));
+   db.exec('COMMIT');return report;
   }
   if(cmd==='statement'){
    assert(!eventFile||/^[1-9][0-9]{0,5}$/.test(eventFile));
@@ -103,14 +133,18 @@ function main([cmd,dir,file,pin,eventFile,...extra]){
   let finding='Receipt verified locally';
   if(role==='operator'){
    const now=Math.floor(Date.now()/1000);
+   const obligation=order.destination?.operator?obligationId(order.input):null;
+   const isNew=obligation&&!db.prepare('SELECT 1 FROM ix_reserved WHERE obligation=?').get(obligation);
+   const commit=isNew&&cmd==='reserve'?approve(db,dir,hash(signer),proof,now):null;
    reserved=reservation(db,cmd,pin,hash(signer),proof,status,now);
+   if(commit)commit(obligation);
    if(cmd==='event'||cmd==='message'){
-    const rawInput=load(eventFile,32768);
+    let rawInput=load(eventFile,32768);
     const source=db.prepare('SELECT pin FROM ix_source').get()?.pin;
     let event=rawInput;
     if(cmd==='message'){
      assert(source&&source!==pin&&!Object.values(proof.body.request.profile).some(k=>hash(k)===source));
-     event=translate(rawInput,order,source,now);
+     ({event,input:rawInput}=decode(rawInput,order,source,now));
     }else if(source&&['paysend-card','dlocal-bank'].includes(order.quote.id))assert(event.source==='statement');
     const prior=db.prepare('SELECT doc FROM ix_inputs WHERE owner=? AND id=?').all(pin,status.id);
     for(const {doc} of prior){
@@ -130,10 +164,14 @@ function main([cmd,dir,file,pin,eventFile,...extra]){
    const events=db.prepare('SELECT payload FROM events WHERE owner=? AND id=? LIMIT 257').all(pin,status.id).map(r=>JSON.parse(r.payload));
    inputs=db.prepare('SELECT digest FROM ix_inputs WHERE owner=? AND id=? ORDER BY digest').all(pin,status.id).map(r=>r.digest);
    assert(inputs.length<=512);
-   finding=providerState(order,events,issue);
+   const overflow=events.length>256;
+   finding=overflow?'Incomplete journal':providerState(order,events,issue);
+   if(['Incomplete journal','On hold','Recheck after hold'].includes(finding))
+    db.prepare('INSERT OR IGNORE INTO ix_wait VALUES(?,?)').run(pin,status.id);
+   else db.prepare('DELETE FROM ix_wait WHERE owner=? AND id=?').run(pin,status.id);
    const latest=events.filter(e=>e.source==='statement').sort((a,b)=>b.sequence-a.sequence)[0]?.row;
    const state=proof.body.state;
-   if(latest&&(latest.currency!==order.quote.currency||latest.credited!==order.quote.net||
+   if(!overflow&&latest&&(latest.currency!==order.quote.currency||latest.credited!==order.quote.net||
      latest.returned!==state.returned||state.confirmed&&latest.credited-latest.returned!==state.retained||
      state.phase==='Rejected'))issue=true;
    if(finding==='Review'||finding==='Rejection reported'&&(state.confirmed||state.reported)||
@@ -143,6 +181,10 @@ function main([cmd,dir,file,pin,eventFile,...extra]){
     db.prepare('UPDATE accepted SET issue=1 WHERE owner=? AND id=?').run(pin,status.id);
    }
    inputs.push(...events.map(e=>hash(e)).sort());
+   if(reserved&&db.prepare("SELECT 1 FROM sqlite_master WHERE name='ix_grants'").get()){
+    const grant=db.prepare('SELECT contractProof FROM ix_grants WHERE obligation=?').get(obligation);
+    if(grant)inputs.push(grant.contractProof);
+   }
   }else assert(cmd==='review'&&!eventFile);
   const body={scope:'duebyte/test-independent-review/v2',role,signer,at:Math.floor(Date.now()/1000),
     status,freshness,finding,reference:order.reference,review:issue,reservation:reserved};

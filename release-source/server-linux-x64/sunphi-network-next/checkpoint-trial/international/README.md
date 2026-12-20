@@ -2,19 +2,31 @@
 
 Use the bundled Linux runtime from the Server directory. All files and keys in these examples are disposable. Do not use real identities, bank records, wallets or provider credentials. The companion does not run in the validator. No command connects to a provider.
 
+## Standalone demonstration
+
+Run `node sunphi-network-next/checkpoint-trial/international/demo223.mjs prepare example` in a private directory with an unused example path. Record the printed public fingerprint separately. Use `node sunphi-network-next/checkpoint-trial/international/demo223.mjs replay example FINGERPRINT` to verify both examples and repeat the exercise. In a second Home test profile use Verify with Server, enter this independently verified fingerprint and choose Open test case. These examples have disposable signatures and no banking data.
+
 ## Shared test budget
+
+The commands below illustrate separate roles. Keep the budget signer and its private files separate from the operator. Replace BUDGET_PIN with the fingerprint from the budget role. Use the operator fingerprint, UTC seconds, USD cents and the test-only fields shown in demo223.mjs for terms.json. Only fresh approved direct test contracts support new shared reservations. The separate checkpoint directory must stay independent of journal backups. Any mismatch or lost checkpoint requires investigation. Never recreate the checkpoint to clear a block. Restoration of both stores together is outside the model. Do not clone an operator or authorise another operator as an automatic fallback.
+
+Use `batch op statement-part.json PROFILE 1` to import each daily part and read results page 1. Repeat an unchanged part with another results page for subsequent rows. Profile, provider, UTC interval and part digests must agree. A corrected file requires a higher revision. Never use these locally generated reports as independent proof of a bank payment. After a hold require new notice, lookup and statement. The 257th event makes the timeline incomplete and requires separate review.
 
 Use one operator directory for all participating profiles. Keep the directory private and persistent. Obtain its fingerprint independently and enter it in Home before approving the draft. Bind each known PROFILE to its authorised synthetic payer. Replace PROFILE in these examples.
 
 ```sh
 tool=sunphi-network-next/checkpoint-trial/international
 node "$tool/companion.mjs" init op operator
+node "$tool/companion.mjs" init budget authority
+node "$tool/companion.mjs" authority op separate-checkpoints BUDGET_PIN
+node "$tool/companion.mjs" issue budget terms.json > contract.json
+node "$tool/companion.mjs" contract op contract.json BUDGET_PIN
 node "$tool/companion.mjs" bind op TEST-BUYER PROFILE
 node "$tool/companion.mjs" reserve op draft.json PROFILE > approval.json
 node "$tool/companion.mjs" lookup op draft.json PROFILE > copy.json
 ```
 
-Reserve only the approved first attempt before expiry. After any uncertain reply use lookup with the original file. Import the signed response using the operator fingerprint. An unbound simulation has no shared reservation. There is no automatic release, retry, public anchor or live transfer. Do not fork, clone or reset the journal. Signed revision gaps and contradictory reports require independent investigation. Preserve every version in order. A matching statement row cannot clear a review. Statement comparison stops above 1,000 orders per profile.
+Reserve only the approved first attempt before expiry. After any uncertain reply use lookup with the original file. Import the signed response using the operator fingerprint. An unbound simulation has no shared reservation. There is no automatic release, retry, public anchor or live transfer. Do not fork, clone or reset the journal. Signed revision gaps and contradictory reports require independent investigation. Preserve every version in order. A matching statement row cannot clear a review. Use batch for cross-page checks. Single arrays are for small tests only.
 
 For private fixtures only, pin a separate synthetic issuer once using `fixture op synthetic ISSUER_FINGERPRINT`. Then use `message op receipt.json PROFILE fixture.json` for Paysend card or dLocal bank samples. Unsigned provider notices for those routes are then blocked. Statement events remain synthetic. The sample schemas in provider222.mjs do not implement a live provider API.
 

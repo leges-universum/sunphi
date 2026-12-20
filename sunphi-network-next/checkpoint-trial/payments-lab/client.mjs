@@ -808,6 +808,9 @@ function internationalForm(call,choose,history,seed,lab){
    row.firstChild.append(Object.assign(document.createElement('small'),{className:'ix-requires',textContent:requirements[q.method]}));
    show('Recipient gets',intlMoney(q.net,q.currency));
    show('Fee included',intlMoney(q.fees,q.source));
+   show('Gross debit',intlMoney(q.debit,q.source));
+   show('Test tax',intlMoney(0,q.source));
+   show('Terms',lab?'Amount fixed for this test quote':'Indicative only');
    show('Rate per '+q.source,String(q.rate/10000)+' '+q.currency);
    show('Estimate',q.minutes>=60?q.minutes/60+' h':q.minutes+' min');
    const btn=document.createElement('button');btn.type='button';btn.textContent=lab?'Review':'Open in simulator ↗';
@@ -942,8 +945,14 @@ function internationalWorkspace(key,onLock){
   if(!dialog.open)dialog.showModal();
   dialog.scrollTop=0;el('title').focus({preventScroll:true});
  }
+ function cost(price){
+  if(!price)return;
+  entry('Test tax included',intlMoney(price.tax,price.source));
+  entry('Quoted terms','Fixed test amount · round half up · expires '+fmt(price.expires));
+  entry('Quote ID',price.quoteId);
+ }
  function review(result,q,input){
-  show('Review international payment',input,q);
+  show('Review international payment',input,q);cost(result.terms[q.id]);
   el('stamp').textContent='Quote valid until '+fmt(result.expires);
   let retry=null;
   const box=el('tools'),target=node('label','Partner test reference · '+q.rail);
@@ -965,7 +974,7 @@ function internationalWorkspace(key,onLock){
   const confirm=button(el('buttons'),'Confirm simulation',async()=>{
    confirm.disabled=true;
    try{
-    const row=await api('submit',{token:result.token,route:q.id,retry,slot:choice.value,schema:q.method,operator:operator.value.trim()||null});
+    const row=await api('submit',{token:result.token,route:q.id,quoteId:result.terms[q.id].quoteId,retry,slot:choice.value,schema:q.method,operator:operator.value.trim()||null});
     if(row.blocked){
      if(row.blocked==='retry'){
       retry=row.previous;
@@ -994,10 +1003,21 @@ function internationalWorkspace(key,onLock){
  }
  function receipt(data){
   const {order,state,status,events}=data;
-  show('International payment receipt',order.input,order.quote,state);
+  show('International payment receipt',order.input,order.quote,state);cost(order.pricing);
+  if(order.pricing){
+   const parts=node('div',null,'ix-parts');
+   const idx=node('input');idx.type='number';idx.min='1';idx.max='40';idx.value='1';
+   const label=node('label','Statement part');label.append(idx);parts.append(label);
+   button(parts,'Save daily test part',async()=>{
+    const file=await api('sampleBatch',{id:order.id,index:Number(idx.value)});
+    save(file,'statement-'+file.page+'-of-'+file.header.parts.length);
+    el('alert').textContent='Part '+file.page+' of '+file.header.parts.length+' · '+file.header.provider+' · test receipts for this UTC day';
+   });
+   el('tools').append(parts);
+  }
   el('stamp').textContent=data.phase+' · '+fmt(state.at)+' · Revision '+state.seq;
   const nextStep={Submitted:'Wait for an operator report.',Delayed:'Check the original reference. Do not resend.',Rejected:'Review the reason before starting a new attempt.',Review:'Compare the original statement.',Returned:'Record the return. No automatic retry.','Partly returned':'Check the remaining credit.','Status unknown':'Look up this reference before retrying.','Awaiting statement':'Compare the statement before marking as credited.',Credited:'Keep this test receipt.'};
-  entry('Next step',data.review?'Unresolved report conflict. Hold for independent review.':data.draft?'Request the reservation once. If the reply is lost, look up this reference.':nextStep[state.phase]);
+  entry('Next step',data.pause?'Hold for review. Obtain fresh operator evidence before closing.':data.review?'Unresolved report conflict. Hold for independent review.':data.draft?'Request the reservation once. If the reply is lost, look up this reference.':nextStep[state.phase]);
   if(order.destination){
    entry('Partner test reference',order.destination.token);
    if(order.input.invoice)entry('Shared limit',data.reserved?'Reserved by test operator':data.draft?'Draft only':'Local only · no reservation');
@@ -1104,8 +1124,49 @@ function internationalWorkspace(key,onLock){
  el('prev').onclick=()=>{if(pages.length>1)pages.pop();refresh()};
  el('next').onclick=()=>{if(next)pages.push(next);next=null;refresh()};
  el('refresh').onclick=()=>{pages=[null];refresh()};
- let batch=null,importId=0;
+ let batch=null,importId=0,lastFile=null;
+ function renderBatch(result){
+  batch=result;
+  el('lines').replaceChildren();
+  el('batch-nav').hidden=!result.complete;
+  el('export').disabled=!result.lines;
+  const counts=Object.entries(result.counts||{}).map(([label,n])=>label+' '+n).join(' · ')||'No test rows.';
+  const status=result.complete?(result.clean?'All rows matched':'Review required')+' · revision '+result.revision+' · ':result.partial?'Partial comparison only · ':'';
+  el('counts').textContent=result.reason||status+counts;
+  if(!result.complete)return;
+  el('position').textContent='Page '+result.page+' of '+result.pages;
+  el('earlier').disabled=result.page===1;el('later').disabled=result.page===result.pages;
+  for(const r of result.lines)el('lines').append(node('p',r.reference+' · '+r.result));
+ }
+ async function turn(delta){
+  const id=++importId;
+  try{
+   const result=await api('batch',{file:lastFile,index:batch.page+delta});
+   if(id===importId)renderBatch(result);
+  }catch{if(id===importId)clearReview()}
+ }
+ el('earlier').onclick=()=>turn(-1);el('later').onclick=()=>turn(1);
+ el('case').onclick=()=>el('casefile').click();
+ el('casefile').onchange=async()=>{
+  const file=el('casefile').files[0],id=gen;
+  el('casefile').value='';
+  try{
+   if(!file||file.size>32768)throw Error();
+   const doc=JSON.parse(await file.text());
+   if(id!==gen||!active)return;
+   const b=await api('case',{doc,pin:el('reviewer').value.trim()});
+   el('summary').replaceChildren();el('tools').replaceChildren();el('buttons').replaceChildren();
+   el('title').textContent='Contractor test case';el('stamp').textContent='Simulation · Review required';
+   el('alert').textContent='Signed example only. No bank credit verified.';
+   entry('Alternative routes',b.method+' / '+b.alternative);
+   entry('Test debit',intlMoney(b.gross,b.source));entry('Quoted',intlMoney(b.net,b.currency));entry('Returned',intlMoney(b.returned,b.currency));
+   for(const [i,e] of b.events.entries())entry('Step '+(i+1),e);
+   button(el('buttons'),'Print',()=>window.print());button(el('buttons'),'Close',()=>dialog.close());
+   el('case-status').textContent='Verified test example';dialog.showModal();dialog.scrollTop=0;
+  }catch{if(active&&id===gen)el('case-status').textContent='Check the file and independent test fingerprint.'}
+ };
  function clearReview(){
+  lastFile=null;el('lines').replaceChildren();el('batch-nav').hidden=true;
   ++importId;batch=null;el('counts').textContent='';el('export').disabled=true;el('file').value='';
  }
  el('attention').onchange=()=>{pages=[null];next=null;refresh()};
@@ -1122,19 +1183,18 @@ function internationalWorkspace(key,onLock){
   clearReview();
   const id=importId;
   try{
-   if(!file||file.size>500000)throw Error();
+   if(!file||file.size>900000)throw Error();
    const rows=JSON.parse(await file.text());
    if(id!==importId||!active)return;
-   const result=await api('statement',{rows,page:page()});
+   const array=Array.isArray(rows);
+   const result=array?await api('statement',{rows,page:page()}):await api('batch',{file:rows,index:1});
    if(id!==importId)return;
-   batch=result;
-   el('counts').textContent=Object.entries(result.counts).map(([label,n])=>label+' '+n).join(' · ')||'No test rows.';
-   el('export').disabled=false;
+   lastFile=array?null:rows;renderBatch(result);
   }catch{if(id===importId&&active)el('counts').textContent='Invalid test statement. Use the sample JSON format.'}
  };
  el('export').onclick=()=>{if(batch)save({...batch,lines:batch.lines.filter(r=>r.result!=='Matched')},'exceptions')};
  function close(){
-  clearReview();el('reviewer').value='';el('attention').checked=false;
+  clearReview();el('case-status').textContent='';el('reviewer').value='';el('attention').checked=false;
   active=false;gen++;pages=[null];next=null;
   dialog.close();el('work').hidden=true;
   for(const id of ['pin','items','tools','summary','stamp','alert','buttons'])el(id).replaceChildren();

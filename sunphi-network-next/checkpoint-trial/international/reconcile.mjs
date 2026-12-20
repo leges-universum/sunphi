@@ -64,7 +64,7 @@ export function providerState(order,events,conflict){
  const ref=order.reference;
  assert(Array.isArray(events)&&events.length<=256);
  const ordered=[...events].sort((a,b)=>a.sequence-b.sequence);
- let gap=false,notice=false;
+ let gap=false,notice=false,renew=false;
  let last=0,paid=false,lookup=false,timeout=false,declined=false,matched=false,returned=0,held=false;
  for(const e of ordered){
   exact(e,['id','reference','sequence','source','status','row']);
@@ -84,15 +84,21 @@ export function providerState(order,events,conflict){
   assert(['REVIEW','TIMEOUT','PENDING','DELIVERED','ON_HOLD','ON_HOLD_BY_COMPLIANCE','PAID','REJECTED','CANCELLED'].includes(e.status));
   if(e.status==='REVIEW'){conflict=true;continue}
   if(e.status==='TIMEOUT'){timeout=true;lookup=false;continue}
+  if(e.status==='ON_HOLD'||e.status==='ON_HOLD_BY_COMPLIANCE'){
+   held=true;renew=true;paid=notice=lookup=matched=false;
+   continue;
+  }
+  if(renew&&e.status==='PAID')held=false;
   if(e.source==='lookup'){lookup=e.status==='PAID';timeout=false}
   if(e.status==='PAID'){paid=true;if(e.source==='notice')notice=true}
   if(['CANCELLED','REJECTED'].includes(e.status))declined=true;
-  held=['ON_HOLD','ON_HOLD_BY_COMPLIANCE'].includes(e.status);
+
   if((paid||declined)&&['PENDING','DELIVERED'].includes(e.status))conflict=true;
  }
  if(conflict||declined&&(paid||matched))return 'Review';
- if(timeout||gap)return 'Look up original reference';
  if(held)return 'On hold';
+ if(renew&&!(paid&&notice&&lookup&&matched&&!gap&&!timeout))return 'Recheck after hold';
+ if(timeout||gap)return 'Look up original reference';
  if(declined)return 'Rejection reported';
  if(!paid)return 'Processing';
  if(!lookup)return 'Look up original reference';

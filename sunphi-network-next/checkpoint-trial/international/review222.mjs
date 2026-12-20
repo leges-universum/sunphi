@@ -9,11 +9,16 @@ export function journal(db){
    revision INTEGER NOT NULL, digest TEXT NOT NULL, report TEXT NOT NULL, flag INTEGER NOT NULL,
    UNIQUE(id,who,role,digest));
  CREATE INDEX IF NOT EXISTS ix_history ON ix_reviews(id,who,role,revision);
+ CREATE TABLE IF NOT EXISTS ix_paused(id TEXT PRIMARY KEY);
  CREATE TABLE IF NOT EXISTS ix_cases(id TEXT PRIMARY KEY, issue INTEGER NOT NULL, reserved INTEGER NOT NULL)`);
 }
 export function decision(db,id){
  const state=db.prepare('SELECT * FROM ix_cases WHERE id=?').get(id);
- return {review:!!state?.issue,reserved:!!state?.reserved};
+ const operators=db.prepare(`SELECT report FROM ix_reviews r WHERE id=? AND role='operator'
+   AND revision=(SELECT max(revision) FROM ix_reviews WHERE id=r.id AND role=r.role AND who=r.who)`).all(id);
+ const pause=operators.map(r=>JSON.parse(r.report).body.finding)
+   .find(f=>['On hold','Recheck after hold','Incomplete journal'].includes(f));
+ return {review:!!state?.issue||!!pause,reserved:!!state?.reserved,pause:pause||null};
 }
 export function trail(db,id,before=Number.MAX_SAFE_INTEGER){
  assert(Number.isSafeInteger(before)&&before>0);
@@ -49,6 +54,8 @@ export function observe(db,report,status,pin,now,proof){
       issue=max(issue,excluded.issue),reserved=max(reserved,excluded.reserved)`).run(order.id,+issue,+reserved);
   }
   const current=decision(db,order.id);
+  if(current.pause)db.prepare('INSERT OR IGNORE INTO ix_paused VALUES(?)').run(order.id);
+  else db.prepare('DELETE FROM ix_paused WHERE id=?').run(order.id);
   db.exec('COMMIT');
   return {...checked,...current,revision:b.revision,historical,repeated:!!seen,
     finding:historical?'Historical report':current.review?'Review':checked.finding,

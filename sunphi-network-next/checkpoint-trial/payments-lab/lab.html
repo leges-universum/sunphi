@@ -54,15 +54,19 @@
   <div class="ix-pages"><button type="button" id="ix-prev">Previous</button><span id="ix-page" aria-live="polite"></span><button type="button" id="ix-next">Next</button></div>
   <details><summary>Reconcile test statements</summary>
    <label id="ix-slice" hidden>Statement page · oldest first · up to 1,000 receipts per file<input id="ix-statement-page" type="number" min="1" step="1" value="1"></label>
-   <p>Download test rows, edit the example amounts in minor units, then compare a JSON file. This check cannot change a payment.</p>
+   <p>Import all parts of a daily test statement using Compare test file. Create sample parts from a receipt. Plain row arrays check destination amounts only.</p>
    <div class="ix-pages"><button id="ix-template">Save sample rows</button><button id="ix-import">Compare test file</button><input type="file" id="ix-file" accept=".json" hidden><button id="ix-export" disabled>Save exceptions</button></div>
    <p role="status" id="ix-counts"></p>
+   <div class="ix-pages" id="ix-batch-nav" hidden><button id="ix-earlier">Previous results</button><span id="ix-position"></span><button id="ix-later">Next results</button></div>
+   <div id="ix-lines" class="ix-lines"></div>
   </details>
   <details><summary>Verify with Server</summary>
-   <p>For a shared test budget, use the same designated operator for all devices. Give the operator your profile fingerprint and test payer reference. A local simulation alone does not reserve funds. Statement comparison supports up to 1,000 receipts per profile.</p>
+   <p>For a shared test budget, use the same designated operator for all devices. Give the operator your profile fingerprint and test payer reference. A local simulation alone does not reserve funds. Shared drafts require an independently approved test contract. Statement parts can arrive in any order.</p>
    <p>Save a signed test receipt. Give the reviewer this test profile fingerprint separately. Compare the returned JSON report in the receipt.</p>
    <code id="ix-pin"></code>
    <label>Independent reviewer or operator fingerprint<input id="ix-reviewer" maxlength="64" autocomplete="off" placeholder="Use a separately verified test fingerprint"></label>
+   <div class="ix-pages"><button id="ix-case">Open test case</button><input id="ix-casefile" type="file" accept=".json" hidden></div>
+   <p role="status" id="ix-case-status"></p>
    <p>Only simulated instructions and events are signed. No bank credit or network settlement is verified. Keep exported files separate from real payment records.</p>
   </details>
  </section>
