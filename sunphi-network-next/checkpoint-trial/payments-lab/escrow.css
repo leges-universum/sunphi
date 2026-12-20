@@ -61,3 +61,21 @@ textarea{resize:vertical;width:100%;padding:10px;font:inherit;font-weight:400;ba
 #busy{color:var(--accent)}
 #summary section{padding-block:0}
 @media print{dialog[open]{padding:0}dialog .strip{margin:0}}
+
+:host{overflow-wrap:anywhere}
+button:disabled{opacity:.5;cursor:default}
+#trade section>h2{font-size:18px}
+#trade .pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,185px),1fr));gap:16px}
+#trade .stack>*{min-width:0}
+#trade .intro{max-width:590px;margin:0 auto}
+#trade .strip{margin-block:4px}
+#trade .aside{border-left:2px solid var(--accent);padding:4px 12px}
+#trade .row>*{min-width:0}
+#trade details>summary{cursor:pointer}
+#trade details[open]>summary{margin-bottom:14px}
+#trade #notice:empty{display:none}
+#trade input:focus,#trade textarea:focus,#trade select:focus{outline:1px solid var(--focus);outline-offset:-1px}
+#trade .meta{font-size:13px;color:var(--muted)}
+#trade dialog .stack{gap:12px}
+:host([data-theme=graphite]) select option{background:#000}
+@media print{#trade dialog .row{display:none}#trade dialog .stack{color:black}}

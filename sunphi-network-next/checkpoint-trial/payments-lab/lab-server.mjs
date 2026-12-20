@@ -1,3 +1,4 @@
+import {local as trade} from './local.mjs';
 import {application as agentApplication} from './directory.mjs';
 import {handle as escrow} from './escrow-journal.mjs';
 import {international} from './desk220.mjs';
@@ -112,7 +113,8 @@ export function startLab(directory,{agentDirectory=()=>[],interval=5000,idle=600
   if(!current||session!==token||Date.now()-last>idle)return {locked:true,exists:existsSync(path)};
   if(a.op!=='status')last=Date.now();
   if(a.op==='lock'){lock();return {locked:true,exists:true}}
-  if(a.op==='escrow'){assert(!offline);return escrow(current,a,agentDirectory())}
+  if(a.op==='trade226'){assert(!offline);return trade(current,a,agentDirectory())}
+  if(a.op==='escrow'){assert(!offline&&!a.command);return escrow(current,a,agentDirectory())}
   if(a.op==='agentApplication'){assert(!offline);return agentApplication(current.keys,a.kind)}
   if(a.op==='international'){assert(!offline&&typeof a.task==='string');return international(current,a,pending220)}
   if(a.op==='backup'||a.op==='archive'){

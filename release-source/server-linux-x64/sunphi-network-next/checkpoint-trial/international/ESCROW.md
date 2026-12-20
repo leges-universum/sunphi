@@ -1,13 +1,5 @@
-# Escrow · offline test journal
+# Verify an offline Home rehearsal
 
-Home can save a signed test application. Transfer it separately to the founding company's local Network management screen. The company records the outcome of a private human review with a unique test reference, then admits the applicant within seven days. Admission lasts ninety calendar days. A suspended or expired entry needs fresh clearance. Revocation is final. Only the active local list appears in the picker, alongside clearly marked samples. No list is synchronized between installations. A salted review commitment is a reference to a local record, not proof of a professional qualification.
+Run the bundled Node runtime with verify-escrow.mjs followed by the exported JSON path, independently compared profile pin and latest revision. Keep the export private. Only use synthetic profiles. All version 2 balances use integer TEST cents.
 
-Directory status is checked on each new appointment, approval, funding, start and agent decision. A suspended agent can withdraw or time out. Offline replay verifies the recorded state transitions without attesting registry membership. The test clock advances orders only.
-
-Use the bundled Node runtime from the Linux Server directory.
-
-    runtime/node sunphi-network-next/checkpoint-trial/international/verify-escrow.mjs FILE PROFILE REVISION
-
-In Home open International payments, Escrow, then Check history with Server. Save the signed test journal. This export includes all test roles, orders and notes. Obtain the expected profile and latest revision independently of the file. A successful check verifies one test profile signature and replays the entire journal. It does not prove independent identities, real deposits, professional standing or market acceptance. An older export with its own older pin cannot establish freshness. The command reads local files only and never authorizes payments.
-
-The selected test agent posts the advance amount before both approvals. The start window is two test days and the decision window is fourteen from funding or replacement approval. A missed deadline or withdrawal forfeits only the advance actually received. Both parties may appoint a different agent at the reserved fee or jointly decide. Without agreement, principal stays locked. There is no live settlement or binding dispute forum.
+The offline verifier replays each participant action and checks the directory observations, segment checkpoints, report commitments, delivery revisions and balances. It cannot establish the truth of external evidence, confirm a lawyer's identity or query the current directory. Optionally pass the saved order receipt as a fourth argument to verify its private report against the signed digest. Display lines outside the report are not verified. On any failure stop, preserve the original database and restore a known complete test copy against a separately retained head. Older single-profile archives remain verifiable in the original format. No network or financial operation is available here.

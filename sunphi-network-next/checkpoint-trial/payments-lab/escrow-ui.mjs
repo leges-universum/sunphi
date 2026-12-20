@@ -1,4 +1,4 @@
-import {payer,seller,agents,parties,display,charge,reasons,rehearsal} from './escrow.mjs';
+import {reasons,rehearsal,display,payer} from './escrow.mjs';
 export function escrowPanel(key,onLock){
  const params=new URLSearchParams(location.hash.slice(1));
  if(params.get('panel')!=='escrow')return ()=>{};
@@ -20,219 +20,215 @@ export function escrowPanel(key,onLock){
 }
 async function mount(host,key,onLock){
  const root=host.attachShadow({mode:'open'}),$=id=>root.getElementById(id);
- root.innerHTML='<link rel="stylesheet" href="/escrow.css"><p id="busy" role="status">Reading test history…</p><div id="panel" hidden></div>';
- let lab,saved;
- async function request(command){
-   const payload=command?{op:'escrow',command,head:saved.head}:{op:'escrow'};
-   const res=await fetch('/test',{method:'POST',headers:{'Content-Type':'application/json','X-Lab':key},body:JSON.stringify(payload)});
+ root.innerHTML='<link rel="stylesheet" href="/escrow.css"><div id="trade"><p role="alert" id="notice" class="error"></p><main id="desk" class="stack"></main><dialog id="receipt" aria-labelledby="caption"></dialog></div>';
+ const desk=$('desk'),dialog=$('receipt');
+ const esc=v=>String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+ const money=n=>(n/100).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+ const val=id=>$(id).value.trim();
+ const btn=(id,label,primary=false)=>'<button type="button" id="'+id+'" class="'+(primary?'primary':'')+'">'+label+'</button>';
+ const field=(id,label,value='')=>'<label>'+label+'<input id="'+id+'" value="'+esc(value)+'" autocomplete="off"></label>';
+ const select=(id,label,values)=>'<label>'+label+'<select id="'+id+'">'+values.map(v=>'<option>'+esc(v)+'</option>').join('')+'</select></label>';
+ const row=html=>'<div class="row">'+html+'</div>';
+ const strip=items=>'<div class="strip">'+items.map(([name,value])=>'<div><small>'+name+'</small><b>'+esc(value)+'</b></div>').join('')+'</div>';
+ const save=(file,name)=>{
+   const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([JSON.stringify(file,null,2)],{type:'application/json'}));
+   link.download=name+'.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),5000);
+ };
+ let u,ref='',page=0,busy=false;
+ async function call(task,extra={}){
+   const res=await fetch('/test',{method:'POST',headers:{'Content-Type':'application/json','X-Lab':key},body:JSON.stringify({op:'trade226',ticket:u?.ticket,task,...extra})});
    const data=await res.json();
-   if(data.locked){host.hidden=true;onLock();throw Error()}
-   if(!res.ok||!host.isConnected)throw Error();
+   if(data.locked||!host.isConnected){dialog.close();host.remove();onLock();throw Error()}
+   if(!res.ok)throw Error('Could not confirm this step. Check the profile, terms and latest revision. Refresh before retrying.');
    return data;
  }
- const run=(model,c)=>c.action==='advance'?model.advance():c.action==='create'?model.create(c.actor,c.input.amount,c.input.ref):model.act(c.actor,c.id,c.revision,c.action,c.input);
- function rebuild(){
-   const m=rehearsal();
-   for(const c of saved.doc?.body.commands??[])run(m,c);
-   return m;
+ const notice=message=>{$('notice').textContent=message;if(message)$('notice').scrollIntoView({block:'nearest'})};
+ async function run(fn){
+   if(busy)return;
+   busy=true;desk.inert=true;notice('');
+   try{await fn()}catch(e){notice(e.message||'Reopen the test profile.')}
+   finally{busy=false;desk.inert=false}
  }
- function revision(){
-   $('pin').textContent='Profile · '+saved.pin;
-   $('head').textContent='Revision · '+(saved.head??'No orders');
-   $('save').disabled=!saved.doc;
+ function bind(id,fn){if($(id))$(id).onclick=()=>run(fn)}
+ function login(data){
+   u=null;ref='';page=0;dialog.close();dialog.replaceChildren();
+   desk.innerHTML='<section class="intro"><span class="tag">PRIVATE REHEARSAL</span><h2>Open a participant profile</h2><p>Each participant has a separate test password and signing key on this computer. Set up the payer, recipient, agent and standby before creating the first order. Use fictional data only.</p>'+
+    select('role','Participant',data.roles)+'<label>Participant password<input id="participant" type="password" autocomplete="off" placeholder="At least 12 characters"></label>'+
+    row(btn('open','Open profile',true))+(data.legacy?'<details><summary>Previous single-profile history</summary><p>Read-only simulation. These records have one signer.</p>'+btn('legacy','Save original journal')+'<div id="prior"></div></details>':'')+'</section>';
+   const refresh=()=>$('open').textContent=data.existing.includes(val('role'))?'Open profile':'Create test profile';
+   $('role').onchange=refresh;refresh();
+   $('participant').onkeydown=e=>{if(e.key==='Enter')$('open').click()};
+   bind('open',async()=>{
+     const role=val('role'),password=$('participant').value;$('participant').value='';
+     if(password.length<12)throw Error('Use at least 12 characters.');
+     u=await call('login',{role,password,create:!data.existing.includes(role)});render();
+   });
+   bind('legacy',async()=>{
+     const r=await fetch('/test',{method:'POST',headers:{'Content-Type':'application/json','X-Lab':key},body:JSON.stringify({op:'escrow'})});
+     const data=await r.json();if(!data.doc)throw Error('No verified previous history.');
+     $('prior').textContent='Profile '+data.pin+' · Revision '+data.head;const model=rehearsal();
+     for(const c of data.doc.body.commands){
+       if(c.action==='advance')model.advance();
+       else if(c.action==='create')model.create(c.actor,c.input.amount,c.input.ref);
+       else model.act(c.actor,c.id,c.revision,c.action,c.input);
+     }
+     for(const d of model.view(payer).deals){
+       const line=document.createElement('p');
+       line.textContent=d.ref+' · '+d.stage+' · '+display(d.principal)+' TEST · '+(d.report?.findings.map(f=>f.label).join(', ')??'');
+       $('prior').append(line);
+     }
+     save(data.doc,'escrow-225');
+   });
  }
- function fail(){
-   $('panel').hidden=true;
-   $('busy').textContent='Could not confirm the latest test journal. Lock and reopen the profile before retrying.';
+ async function act(action,input={},id=ref){
+   u=await call('act',{action,ref:id,head:u.head,input});
+   if(action==='create'&&!u.stale){ref=id;page=0}
+   render();
+   if(u.stale)notice('The order or registry changed. Review the latest terms before signing again.');
  }
- async function submit(command){
-   const proposed=rebuild(),result=run(proposed,command);
-   $('panel').inert=true;
-   try{
-     saved=await request(command);
-     lab=proposed;revision();return result;
-   }catch(e){fail();throw Error('Check the journal before retrying.')}
-   finally{$('panel').inert=false}
+ const state=d=>d.stage==='Locked'?(d.started===null?'Awaiting '+d.active.toLowerCase():'Under review'):d.stage;
+ function render(){
+   const {role,orders,agents}=u,party=['Payer','Recipient'].includes(role),isAgent=['Agent','Standby'].includes(role);
+   const d=orders.find(x=>x.ref===ref)??orders[0];ref=d?.ref??'';
+   const identity=agents.map(a=>'<div><b>'+a.role+'</b><p>'+esc(a.id||'Create profile')+'</p><small>'+esc(a.authority?.kind??'Unavailable')+(a.authority?.generation?' · Admission '+a.authority.generation:'')+'</small></div>').join('');
+   const task=o=>{
+     if(o.stage==='Nomination'&&role==='Recipient')return 'Confirm appointments';
+     if(o.stage==='Agent invited'&&role==='Agent')return 'Respond to invitation';
+     if(o.stage==='Standby consent'&&role==='Standby')return 'Review standby fee';
+     if(o.stage==='Review terms'&&party&&!o.approvals.includes(role))return 'Approve terms';
+     if(o.stage==='Ready'&&role==='Payer')return 'Review funding';
+     if(o.stage==='Reappoint'&&role==='Payer')return 'Renew nominations';
+     if(o.stage==='Standby review'&&role==='Standby')return 'Review handover';
+     if(o.stage==='Locked'&&o.active===role)return o.started===null?'Start review':'Submit report';
+     if(['External review','Resolution required'].includes(o.stage)&&party)return 'Resolve case';
+     if(o.attempts?.at(-1)?.status==='Verification pending')return 'Check original delivery';
+     return '';
+   };
+   const pending=orders.filter(task);
+   const header='<div class="row between"><div><span class="tag">ESCROW · TEST DAY '+u.day+'</span><h2>'+role+'</h2></div>'+
+     row((role==='Payer'?btn('advance','Advance 1 day'):'')+btn('refresh','Refresh')+btn('switch','Switch profile'))+'</div>'+
+     (role==='Counsel'?'':'<div class="row between"><span class="meta">Available test balance · '+money(u.balance)+' TEST'+(role==='Recipient'?' plus individual order claims':'')+'</span>'+
+       (pending.length?btn('inbox',pending.length+' pending · '+task(pending[0])+' · '+pending[0].ref):'<small>No pending actions</small>')+'</div>');
+   let body='';
+   if(role==='Counsel'){
+     body='<section><h2>Private review</h2><p>Sign only after independent review. Return to the management wallet for admission. No documents are uploaded.</p>'+
+       (u.cleared.map((a,i)=>'<article>'+esc(a.agent)+' · '+esc(a.kind)+'<small>'+a.decision+'</small>'+btn('sign'+i,'Attest to this test review')+'</article>').join('')||'<p>No pending clearances.</p>')+'</section>';
+   }else{
+     body='<section><div class="pair">'+identity+'</div><p>Direct appointments use unregistered test identities. Both participants must accept the selected agents and fee.</p>'+
+       (isAgent?'<details><summary>Apply for registration</summary>'+select('kind','Service',['Notary','Financial institution','Independent reviewer'])+row(btn('application','Save signed application'))+'</details>':'')+
+       (role==='Payer'?'<details '+(!d?'open':'')+'><summary>New agreement</summary><div class="stack"><div class="pair">'+field('reference','Order reference','DEMO-'+(orders.length+1))+field('amount','Principal · TEST','123')+select('route','Required delivery',['wallet','card','cash','unknown'])+'</div><p>Wallet only requires no external route. All payout options are examples. Unverified routes block funding.</p>'+
+       (u.space&&u.existing.length>=4&&u.existing.includes('Recipient')&&agents.every(a=>a.authority)?row(btn('create','Propose agreement',true)):'<p>Check participant setup, agent eligibility and free space. Close open cases before creating more.</p>')+'</div></details>':'')+'</section>';
+     const start=page*5;
+     const history='<section><h2>History · '+orders.length+'</h2>'+orders.slice(start,start+5).map(o=>'<button class="item" id="h'+o.ref+'" aria-current="'+(ref===o.ref)+'"><b>'+o.ref+'</b><small>'+(task(o)||state(o))+' · '+money(o.amount)+' TEST</small></button>').join('')+
+       row((page?btn('prev','Previous'):'')+'<small>Page '+(page+1)+' of '+Math.max(1,Math.ceil(orders.length/5))+'</small>'+(start+5<orders.length?btn('next','Next'):''))+'</section>';
+     body+='<div class="grid"><section id="content">'+(d?'<h2>'+ref+' · '+state(d)+'</h2>'+strip([['Principal · TEST',money(d.amount)],['Fee',money(d.fee)],['Held',money(d.held)]])+
+       '<p>Required route · '+d.route+' · Revision '+d.revision+'</p><p>Start within 2 days. Decide within 14 days. Standby has 3 days to take over. External review after that, with joint settlement. No automatic award.</p>'+
+       '<p>Half at start and the remainder at completion. A standby accepts the remaining fee if the advance was earned. A service default restores the advance from the bond.</p>'+
+       (d.deadline!==null?'<p class="aside">Due on test day '+(d.stage==='Locked'&&d.started===null?d.startBy:d.deadline)+'</p>':'')+
+       (d.cause?'<p>'+esc(d.cause)+' · Recovered '+money(d.recovered)+' TEST</p>':'')+
+       (d.caseId?'<p>Private case '+d.caseId+' · Agree on the outcome outside DueByte.</p>':'')+
+       '<div class="stack" id="actions"></div>'+row(btn('receiptBtn','Order receipt')+(d.attempts?.length?btn('deliveryBtn','Delivery receipt'):'')):'<h2>No invitations or orders</h2><p>Refresh after the other participants sign.</p>')+'</section>'+history+'</div>';
+     if(role==='Payer')body+='<details><summary>Verify with Server</summary><div class="stack"><p>Private test journal. Report notes and passwords stay on this computer.</p><small>Profile · '+u.pin+'</small><small>Revision · '+u.head+'</small>'+row(btn('export','Save signed journal'))+'</div></details>';
+   }
+   desk.innerHTML=header+body;
+   bind('switch',async()=>login(await call('logout')));
+   bind('refresh',async()=>{u=await call('read');render()});
+   bind('advance',()=>act('advance',{},''));
+   bind('application',async()=>save((await call('application',{kind:val('kind')})).file,'test-application'));
+   bind('export',async()=>save((await call('archive')).doc,'escrow-226'));
+   u.cleared.forEach((a,i)=>bind('sign'+i,()=>act('attest',{agent:a.agent,commitment:a.decision,confirmed:true},'')));
+   const proposal=(amount,route)=>({amount,route,primary:agents[0].id,standby:agents[1].id,procedure:'External review and joint settlement'});
+   bind('create',()=>act('create',proposal(val('amount'),val('route')),val('reference')));
+   bind('inbox',()=>{ref=pending[0].ref;page=Math.floor(orders.indexOf(pending[0])/5);render();$('content').scrollIntoView({block:'nearest'})});
+   const go=p=>{page=p;ref=orders[p*5].ref;render()};
+   bind('prev',()=>go(page-1));bind('next',()=>go(page+1));
+   for(const o of orders)bind('h'+o.ref,()=>{ref=o.ref;render()});
+   if(!d)return;
+   const box=$('actions');
+   const add=html=>box.insertAdjacentHTML('beforeend',html);
+   const step=(code,label,input=()=>({}))=>{add(row(btn(code,label,true)));bind(code,()=>act(code,input()))};
+   const at=x=>d.stage===x;
+   if(role==='Recipient'&&at('Nomination'))step('nominate','Confirm both agents');
+   if(role==='Payer'&&at('Reappoint'))step('renew','Propose current appointments',()=>proposal((d.amount/100).toFixed(2),d.route));
+   if(role==='Agent'&&['Agent invited','Standby consent','Review terms','Ready'].includes(d.stage)){
+     add('<div class="pair">'+select('mode','Fee type',['Fixed','Percent'])+field('fee','Fee or percentage','7')+'</div>');
+     step('quote',d.fee?'Revise fee and reset approvals':'Quote fee and reserve bond',()=>({mode:val('mode'),value:val('fee')}));
+   }
+   if(role==='Standby'&&at('Standby consent'))step('consent','Accept standby terms and reserve bond');
+   if(party&&at('Review terms')&&!d.approvals.includes(role))step('approve','Approve fee and terms');
+   if(at('Ready')&&role==='Payer'){
+     if(d.canFund)step('fund','Reserve '+money(d.amount+d.fee)+' TEST');
+     else add('<p class="error">Required route unavailable for this amount. Funding blocked.</p>');
+   }
+   if(at('Standby review')&&role==='Standby')step('take','Accept handover');
+   if(at('Locked')&&role===d.active){
+     if(d.started===null)step('start','Start review');
+     else add('<div id="decision"></div>');
+     step('withdraw','Withdraw from review');
+   }
+   if(party&&['External review','Resolution required'].includes(d.stage)){
+     add('<p>Both parties must agree. Current votes · '+esc(Object.values(d.votes).join(' / ')||'None')+'</p>');
+     step('jointRelease','Propose release');step('jointRefund','Propose refund');
+   }
+   if(party&&!d.held&&!['Released','Refunded','Cancelled'].includes(d.stage))step('cancel','Cancel unfunded order');
+   if(at('Released')&&role==='Recipient')payout(d,add);
+   if(d.stage==='Reappoint')add('<p class="aside">Appointment changed. Review the new admission and obtain both approvals again.</p>');
+   if(d.stage==='Locked'&&role===d.active)add('<p>Reserved bond · '+money(d.bonds[role])+' TEST</p>');
+   if(!box.children.length)add('<p>'+(['Released','Refunded','Cancelled'].includes(d.stage)?'Agreement closed.':'Waiting for another participant.')+'</p>');
+   if($('decision'))decision();
+   bind('receiptBtn',()=>receipt(d,false));bind('deliveryBtn',()=>receipt(d,true));
  }
- try{saved=await request();lab=rebuild()}catch{fail();return}
- $('panel').innerHTML="<main class=\"stack\">\n<div class=\"row between\"><strong class=\"tag\">ESCROW · SIMULATION</strong><div class=\"row\"><small id=\"day\"></small><button id=\"advance\">Advance 1 day</button></div></div>\n<p>Try both sides of a purchase. Switch test wallets to act as each person. Only test units move. Test history is saved locally.</p>\n<div class=\"row\"><label for=\"role\">Test wallet</label><select id=\"role\" ></select><span id=\"notice\" class=\"tag\" role=\"status\"></span></div>\n<nav id=\"nav\"></nav>\n<div id=\"summary\"></div>\n<div class=\"grid\"><section id=\"content\"></section><section id=\"history\"></section></div>\n<p>Negotiations and documents stay outside DueByte. One test profile signs this simulation for all roles. No real wallet or payment service is connected.</p>\n<details><summary>Check history with Server</summary><div class=\"stack\"><p>This file contains all test orders and decision reports. Share only test data. Compare the profile and revision independently.</p><small id=\"pin\"></small><small id=\"head\"></small><div><button id=\"save\">Save signed test journal</button></div></div></details></main>\n<dialog id=\"receipt\" aria-labelledby=\"title\"></dialog>\n";
- const enrollment=document.createElement('details');
- enrollment.innerHTML='<summary>Apply to become an escrow agent</summary><div class="stack"><p>Save a signed test application for private review by the founding company. Send it separately. No documents or messages are sent by Home.</p><label>Professional role<select id="kind"><option>Notary</option><option>Financial institution</option><option>Independent reviewer</option></select></label><div><button id="apply">Save test application</button></div><small id="application" role="status"></small></div>';
- root.querySelector('main').append(enrollment);
- $('apply').onclick=async()=>{
-   try{
-     const res=await fetch('/test',{method:'POST',headers:{'Content-Type':'application/json','X-Lab':key},body:JSON.stringify({op:'agentApplication',kind:$('kind').value})});
-     const data=await res.json();if(data.locked){onLock();return}
-     if(!res.ok||!host.isConnected)throw Error();
-     const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));
-     link.download='escrow-agent-application.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
-     $('application').textContent=data.body.agent+' · Saved locally. Submission is separate.';
-   }catch{$('application').textContent='Unable to save. Check the test profile.'}
- };
- $('panel').hidden=false;$('busy').textContent='';
- $('save').onclick=()=>{
-  const link=document.createElement('a');
-  link.href=URL.createObjectURL(new Blob([JSON.stringify(saved.doc)],{type:'application/json'}));
-  link.download='duebyte-escrow-test.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
- };
-let who=payer,id=0,page=0;
-const names={[payer]:'Payer',[seller]:'Recipient'};
-const nameOf=a=>names[a]||a;
-const listed=()=>[...agents,...saved.directory.map(row=>row.agent)];
-const choice=a=>agents.includes(a)?'Sample · '+a:a.startsWith('TEST-REG-')?'Registry · '+a:'By address · '+a;
-const button=(a,label,primary=false)=>'<button type="button" data-act="'+a+'" class="'+(primary?'primary':'')+'">'+label+'</button>';
-const fields=items=>'<div class="strip">'+items.map(([label,value])=>'<div><small>'+label+'</small><b>'+value+'</b></div>').join('')+'</div>';
-const roles=new Set([payer,seller,...agents]);
-
-const fmt=n=>display(n)+' TEST';
-const rules='<p>The payer locks the price plus the fee. The agent posts a separate bond equal to the advance, starts within 2 test days and decides within 14 days of funding or replacement. Half the fee is paid on start, the remainder with the report. A missed deadline or withdrawal restores any advance from the bond. Both parties can then replace the agent at the same fee or agree on a final outcome.</p>';
-function split(d){
-  if(!d.fee||(!d.agent&&!d.report))return '';
-  const advance=d.fee/2n;
-  return '<p>Start of review · '+fmt(advance)+(d.started!==null?' paid':'')+'<br>Decision and report · '+fmt(d.fee-advance)+(d.report?' paid':'')+'</p>';
-}
-const totals=d=>fields([['Principal',fmt(d.principal)],['Agent fee',d.fee?fmt(d.fee):'Pending'],[d.locked||['Released','Refunded'].includes(d.stage)?'Funded total':'Total to fund',d.fee?fmt(d.principal+d.fee):'Pending']]);
-function reportText(d){
-  const r=d.report;
-  if(!r)return '<p>Both parties agreed on this outcome after the appointment ended. No agent decision.</p>';
-  const safe=r.note.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
-  return '<div class="report"><h3>Decision report · '+(r.action==='release'?'Release':'Refund')+'</h3>'+
-    '<small>'+r.reference+' · '+r.agent+' · Day '+r.day+' · v1</small>'+
-    '<ul>'+r.findings.map(f=>'<li>'+f.code+' · '+f.label+'</li>').join('')+'</ul>'+
-    (safe?'<div class="note" dir="auto">'+safe+'</div>':'')+
-    '<small>Agent confirmed review against the agreed terms.</small></div>';
-}
-function editor(d){
-  const select=$('decision');
-  function update(){
-    $('alert').textContent='';
-    const action=select.value;
-    $('findings').innerHTML=action?
-      '<fieldset><legend>Reasons for '+action+' · choose all that apply</legend>'+
-      Object.entries(reasons[action]).map(([code,label])=>'<label class="check"><input type="checkbox" name="finding" value="'+code+'"><span>'+label+'</span></label>').join('')+
-      '</fieldset><label><span>Explanation <small id="required">· optional</small></span><textarea rows="3" id="note" maxlength="360" placeholder="Briefly state the relevant fact and agreed condition."></textarea></label>'+
-      '<small>Visible to both parties. Keep names, account details, negotiations and documents outside the report. <span id="count">0</span>/360</small>'+
-      '<label class="check"><input type="checkbox" id="checked"><span>I reviewed the evidence against the agreed terms. This decision is final.</span></label>'+
-      '<div>'+button(action,(action==='release'?'Release to recipient':'Return to payer')+' · '+fmt(d.principal),true)+'</div>':'';
-    $('findings').oninput=e=>{
-      $('alert').textContent='';
-      if(e.target.id!=='checked')$('checked').checked=false;
-      $('count').textContent=$('note').value.length;
-      $('required').textContent=root.querySelector('input[name=finding][value$="99"]:checked')?'· required':'· optional';
-    };
-  }
-  select.onchange=update;update();
-}
-function outcome(d){
-  if(!['Released','Refunded'].includes(d.stage))return '';
-  const recipient=d.stage==='Released'?seller:payer;
-  return '<p>Principal · '+fmt(d.principal)+' → '+recipient+(d.paid?'<br>Fee paid · '+fmt(d.paid)+' → '+d.agent:'<br>No agent fee retained')+
-    (d.fee>d.paid?'<br>Unused fee · '+fmt(d.fee-d.paid)+' → '+payer:'')+'</p>'+reportText(d);
-}
-const isParty=()=>parties.includes(who);
-function render(){
-  const v=lab.view(who),all=v.deals,d=all.find(t=>t.id===id);
-  $('day').textContent='Test day '+v.day;
-  $('role').innerHTML=[...roles].map(a=>'<option value="'+a+'">'+(names[a]?names[a]+' · '+a:choice(a))+'</option>').join('');
-  $('role').value=who;
-  $('notice').textContent=v.pending?v.pending+' pending · '+(all.some(t=>t.stage==='Agent invited')?'New invitation':'Review needed'):'';
-  $('nav').innerHTML='<span>Wallet</span>'+(v.reviewDesk?'<span class="active">Agent desk</span>':isParty()?'<span class="active">Escrow agreements</span>':'');
-  $('summary').innerHTML='<section>'+fields([['Available',fmt(v.available)],[who===seller?'Incoming · locked':who===payer?'In escrow':'Pending fees',fmt(v.held)],isParty()?['Wallet address',who]:['Your posted bonds',fmt(v.bonded)]])+'</section>';
-  let html='';
-  const btn=button;
-  if(!d){
-    if(who===payer){
-      let i=1;while(all.some(t=>t.ref==='DEMO-'+i))i++;
-      html='<h2>New agreement</h2><p>Send to '+seller+'. Agree the contract and its reference privately before continuing.</p><label>Test contract reference<input id="ref" maxlength="21" value="DEMO-'+i+'"></label><label>Amount · TEST<input inputmode="decimal" id="amount" value="1000"></label><div>'+btn('create','Create agreement',true)+'</div><small>Choose a trusted agent next. No funds will move yet.</small>';
-    }else html='<h2>No agreement selected</h2><p>'+(isParty()?'Choose an order from history. Start as the payer to create one.':'An invitation appears here only after both parties select this address.')+'</p>';
-  }else{
-    const stage=d.stage,accepted=d.accepted.includes(who);
-    const n=['Choosing agent','Agent invited','Review terms','Ready to fund','Locked','Joint decision'].indexOf(stage);
-    html='<div class="row between"><h2>'+d.ref+'</h2><strong class="tag">'+stage+'</strong></div>';
-    if(n>=0)html+='<div class="steps">'+['Select','Quote','Approve','Fund','Decide'].map((a,i)=>'<span class="'+(i<n?'done':i===n?'now':'')+'">'+a+'</span>').join('')+'</div>';
-    html+='<p>'+payer+' → '+seller+(d.agent?' · '+choice(d.agent):'')+'</p>'+totals(d);
-    if(n>=0&&n<4&&!d.locked)html+='<small>Fund before day '+d.deadline+'. Either party can cancel before funding.</small>';
-    if(d.fee)html+='<div><b>'+(d.mode==='Percent'?d.value+'% of the principal':'Fixed fee')+'</b> · '+fmt(d.fee)+'</div>'+split(d)+rules;
-    if(n===0||n===5){
-      html+='<h3>Choose the same agent in both wallets</h3><p>Payer · '+(d.choice[payer]||'No choice')+'<br>Recipient · '+(d.choice[seller]||'No choice')+'</p>';
-      if(d.choice[payer]&&d.choice[seller])html+='<p class="error">Different addresses. No invitation sent.</p>';
-      html+='<label>Test directory<select id="agent">'+listed().filter(a=>!d.former.includes(a)).map(a=>'<option value="'+a+'">'+choice(a)+'</option>').join('')+'<option value="manual">Enter another test address</option></select></label><label id="manual" hidden>Agent wallet<input id="address" placeholder="TEST-AGENT-03" maxlength="27"></label><div>'+btn('choose','Confirm agent',true)+'</div><small>Switch to the other wallet to confirm the same agent.</small>';
-    }
-    if(n===1&&isParty())html+='<p>The agent has been invited. Switch to '+d.agent+' to respond.</p>';
-    if((n===1||n===2)&&who===d.agent){
-      html+='<h3>'+(n===1?'Both parties invited you':'Revise your quote')+'</h3><label>Fee type<select id="mode"><option>Percent</option><option>Fixed</option></select></label><label>Fee · percent or TEST<input id="rate" value="1" inputmode="decimal"></label><b id="preview"></b>'+(n===1?rules:'<p>Changing the quote clears both approvals.</p>')+'<div class="row">'+btn('quote',n===1?'Accept and quote':'Replace quote',true)+(n===1?btn('decline','Decline'):'')+'</div>';
-    }
-    if(n===2||n===3){
-      html+='<p>'+parties.map(p=>nameOf(p)+' · '+(d.accepted.includes(p)?'Approved':'Pending')).join(' &nbsp; / &nbsp; ')+'</p>';
-      if(n===2&&isParty()&&!accepted)html+='<div>'+btn('approve','Approve terms',true)+'</div>';
-      if(n===3)html+=who===payer?'<div>'+btn('fund','Lock '+fmt(d.principal+d.fee),true)+'</div>':'<p>Waiting for the payer to fund the agreement.</p>';
-    }
-    if(d.former.length)html+='<p>Previous agents · '+d.former.join(', ')+'<br>Recovered from bonds · '+fmt(d.recovered)+'</p>';
-    if(d.bond)html+='<p>Agent guarantee held · '+fmt(d.bond)+'</p>';
-    if(d.locked&&(n===1||n===2))html+='<p>Replacement approval required before day '+d.deadline+'. No additional funding.</p>';
-    if(n===4&&d.started===null)html+='<p>Start review before day '+d.startBy+'.</p>';
-    if(n===4)html+='<h3>Locked until a decision</h3><p>The recipient cannot spend this amount. The agent checks documents outside DueByte and decides before day '+d.deadline+'.</p>';
-    if(n===5)html+='<h3>Choose a replacement or agree on a joint decision</h3><p>'+parties.map(p=>nameOf(p)+' · '+(d.votes[p]||'No decision')).join(' / ')+'</p>';
-    if(n===4&&who===d.agent&&d.started===null){
-      html+='<p>Start only when ready to review. Your advance is paid immediately.</p><div>'+btn('start','Start review · receive '+fmt(d.fee/2n),true)+'</div>';
-    }
-    if(n===4&&who===d.agent&&d.started!==null){
-      html+='<h3>Decision report</h3><p>If evidence is inconclusive, leave the order locked. Changing the decision clears this draft.</p><label>Decision<select id="decision"><option value="">Awaiting review</option><option value="release">Release to recipient</option><option value="refund">Return to payer</option></select></label><div class="stack" id="findings"></div>';
-    }
-    if(n===4&&who===d.agent)html+='<details><summary>Unable to complete review?</summary><p>This ends your authority. Your bond covers any advance already paid.</p>'+btn('withdraw','Withdraw from this agreement')+'</details>';
-    if(n===5&&isParty()){
-      html+='<label class="check"><input type="checkbox" id="checked">'+(n===4?'I checked the agreed evidence outside DueByte.':'I understand that matching decisions are final.')+'</label><div class="row">'+btn('release','Release to recipient',true)+btn('refund','Return to payer')+'</div>';
-    }
-    if(n<0)html+=outcome(d)+'<h3 class="good">'+d.log.at(-1).event+'</h3>';
-    html+='<div class="row">'+btn('receipt','View receipt')+(n>=0&&n<4&&!d.locked&&isParty()?btn('cancel','Cancel agreement'):'')+'</div>';
-  }
-  $('content').innerHTML=html+'<div id="alert" role="alert" class="error"></div>';
-  if($('decision'))editor(d);
-  if($('agent')){$('agent').onchange=()=>{$('manual').hidden=$('agent').value!=='manual'};$('agent').onchange()}
-  if($('rate')){
-    if(d.locked){$('mode').value=d.mode;$('rate').value=d.value;$('mode').disabled=$('rate').disabled=true}
-    const preview=()=>{try{const fee=charge(d.principal,$('mode').value,$('rate').value);$('preview').textContent='Your fee · '+fmt(fee)+' · Your bond · '+fmt(fee/2n)}catch(e){$('preview').textContent=e.message}};
-    $('rate').oninput=$('mode').onchange=preview;preview();
-  }
-  const last=Math.max(0,Math.ceil(all.length/5)-1);page=Math.min(page,last);
-  $('history').innerHTML='<div class="row between"><h2>History</h2>'+(who===payer?btn('new','New agreement'):'')+'</div>'+
-    (all.length?all.slice(page*5,page*5+5).map(t=>'<button class="item" aria-current="'+(id===t.id)+'" data-open="'+t.id+'"><b>'+t.ref+' · '+fmt(t.principal)+'</b><small>'+t.stage+'</small></button>').join(''):'<p>No agreements in this wallet.</p>')+
-    (last?'<div class="row">'+(page?btn('prev','Previous'):'')+'Page '+(page+1)+' of '+(last+1)+(page<last?btn('next','Next'):'')+'</div>':'');
-  const act=async e=>{
-    const a=e.target.closest('button')?.dataset.act;if(!a)return;
-    try{
-      if(a==='receipt'){
-        const dialog=$('receipt');
-        dialog.innerHTML='<article><div class="row between"><h2 id="title">Escrow receipt · '+d.ref+'</h2><b class="tag">SIMULATION</b></div><p>'+payer+' → '+seller+' · '+(d.agent||(d.former.length?'No active agent':'No agent yet'))+'</p>'+totals(d)+split(d)+outcome(d)+'<b>'+d.stage+' · held '+fmt(d.locked)+'</b><ul class="log">'+d.log.map(l=>'<li><time>Day '+l.day+' · '+nameOf(l.actor)+'</time><br>'+l.event+'</li>').join('')+'</ul><div class="row"><button id="print">Print / Save PDF</button><button id="close">Close</button></div></article>';
-        $('close').onclick=()=>dialog.close();$('print').onclick=()=>window.print();dialog.showModal();return;
-      }
-      if(a==='create'){id=(await submit({actor:who,action:a,input:{amount:$('amount').value,ref:$('ref').value}})).id;page=0}
-      else if(a==='new'){id=0;page=0}
-      else if(a==='prev'||a==='next')page+=a==='next'?1:-1;
-      else{
-        if(['release','refund'].includes(a)&&!$('checked').checked)throw new Error('Confirm the statement above before deciding.');
-        const data=a==='choose'?{address:$('agent').value==='manual'?$('address').value:$('agent').value}:a==='quote'?{mode:$('mode').value,value:$('rate').value}:{};
-        if(['release','refund'].includes(a)&&who===d.agent){
-          data.codes=Array.from(root.querySelectorAll('input[name=finding]:checked'),el=>el.value);
-          data.note=$('note').value;
-          data.confirmed=$('checked').checked;
-        }
-        const result=await submit({actor:who,id:d.id,revision:d.revision,action:a,input:data});
-        if(result.agent)roles.add(result.agent);
-      }
-      render();
-    }catch(e){if(!$('alert'))return;$('alert').textContent=e.message;$('alert').scrollIntoView({block:'nearest'})}
-  };
-  $('history').onclick=e=>{const open=e.target.closest('button')?.dataset.open;if(open){id=Number(open);render()}else act(e)};
-  $('content').onclick=act;
-}
-$('role').onchange=()=>{who=$('role').value;page=0;const all=lab.view(who).deals;id=all.find(d=>d.id===id)?.id||all[0]?.id||0;render()};
-
- for(const order of lab.view(payer).deals){
-   if(order.agent)roles.add(order.agent);
-   for(const a of order.former)roles.add(a);
+ function decision(){
+   const area=$('decision');
+   area.innerHTML='<div class="stack">'+select('outcome','Decision',['Release','Refund'])+'<fieldset id="codes"></fieldset><label>Explanation · required for Other<textarea id="note" maxlength="360" rows="3"></textarea></label><label class="check"><input type="checkbox" id="confirm">I verified the evidence outside DueByte.</label>'+row(btn('submit','Sign decision',true))+'</div>';
+   function reset(){
+     $('codes').innerHTML='<legend>Decision reasons</legend>'+Object.entries(reasons[val('outcome').toLowerCase()]).map(([k,v])=>'<label class="check"><input type="checkbox" value="'+k+'">'+esc(v)+'</label>').join('');
+     $('note').value='';$('confirm').checked=false;
+   }
+   reset();$('outcome').onchange=reset;
+   bind('submit',()=>{
+     const codes=[...$('codes').querySelectorAll(':checked')].map(el=>el.value);
+     if(!codes.length||!$('confirm').checked)throw Error('Select the reasons and confirm your review.');
+     if(codes.some(k=>k.endsWith('99'))&&!val('note'))throw Error('Explain the other reason.');
+     return act(val('outcome').toLowerCase(),{codes,note:val('note'),confirmed:true});
+   });
  }
- $('advance').onclick=async()=>{try{await submit({actor:'Test clock',action:'advance'});render()}catch{fail()}};
- id=lab.view(payer).deals[0]?.id??0;
- revision();render();
+ function payout(d,add){
+   const a=d.attempts.at(-1);
+   add('<h3>Delivery · separate from release</h3><p>Available · '+money(d.available)+' TEST. Provider access is disabled. Rates and fees are examples.</p>');
+   for(const opt of d.options){
+     const rule=u.routes[opt.key];
+     add('<article><b>'+rule.method+'</b><p>'+rule.origin+' → '+rule.destination+' · '+rule.beneficiary+' · '+rule.network+' · '+rule.fundedBy+'</p><small>Fee '+money(rule.fee)+' TEST · Rate '+money(rule.rate)+' · Limits '+money(rule.minimum)+'–'+money(rule.maximum)+' TEST · '+rule.proof+' · '+rule.returns+' · '+rule.asOf+'</small>'+
+       row(btn(opt.key,'Simulate '+money(Math.round((d.available-rule.fee)*rule.rate/100))+' '+rule.currency))+'</article>');
+     bind(opt.key,()=>act('request',{route:opt.key,terms:opt.terms}));
+   }
+   if(!a)return;
+   add('<p class="aside">'+a.id+' · '+a.status+'</p>');
+   const results=a.status==='Credited'?['Returned']:['Submitted','Verification pending','Available for pickup'].includes(a.status)?
+     (a.route==='card'?['Timeout','Credited','Failed']:['Available','Timeout','Collected','Failed']):[];
+   if(!results.length)return;
+   add(select('result','Simulate status or statement',results)+(a.paid?field('returnAmount','Return · TEST',money(a.paid).replaceAll(',','')):'')+row(btn('check','Check original reference')));
+   bind('check',()=>{
+     const result=val('result'),revision=a.evidence.length+1,rule=u.routes[a.route],returned=result==='Returned';
+     if(returned&&!/^\d+(\.\d{1,2})?$/.test(val('returnAmount')))throw Error('Use up to two decimal places.');
+     const amount=returned?Math.round(Number(val('returnAmount'))*100):result==='Failed'?a.reserved:['Credited','Collected'].includes(result)?a.reserved-a.fee:0;
+     const row=returned||['Credited','Collected'].includes(result)?{reference:a.id,currency:rule.currency,credited:a.local,returned:returned?Math.round((a.returned+amount)*rule.rate/100):0}:null;
+     return act('statement',{id:a.id,account:a.account,event:'EV-'+a.id+'-'+revision,revision,result,amount,row});
+   });
+ }
+ function receipt(d,delivery){
+   const report=d.detail;
+   const title=(delivery?'Delivery':'Escrow')+' receipt · '+d.ref;
+   const lines=delivery?d.attempts.flatMap(a=>[a.id+' · '+a.status+' · '+a.route,'Reserved '+money(a.reserved)+' · Fee charged '+money(a.charged)+' · Delivered equivalent '+money(a.paid)+' · Returned '+money(a.returned)+' TEST',
+     ...a.evidence.map(e=>'Day '+e.day+' · Revision '+e.revision+' · '+e.result+' · '+money(e.amount)+' TEST')]):
+     ['Principal '+money(d.amount)+' TEST · '+d.stage,'Fee '+money(d.fee)+' · Advance '+money(d.advance)+' · Completion '+money(d.completion||0)+' · Held '+money(d.held),
+      ...Object.entries(d.appointed).map(([r,a])=>r+' · '+a.id+' · '+a.kind+' · '+a.generation),
+      ...(report?[...report.findings.map(f=>f.label),report.note,'Report · '+d.report.digest]:[]),
+      ...d.log.filter(l=>!['request','statement'].includes(l.event)).map(l=>'Day '+l.day+' · '+l.role+' · '+l.event)];
+   dialog.innerHTML='<article><span class="tag">SIMULATION · NO REAL PAYMENT</span><h2 id="caption">'+title+'</h2><ul class="log">'+lines.map(t=>'<li>'+esc(t)+'</li>').join('')+'</ul>'+row(btn('save','Save receipt')+btn('print','Print')+btn('close','Close'))+'</article>';
+   bind('close',()=>dialog.close());bind('print',()=>window.print());
+   bind('save',()=>save({simulation:true,title,lines,report:delivery?undefined:report},d.ref+(delivery?'-delivery':'-order')));
+   dialog.showModal();
+ }
+ await run(async()=>login(await call('profiles')));
 }

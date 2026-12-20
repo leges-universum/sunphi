@@ -30,7 +30,7 @@ function rows(db,now){
 export function directory(home,now=time()){
  if(!existsSync(path(home)))return [];
  const db=new DatabaseSync(path(home),{readOnly:true});
- try{return rows(db,now).filter(i=>['Active','Suspended','Revoked','Expired'].includes(i.status))}
+ try{return rows(db,now)}
  finally{db.close()}
 }
 export function manage(home,authorized,request,now=time()){
