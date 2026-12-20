@@ -1,5 +1,5 @@
 import {escrowPanel} from './escrow-ui.mjs';
-const dbLabAmount=v=>typeof v==='string'?v.replace(/(\d) USDRM\b/g,'$1 ΦSET'):v;
+const dbLabAmount=v=>typeof v==='string'?v.replace(/(\d) USDRM\b/g,'$1 ΦD'):v;
 const dbLabValue=(k,v)=>['Source amount','You send','Service fee included','Payout fee included','Conversion paid','Conversion fee included','Exchange rate','MoneyGram share','Partner share','Operator funding','Funding rate','Operator return','Returned so far','Awaiting return','Original credit','Remaining payout','Fee retained'].includes(k)?dbLabAmount(v):v;
 import {moneyText,fiatDigits} from './amounts.mjs';
 import {labels,receiptFor} from './receipt.mjs';
@@ -140,7 +140,7 @@ function refreshDesk(d){
  const open=d.contracts.filter(c=>!c.used);
  $('permissions').replaceChildren(...open.map(c=>button((c.authority?'Revoke ':'Approve ')+c.payee,()=>run('grant',{credit:c.credit,enable:!c.authority}))));
  const choices=open.filter(c=>c.authority);
- $('contract').replaceChildren(new Option(choices.length?'Select a contractor':'No approved credits',''),...choices.map(c=>new Option(c.payee+' · 200 ΦSET · '+c.credit.slice(0,8),c.credit)));
+ $('contract').replaceChildren(new Option(choices.length?'Select a contractor':'No approved credits',''),...choices.map(c=>new Option(c.payee+' · 200 ΦD · '+c.credit.slice(0,8),c.credit)));
  if(choices.some(c=>c.credit===credit))$('contract').value=credit;
  $('pending').replaceChildren(...d.drafts.flatMap(x=>{
   if(x.needsReview)return [element('p','Check the original cash request · '+x.id.slice(0,8))];
@@ -194,7 +194,7 @@ function routeUI(){
  $('pickup-plan').hidden=r!=='exchange';
  $('task-title').textContent={mobile:'Credit a mobile wallet',cash:'Collect cash',exchange:'Convert to USDC',card:'Transfer to card'}[r];
  $('phase').textContent=review?'02 / Review':$('screen').hidden?'01 / Details':'01 / Verification';
- $('balance-hint').textContent=contractor?'Demo Works · '+snapshot.companyBalance+' ΦSET':'Test balance · '+(r==='cash'?snapshot.USDC+' USDC':snapshot.USDRM+' ΦSET');
+ $('balance-hint').textContent=contractor?'Demo Works · '+snapshot.companyBalance+' ΦD':'Test balance · '+(r==='cash'?snapshot.USDC+' USDC':snapshot.USDRM+' ΦD');
  $('cards').hidden=r!=='card';
   const fx=r==='card'&&$('country').value==='PH'&&$('currency').value==='PHP';
   $('usd-funding').hidden=$('use-usd').disabled=!fx;
@@ -206,10 +206,10 @@ function routeUI(){
  $('side').querySelector('[value="receive"]').disabled=!supported;
  const exact=$('side').value==='receive';
  $('required-card').textContent=r==='card'&&rule?.spec?(rule.spec.allowed?'Hosted test checks · '+rule.spec.fields.join(' · '):'Secure card verification unavailable'):'';
- $('amountLabel').textContent=exact?'Exact payout in '+($('currency').value||'selected currency'):'Debit in '+(r==='cash'?'USDC':'ΦSET')+' · Maximum '+max;
+ $('amountLabel').textContent=exact?'Exact payout in '+($('currency').value||'selected currency'):'Debit in '+(r==='cash'?'USDC':'ΦD')+' · Maximum '+max;
  $('guide').textContent=snapshot.profile==='business'&&!contractor?'Personal accounts only. Choose Mobile wallet for a business payout.':snapshot.offline?'Reconnect before starting an instruction.':snapshot.errors.length?'Reconcile the original order first.':!enabled?'This route is paused.':{
   mobile:'Philippines · PHP. This example uses a fictional wallet reference. No phone number is needed.',
-  cash:'MoneyGram Ramps simulation. Use Stellar USDC. Convert ΦSET separately if needed. Ready for pickup means the cash is still uncollected.',
+  cash:'MoneyGram Ramps simulation. Use Stellar USDC. Convert ΦD separately if needed. Ready for pickup means the cash is still uncollected.',
   card:'A simulated payout to an existing card that accepts incoming credits. No card number is required.',
   exchange:'This is a separate trade. If a later cash quote expires, your test USDC stays in your account.'
  }[r];
@@ -217,7 +217,7 @@ function routeUI(){
  if(enabled&&!contractor){
   $('guide').textContent+=' Personal test profile · '+({mobile:'Mobile wallet simulation',cash:'MoneyGram simulation',card:'Card processor simulation',exchange:'Exchange simulation'})[r]+'.';
   if(r==='cash')$('guide').textContent+=' Test identity check at pickup. Allow for a network fee in XLM.';
-  if(exact&&r==='cash'&&!conversion)$('guide').textContent='Use available USDC first. If you need more, review a separate ΦSET conversion before pickup.';
+  if(exact&&r==='cash'&&!conversion)$('guide').textContent='Use available USDC first. If you need more, review a separate ΦD conversion before pickup.';
   if(conversion)$('guide').textContent+=' Converted '+dbLabAmount(conversion.debit)+' to '+conversion.net+'. Only the pickup needs confirmation.';
  }
  if(exact&&!supported)$('guide').textContent='Exact payout unavailable. Choose You send to continue.';
@@ -421,8 +421,8 @@ function draw(o){
    const l=element('label',title),input=document.createElement('input');
    input.inputMode='decimal';input.maxLength=14;input.placeholder='0.00';l.append(input);panel.append(l);return input;
   };
-  const amount=field('Return amount in ΦSET');
-  const fee=o.state==='credited'?field('Retain from original fee in ΦSET (optional)'):null;
+  const amount=field('Return amount in ΦD');
+  const fee=o.state==='credited'?field('Retain from original fee in ΦD (optional)'):null;
   const controls=element('div','');controls.className='actions';
   for(const [caption,state] of [['Return part','partial_return'],['Finish return','returned']])
    controls.append(button(caption,()=>run('simulate',{...basis,state,amount:amount.value.trim(),retained:fee?.value.trim(),drop:$('drop').checked})));
@@ -839,7 +839,7 @@ function internationalForm(call,choose,history,seed,lab){
   }
   if(list.length){
    const note=document.createElement('p');note.className='ix-note';
-   note.textContent=list[0].source==='USDC'?'Cash pickup uses test Stellar USDC plus 0.0000100 XLM. No conversion from ΦSET.':'Funded directly by a test payer in USD. No ΦSET is deducted.';
+   note.textContent=list[0].source==='USDC'?'Cash pickup uses test Stellar USDC plus 0.0000100 XLM. No conversion from ΦD.':'Funded directly by a test payer in USD. No ΦD is deducted.';
    if(list[0].funding==='balance')note.textContent='Example corporate balance. Provider eligibility is unconfirmed.';
    note.textContent+=' Sample limits '+intlMoney(list[0].minimum,list[0].source)+' – '+intlMoney(list[0].maximum,list[0].source)+'. No confirmed partner routes.';
    note.textContent+=' '+selected.origin+' → '+menus.destinations[selected.country][0]+' · '+menus.recipients[selected.kind]+(business()?' · Requires an accepted test invoice or milestone.':' · Test references only.');
@@ -1281,7 +1281,7 @@ applyIntent: if(Object.hasOwn(routes,selected)&&/^(0|[1-9]\d{0,5})(\.\d{1,7})?$/
  setRoute(selected,row);$('amount').value=sample;
  const exact=row&&intent.get('exact')==='1';
  if(exact)$('side').value='receive';
- $('intent').textContent=routes[selected]+' · '+(exact?'Receive '+sample+' '+row.target:sample+(selected==='cash'?' USDC':' ΦSET')+(row?' → '+row.target+' · '+regions.of(row.country):''))+' · Test funds only';
+ $('intent').textContent=routes[selected]+' · '+(exact?'Receive '+sample+' '+row.target:sample+(selected==='cash'?' USDC':' ΦD')+(row?' → '+row.target+' · '+regions.of(row.country):''))+' · Test funds only';
  $('intent').hidden=false;
 }
 setInterval(()=>{pickupControls();if(review)$('validity').textContent='Quote expires in '+Math.max(0,Math.ceil(review.expires-Date.now()/1000))+' seconds'},1000);

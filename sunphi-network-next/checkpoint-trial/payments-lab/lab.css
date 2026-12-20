@@ -311,7 +311,7 @@ html[data-escrow=graphite] #unlock input{background:#050609;color:#f3f4f5;border
 html[data-escrow=graphite] p{color:#adb5bf}
 html[data-escrow] .logo{position:relative;background:none;filter:none;overflow:hidden;width:106px;height:48px}
 html[data-escrow] .logo::before{content:"";position:absolute;inset:0;background:url('/duebyte-wordmark-light-20261103.png') -80px -13px/208px auto no-repeat;clip-path:polygon(0 0,100% 0,100% 100%,76% 100%,76% 63%,0 63%)}
-html[data-escrow] .logo::after{content:"ΦX/ΦSET";position:absolute;left:2px;top:32px;font:700 9px/1 Arial,sans-serif;letter-spacing:1px;color:#996400}
+html[data-escrow] .logo::after{content:"ΦX/ΦD";position:absolute;left:2px;top:32px;font:700 9px/1 Arial,sans-serif;letter-spacing:1px;color:#996400}
 html[data-escrow=graphite] .logo::before{filter:grayscale(1) invert(1)}
 html[data-escrow=graphite] .logo::after{color:#e4b955}
 html[data-escrow=light] p{color:#525862}

@@ -16,7 +16,7 @@ import {homeStorage} from './home-storage.mjs';
 const here=import.meta.dirname,root=resolve(here,'../..'),profileFile=join(root,'connection-profile.json');
 // These two immutable files are generated only after server-profile qualification.
 const pin=JSON.parse(readFileSync(join(root,'connection-pin.json'))),profile=(await consumerRuntime(root,JSON.parse(readFileSync(profileFile)),pin.sha256)).profile;
-app.setName('DueByte Node');
+app.setName('DueByte Home');
 app.setAppUserModelId('com.duebyte.node');
 // Respect Electron's explicit data-directory switch for isolated installations.
 // Ordinary launches retain the standard persistent wallet location.
@@ -34,7 +34,7 @@ const single=app.requestSingleInstanceLock({version:app.getVersion()});if(!singl
  void app.whenReady().then(async()=>{mkdirSync(state,{recursive:true});
  session.defaultSession.setPermissionRequestHandler((_wc,_permission,callback)=>callback(false));
  session.defaultSession.setPermissionCheckHandler(()=>false);
- win=new BrowserWindow({width:1180,height:860,minWidth:800,minHeight:600,show:false,title:'DueByte '+app.getVersion()+' — Node',icon:join(here,'../desktop/brand/sunphi-windows.ico'),...(process.platform==='win32'?{titleBarStyle:'hidden',titleBarOverlay:{color:'#030305',symbolColor:'#f3f4f5',height:32}}:{}),webPreferences:{preload:join(here,'consumer-preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
+ win=new BrowserWindow({width:1180,height:860,minWidth:800,minHeight:600,show:false,title:'DueByte Home '+app.getVersion(),icon:join(here,'../desktop/brand/sunphi-windows.ico'),...(process.platform==='win32'?{titleBarStyle:'hidden',titleBarOverlay:{color:'#030305',symbolColor:'#f3f4f5',height:32}}:{}),webPreferences:{preload:join(here,'consumer-preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
  win.setMenuBarVisibility(false);win.webContents.setWindowOpenHandler(({url})=>{if(url==='https://sun-phi.com/'||allowedAccountUrl(url)||(new URL(url).origin===`http://127.0.0.1:${profile.walletPort}`&&(/^\/card-enrollment\/[a-f0-9]{64}$/.test(new URL(url).pathname)||(/^\/payments-lab\/[a-f0-9]{64}$/.test(new URL(url).pathname)))&&!new URL(url).search&&!new URL(url).hash&&!new URL(url).username&&!new URL(url).password))void shell.openExternal(url).catch(()=>{});return {action:'deny'};});
  ipcMain.on('duebyte-window-state',(event)=>{if(event.sender===win.webContents&&event.senderFrame===win.webContents.mainFrame)event.returnValue={...appearance};else event.returnValue=null;});
  win.webContents.on('will-navigate',(e,url)=>{if(url!==nodeURL&&url!==`http://127.0.0.1:${profile.walletPort}/`)e.preventDefault();});
