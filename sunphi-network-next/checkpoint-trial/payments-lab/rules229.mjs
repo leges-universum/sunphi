@@ -27,7 +27,7 @@ const panel=['Arbiter','Alternate'];
 function refer(s,d){
   const next=panel.find(r=>d.panel?.includes(r)&&!d.used.includes(r)&&valid(s,d,r));
   if(!next){d.active=null;d.stage='Resolution required';d.deadline=null;return}
-  d.used.push(next);d.active=next;d.stage='Final review';d.started=null;d.deadline=s.day+7*86400;
+  d.used.push(next);d.active=next;d.stage='Final review';d.started=null;d.deadline=(d.contract.reviewDays?Math.max(s.day,d.contract.evidenceBy):s.day)+7*86400;
 }
 const closed=d=>['Released','Refunded','Cancelled'].includes(d.stage);
 function unbond(s,d,r){
@@ -42,7 +42,9 @@ function cancel(s,d){
   assert(!d.held);agents.forEach(r=>unbond(s,d,r));d.stage='Cancelled';d.deadline=null;
 }
 function lock(s,d,r){
-  d.active=r;d.stage='Locked';d.startBy=s.day+86400*rules.start;d.deadline=s.day+86400*rules.review;d.started=null;
+  d.active=r;d.stage='Locked';d.startBy=s.day+86400*rules.start;d.deadline=d.contract.reviewDays
+    ? Math.max(s.day,d.contract.evidenceBy)+86400*d.contract.reviewDays
+    : s.day+86400*rules.review;d.started=null;
 }
 function log(s,d,role,event){
   d.revision++;d.log.push({day:s.day,role,event});
@@ -54,6 +56,9 @@ function escalate(s,d){
 }
 function replace(s,d,cause){
   const r=d.active;
+  d.departed??={};
+  d.departed[r]={time:s.day,cause,advance:d.earnedBy===r?d.advance:0,
+    restored:d.earnedBy===r&&cause!=='Authority changed'?d.advance:0};
   if(d.advance&&d.earnedBy===r&&cause!=='Authority changed'){
     assert(d.bonds[r]===d.advance);
     d.held+=d.advance;d.recovered+=d.advance;d.bonds[r]=0;d.advance=0;d.earnedBy=null;
@@ -111,6 +116,7 @@ export function change(s,role,ref,action,x){
   let d=s.orders[ref];
   if(action==='create'||action==='renew'){
     obligation(x.contract,s.day);
+    assert(x.contract.fallback===(x.panel.length?'Independent review':'Joint decision'));
     assert(role==='Payer'&&roles.slice(0,4).every(r=>s.profiles[r]));
     exact(x,['amount','primary','standby','panel','procedure','contract']);
     assert(x.procedure==='Recipient controls withdrawal'&&Array.isArray(x.panel)&&[0,2].includes(x.panel.length));
@@ -168,6 +174,7 @@ export function change(s,role,ref,action,x){
   }else if(action==='fund'){
     assert(s.day<d.contract.evidenceBy&&role==='Payer'&&d.stage==='Ready'&&d.terms===terms(s,d));
     assert(Object.keys(d.appointed).every(r=>valid(s,d,r)));
+    if(d.contract.reviewDays)assert(d.contract.fallback===(d.panel.length?'Independent review':'Joint decision'));
     d.held=d.amount+d.fee;assert(d.held<=s.funds.Payer);s.funds.Payer-=d.held;lock(s,d,'Agent');
   }else if(action==='take'){
     assert(role==='Standby'&&d.stage==='Standby review'&&valid(s,d,role));lock(s,d,role);
@@ -204,11 +211,12 @@ export function change(s,role,ref,action,x){
 }
 
 function obligation(x,now){
-  exact(x,['kind','reference','version','milestone','criterion','evidenceBy','dispute','commitment']);
+  exact(x,['kind','reference','version','milestone','criterion','evidenceBy','dispute','commitment','reviewDays','fallback']);
   assert(['Goods','Contract work','Services'].includes(x.kind));
   for(const k of ['reference','version','milestone','criterion','dispute'])
     assert(typeof x[k]==='string'&&x[k].trim()===x[k]&&/^[\p{L}\p{N}][^\p{C}]{0,159}$/u.test(x[k]));
   assert(x.criterion.length>=8&&x.dispute.length>=8);
-  assert(Number.isSafeInteger(x.evidenceBy)&&x.evidenceBy>now&&x.evidenceBy<=now+14*86400);
+  assert(Number.isSafeInteger(x.evidenceBy)&&x.evidenceBy>now&&x.evidenceBy<=now+365*86400);
+  assert([2,7,14].includes(x.reviewDays));
   hex(x.commitment);
 }

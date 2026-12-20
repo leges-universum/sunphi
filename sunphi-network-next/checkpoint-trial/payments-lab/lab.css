@@ -318,3 +318,18 @@ html[data-escrow=light] p{color:#525862}
 html[data-escrow=light] body{background:#f8f9fa;color:#111317}
 html[data-escrow=light] header,html[data-escrow=light] #unlock{background:white;color:#111317}
 @media print{html[data-escrow] header,html[data-escrow] main>:not(#escrow225){display:none!important}html[data-escrow] body{background:white}}
+
+html.embedded[data-escrow] main,html.embedded[data-escrow] nav{width:100%;max-width:none;padding:0}
+html.embedded nav{min-height:46px;justify-content:space-between;gap:12px;padding:0 0 8px}
+html.embedded .logo,html.embedded main>h1,html.embedded main>h1+p{display:none}
+html.embedded[data-escrow] header{background:transparent;border:0}
+html.embedded #lock{font-size:13px;min-height:34px;padding:6px 12px}
+html.embedded #unlock{margin:14px auto 24px;border-radius:4px}
+html.embedded[data-escrow] #lock{border-radius:2px}
+html.embedded[data-escrow] #unlock input{border-radius:2px}
+html.embedded[data-escrow=graphite] body{background:#030305}
+html.embedded[data-escrow=graphite] #unlock button.primary{color:#111317;background:#f1f2f4}
+html.embedded[data-escrow=light] #unlock button.primary{color:#fff;background:#111317}
+html.embedded[data-escrow] #unlock button.primary{border:1px solid transparent;border-radius:2px}
+html.embedded[data-escrow=graphite] #unlock input:focus{outline:1px solid #dce2e8;outline-offset:-1px;box-shadow:none}
+html.embedded[data-escrow=light] #unlock input:focus{outline:1px solid #e60012;outline-offset:-1px;box-shadow:none}

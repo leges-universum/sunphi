@@ -1,3 +1,4 @@
+import {randomBytes as frameRandom} from 'node:crypto';
 import {local as currentTrade} from './local227.mjs';
 import {local as trade} from './local.mjs';
 import {application as agentApplication} from './directory.mjs';
@@ -74,13 +75,23 @@ export function startLab(directory,{agentDirectory=()=>[],interval=5000,idle=600
   const next=queue.then(()=>{assert(!closed);return fn()});
   queue=next.catch(()=>{});return next;
  }
+ let grant;
+ function expired(token){
+  return token?.startsWith('eec23000feed')&&(token!==grant?.key||!grant.valid());
+ }
+ function embed({parent,valid}){
+  assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(parent)&&valid());
+  const path='/home-escrow/'+frameRandom(32).toString('hex');
+  grant={parent,path,valid,until:Date.now()+60000};
+  return 'http://127.0.0.1:'+server.address().port+path;
+ }
  function lock(){
   pending220.clear();
   savedHistory=null;copyFailed=false;cutoff=null;clearScreen();approval=null;current?.close();current=null;wallet=null;offline=false;shared=false;session=null;offer=null;enrollment=null;card=null;errors=[];
  }
  async function sync(full=false){
   if(!current)return;
-  if(Date.now()-last>idle)return lock();
+  if(Date.now()-last>idle||expired(session))return lock();
   if(!offline){
     errors=await current.recover(full,true);await mirror();
     if(current.db.prepare("SELECT 1 FROM sqlite_master WHERE name='pilot229'").get())
@@ -90,6 +101,7 @@ export function startLab(directory,{agentDirectory=()=>[],interval=5000,idle=600
  const timer=setInterval(()=>serial(sync).catch(()=>{}),interval);
  timer.unref();
  async function action(token,a){
+  if(expired(token)){if(token===session)lock();return {locked:true,exists:existsSync(path)}}
   if(a.op==='status'&&(!current||token!==session))return {locked:true,exists:existsSync(path)};
   if(a.op==='unlock'){
    const fresh=!existsSync(path);
@@ -495,6 +507,16 @@ export function startLab(directory,{agentDirectory=()=>[],interval=5000,idle=600
   res.setHeader('Content-Security-Policy',"default-src 'none'; frame-src "+screen.origin+"; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
   try{
    assert(req.headers.host===host);
+   if(req.method==='GET'&&grant&&req.url===grant.path){
+    assert(req.headers['sec-fetch-dest']==='iframe'&&grant.valid()&&Date.now()<grant.until);
+    grant.path=null;
+    grant.key='eec23000feed'+frameRandom(26).toString('hex');
+    const csp=res.getHeader('Content-Security-Policy');
+    res.setHeader('Content-Security-Policy',csp.replace("frame-ancestors 'none'","frame-ancestors "+grant.parent));
+    res.setHeader('Content-Type','text/html; charset=utf-8');
+    const meta='<meta name="escrow-host" content="'+grant.parent+'" data-session="'+grant.key+'">';
+    return res.end(readFileSync(join(import.meta.dirname,'lab.html'),'utf8').replace('<head>','<head>'+meta).replace(' autofocus>','>'));
+   }
    if(req.method==='GET'&&assets.has(req.url)){
     res.setHeader('Content-Type',assets.get(req.url)+'; charset=utf-8');
     return res.end(readFileSync(join(import.meta.dirname,req.url==='/'?'lab.html':req.url.slice(1))));
@@ -527,7 +549,7 @@ export function startLab(directory,{agentDirectory=()=>[],interval=5000,idle=600
   server.once('error',e=>{clearInterval(timer);reject(e)});
   server.listen(0,'127.0.0.1',async()=>{
    const url='http://127.0.0.1:'+server.address().port+'/';
-   try{screen=await startScreen(url.slice(0,-1));resolve({server,url,position:()=>serial(()=>{
+   try{screen=await startScreen(url.slice(0,-1));resolve({server,url,embed,position:()=>serial(()=>{
     if(!shared||!current||Date.now()-last>idle)return {};
     return current.accountView();
    }),unshare:()=>serial(()=>{shared=false})})}

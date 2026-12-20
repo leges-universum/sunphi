@@ -47,7 +47,7 @@ export function issueDemo(route,amount,epoch,country,currency,plan,exact,adapter
  ticket={url,epoch,until:Date.now()+60000,intent:new URLSearchParams(params).toString()};
  return {url};
 }
-export async function claimLab(path,dir=join(homedir(),'.duebyte-isolated-test-198'),epoch,agentDirectory){
+export async function claimLab(path,dir=join(homedir(),'.duebyte-isolated-test-198'),epoch,agentDirectory,embed){
  if(!ticket||epoch!==ticket.epoch||path!==ticket.url||Date.now()>=ticket.until)return null;
  const {intent}=ticket;
  ticket=null;
@@ -55,7 +55,12 @@ export async function claimLab(path,dir=join(homedir(),'.duebyte-isolated-test-1
   instance??=startLab(dir,{agentDirectory});
   if(ownerEpoch!==epoch)await (await instance).unshare();
   ownerEpoch=epoch;
-  return (await instance).url+'#'+intent;
+  const lab=await instance;
+  if(embed){
+   assert(embed.valid()&&new URLSearchParams(intent).get('panel')==='escrow');
+   return lab.embed(embed)+'#'+intent;
+  }
+  return lab.url+'#'+intent;
  }catch(e){instance=null;throw e}
 }
 export async function stopLab(){

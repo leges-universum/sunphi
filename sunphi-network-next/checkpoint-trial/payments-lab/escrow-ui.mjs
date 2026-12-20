@@ -3,21 +3,27 @@ import {reasons,rehearsal,display,payer} from './escrow.mjs';
 export function escrowPanel(key,onLock){
  const params=new URLSearchParams(location.hash.slice(1));
  if(params.get('panel')!=='escrow')return ()=>{};
- const theme=params.get('theme')==='graphite'?'graphite':'light';
+ let theme,host;
+ const media=[];
+ for(const sheet of document.styleSheets)for(const rule of sheet.cssRules)
+   if(rule.media?.mediaText.includes('prefers-color-scheme'))media.push(rule.media);
+ function setTheme(value){
+   theme=value==='graphite'?'graphite':'light';
+   document.documentElement.dataset.escrow=theme;
+   if(host)host.dataset.theme=theme;
+   for(const rule of media)rule.mediaText=theme==='graphite'?'screen':'not all';
+ }
+ setTheme(params.get('theme'));
  document.querySelector('h1').textContent='Escrow';
  document.querySelector('h1+p').textContent='Use a separate test profile. No real assets or identity documents.';
- document.documentElement.dataset.escrow=theme;
- for(const sheet of document.styleSheets)for(const rule of sheet.cssRules)
-   if(rule.media?.mediaText.includes('prefers-color-scheme'))rule.media.mediaText=theme==='graphite'?'screen':'not all';
- let host;
- return locked=>{
+ return Object.assign(locked=>{
    document.getElementById('home').hidden=true;
    if(locked){host?.remove();host=null;return}
    if(host)return;
    host=document.createElement('div');host.id='escrow225';host.dataset.theme=theme;
    document.querySelector('main').append(host);
    mount(host,key,onLock);
- };
+ },{theme:setTheme});
 }
 async function mount(host,key,onLock){
  const root=host.shadowRoot||host.attachShadow({mode:'open'}),$=id=>root.getElementById(id);

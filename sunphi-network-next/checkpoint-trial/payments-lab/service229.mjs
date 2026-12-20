@@ -3,7 +3,8 @@
 import assert from 'node:assert/strict';
 import {hash,verify,exact} from '../crypto.mjs';
 import {change,due,initial,roles,identity,rules} from './rules229.mjs';
-import {reserve,reconcile,check,offer,matrix} from './routes229.mjs';
+import {authorize,funding,record} from './paysend230.mjs';
+import {reserve,reconcile,check,offer,matrix,spendable} from './routes229.mjs';
 
 const parties=['Payer','Recipient'],terminal=['Cancelled','Released','Refunded'];
 const next=d=>d.stage==='Locked'&&d.started===null?d.startBy:d.deadline;
@@ -21,7 +22,10 @@ function actions(d,role){
  if(d.stage==='Standby review'&&role==='Standby')buttons.push('take');
  if(d.stage==='Final review'&&active)buttons.push('recuse',...(d.started===null?['review']:['release','refund']));
  if(['External review','Resolution required'].includes(d.stage)&&party)buttons.push('jointRelease','jointRefund');
- if(role==='Recipient'&&d.stage==='Released'&&d.available)buttons.push('saveBalance','request');
+ if(role==='Recipient'&&d.stage==='Released'){
+   if(d.available)buttons.push('saveBalance');
+   if(spendable(d))buttons.push('request');
+ }
  return buttons;
 }
 const seal=(key,body)=>({body,signature:key.sign(body)});
@@ -52,10 +56,20 @@ function clock(s,d,now){
 }
 function view(d,role,invite,op){
  const {ref,stage,fee,terms,revision,active,bonds,approvals,votes}=d;
+ const primary=role==='Agent'&&['Agent invited','Standby consent','Panel consent','Review terms','Ready'].includes(stage);
+ const assigned=role===active&&!terminal.includes(stage);
+ const former=!parties.includes(role)&&!primary&&!assigned&&role!==d.report?.by&&
+   (terminal.includes(stage)||d.departed?.[role]||d.used.includes(role)||
+    (role==='Agent'&&d.held>0)||(role==='Standby'&&['External review','Final review','Resolution required'].includes(stage)));
+ if(former){
+   return {ref,stage:'Mandate closed',revision,fee,bond:bonds[role]||0,deadline:null,todo:[],
+     invite:{actions:[]},history:d.log.filter(row=>row.role===role),
+     departure:d.departed?.[role]??null,advance:d.earnedBy===role?d.advance:0,completion:0};
+ }
  const todo=roles.flatMap(r=>actions(d,r).filter(a=>!['renew','cancel','withdraw','recuse','declinePanel'].includes(a)&&
    (a!=='quote'||stage==='Agent invited')).map(action=>({role:r,action})));
  const base={ref,stage,fee,terms,revision,active:active??null,deadline:next(d)??null,invite,todo};
- if(!parties.includes(role)&&role!==active&&role!==d.report?.by&&role!=='Agent')
+ if(!parties.includes(role)&&!assigned&&role!==d.report?.by&&!primary)
    return {...base,bond:bonds[role]||0,procedure:d.procedure};
  const data={...base,amount:d.amount,contract:d.contract,bonds,approvals,votes,advance:d.advance,completion:d.completion??0,
    recovered:d.recovered,report:d.report??null,appointed:d.appointed,quote:d.quote,procedure:d.procedure};
@@ -82,6 +96,7 @@ export function pilot({db,op,accounts,devices={},reviews={},directory={},eligibi
      const doc=row&&JSON.parse(row.data);
      if(doc)assert(valid(doc,op.publicKey));
      const state=doc?.body??{now:0,seq:0,head:null,balances:{},cases:{},inbox:{}};
+     state.funding??=funding();
      const now=state.now=packet?state.now:Math.max(state.now,at());
      assert(now>0);
      const last=db.prepare('SELECT seq,entry FROM audit229 ORDER BY seq DESC LIMIT 1').get();
@@ -116,6 +131,12 @@ export function pilot({db,op,accounts,devices={},reviews={},directory={},eligibi
        for(const [role,id] of Object.entries(ids)){
          assert(accounts[id]?.role===role&&accounts[id].key===state.inbox[ref][id].recipient);
        }
+       // 229 stored a permission snapshot with no withdrawal action after Keep.
+       // Refresh only the recipient's derived permit, without revising a signed case.
+       if(d.stage==='Released'&&d.saved>0){
+         const current=permit(accounts[ids.Recipient].key,ref,d,'Recipient');
+         if(hash(state.inbox[ref][ids.Recipient])!==hash(current))state.inbox[ref][ids.Recipient]=current;
+       }
        const s=context(ids),rev=d.revision;clock(s,d,now);
        if(d.revision!==rev)save(ref,ids,s,d,{source:'Clock',events:d.log.slice(rev)});
      }
@@ -149,23 +170,31 @@ export function pilot({db,op,accounts,devices={},reviews={},directory={},eligibi
        }else{
          assert(item);
          const {ids,d}=item,s=context(ids);s.orders[ref]=d;
+         const wasSaved=d.saved||0;
          if(provider){
-           assert(action==='event'&&d.stage==='Released');reconcile(d,input);
+           assert(action==='event'&&d.stage==='Released');
+           const a=reconcile(d,input);
+           if(a&&a.quote.route==='card'&&state.funding.orders[a.id])record(state.funding,a,input,now);
          }else{
            const invite=state.inbox[ref][owner];
            assert(ids[role]===owner&&invite&&hash(invite)===hash(b.invite)&&invite.recipient===acct.key);
            assert(invite.actions.includes(action==='preview'?'request':action));
            if(action==='preview'){
              quote=offer(input.route,input.amount,now,eligible);
-             assert(quote.amount<=d.available&&quote.amount+used()<=matrix[quote.route].limit);
-           }else if(action==='request')reserve(d,input,now,used(),eligible);
+             assert(quote.amount<=spendable(d)&&quote.amount+used()<=matrix[quote.route].limit);
+           }else if(action==='request'){
+             reserve(d,input,now,used(),eligible);
+             if(input.route==='card')authorize(state.funding,d.attempts.at(-1));
+           }
            else {
              if(action==='renew')assert(input.panel.length===d.panel.length);
              change(s,role,ref,action,input);
            }
          }
          if(!quote){
-           if(provider||action==='request'){d.revision++;d.log.push({role,day:now,event:action})}
+           if(provider||action==='request'){
+             s.funds.Recipient+=(d.saved||0)-wasSaved;
+             d.revision++;d.log.push({role,day:now,event:action})}
            save(ref,ids,s,d,packet);
          }
        }
@@ -174,7 +203,13 @@ export function pilot({db,op,accounts,devices={},reviews={},directory={},eligibi
      commit();
      const cases=provider?[]:Object.entries(state.cases).filter(([,c])=>c.ids[role]===owner)
        .map(([r,c])=>view(c.d,role,state.inbox[r][owner],op));
-     return seal(op,{scope:'TEST/response229',id,now,cases,quote,duplicate:!!acknowledged,
+     const balance=role==='Recipient'?cases.filter(d=>d.stage==='Released').reduce((total,d)=>{
+       total.kept+=d.saved;total.released+=d.available;
+       for(const a of d.attempts){total.held+=a.held;total.returned+=a.returned}
+       return total;
+     },{asset:'TEST',kept:0,released:0,held:0,returned:0}):null;
+     if(balance)assert(balance.kept===(state.balances[owner]??0));
+     return seal(op,{balance,scope:'TEST/response229',id,now,cases,quote,duplicate:!!acknowledged,
        remaining:role==='Recipient'?Math.max(0,500000-used()):0,eligible,limits:matrix});
    });
  }

@@ -1,5 +1,6 @@
 import {reasons} from './escrow.mjs';
 const utc=t=>t?new Date(t*1000).toISOString().replace('T',' ').replace('.000Z',' UTC'):'No automatic decision';
+const both=t=>t?utc(t)+' · Local '+new Date(t*1000).toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'long'}):utc(t);
 const hex=b=>Array.from(new Uint8Array(b),v=>v.toString(16).padStart(2,'0')).join('');
 export async function contracts({desk,dialog,call,bind,esc,money,val,btn,field,select,row,strip,save,$,role,profiles,back,exit}){
  let focus='',page=0,model,checked=null;
@@ -26,10 +27,16 @@ export async function contracts({desk,dialog,call,bind,esc,money,val,btn,field,s
     choice('kind229','Obligation',['Goods','Contract work','Services'])+
     field('reference','Contract reference',c?.reference||'SAMPLE-01')+field('version','Document version',c?.version||'1')+
     field('milestone','Milestone',c?.milestone||'First delivery')+field('criterion','Acceptance criterion',c?.criterion||'Signed delivery receipt matches the order')+
-    field('evidenceBy','Evidence deadline · UTC',new Date((model.now+864000)*1000).toISOString())+
+    choice('period230','Evidence period',['10 days','14 days','30 days','60 days','90 days','Custom date'])+
+    field('evidenceBy','Evidence deadline · UTC (up to 365 days)',new Date((c?.evidenceBy??model.now+864000)*1000).toISOString())+
+    choice('review230','Review days after evidence cutoff',['7','2','14'])+
+    '<p id="times230" aria-live="polite"></p>'+
     field('dispute','Dispute procedure',c?.dispute||'External review followed by joint decision')+
     field('primary','Agent · verify address',r.Agent.id)+field('standby','Standby · verify address',r.Standby.id)+
-    (!d&&r.Arbiter&&r.Alternate?tick('panel229','Invite both final reviewers · '+esc(r.Arbiter.id)+' and '+esc(r.Alternate.id)):'')+
+    (d?'<p>Fallback · '+esc(d.appointed.Arbiter?'Independent review':'Joint decision')+'</p>':
+      choice('fallback230','If the primary and standby cannot decide',['Select a fallback','Joint decision',...(r.Arbiter&&r.Alternate?['Independent review']:[])])+
+      (r.Arbiter&&r.Alternate?'<p>Final reviewers · '+esc(r.Arbiter.id)+' and '+esc(r.Alternate.id)+'</p>':'<p>Set up both final reviewers to enable independent review.</p>'))+
+    '<p>Joint decision requires matching votes. Independent review invites two reviewers in sequence after external review. If both are unavailable, only a joint decision can end the hold.</p>'+
     file.replace('privateDoc','draftDoc')+field('draftSalt','Share this private salt and the file off-platform before submitting',hex(crypto.getRandomValues(new Uint8Array(16))))+
     '<p>One milestone. The payer adds the fee. The first half is paid at start and the remainder on decision. The service bond covers the advance. No automatic award. If every reviewer is unavailable the funds can remain held until both parties agree.</p>'+
     row(btn('create229',d?'Replace terms':'Invite recipient',true))+'</section>';
@@ -56,16 +63,27 @@ export async function contracts({desk,dialog,call,bind,esc,money,val,btn,field,s
    };
    let html='<section><span class="tag">CONTRACT ESCROW · TEST ONLY</span><h2>'+role+' · One milestone</h2><p>Fictional data only. Independent TEST balances. Server time '+utc(data.now)+'. Refresh to check deadlines. Exchange documents and negotiate privately.</p>'+
      row(btn('refresh229','Refresh')+btn('switch','Switch profile')+btn('legacy229','Earlier workflow'))+'</section>';
+   if(data.balance)html+='<section><h2>My TEST balance</h2>'+strip([['Kept',money(data.balance.kept)],['Newly released',money(data.balance.released)],['Held',money(data.balance.held)],['Returned to date',money(data.balance.returned)]])+
+      (list.length?'<p>Select an agreement below to withdraw from its released or kept funds. You can keep funds now and withdraw later.</p>':'<p>No agreements yet. Refresh after the payer invites you.</p>')+'</section>';
    if(list.length)html+='<section><h2>My agreements</h2>'+row(list.slice(page*5,page*5+5).map((x,i)=>btn('select'+i,esc(x.ref+' · '+x.stage),x===d)).join(''))+
      row((page?btn('prev229','Previous'):'')+(list.length>(page+1)*5?btn('next229','Next'):''))+'</section>';
-   if(d){
+   if(d?.history){
+    html+='<section><h2>'+esc(d.ref)+' · Mandate closed</h2><p>Only your own actions and fee record are available.</p>'+
+     strip([['Your advance',money(d.departure?.advance??d.advance)],['Restored from bond',money(d.departure?.restored??0)],['Bond held',money(d.bond)]])+
+     d.history.map(h=>'<p>'+esc(both(h.day)+' · '+(labels[h.event]||h.event))+'</p>').join('')+'</section>';
+   }else if(d){
     html+='<section><h2>'+esc(d.ref)+' · '+esc(d.stage)+'</h2>'+
-      '<p>'+esc(d.todo.map(x=>x.role+' · '+labels[x.action]).join(' / ')||'No action required')+'</p><b>'+utc(d.deadline)+'</b>'+
+      '<p>'+esc(d.todo.map(x=>x.role+' · '+labels[x.action]).join(' / ')||'No action required')+'</p><b>'+both(d.deadline)+'</b>'+
       strip([['Fee · TEST',money(d.fee)],['Advance',money(d.advance??Math.floor(d.fee/2))],['Completion',money(d.completion??0)],['Bond held',money(d.bond??Object.values(d.bonds).reduce((a,b)=>a+b,0))]])+
-      '<p>50% at start, remainder on decision. Each appointed service reviewer posts half the fee. After a missed deadline or withdrawal the bond restores an advance. A change in authority alone does not forfeit it. After 2 days to start or 14 to decide, allow 3 days for standby and 7 for external review, then 7 per agreed final reviewer. Funds may remain held indefinitely if both parties cannot agree.</p>';
+      '<p>50% at start, remainder on decision. Each appointed service reviewer posts half the fee. After a missed deadline or withdrawal the bond restores an advance. A change in authority alone does not forfeit it. Start within 2 days. After a missed service deadline, allow 3 days for standby and 7 for external review, then 7 per agreed final reviewer. Funds may remain held indefinitely if both parties cannot agree.</p>';
+    if(d.deadline&&d.deadline>data.now&&d.deadline-data.now<=86400)
+      html+='<p role="status"><b>Due within 24 hours</b> · Check the next action above.</p>';
     if(d.contract){
       const c=d.contract;
-      html+='<h3>'+money(d.amount)+' TEST · '+esc(c.kind+' · '+c.reference+' v'+c.version)+'</h3><p>'+esc(c.milestone+' · '+c.criterion)+'</p><p>Evidence due '+utc(c.evidenceBy)+' · '+esc(c.dispute)+'</p>'+
+      if(d.stage==='Locked'&&c.evidenceBy>data.now&&c.evidenceBy-data.now<=86400)
+        html+='<p role="status"><b>Evidence due within 24 hours.</b> Share the required documents privately.</p>';
+      html+='<h3>'+money(d.amount)+' TEST · '+esc(c.kind+' · '+c.reference+' v'+c.version)+'</h3><p>'+esc(c.milestone+' · '+c.criterion)+'</p><p>Evidence due '+both(c.evidenceBy)+' · '+esc(c.dispute)+'</p>'+
+        (c.reviewDays?'<p>Primary decision due '+both(c.evidenceBy+c.reviewDays*86400)+' · '+c.reviewDays+' days after evidence cutoff. Earlier decisions are possible with sufficient evidence.</p><p>Fallback · '+esc(c.fallback)+' · If all reviewers are unavailable, both parties must agree.</p>':'<p>Earlier agreement · 14 days from appointment to decide.</p>')+
         '<p>'+esc(Object.entries(d.appointed).map(([name,r])=>name+' '+r.id+' · '+r.kind).join(' / '))+'</p>'+
         '<p>Approved by '+esc(d.approvals.join(', ')||'neither party')+' · Payer total '+money(d.amount+d.fee)+' TEST · Recovered '+money(d.recovered)+'</p>'+
         '<p>'+esc(Object.entries(d.votes).map(([r,v])=>r+' · '+labels[v]).join(' / '))+'</p>';
@@ -78,11 +96,14 @@ export async function contracts({desk,dialog,call,bind,esc,money,val,btn,field,s
     if(d.report)html+='<p>'+esc(d.report.detail.findings.map(f=>f.label).join(', ')+' · '+d.report.detail.note)+'</p>';
     html+='</section>';
     if(d.attempts){
-      html+='<section><h2>Recipient withdrawals · TEST</h2>'+strip([['Available',money(d.available)],['Held',money(d.attempts.reduce((s,a)=>s+a.held,0))],['24 h limit left',money(data.remaining)],['Kept',money(d.saved)]])+
+      html+='<section><h2>Recipient withdrawals · TEST</h2>'+strip([['Available',money(d.available+d.saved)],['Held',money(d.attempts.reduce((s,a)=>s+a.held,0))],['24 h limit left',money(data.remaining)],['Kept',money(d.saved)]])+
        '<p>Self only. Simulated limits of 10 to 5,000 TEST per request and 5,000 per rolling day across all contracts and methods. No external route is enabled.</p>';
-      if(can('request'))html+=choice('method229','Test method',Object.keys(data.eligible).filter(k=>data.eligible[k]))+field('part229','Amount including fee · TEST')+row(btn('preview229','Check quote'))+'<div class="stack" id="price229"></div>';
+      html+='<details><summary>Test routes and requirements</summary>'+Object.values(data.limits).map(r=>
+        '<article><h3>'+esc(r.name)+' · Disabled for real funds</h3><p>'+esc([r.origin||'Origin pending',r.country||'Destination pending',r.currency||'Currency pending',r.recipient||'Recipient pending',r.owner||'Ownership pending'].join(' · '))+'</p><p>'+esc([r.asset,r.network,r.funding,r.conversion,r.onboarding].join(' · '))+'</p><p>'+esc(r.limit?money(r.minimum)+'–'+money(r.maximum)+' TEST · Daily '+money(r.limit)+' · Fee '+money(r.fee)+' · Quote '+r.lifetime+' s':'Pricing and limits unconfirmed')+'</p><p>Evidence · '+esc(r.evidence)+' · Returns · '+esc(r.returns)+'</p><p>Required · '+esc(r.missing)+(r.dependency?' · '+esc(r.dependency):'')+'</p></article>').join('')+'</details>';
+      if(can('request')&&(data.eligible.card===true||data.eligible.cash===true))html+=choice('method229','Test method',['card','cash'].filter(k=>data.eligible[k]===true))+field('part229','Amount including fee · TEST')+row(btn('preview229','Check quote'))+'<div class="stack" id="price229"></div>';
       for(const [i,a] of d.attempts.entries())html+='<article><h3>'+esc(a.id+' · '+a.status)+' · '+money(a.quote.amount)+' TEST</h3><p>Fee charged '+money(a.charged)+' · Returned '+money(a.returned)+'</p>'+
-       row((a.held?[...(!a.phase?['Lost']:[]),'Waiting','Failed','Credit']:a.status==='Credited'?['Return']:[]).map(k=>btn(k+i,'Simulate '+({Lost:'lost response',Waiting:'pending',Failed:'rejection',Credit:'completion',Return:'return'}[k]))).join(''))+'</article>';
+       (a.exceptions?.length?'<p>Statement review required · '+a.exceptions.length+' unmatched notices. No funds added for these notices.</p>':'')+
+       row((a.held?[...(!a.phase?['Lost']:[]),...(a.quote.route==='card'?['Accepted','OnHold','Unverified']:[]),'Waiting','Failed','Credit']:a.status==='Credited'?['Return']:[]).map(k=>btn(k+i,'Simulate '+({Accepted:'acceptance',OnHold:'information request',Unverified:'missing statement',Lost:'lost response',Waiting:'pending',Failed:'rejection',Credit:'completion',Return:'return'}[k]))).join(''))+'</article>';
       html+='</section>';
     }
    }
@@ -93,10 +114,28 @@ export async function contracts({desk,dialog,call,bind,esc,money,val,btn,field,s
    bind('prev229',()=>{page--;focus=list[page*5].ref;return show(model)});
    bind('next229',()=>{page++;focus=list[page*5].ref;return show(model)});
    function setup(edit){
+     if(!$('create229'))return;
+     const cutoff=()=>Math.floor(Date.parse(val('evidenceBy'))/1000);
+     function display(){
+       const t=cutoff(),days=Number(val('review230'));
+       const ok=/Z$/.test(val('evidenceBy'))&&t>model.now&&t<=model.now+365*86400;
+       $('times230').textContent=ok?'Evidence due '+both(t)+' · Decision due '+both(t+86400*days):'Enter a future UTC timestamp ending in Z within 365 days.';
+       $('create229').disabled=!ok;
+     }
+     if(edit){$('period230').value='Custom date';$('review230').value=String(d.contract.reviewDays||7)}
+     $('period230').onchange=()=>{
+       const days=parseInt(val('period230'),10);
+       if(days)$('evidenceBy').value=new Date((model.now+days*86400)*1000).toISOString();
+       display();
+     };
+     $('evidenceBy').oninput=()=>{$('period230').value='Custom date';display()};
+     $('review230').onchange=display;display();
      bind('create229',async()=>{
-       const contract={commitment:await digest(val('draftSalt'),'draftDoc'),kind:val('kind229'),evidenceBy:Math.floor(Date.parse(val('evidenceBy'))/1000)};
+       const fallback=edit?(d.appointed.Arbiter?'Independent review':'Joint decision'):val('fallback230');
+       if(!['Joint decision','Independent review'].includes(fallback))throw Error('Select a fallback before inviting the recipient.');
+       const contract={fallback,reviewDays:Number(val('review230')),commitment:await digest(val('draftSalt'),'draftDoc'),kind:val('kind229'),evidenceBy:Math.floor(Date.parse(val('evidenceBy'))/1000)};
        for(const k of ['reference','version','milestone','criterion','dispute'])contract[k]=val(k);
-       const ref=edit?d.ref:val('ref229'),input={amount:val('amount229'),contract,primary:val('primary'),standby:val('standby'),panel:edit?!!d.appointed.Arbiter:!!$('panel229')?.checked};
+       const ref=edit?d.ref:val('ref229'),input={amount:val('amount229'),contract,primary:val('primary'),standby:val('standby'),panel:fallback==='Independent review'};
        const result=await send({action:edit?'renew':'create',ref,input,invite:edit?d.invite:null});
        focus=ref;page=0;return show(result);
      });
@@ -126,11 +165,11 @@ export async function contracts({desk,dialog,call,bind,esc,money,val,btn,field,s
      if(!/^\d{1,4}(\.\d{1,2})?$/.test(value))throw Error('Enter a TEST amount with up to two decimals.');
      const {quote:q}=await send({action:'preview',ref:d.ref,input:{amount:Math.round(Number(value)*100),route:val('method229')},invite:d.invite});
      checked=q;
-     $('price229').innerHTML='<p>'+esc(model.limits[q.route].name)+' · '+money(q.amount)+' TEST · Fee '+money(q.fee)+' TEST · Rate '+money(q.rate)+' · Receive '+money(q.net)+' '+q.currency+' · Remaining '+money(d.available-q.amount)+' TEST · Valid until '+utc(q.expires)+'</p>'+row(btn('reserve229','Reserve TEST amount',true));
+     $('price229').innerHTML='<p>'+esc(model.limits[q.route].name)+' · '+money(q.amount)+' TEST · Fee '+money(q.fee)+' TEST · Rate '+money(q.rate)+' · Receive '+money(q.net)+' '+q.currency+' · Remaining '+money(d.available+d.saved-q.amount)+' TEST · Valid until '+utc(q.expires)+'</p>'+row(btn('reserve229','Reserve TEST amount',true));
      $('part229').oninput=$('method229').onchange=()=>{checked=null;$('price229').replaceChildren()};
      bind('reserve229',()=>act('request',checked));
    });
-   d?.attempts?.forEach((a,i)=>{for(const kind of ['Lost','Waiting','Credit','Failed','Return'])bind(kind+i,()=>act('simulate',{id:a.id,kind}))});
+   d?.attempts?.forEach((a,i)=>{for(const kind of ['Accepted','OnHold','Unverified','Lost','Waiting','Credit','Failed','Return'])bind(kind+i,()=>act('simulate',{id:a.id,kind}))});
  }
  await show(await send({}));
 }

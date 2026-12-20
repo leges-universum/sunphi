@@ -63,7 +63,8 @@ const faults={submitted:['failed'],processing:['failed'],failed:['refund_pending
 const scenario={processing:'Start processing',credited:'Credit card',disputed:'Open dispute',returned:'Return funds',partial_return:'Return half',resolved:'Resolve dispute',failed:'Fail instruction',refund_pending:'Start refund',refund_failed:'Fail refund',refunded:'Complete refund',delivered:'Credit USDC',funds_received:'Confirm receipt',completed:'Mark ready for pickup',paid_out:'Confirm collection'};
 Object.assign(scenario,{pending_anchor:'Start additional review',quote_expired:'Expire cash quote',refund_requested:'Request refund',refund_mgi_pending:'Process refund',refund_mgi_success:'Approve refund'});
 const more={submitted:['pending_anchor','quote_expired'],pending_anchor:['completed','refund_requested','failed'],funds_received:['pending_anchor','refund_requested'],completed:['pending_anchor','refund_requested'],failed:['refund_requested'],quote_expired:['refund_requested'],refund_requested:['refund_mgi_pending','refund_failed'],refund_mgi_pending:['refund_mgi_success','refund_failed'],refund_mgi_success:['refunded','refund_failed']};
-const key=Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join('');
+const hostMeta=document.querySelector('meta[name="escrow-host"]');
+const key=hostMeta?.dataset.session||Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join('');
 let checkFailed=false,refreshTime=0;
 function pickupControls(){
  for(const b of document.querySelectorAll('button[data-use-credit]')){
@@ -1266,6 +1267,16 @@ const updateInternational=internationalWorkspace(key,()=>run('status'));
 const intent=new URLSearchParams(location.hash.slice(1));
 if(location.hash)history.replaceState(null,'',location.pathname);
 await run('status');
+if(hostMeta){
+ const parentOrigin=hostMeta.content;
+ hostMeta.remove();
+ document.documentElement.classList.add('embedded');
+ document.getElementById('lock').textContent='Lock test profile';
+ window.addEventListener('message',e=>{
+   if(e.source===parent&&e.origin===parentOrigin&&e.data?.type==='escrow-theme')updateEscrow.theme(e.data.theme);
+ });
+ parent.postMessage('escrow-ready',parentOrigin);
+}
 const selected=intent.get('route'),sample=intent.get('amount');
 applyIntent: if(Object.hasOwn(routes,selected)&&/^(0|[1-9]\d{0,5})(\.\d{1,7})?$/.test(sample)){
  let row;
