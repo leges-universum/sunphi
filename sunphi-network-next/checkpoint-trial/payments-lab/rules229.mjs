@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import {hash,exact,verify,hex} from '../crypto.mjs';
 import {decisionReport,charge,units} from './escrow.mjs';
+import {validatePlan,split,stepDown,barred} from './schedule232.mjs';
 export const roles=['Payer','Recipient','Agent','Standby','Counsel','Arbiter','Alternate'];
 const parties=roles.slice(0,2),agents=roles.slice(2,4);
 export const rules={version:4,clock:"UTC seconds",asset:'TEST',places:2,start:2,review:14,fallback:3,escalate:7,policy:'Standby then external review',share:50};
@@ -15,14 +16,15 @@ export function money(value){
 export function identity(s,role){
   const key=s.profiles[role];
   if(!key)return null;
+  const suspended=s.suspended?.[s.people?.[role]?.person];
   const id=address(key),r=s.directory[id];
-  if(!r)return {id,generation:0,kind:'Direct · unregistered'};
+  if(!r)return suspended!==undefined?null:{id,generation:0,kind:'Direct · unregistered'};
   const proof=s.reviews[id];
-  if(r.status!=='Active'||r.until<=s.time||!proof||proof.kind!==r.kind||proof.before+1!==r.revision||
+  if(r.revision<=suspended||r.status!=='Active'||r.until<=s.time||!proof||proof.kind!==r.kind||proof.before+1!==r.revision||
      proof.expires<r.until-90*86400||!r.decision)return null;
   return {id,generation:r.revision,kind:r.kind,decision:r.decision,until:r.until,attestation:proof.digest};
 }
-export const valid=(s,d,r)=>!!d.appointed[r]&&hash(d.appointed[r])===hash(identity(s,r));
+export const valid=(s,d,r)=>!barred(s,d,r)&&!!d.appointed[r]&&hash(d.appointed[r])===hash(identity(s,r));
 const panel=['Arbiter','Alternate'];
 export function newRound(d){
  d.round=(d.round||0)+1;d.votes={};d.proposal=null;
@@ -44,7 +46,7 @@ function unbond(s,d,r){
   s.funds[r]+=d.bonds[r];d.bonds[r]=0;
 }
 function bond(s,d,r){
-  const n=Math.floor(d.fee/2);
+  const n=d.contract.schedule?split(d,money).reduce((v,row)=>v+row.bond,0):Math.floor(d.fee/2);
   assert(!d.bonds[r]&&s.funds[r]>=n);
   s.funds[r]-=n;d.bonds[r]=n;
 }
@@ -127,7 +129,7 @@ export function change(s,role,ref,action,x){
   assert(typeof ref==='string'&&/^DEMO-[A-Z0-9]{1,16}$/.test(ref));
   let d=s.orders[ref];
   if(action==='create'||action==='renew'){
-    obligation(x.contract,s.day);
+    validatePlan(x.contract,money(x.amount),s.day,obligation,money);
     assert(x.contract.fallback===(x.panel.length?'Independent review':'Joint decision'));
     assert(role==='Payer'&&roles.slice(0,4).every(r=>s.profiles[r]));
     exact(x,['amount','primary','standby','panel','procedure','contract']);
@@ -152,7 +154,7 @@ export function change(s,role,ref,action,x){
     return log(s,d,role,action);
   }
   assert(d);
-  if(!['quote','release','refund','request','statement','acceptPanel','review'].includes(action))exact(x,[]);
+  if(!['quote','release','refund','request','statement','acceptPanel','review','recuse','withdraw'].includes(action))exact(x,[]);
   if(action==='cancel'){
     assert(party&&!closed(d));cancel(s,d);
   }else if(action==='nominate'){
@@ -176,7 +178,7 @@ export function change(s,role,ref,action,x){
   }else if(action==='declinePanel'){
     assert(d.stage==='Panel consent'&&d.panel.includes(role));cancel(s,d);
   }else if(action==='recuse'){
-    assert(d.stage==='Final review'&&role===d.active);refer(s,d);
+    assert(d.stage==='Final review'&&role===d.active);stepDown(s,d,role,x);refer(s,d);
   }else if(action==='review'){
     assert(d.stage==='Final review'&&role===d.active&&valid(s,d,role)&&d.started===null);
     if(d.substitute){exact(x,['independent']);assert(x.independent===true);d.accepted.push(role)}
@@ -193,7 +195,7 @@ export function change(s,role,ref,action,x){
   }else if(action==='take'){
     assert(role==='Standby'&&d.stage==='Standby review'&&valid(s,d,role));lock(s,d,role);
   }else if(action==='withdraw'){
-    assert(role===d.active&&d.stage==='Locked');replace(s,d,'Withdrawal');
+    assert(role===d.active&&d.stage==='Locked');if(Object.hasOwn(x,'reason'))stepDown(s,d,role,x);else exact(x,[]);replace(s,d,'Withdrawal');
   }else if(action==='start'){
     assert(role===d.active&&d.stage==='Locked'&&d.started===null);
     d.started=s.day;

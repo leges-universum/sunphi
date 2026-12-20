@@ -1,9 +1,11 @@
-// Private single-milestone rehearsal. The trusted host supplies enrollment, UTC and eligibility.
+// Private escrow rehearsal. The trusted host supplies enrollment, UTC and eligibility.
 // No listener, consensus handler, production asset, card collection or remote API.
 import assert from 'node:assert/strict';
 import {hash,verify,exact} from '../crypto.mjs';
 import {checkpoint,receive,confirmReturn,binding,summary,reconcileFloat,liquidity,corridors} from './control231.mjs';
-import {change,due,initial,roles,identity,rules} from './rules229.mjs';
+import {available,frozen,exposure,monitor,settle,withdrawal,restoreChecks} from './settlement232.mjs';
+import {activate,barred,partition,split} from './schedule232.mjs';
+import {change,money,address,due,initial,roles,identity,rules} from './rules229.mjs';
 import {authorize,funding} from './paysend230.mjs';
 import {reserve,check,offer,matrix,spendable} from './routes229.mjs';
 
@@ -27,8 +29,8 @@ function actions(d,role){
    else buttons.push('jointRelease','jointRefund',...Object.keys(d.options||{}).map(r=>'invite'+r));
  }
  if(role==='Recipient'&&d.stage==='Released'){
-   if(d.available)buttons.push('saveBalance');
-   if(spendable(d))buttons.push('request');
+   if(d.available&&!frozen(d))buttons.push('saveBalance');
+   if(available(d))buttons.push('request');
  }
  return buttons;
 }
@@ -41,7 +43,7 @@ function permit(key,ref,d,role){
 }
 function proofData(d){
  const {ref,contract,amount,fee,terms,stage,report,votes,appointed,approvals,advance,completion,recovered,earnedBy,quote}=d;
- return {scope:'TEST/escrow-receipt/4',ref,contract,amount,fee,terms,stage,report:report??null,votes,appointed,approvals,
+ return {...(d.plan?{plan:d.plan,agreementTerms:d.agreementTerms}:{}),scope:'TEST/escrow-receipt/4',ref,contract,amount,fee,terms,stage,report:report??null,votes,appointed,approvals,
    ...(d.lockId?{lockId:d.lockId,settlement:d.settlement??null,proposal:d.proposal??null,replacements:d.replacements??[]}:{}),
    advance,completion:completion??0,recovered,earnedBy,quote,rules,revision:d.settledAt??d.revision};
 }
@@ -72,7 +74,7 @@ function view(d,role,invite,op){
  const assigned=role===active&&!terminal.includes(stage);
  const former=!parties.includes(role)&&!primary&&!assigned&&role!==d.report?.by&&
    (terminal.includes(stage)||d.departed?.[role]||d.used.includes(role)||
-    (role==='Agent'&&d.held>0)||(role==='Standby'&&['External review','Final review','Resolution required'].includes(stage)));
+    (role==='Agent'&&d.held>0&&stage!=='Scheduled')||(role==='Standby'&&['External review','Final review','Resolution required'].includes(stage)));
  if(assigned&&d.substitute===role&&d.started===null){
    return {ref,stage,fee,revision,active,bond:0,deadline:next(d),invite,todo:[{role,action:'review'}],substitute:role,cap:d.cap};
  }
@@ -88,11 +90,21 @@ function view(d,role,invite,op){
    return {...base,bond:bonds[role]||0,procedure:d.procedure};
  const data={...base,proposal:d.proposal??null,options:d.options??{},round:d.round||1,substitute:d.substitute??null,cap:d.cap,amount:d.amount,contract:d.contract,bonds,approvals,votes,advance:d.advance,completion:d.completion??0,
    recovered:d.recovered,report:d.report??null,appointed:d.appointed,quote:d.quote,procedure:d.procedure};
+ if(d.contract.schedule)data.plan=d.plan??{total:d.amount,fee:d.fee,rows:split(d,money)};
  if(parties.includes(role)){
    data.proof=seal(op,proofData(d));
+   if(d.lockId)data.fundingReceipt=seal(op,{scope:'TEST/funding/1',asset:'TEST',principal:d.amount,
+     lock:d.lockId,terms:d.terms,issuer:'DueByte TEST service'});
    if(d.settlement)data.lockReceipt=seal(op,{scope:'TEST/lock-receipt/1',asset:'TEST',principal:d.amount,lock:d.lockId,terms:d.terms,spent:d.settlement});
  }
- if(role==='Recipient'&&stage==='Released')Object.assign(data,{available:d.available,attempts:d.attempts,saved:d.saved||0});
+ if(role==='Recipient'&&stage==='Released'){
+   const reserved=frozen(d),saved=d.saved||0;
+   // Legacy closed cases have no lock. Link to their signed terms without inventing a funding record.
+   const withdrawalLink=d.lockId??hash(['TEST/legacy-case/1',d.ref,d.terms,d.amount]);
+   Object.assign(data,{withdrawalLink,available:Math.max(0,d.available-reserved),saved:Math.min(saved,available(d)),
+     disputed:reserved,shortfall:Math.max(0,reserved-spendable(d)),
+     attempts:d.attempts.map(a=>({...a,receipt:withdrawal(a,withdrawalLink,op)}))});
+ }
  return data;
 }
 function tx(db,fn){
@@ -100,7 +112,7 @@ function tx(db,fn){
  db.exec('BEGIN IMMEDIATE');
  try{const value=fn();db.exec('COMMIT');return value}catch(e){db.exec('ROLLBACK');throw e}
 }
-export function pilot({db,op,accounts,devices={},reviews={},directory={},eligibility={},connector,statementKey,utc=()=>Math.floor(Date.now()/1000)}){
+export function pilot({db,op,accounts,devices={},reviews={},directory={},eligibility={},connector,statementKey,delays={},utc=()=>Math.floor(Date.now()/1000)}){
  db.exec('CREATE TABLE IF NOT EXISTS pilot229(singleton INTEGER PRIMARY KEY, data TEXT);'+
    'CREATE TABLE IF NOT EXISTS audit229(seq INTEGER PRIMARY KEY, ref TEXT, entry TEXT);'+
    'CREATE TABLE IF NOT EXISTS ack229(id TEXT PRIMARY KEY, owner TEXT, ref TEXT)');
@@ -124,8 +136,13 @@ export function pilot({db,op,accounts,devices={},reviews={},directory={},eligibi
        db.prepare('INSERT INTO audit229 VALUES(?,?,?)').run(entry.seq,ref,JSON.stringify(entry));
        state.head=hash(entry);
      };
-     function context(ids){
-       const s=initial();s.day=s.time=now;s.directory=directory;s.reviews=reviews;
+     state.exclusions??={};state.suspended??={};
+     const person=id=>({person:hash(accounts[id].verifiedPerson??accounts[id].key),address:address(accounts[id].key)});
+     function context(ids,d){
+       const group=d?.plan?.parent??d?.ref;
+       const s=initial();s.day=s.time=now;s.directory=directory;s.reviews=reviews;s.suspended=state.suspended;
+       s.exclusions=group?(state.exclusions[group]??=[]):[];
+       s.people=Object.fromEntries(Object.keys(ids).map(r=>[r,person(ids[r])]));
        for(const [r,id] of Object.entries(ids)){
          const account=accounts[id];assert(account?.role===r);
          s.profiles[r]=account.key;
@@ -134,19 +151,21 @@ export function pilot({db,op,accounts,devices={},reviews={},directory={},eligibi
        assert(new Set(Object.values(s.profiles)).size===Object.keys(ids).length);
        return s;
      }
-     function options(d){
+     function options(d,ids,s){
        if(d.stage!=='Resolution required')return {};
        const result={};
        for(const role of ['Arbiter','Alternate']){
-         const id=Object.keys(accounts).find(k=>accounts[k].role===role);
+         const id=ids[role]??Object.keys(accounts).find(k=>accounts[k].role===role);
          if(!id)continue;
-         const candidate=identity({time:now,directory,reviews,profiles:{[role]:accounts[id].key}},role);
+         const check={...s,people:{[role]:person(id)},profiles:{[role]:accounts[id].key}};
+         if(barred(check,d,role)||Object.values(ids).some(other=>other!==id&&person(other).person===person(id).person))continue;
+         const candidate=identity(check,role);
          if(candidate)result[role]=candidate;
        }
        return result;
      }
      function save(ref,ids,s,d,data){
-       d.options=options(d);
+       d.options=options(d,ids,s);
        if(d.stage==='Released')check(d);
        if(terminal.includes(d.stage))d.settledAt??=d.revision;
        for(const [r,id] of Object.entries(ids)){
@@ -163,8 +182,14 @@ export function pilot({db,op,accounts,devices={},reviews={},directory={},eligibi
          assert(accounts[id]?.role===role&&accounts[id].key===state.inbox[ref][id].recipient);
        }
        // Derive permissions again after upgrades. Historical signed case snapshots remain unchanged.
-       const s=context(ids),rev=d.revision;clock(s,d,now);
-       const choices=options(d);
+       const s=context(ids,d),rev=d.revision;
+       activate(s,d,state.cases);clock(s,d,now);
+       for(const a of d.attempts){
+         const before=hash(a);
+         restoreChecks(a);monitor(a,now,delays);
+         if(hash(a)!==before){d.revision++;d.log.push({day:now,role:'Clock',event:'Reconciliation check'})}
+       }
+       const choices=options(d,ids,s);
        if(d.proposal?.mandate&&!terminal.includes(d.stage)&&hash(choices[d.proposal.action.slice(6)]??null)!==hash(d.proposal.mandate)){
           d.proposal=null;d.votes={};d.round=(d.round||1)+1;d.revision++;
           d.log.push({role:'Clock',day:now,event:'Replacement eligibility changed'});
@@ -184,9 +209,10 @@ export function pilot({db,op,accounts,devices={},reviews={},directory={},eligibi
      assert(typeof owner==='string'&&typeof ref==='string'&&typeof action==='string');
      const statement=owner==='Statement';
      const provider=owner==='Connector'||statement;
-     if(statement)assert(statementKey&&statementKey!==connector&&statementKey===device);
+     if(statement)assert(statementKey&&statementKey!==connector&&statementKey!==op.publicKey&&statementKey===device&&
+       !Object.values(accounts).some(a=>a.key===statementKey)&&!Object.values(devices).flat().includes(statementKey));
      const acct=provider?{key:statement?statementKey:connector,role:owner}:Object.hasOwn(accounts,owner)&&accounts[owner];
-     assert(acct?.key&&device&&(devices[owner]??[acct.key]).includes(device)&&valid(packet,device));
+     assert(acct?.key&&device&&(provider?[acct.key]:devices[owner]??[acct.key]).includes(device)&&valid(packet,device));
      const role=acct.role,id=hash(b);
      const acknowledged=db.prepare('SELECT id FROM ack229 WHERE id=?').get(id);
      const usage=()=>summary(Object.values(state.cases).filter(c=>c.ids.Recipient===owner).flatMap(c=>c.d.attempts),now);
@@ -207,29 +233,36 @@ export function pilot({db,op,accounts,devices={},reviews={},directory={},eligibi
          const {ids,order}=input;
          exact(ids,roles.filter(r=>r!=='Counsel'&&(order.panel.length||!['Arbiter','Alternate'].includes(r))));
          assert(ids.Payer===owner&&Object.values(ids).every(i=>typeof i==='string'&&Object.hasOwn(accounts,i)));
+         assert(new Set(Object.values(ids).map(id=>person(id).person)).size===Object.keys(ids).length);
          const s=context(ids);change(s,role,ref,action,order);save(ref,ids,s,s.orders[ref],packet);
        }else{
          assert(item);
-         const {ids,d}=item,s=context(ids);s.orders[ref]=d;
+         const {ids,d}=item,s=context(ids,d);s.orders[ref]=d;
          const wasSaved=d.saved||0;
          if(provider){
            assert(d.stage==='Released');
-           if(statement){assert(action==='matchReturn');confirmReturn(state,d,input,now)}
+           if(statement){
+             if(action==='settle')settle(state,d,input,now);
+             else {assert(action==='matchReturn');confirmReturn(state,d,input,now)}
+           }
            else {assert(action==='event');receive(state,d,input,now)}
+           for(const a of d.attempts)monitor(a,now,delays);
          }else{
            const invite=state.inbox[ref][owner];
            assert(ids[role]===owner&&invite&&hash(invite)===hash(b.invite)&&invite.recipient===acct.key);
            assert(invite.actions.includes(action==='preview'?'request':action));
            if(action==='preview'){
              quote=offer(input.route,input.amount,now,eligible,binding(owner,d,input.route));limits(quote);
-             assert(quote.amount<=spendable(d));
+             assert(quote.amount<=available(d));
              quote.authorization=op.sign({scope:'TEST/quote/231',quote});
            }else if(action==='request'){
              const {authorization,...agreed}=input;
              assert(verify({scope:'TEST/quote/231',quote:agreed},authorization,op.publicKey));
-             limits(agreed);
+             limits(agreed);assert(agreed.amount<=available(d));
              reserve(d,agreed,now,usage().attempted,eligible,binding(owner,d,agreed.route));
-             if(input.route==='card')authorize(state.funding,d.attempts.at(-1));
+             const attempt=d.attempts.at(-1);
+             restoreChecks(attempt);monitor(attempt,now,delays);
+             if(input.route==='card')authorize(state.funding,attempt);
            }
            else {
              if(action==='renew')assert(input.panel.length===d.panel.length);
@@ -246,7 +279,13 @@ export function pilot({db,op,accounts,devices={},reviews={},directory={},eligibi
            if(provider||action==='request'){
              s.funds.Recipient+=(d.saved||0)-wasSaved;
              d.revision++;d.log.push({role,day:now,event:action})}
-           save(ref,ids,s,d,packet);
+           if(action==='fund'&&d.contract.schedule){
+             const children=partition(d,money);
+             for(const part of children){
+               assert(part.ref===ref||!state.cases[part.ref]);
+               save(part.ref,{...ids},s,part,part.ref===ref?packet:{source:'Partition',agreement:ref});
+             }
+           }else save(ref,ids,s,d,packet);
          }
        }
        if(!quote)db.prepare('INSERT INTO ack229 VALUES(?,?,?)').run(id,owner,ref);
@@ -256,11 +295,15 @@ export function pilot({db,op,accounts,devices={},reviews={},directory={},eligibi
        .map(([r,c])=>view(c.d,role,state.inbox[r][owner],op));
      const balance=role==='Recipient'?cases.filter(d=>d.stage==='Released').reduce((total,d)=>{
        total.kept+=d.saved;total.released+=d.available;
-       for(const a of d.attempts){total.held+=a.held;total.returned+=a.returned}
+       for(const a of d.attempts){total.held+=a.held+exposure(a);total.returned+=a.returned}
        return total;
      },{asset:'TEST',kept:0,released:0,held:0,returned:0}):null;
-     if(balance)assert(balance.kept===(state.balances[owner]??0));
-     return seal(op,{balance,scope:'TEST/response229',id,now,cases,quote,duplicate:!!acknowledged,
+     if(balance)assert(Object.values(state.cases).filter(c=>c.ids.Recipient===owner)
+       .reduce((n,c)=>n+(c.d.saved||0),0)===(state.balances[owner]??0));
+     // Only the two isolated provider roles may read due status lookups.
+     const requests=provider?Object.entries(state.cases).flatMap(([ref,c])=>c.d.attempts
+       .filter(a=>a.watch?.query).map(a=>({ref,...a.watch.query}))):[];
+     return seal(op,{balance,scope:'TEST/response229',id,now,cases,quote,duplicate:!!acknowledged,requests,
        remaining:balance?usage().attemptLeft:0,totals:balance?usage():null,
        routes:balance?corridors:[],paused:balance?Object.keys(state.controls).filter(k=>state.controls[k].paused):[],
        eligible,limits:matrix});
