@@ -1,3 +1,5 @@
+import {application as agentApplication} from './directory.mjs';
+import {handle as escrow} from './escrow-journal.mjs';
 import {international} from './desk220.mjs';
 import {heldCard} from './card-transport.mjs';
 import {recheckDraft} from './ramps.mjs';
@@ -34,7 +36,7 @@ import {widgetRequest,failure} from './widget-contract.mjs';
 import {signRequest} from './handoff.mjs';
 import {startScreen} from './screen.mjs';
 
-const assets=new Map([['/amounts.mjs','text/javascript'],['/card-policy.mjs','text/javascript'],['/','text/html'],['/receipt.mjs','text/javascript'],['/letterhead.png','image/png'],['/terms.mjs','text/javascript'],['/client.mjs','text/javascript'],['/lab.css','text/css'],['/bridge.mjs','text/javascript'],
+const assets=new Map([['/escrow.mjs','text/javascript'],['/escrow-ui.mjs','text/javascript'],['/escrow.css','text/css'],['/amounts.mjs','text/javascript'],['/card-policy.mjs','text/javascript'],['/','text/html'],['/receipt.mjs','text/javascript'],['/letterhead.png','image/png'],['/terms.mjs','text/javascript'],['/client.mjs','text/javascript'],['/lab.css','text/css'],['/bridge.mjs','text/javascript'],
  ['/inter.woff2','font/woff2'],['/duebyte-wordmark-light-20261103.png','image/png']]);
 const routeLabel=r=>r==='cash'?'USDC':'USDRM';
 function display(q){
@@ -43,7 +45,7 @@ function display(q){
  return {cardInfo:f?[f.issuer,f.kind,f.billing+' billing',f.speed].join(' · '):null,processor:q.processor?.name,scope:q.processor?.scope,exact:!!q.exact,verification:q.verification,company:q.company,desk:q.policy?.operator,country:q.route==='exchange'?null:q.country,currency:q.target,debit:input(q.input),fee:input(q.fee),rate:q.rate,networkFee:decimal(BigInt(q.networkFee),7)+' XLM',
   rounding:q.calculation?.rounding,payoutFee:q.calculation?moneyText(q.calculation.payoutFee,q.calculation.digits)+' '+q.target:null,net:moneyText(q.output,q.route==='exchange'?7:fiatDigits(q.target))+' '+q.target};
 }
-export function startLab(directory,{interval=5000,idle=600000,gatewayPath=join(directory,'status-test.db')}={}){
+export function startLab(directory,{agentDirectory=()=>[],interval=5000,idle=600000,gatewayPath=join(directory,'status-test.db')}={}){
  mkdirSync(directory,{mode:0o700,recursive:true});
  const path=join(directory,'test-keys.json'),db=join(directory,'test.db');
  let cutoff=null;
@@ -110,6 +112,8 @@ export function startLab(directory,{interval=5000,idle=600000,gatewayPath=join(d
   if(!current||session!==token||Date.now()-last>idle)return {locked:true,exists:existsSync(path)};
   if(a.op!=='status')last=Date.now();
   if(a.op==='lock'){lock();return {locked:true,exists:true}}
+  if(a.op==='escrow'){assert(!offline);return escrow(current,a,agentDirectory())}
+  if(a.op==='agentApplication'){assert(!offline);return agentApplication(current.keys,a.kind)}
   if(a.op==='international'){assert(!offline&&typeof a.task==='string');return international(current,a,pending220)}
   if(a.op==='backup'||a.op==='archive'){
    const {format,blob}=JSON.parse(readFileSync(path,'utf8'));

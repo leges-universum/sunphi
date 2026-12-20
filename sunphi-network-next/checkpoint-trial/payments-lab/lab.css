@@ -300,3 +300,21 @@ html:root body .home-search .search-head input.search-query:is([type=text],:focu
 .ix-access small {display:block;margin-top:.38rem}
 #ix-dialog .ix-parts label {flex:1 1 8rem;min-width:0}
 #ix-counts {overflow-wrap:anywhere;line-height:1.55}
+
+html[data-escrow] main{max-width:1100px;width:93%;padding-top:20px}
+html[data-escrow] main>h1{font-size:24px}
+html[data-escrow=graphite]{color-scheme:dark}
+html[data-escrow=graphite] body{background:#050609;color:#f3f4f5}
+html[data-escrow=graphite] header{background:#000;border-color:#353c45}
+html[data-escrow=graphite] #unlock,html[data-escrow=graphite] #lock{background:#14171b;color:#f3f4f5;border-color:#353c45}
+html[data-escrow=graphite] #unlock input{background:#050609;color:#f3f4f5;border-color:#505762}
+html[data-escrow=graphite] p{color:#adb5bf}
+html[data-escrow] .logo{position:relative;background:none;filter:none;overflow:hidden;width:106px;height:48px}
+html[data-escrow] .logo::before{content:"";position:absolute;inset:0;background:url('/duebyte-wordmark-light-20261103.png') -80px -13px/208px auto no-repeat;clip-path:polygon(0 0,100% 0,100% 100%,76% 100%,76% 63%,0 63%)}
+html[data-escrow] .logo::after{content:"ΦX/ΦSET";position:absolute;left:2px;top:32px;font:700 9px/1 Arial,sans-serif;letter-spacing:1px;color:#996400}
+html[data-escrow=graphite] .logo::before{filter:grayscale(1) invert(1)}
+html[data-escrow=graphite] .logo::after{color:#e4b955}
+html[data-escrow=light] p{color:#525862}
+html[data-escrow=light] body{background:#f8f9fa;color:#111317}
+html[data-escrow=light] header,html[data-escrow=light] #unlock{background:white;color:#111317}
+@media print{html[data-escrow] header,html[data-escrow] main>:not(#escrow225){display:none!important}html[data-escrow] body{background:white}}

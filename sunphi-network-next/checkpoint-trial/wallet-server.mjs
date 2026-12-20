@@ -1,3 +1,4 @@
+import {directory as escrowDirectory,manage as manageEscrowAgents} from './payments-lab/directory.mjs';
 import {companyWallet} from './research/home-company-usdb.mjs';
 import {postPublicBoard} from './bank-deposits/public-board-transport.mjs';
 import {walletAddress as bankWalletAddress} from './indexed-wallet-payment.mjs';
@@ -212,7 +213,7 @@ const server=createServer(async(req,res)=>{let beforeSend=req.url==='/send';try{
  if(req.method==='GET'&&/^\/payments-lab\/[a-f0-9]{64}$/.test(req.url)){
   if(!wallet){res.writeHead(410);res.end('Open your wallet and request a new simulation.');return;}
   const {claimLab}=await import('./payments-lab/entry.mjs');
-  const next=await claimLab(req.url,undefined,sessionEpoch);
+  const next=await claimLab(req.url,undefined,sessionEpoch,()=>escrowDirectory(home));
   res.setHeader('Referrer-Policy','no-referrer');
   if(!next){res.writeHead(410);res.end('Test link expired. Reopen the wallet to try again.');return;}
   res.writeHead(303,{Location:next});res.end();return;
@@ -258,7 +259,12 @@ const server=createServer(async(req,res)=>{let beforeSend=req.url==='/send';try{
   res.setHeader('Content-Type','application/json');
   res.end(JSON.stringify(view));return;
  }
-if(req.url==='/international-preview'){
+if(req.url==='/escrow-directory'){
+  const allowed=!!wallet&&!!view&&token===sessionToken&&admittedEpoch===sessionEpoch&&!sessionDrain.pending&&wallet.key.publicKey===owner&&owner===dashboardPolicy.company&&hash(config)===dashboardPolicy.configHash;
+  const result=manageEscrowAgents(home,allowed,q);
+  res.setHeader('Content-Type','application/json');res.end(JSON.stringify(result));return;
+ }
+ if(req.url==='/international-preview'){
   assert(wallet&&token===sessionToken&&Object.keys(q).sort().join(',')==='input,route,theme,type');
   const {issueInternational,preview}=await import('./payments-lab/entry.mjs');
   assert(wallet&&token===sessionToken&&admittedEpoch===sessionEpoch);

@@ -47,12 +47,12 @@ export function issueDemo(route,amount,epoch,country,currency,plan,exact,adapter
  ticket={url,epoch,until:Date.now()+60000,intent:new URLSearchParams(params).toString()};
  return {url};
 }
-export async function claimLab(path,dir=join(homedir(),'.duebyte-isolated-test-198'),epoch){
+export async function claimLab(path,dir=join(homedir(),'.duebyte-isolated-test-198'),epoch,agentDirectory){
  if(!ticket||epoch!==ticket.epoch||path!==ticket.url||Date.now()>=ticket.until)return null;
  const {intent}=ticket;
  ticket=null;
  try{
-  instance??=startLab(dir);
+  instance??=startLab(dir,{agentDirectory});
   if(ownerEpoch!==epoch)await (await instance).unshare();
   ownerEpoch=epoch;
   return (await instance).url+'#'+intent;
@@ -68,7 +68,7 @@ export function issueInternational(data,epoch){
  const {type,input,route,theme}=data;
  assert(['light','graphite'].includes(theme));
  const params=new URLSearchParams({panel:'international',theme});
- if(type==='history'){
+ if(type==='escrow'){assert(input===null&&route==='');params.set('panel','escrow')}else if(type==='history'){
   assert(input===null&&route==='');params.set('history','1');
  }else{
   assert(type==='review'&&input.accepted===false&&preview(input).routes.some(r=>r.id===route));

@@ -1,3 +1,4 @@
+import {escrowPanel} from './escrow-ui.mjs';
 const dbLabAmount=v=>typeof v==='string'?v.replace(/(\d) USDRM\b/g,'$1 ΦSET'):v;
 const dbLabValue=(k,v)=>['Source amount','You send','Service fee included','Payout fee included','Conversion paid','Conversion fee included','Exchange rate','MoneyGram share','Partner share','Operator funding','Funding rate','Operator return','Returned so far','Awaiting return','Original credit','Remaining payout','Fee retained'].includes(k)?dbLabAmount(v):v;
 import {moneyText,fiatDigits} from './amounts.mjs';
@@ -554,7 +555,7 @@ function update(data,op){
   $('error').textContent='Cash status changed. Check the original request and review again.';
   $('error').hidden=false;
  }
- $('unlock').hidden=!data.locked;$('home').hidden=$('lock').hidden=!!data.locked;updateInternational(!!data.locked);
+ $('unlock').hidden=!data.locked;$('home').hidden=$('lock').hidden=!!data.locked;updateInternational(!!data.locked);updateEscrow(!!data.locked);
  if(activeReceipt){
   const fresh=data.orders?.find(o=>o.id===activeReceipt.id);
   if(data.locked||!fresh)closeReceipt();
@@ -1260,6 +1261,7 @@ function internationalWorkspace(key,onLock){
  };
 }
 
+const updateEscrow=escrowPanel(key,()=>run('status'));
 const updateInternational=internationalWorkspace(key,()=>run('status'));
 const intent=new URLSearchParams(location.hash.slice(1));
 if(location.hash)history.replaceState(null,'',location.pathname);
