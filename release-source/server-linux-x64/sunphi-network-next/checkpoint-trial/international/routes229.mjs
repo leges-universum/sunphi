@@ -16,15 +16,15 @@ export const matrix={
 };
 for(const row of Object.values(matrix))Object.freeze(row);
 Object.freeze(matrix);
-export function offer(route,amount,time,eligible){
+export function offer(route,amount,time,eligible,scope){
   assert(!matrix[route]?.enabled&&['card','cash'].includes(route)&&eligible?.[route]===true);
   const m=matrix[route];
   assert(Number.isSafeInteger(amount)&&amount>=m.minimum&&amount<=m.maximum);
-  return {route,amount,fee:m.fee,net:(amount-m.fee)*m.rate/100,currency:m.currency,rate:m.rate,issued:time,expires:time+m.lifetime,policy:hash(m)};
+  return {...(scope?{binding:scope}:{}),route,amount,fee:m.fee,net:(amount-m.fee)*m.rate/100,currency:m.currency,rate:m.rate,issued:time,expires:time+m.lifetime,policy:hash(m)};
 }
-export function reserve(d,q,time,used,eligible){
+export function reserve(d,q,time,used,eligible,scope){
   assert(d.stage==='Released'&&q.amount<=spendable(d)&&Number.isSafeInteger(q.issued)&&q.issued<=time&&time<q.expires);
-  assert.deepEqual(q,offer(q.route,q.amount,q.issued,eligible));
+  assert.deepEqual(q,offer(q.route,q.amount,q.issued,eligible,scope));
   assert(used+q.amount<=matrix[q.route].limit);
   const id=d.ref+'-'+(d.attempts.length+1);
   const fromSaved=Math.max(0,q.amount-d.available);

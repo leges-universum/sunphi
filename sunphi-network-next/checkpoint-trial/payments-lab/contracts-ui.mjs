@@ -5,7 +5,7 @@ const hex=b=>Array.from(new Uint8Array(b),v=>v.toString(16).padStart(2,'0')).joi
 export async function contracts({desk,dialog,call,bind,esc,money,val,btn,field,select,row,strip,save,$,role,profiles,back,exit}){
  let focus='',page=0,model,checked=null;
  const send=extra=>call('contract',extra);
- const labels={nominate:'Confirm reviewers',consent:'Accept standby appointment',approve:'Approve these terms',fund:'Lock TEST funds',
+ const labels={withdrawVote:'Withdraw my proposal',inviteArbiter:'Propose arbiter',inviteAlternate:'Propose alternate',nominate:'Confirm reviewers',consent:'Accept standby appointment',approve:'Approve these terms',fund:'Lock TEST funds',
    start:'Begin review',withdraw:'Step down',take:'Take over',cancel:'Cancel invitation',acceptPanel:'Confirm independence and accept',
    declinePanel:'Decline appointment',review:'Begin final review',recuse:'Recuse',jointRelease:'Vote for release',jointRefund:'Vote for refund',
    saveBalance:'Keep remaining balance',quote:'Quote fee',release:'Release',refund:'Refund',request:'Withdraw',renew:'Revise agreement'};
@@ -47,7 +47,8 @@ export async function contracts({desk,dialog,call,bind,esc,money,val,btn,field,s
     '<p>'+esc(d.contract.reference+' · '+d.contract.milestone)+' · '+esc(d.contract.criterion)+'</p>'+
     (d.report?'<b>'+esc(d.report.by+' · '+d.report.evidence)+'</b><p>'+esc(d.report.detail.findings.map(f=>f.label).join(', ')+' '+d.report.detail.note)+'</p>':'<p>No individual report. Check the agreement status and joint votes.</p>')+
     (d.attempts||[]).map(a=>'<article><b>'+esc(a.id+' · '+a.status)+'</b><p>'+esc(a.quote.route)+' · '+money(a.quote.amount)+' TEST · Fee charged '+money(a.charged)+' · Held '+money(a.held)+' · Returned '+money(a.returned)+'</p></article>').join('')+
-    row(btn('proof229','Save signed escrow proof')+btn('print229','Print')+btn('close229','Close'))+'</div>';
+    row(btn('proof229','Save private escrow proof')+(d.lockReceipt?btn('lock231','Save settlement receipt'):'')+btn('print229','Print')+btn('close229','Close'))+'</div>';
+   if(d.lockReceipt)$('lock231').onclick=()=>save(d.lockReceipt,d.ref+'-settlement');
    $('proof229').onclick=()=>save(d.proof,d.ref+'-escrow');$('print229').onclick=()=>window.print();
    $('close229').onclick=()=>dialog.close();dialog.showModal();
  }
@@ -89,20 +90,34 @@ export async function contracts({desk,dialog,call,bind,esc,money,val,btn,field,s
         '<p>'+esc(Object.entries(d.votes).map(([r,v])=>r+' · '+labels[v]).join(' / '))+'</p>';
     }
     if(can('approve')||can('release')||can('fund'))html+=file+field('salt','Private document salt');
+    if(d.proposal&&party&&!['Released','Refunded'].includes(d.stage))html+='<p>Round '+d.proposal.round+' · '+esc(labels[d.proposal.action])+' · '+(d.settlement?'Closed':'Valid until '+both(d.proposal.until))+'</p>';
+    if(can('jointRelease')||can('withdrawVote')||can('jointRefund')||can('inviteArbiter')||can('inviteAlternate')){
+      html+='<p>Both parties must agree in the same round. Proposals expire after 7 days or at the next review, whichever comes first. Expiry never moves funds.</p>';
+      for(const [r,m] of Object.entries(d.options))html+='<p>'+r+' · '+esc(m.id+' · '+m.kind)+' · Review fee up to '+money(Math.min(Math.ceil(d.fee/2),d.fee-d.advance))+' TEST from the unpaid fee.</p>';
+    }
+    if(d.substitute===role&&can('review'))html+='<p>Accept only if independent. Completion fee up to '+money(d.cap)+' TEST. You can recuse yourself.</p>';
     if(can('quote'))html+=choice('mode229','Fee basis',['Fixed','Percent'])+field('fee229','Fee · TEST or percent','7')+row(btn('quote229','Offer fee and post bond'));
     if(can('release'))html+=choice('outcome229','Decision',['Release','Refund'])+choice('evidence229','Evidence',['Consistent','Conflicting','Missing'])+'<div class="stack" id="codes229"></div>'+
-      field('note229','Private explanation · required for Other')+tick('confirmed229','I have reviewed the evidence')+row(btn('decide229','Sign decision',true));
+      field('note229','Private explanation · required for Other')+tick('confirmed229','I have reviewed the evidence')+row(btn('decide229','Review decision',true));
     html+=row(d.invite.actions.filter(a=>!['request','quote','renew','release','refund'].includes(a)).map(a=>btn('a'+a,labels[a])).join('')+(d.proof?btn('receipt229','Escrow receipt'):'')+(can('renew')?btn('revise229','Revise terms'):''));
     if(d.report)html+='<p>'+esc(d.report.detail.findings.map(f=>f.label).join(', ')+' · '+d.report.detail.note)+'</p>';
     html+='</section>';
     if(d.attempts){
-      html+='<section><h2>Recipient withdrawals · TEST</h2>'+strip([['Available',money(d.available+d.saved)],['Held',money(d.attempts.reduce((s,a)=>s+a.held,0))],['24 h limit left',money(data.remaining)],['Kept',money(d.saved)]])+
+      html+='<section><h2>Recipient withdrawals · TEST</h2>'+strip([['Available',money(d.available+d.saved)],['Held',money(d.attempts.reduce((s,a)=>s+a.held,0))],['Attempt budget left · 24 h',money(data.remaining)],['Payout capacity · 24 h',money(data.totals.payoutLeft)],['Kept',money(d.saved)]])+
+       '<details><summary>All agreements · limits and settlement</summary>'+
+       strip([['Reserved',money(data.totals.reserved)],['Net settled',money(data.totals.settled)],['Fees',money(data.totals.fees)],['Returned',money(data.totals.returned)],['Pending requests',data.totals.pending]])+
+       '<p>Rejected requests use the attempt budget only. Payout capacity counts open holds and gross payments in the last 24 hours. A return does not reset this limit.</p>'+
+       Object.entries(data.totals.byCurrency).map(([k,t])=>'<p>'+esc(k)+' · Settled '+money(t.settled)+' · Held '+money(t.held)+' · Returned '+money(t.returned)+'</p>').join('')+'</details>'+
+       (data.paused.length?'<p role="status">Balance review in progress · '+esc(data.paused.join(', '))+' paused.</p>':'')+
        '<p>Self only. Simulated limits of 10 to 5,000 TEST per request and 5,000 per rolling day across all contracts and methods. No external route is enabled.</p>';
       html+='<details><summary>Test routes and requirements</summary>'+Object.values(data.limits).map(r=>
         '<article><h3>'+esc(r.name)+' · Disabled for real funds</h3><p>'+esc([r.origin||'Origin pending',r.country||'Destination pending',r.currency||'Currency pending',r.recipient||'Recipient pending',r.owner||'Ownership pending'].join(' · '))+'</p><p>'+esc([r.asset,r.network,r.funding,r.conversion,r.onboarding].join(' · '))+'</p><p>'+esc(r.limit?money(r.minimum)+'–'+money(r.maximum)+' TEST · Daily '+money(r.limit)+' · Fee '+money(r.fee)+' · Quote '+r.lifetime+' s':'Pricing and limits unconfirmed')+'</p><p>Evidence · '+esc(r.evidence)+' · Returns · '+esc(r.returns)+'</p><p>Required · '+esc(r.missing)+(r.dependency?' · '+esc(r.dependency):'')+'</p></article>').join('')+'</details>';
+      html+='<details><summary>Partner coverage study · unavailable for payment</summary><p>Hypothetical examples. All approvals, conversion terms, fees and limits are pending.</p>'+
+        data.routes.map(r=>'<article><h3>'+esc(r.partner+' · '+r.purpose)+'</h3><p>'+esc([r.origin+' → '+r.destination,r.sender+' → '+r.beneficiary,r.currency,r.method,r.requires].join(' · '))+'</p><p>'+esc(r.proof+' · '+r.returns+' · Reviewed '+r.evidence.reviewed)+'</p></article>').join('')+'</details>';
       if(can('request')&&(data.eligible.card===true||data.eligible.cash===true))html+=choice('method229','Test method',['card','cash'].filter(k=>data.eligible[k]===true))+field('part229','Amount including fee · TEST')+row(btn('preview229','Check quote'))+'<div class="stack" id="price229"></div>';
       for(const [i,a] of d.attempts.entries())html+='<article><h3>'+esc(a.id+' · '+a.status)+' · '+money(a.quote.amount)+' TEST</h3><p>Fee charged '+money(a.charged)+' · Returned '+money(a.returned)+'</p>'+
-       (a.exceptions?.length?'<p>Statement review required · '+a.exceptions.length+' unmatched notices. No funds added for these notices.</p>':'')+
+       (Object.keys(a.queue||{}).length?'<p>Waiting for an earlier notification. No balance change.</p>':'')+
+       (a.exceptions?.some(x=>!x.resolved)?'<p>Statement review required · '+a.exceptions.filter(x=>!x.resolved).length+' unmatched notices. No funds added for these notices.</p>':'')+
        row((a.held?[...(!a.phase?['Lost']:[]),...(a.quote.route==='card'?['Accepted','OnHold','Unverified']:[]),'Waiting','Failed','Credit']:a.status==='Credited'?['Return']:[]).map(k=>btn(k+i,'Simulate '+({Accepted:'acceptance',OnHold:'information request',Unverified:'missing statement',Lost:'lost response',Waiting:'pending',Failed:'rejection',Credit:'completion',Return:'return'}[k]))).join(''))+'</article>';
       html+='</section>';
     }
@@ -145,18 +160,36 @@ export async function contracts({desk,dialog,call,bind,esc,money,val,btn,field,s
    bind('receipt229',()=>modal(d));
    for(const a of d?.invite.actions||[])bind('a'+a,async()=>{
      if(['approve','fund'].includes(a))await verify();
-     await act(a,a==='acceptPanel'?{independent:true,terms:d.terms}:{});
+     await act(a,a==='acceptPanel'?{independent:true,terms:d.terms}:a==='review'&&d.substitute?{independent:true}:{});
    });
    bind('quote229',()=>act('quote',{mode:val('mode229'),value:val('fee229')}));
    if(can('release')){
-     const update=()=>$('codes229').innerHTML=Object.entries(reasons[val('outcome229').toLowerCase()]).map(([k,v])=>tick(k,esc(v))).join('');
-     $('outcome229').onchange=update;update();
+     const update=()=>{
+       const type=val('outcome229').toLowerCase(),evidence=val('evidence229'),late=data.now>=d.contract.evidenceBy;
+       $('codes229').innerHTML=Object.entries(reasons[type]).filter(([code])=>{
+         if(type==='release')return evidence==='Consistent';
+         if(code==='F07')return evidence==='Conflicting';
+         if(code==='F06')return late&&evidence==='Missing';
+         return (code!=='F05'||late)&&evidence==='Consistent';
+       }).map(([k,v])=>tick(k,esc(v))).join('')||'<p>Check the evidence status and deadline. Refresh after the cutoff.</p>';
+       $('confirmed229').checked=false;
+     };
+     $('evidence229').onchange=$('outcome229').onchange=update;update();
      bind('decide229',async()=>{
        await verify();
-       const action=val('outcome229').toLowerCase(),codes=Object.keys(reasons[action]).filter(k=>$(k).checked);
+       const action=val('outcome229').toLowerCase(),codes=Object.keys(reasons[action]).filter(k=>$(k)?.checked);
        if(!codes.length||!$('confirmed229').checked)throw Error('Select reasons and confirm review.');
        if(codes.some(k=>k.endsWith('99'))&&val('note229').length<12)throw Error('Explain the other reason in at least 12 characters.');
-       await act(action,{codes,confirmed:true,note:val('note229'),document:d.contract.commitment,evidence:val('evidence229')});
+       const input={codes,confirmed:true,note:val('note229').trim(),document:d.contract.commitment,evidence:val('evidence229')};
+       if(codes.some(k=>k.endsWith('99'))&&input.note.length<12)throw Error('Explain the other reason in at least 12 characters.');
+       const completion=Math.min(d.fee-d.advance,d.stage==='Final review'?d.cap:d.fee);
+       dialog.innerHTML='<div class="stack"><h2 id="caption">Review '+action+' · TEST</h2>'+
+         '<p>'+esc(d.ref+' · '+input.evidence)+'</p><p>'+esc(codes.map(k=>reasons[action][k]).join(', ')+' '+input.note)+'</p>'+
+         strip([['Principal to '+(action==='release'?'recipient':'payer'),money(d.amount)],['Advance paid',money(d.advance)],['Completion fee',money(completion)],['Bond released',money(Object.values(d.bonds).reduce((a,b)=>a+b,0))],['Unused fee to payer',money(d.fee-d.advance-completion)]])+
+         row(btn('sign231','Sign decision',true)+btn('edit231','Back to report'))+'</div>';
+       $('edit231').onclick=()=>dialog.close();
+       bind('sign231',async()=>{dialog.close();await act(action,input)});
+       dialog.showModal();
      });
    }
    bind('preview229',async()=>{
@@ -165,7 +198,7 @@ export async function contracts({desk,dialog,call,bind,esc,money,val,btn,field,s
      if(!/^\d{1,4}(\.\d{1,2})?$/.test(value))throw Error('Enter a TEST amount with up to two decimals.');
      const {quote:q}=await send({action:'preview',ref:d.ref,input:{amount:Math.round(Number(value)*100),route:val('method229')},invite:d.invite});
      checked=q;
-     $('price229').innerHTML='<p>'+esc(model.limits[q.route].name)+' · '+money(q.amount)+' TEST · Fee '+money(q.fee)+' TEST · Rate '+money(q.rate)+' · Receive '+money(q.net)+' '+q.currency+' · Remaining '+money(d.available+d.saved-q.amount)+' TEST · Valid until '+utc(q.expires)+'</p>'+row(btn('reserve229','Reserve TEST amount',true));
+     $('price229').innerHTML='<p>'+esc(model.limits[q.route].name)+' · '+money(q.amount)+' TEST · Fee '+money(q.fee)+' TEST · Rate '+money(q.rate)+' · Receive '+money(q.net)+' '+q.currency+' · '+esc(q.binding.destination)+' · '+esc(q.binding.agreement)+' · Remaining '+money(d.available+d.saved-q.amount)+' TEST · Valid until '+utc(q.expires)+'</p>'+row(btn('reserve229','Reserve TEST amount',true));
      $('part229').oninput=$('method229').onchange=()=>{checked=null;$('price229').replaceChildren()};
      bind('reserve229',()=>act('request',checked));
    });

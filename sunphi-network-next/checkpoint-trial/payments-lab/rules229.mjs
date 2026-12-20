@@ -24,7 +24,17 @@ export function identity(s,role){
 }
 export const valid=(s,d,r)=>!!d.appointed[r]&&hash(d.appointed[r])===hash(identity(s,r));
 const panel=['Arbiter','Alternate'];
+export function newRound(d){
+ d.round=(d.round||0)+1;d.votes={};d.proposal=null;
+}
+export function expireVotes(s,d){
+ if(!closed(d)&&((d.proposal&&d.proposal.until<=s.day)||(!d.proposal&&Object.keys(d.votes).length))){
+   newRound(d);log(s,d,'Clock','Renew joint consent');
+ }
+}
 function refer(s,d){
+  newRound(d);
+  if(d.substitute){d.substitute=null;d.active=null;d.stage='Resolution required';d.deadline=null;return}
   const next=panel.find(r=>d.panel?.includes(r)&&!d.used.includes(r)&&valid(s,d,r));
   if(!next){d.active=null;d.stage='Resolution required';d.deadline=null;return}
   d.used.push(next);d.active=next;d.stage='Final review';d.started=null;d.deadline=(d.contract.reviewDays?Math.max(s.day,d.contract.evidenceBy):s.day)+7*86400;
@@ -50,6 +60,7 @@ function log(s,d,role,event){
   d.revision++;d.log.push({day:s.day,role,event});
 }
 function escalate(s,d){
+  newRound(d);
   agents.forEach(r=>unbond(s,d,r));
   d.stage='External review';d.active=null;d.deadline=s.day+86400*rules.escalate;
   d.caseId='CASE-'+hash([d.ref,d.terms,d.revision]).slice(0,12).toUpperCase();
@@ -71,6 +82,7 @@ function replace(s,d,cause){
 }
 export function due(s,d){
   if(closed(d))return;
+  expireVotes(s,d);
   let event;
   if(!d.held){
     if(s.day>=d.deadline){cancel(s,d);event='Offer expired'}
@@ -140,7 +152,7 @@ export function change(s,role,ref,action,x){
     return log(s,d,role,action);
   }
   assert(d);
-  if(!['quote','release','refund','request','statement','acceptPanel'].includes(action))exact(x,[]);
+  if(!['quote','release','refund','request','statement','acceptPanel','review'].includes(action))exact(x,[]);
   if(action==='cancel'){
     assert(party&&!closed(d));cancel(s,d);
   }else if(action==='nominate'){
@@ -167,6 +179,8 @@ export function change(s,role,ref,action,x){
     assert(d.stage==='Final review'&&role===d.active);refer(s,d);
   }else if(action==='review'){
     assert(d.stage==='Final review'&&role===d.active&&valid(s,d,role)&&d.started===null);
+    if(d.substitute){exact(x,['independent']);assert(x.independent===true);d.accepted.push(role)}
+    else exact(x,[]);
     d.started=s.day;
   }else if(action==='approve'){
     assert(party&&d.stage==='Review terms'&&!d.approvals.includes(role)&&d.terms===terms(s,d));
@@ -192,15 +206,45 @@ export function change(s,role,ref,action,x){
     if(d.stage==='Final review')assert(d.accepted.includes(role)&&s.day<d.deadline);
     exact(x,['codes','note','confirmed','document','evidence']);
     assert(x.document===d.contract.commitment&&['Consistent','Conflicting','Missing'].includes(x.evidence));
-    assert(x.evidence==='Consistent'||(action==='refund'&&x.codes.includes(x.evidence==='Missing'?'F06':'F07')));
+    assert(Array.isArray(x.codes));
+    assert(x.codes.includes('F06')===(x.evidence==='Missing'));
+    assert(x.codes.includes('F07')===(x.evidence==='Conflicting'));
+    if(action==='release')assert(x.evidence==='Consistent');
     if(x.codes.some(c=>['F05','F06'].includes(c)))assert(s.day>=d.contract.evidenceBy);
     if(x.codes.some(c=>c.endsWith('99')))assert(typeof x.note==='string'&&x.note.trim().length>=12);
     const detail=reportFor(s,d,role,action,x);
     d.report={detail,evidence:x.evidence,document:x.document,day:s.day,by:role,outcome:action};finish(s,d,action,role);
-  }else if(['jointRelease','jointRefund'].includes(action)){
+  }else if(action==='withdrawVote'){
+    assert(party&&d.proposal&&d.votes[role]&&!closed(d));
+    newRound(d);
+  }else if(['jointRelease','jointRefund','inviteArbiter','inviteAlternate'].includes(action)){
     assert(party&&['External review','Resolution required'].includes(d.stage));
+    const target=action.startsWith('invite')?action.slice(6):null;
+    if(target)assert(d.stage==='Resolution required'&&d.options?.[target]);
+    if(!d.proposal){
+      const until=Math.min(d.deadline??Infinity,s.day+7*86400);
+      assert(until>s.day);
+      const mandate=target?d.options[target]:null;
+      const round=d.round||1;
+      d.proposal={action,round,until,mandate,id:hash([ref,d.terms,round,action,mandate,until])};
+    }
+    const p=d.proposal;
+    assert(p.action===action&&s.day<p.until&&!d.votes[role]);
+    assert(p.id===hash([ref,d.terms,d.round||1,action,p.mandate,p.until]));
     d.votes[role]=action;
-    if(parties.every(p=>d.votes[p]===action))finish(s,d,action==='jointRelease'?'release':'refund',null);
+    if(parties.every(r=>d.votes[r]===action)){
+      if(!target)finish(s,d,action==='jointRelease'?'release':'refund',null);
+      else{
+        assert(hash(p.mandate)===hash(d.options[target]));
+        d.replacements??=[];d.replacements.push({...p,day:s.day,votes:{...d.votes}});
+        d.appointed[target]=p.mandate;
+        d.accepted=d.accepted.filter(r=>r!==target);
+        d.active=target;d.started=null;d.substitute=target;
+        d.cap=Math.ceil(d.fee/2);
+        d.stage='Final review';d.deadline=Math.max(s.day,d.contract.evidenceBy)+7*86400;
+        newRound(d);
+      }
+    }
   }else if(action==='saveBalance'){
     assert(role==='Recipient'&&d.stage==='Released'&&d.available>0);
     d.saved=(d.saved||0)+d.available;s.funds.Recipient+=d.available;d.available=0;
