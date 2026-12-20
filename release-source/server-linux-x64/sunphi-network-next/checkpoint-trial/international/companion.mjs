@@ -12,7 +12,9 @@ import {providerState,reconcile} from './reconcile.mjs';
 import {recordReport} from './review222.mjs';
 import {init,bind,reservation} from './reserve222.mjs';
 import {decode} from './messages223.mjs';
-import {enroll,approve,register,validateContract} from './authority223.mjs';
+import {diagnose,enroll,approve,register,validateContract} from './authority223.mjs';
+import {simulate} from './requests224.mjs';
+import {routeRecord} from './eligibility224.mjs';
 import {batch} from './batch223.mjs';
 import {remember} from './milestone222.mjs';
 process.umask(0o077);
@@ -24,6 +26,10 @@ const pub=k=>pqOwnerAddress(createPublicKey(k).export({format:'der',type:'spki'}
 const receipt=p=>({order:p.body.request.order,state:p.body.state});
 function main([cmd,dir,file,pin,eventFile,...extra]){
  assert(!extra.length);
+ if(cmd==='diagnose'){
+  assert(!pin&&!eventFile);
+  return diagnose(dir,file);
+ }
  if(cmd==='init'){
   assert(['operator','reviewer','authority'].includes(file)&&!pin&&!eventFile);
   mkdirSync(dir,{mode:0o700});
@@ -32,7 +38,7 @@ function main([cmd,dir,file,pin,eventFile,...extra]){
   writeFileSync(join(dir,'role'),file,{flag:'wx'});
   return {role:file,fingerprint:hash(pub(key))};
  }
- assert(['review','event','statement','reserve','lookup','bind','message','fixture','milestone','authority','contract','issue','batch'].includes(cmd));
+ assert(['review','event','statement','reserve','lookup','bind','message','fixture','milestone','authority','contract','issue','batch','simulate','eligibility'].includes(cmd));
  assert(lstatSync(dir).isDirectory());
  if(process.platform!=='win32')assert((statSync(dir).mode&0o077)===0);
  const role=readFileSync(join(dir,'role'),'utf8');
@@ -81,6 +87,9 @@ function main([cmd,dir,file,pin,eventFile,...extra]){
    db.exec('COMMIT');return {simulation:true,bound:true};
   }
   function history(input,offset){
+   // Earlier operator journals did not cache pending lookups in ix_wait.
+   const latest=role==='operator'&&db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='ix_signed'").get()
+    ?db.prepare("SELECT json_extract(doc,'$.body.finding') finding FROM ix_signed WHERE owner=? AND id=? ORDER BY rev DESC LIMIT 1"):null;
    const path="json_extract(proof,'$.body.request.order.input.contract')";
    const query=input?' AND ('+path+'=? OR ('+path+" IS NULL AND json_extract(proof,'$.body.request.order.input.invoice')=?))":'';
    const list=offset!==undefined?
@@ -93,7 +102,8 @@ function main([cmd,dir,file,pin,eventFile,...extra]){
    return list.map(r=>{
     const p=JSON.parse(r.proof);inspect(p,pin);
     const item=receipt(p);
-    if(db.prepare('SELECT 1 FROM ix_wait WHERE owner=? AND id=?').get(pin,item.order.id))r.issue=1;
+    if(db.prepare('SELECT 1 FROM ix_wait WHERE owner=? AND id=?').get(pin,item.order.id)||
+       latest?.get(pin,item.order.id)?.finding==='Look up original reference')r.issue=1;
     if(input&&r.issue)item.state={...item.state,phase:'Review'};
     return {...item,review:!!r.issue};
    });
@@ -116,6 +126,16 @@ function main([cmd,dir,file,pin,eventFile,...extra]){
   }
   const proof=load(file),status=inspect(proof,pin),{order}=receipt(proof);
   assert(!Object.values(proof.body.request.profile).includes(signer));
+  if(cmd==='eligibility'){
+   return routeRecord(order.input,order.quote,eventFile??null);
+  }
+  if(cmd==='simulate'){
+   assert(role==='operator'&&order.destination?.operator===hash(signer));
+   const row=db.prepare('SELECT * FROM ix_reserved WHERE obligation=?').get(obligationId(order.input));
+   assert(row&&row.owner===pin&&row.digest===status.orderDigest);
+   const result=simulate(db,row,order,load(eventFile,4096),dir,hash(signer));
+   db.exec('COMMIT');return result;
+  }
   const old=db.prepare('SELECT proof,issue FROM accepted WHERE owner=? AND id=?').get(pin,status.id);
   let freshness='Unknown';
   if(old){
@@ -166,7 +186,7 @@ function main([cmd,dir,file,pin,eventFile,...extra]){
    assert(inputs.length<=512);
    const overflow=events.length>256;
    finding=overflow?'Incomplete journal':providerState(order,events,issue);
-   if(['Incomplete journal','On hold','Recheck after hold'].includes(finding))
+   if(['Look up original reference','Incomplete journal','On hold','Recheck after hold'].includes(finding))
     db.prepare('INSERT OR IGNORE INTO ix_wait VALUES(?,?)').run(pin,status.id);
    else db.prepare('DELETE FROM ix_wait WHERE owner=? AND id=?').run(pin,status.id);
    const latest=events.filter(e=>e.source==='statement').sort((a,b)=>b.sequence-a.sequence)[0]?.row;

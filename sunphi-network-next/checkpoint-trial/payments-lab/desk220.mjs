@@ -7,6 +7,7 @@ import {identity,destination,scope,inspect,seal,nextActions,actions,lineFor} fro
 import {quotes,obligationId,reserve} from '../international/policy221.mjs';
 import {journal,decision,trail,observe} from '../international/review222.mjs';
 import {batch,samplePages,sampleRow} from '../international/batch223.mjs';
+import {routeRecord} from '../international/eligibility224.mjs';
 import {pricing} from '../international/pricing223.mjs';
 import {checkCase} from '../international/case223.mjs';
 import {attention,reconcile} from '../international/reconcile.mjs';
@@ -14,7 +15,8 @@ import {attention,reconcile} from '../international/reconcile.mjs';
 const nonce=()=>randomBytes(16).toString('hex');
 const menus={destinations,recipients,methods};
 export function preview(input){
- return {menus,routes:quotes(input)};
+ const routes=quotes(input);
+ return {menus,routes,availability:Object.fromEntries(routes.map(q=>[q.id,routeRecord(input,q)]))};
 }
 export function international(lab,msg,pending){
  const {db,keys}=lab,pin=hash(identity(keys)),now=lab.now();
@@ -35,13 +37,16 @@ export function international(lab,msg,pending){
   assert(Number.isSafeInteger(before)&&before>0);
   const filter=msg.attention?`AND (json_extract(proof,'$.body.state.phase') NOT IN ('Submitted','Credited')
     OR EXISTS(SELECT 1 FROM ix_paused p WHERE p.id=demo_international.id)
+    OR EXISTS(SELECT 1 FROM ix_reviews r WHERE r.id=demo_international.id AND r.role='operator'
+      AND r.revision=(SELECT max(t.revision) FROM ix_reviews t WHERE t.id=r.id AND t.role=r.role AND t.who=r.who)
+      AND json_extract(r.report,'$.body.finding')='Look up original reference')
     OR EXISTS(SELECT 1 FROM ix_cases c WHERE c.id=demo_international.id AND c.issue=1)
     OR (json_extract(proof,'$.body.request.order.destination.operator') IS NOT NULL AND
       NOT EXISTS(SELECT 1 FROM ix_cases c WHERE c.id=demo_international.id AND c.reserved=1)))`:'';
   const rows=db.prepare('SELECT n,proof FROM demo_international WHERE n<? '+filter+' ORDER BY n DESC LIMIT 11').all(before);
   const items=rows.slice(0,10).map(row=>{
    const {order,phase}=details(JSON.parse(row.proof));
-   return {id:order.id,sent:order.sent,invoice:order.input.invoice,supplier:order.input.supplier,attempt:order.attempt,attention:['On hold','Recheck after hold','Incomplete journal'].includes(phase)||attention(phase)||phase==='Awaiting reservation',stage:order.input.stage,quote:order.quote,phase};
+   return {id:order.id,sent:order.sent,invoice:order.input.invoice,supplier:order.input.supplier,attempt:order.attempt,attention:['Verification pending','On hold','Recheck after hold','Incomplete journal'].includes(phase)||attention(phase)||phase==='Awaiting reservation',stage:order.input.stage,quote:order.quote,phase};
   });
   const count=db.prepare('SELECT COUNT(*) AS n FROM demo_international').get().n;
   return {items,more:rows.length>10?rows[9].n:null,statementPages:Math.max(1,Math.ceil(count/1000))};
@@ -71,11 +76,14 @@ export function international(lab,msg,pending){
   const count=db.prepare('SELECT count(*) n FROM demo_international').get().n;
   for(let i=0;i<count;i+=1000)yield* records(null,1+i/1000);
  }
- if(msg.task==='batch'||msg.task==='sampleBatch'){
+ if(msg.task==='exceptions'||msg.task==='batch'||msg.task==='sampleBatch'){
   db.exec('BEGIN IMMEDIATE');
   try{
    let result;
-   if(msg.task==='batch')result=batch(db,pin,msg.file,all,msg.index);
+   if(msg.task==='exceptions'){
+    assert(typeof msg.snapshot==='string');
+    result=batch(db,pin,msg.file,all,1,msg.snapshot);
+   }else if(msg.task==='batch')result=batch(db,pin,msg.file,all,msg.index);
    else{
     const {order}=details(record(msg.id));
     const from=order.sent-order.sent%86400,to=from+86400;

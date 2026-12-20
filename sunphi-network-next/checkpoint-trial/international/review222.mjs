@@ -16,8 +16,8 @@ export function decision(db,id){
  const state=db.prepare('SELECT * FROM ix_cases WHERE id=?').get(id);
  const operators=db.prepare(`SELECT report FROM ix_reviews r WHERE id=? AND role='operator'
    AND revision=(SELECT max(revision) FROM ix_reviews WHERE id=r.id AND role=r.role AND who=r.who)`).all(id);
- const pause=operators.map(r=>JSON.parse(r.report).body.finding)
-   .find(f=>['On hold','Recheck after hold','Incomplete journal'].includes(f));
+ const findings=operators.map(r=>JSON.parse(r.report).body.finding);
+ const pause=findings.find(f=>['On hold','Recheck after hold','Incomplete journal'].includes(f))||(findings.includes('Look up original reference')?'Verification pending':null);
  return {review:!!state?.issue||!!pause,reserved:!!state?.reserved,pause:pause||null};
 }
 export function trail(db,id,before=Number.MAX_SAFE_INTEGER){

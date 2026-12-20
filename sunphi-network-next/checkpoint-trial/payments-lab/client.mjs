@@ -806,6 +806,20 @@ function internationalForm(call,choose,history,seed,lab){
    row.firstChild.append(Object.assign(document.createElement('small'),{textContent:q.documentedMethod?'Documented method · sample route':'Sample route'}));
    const requirements={bank:'Partner bank reference · '+q.rail,card:(q.funding==='balance'?'Corporate card':'Eligible card')+' · partner token',cash:'Own pickup · test eligibility check'};
    row.firstChild.append(Object.assign(document.createElement('small'),{className:'ix-requires',textContent:requirements[q.method]}));
+   const eligibility=choices.availability?.[q.id];
+   if(eligibility){
+    const note=document.createElement('details');
+    note.className='ix-access';
+    const title=document.createElement('summary');
+    title.textContent=eligibility.status+' · Route terms';note.append(title);
+    for(const detail of [eligibility.origin+' → '+eligibility.destination+' · '+eligibility.currency,
+      eligibility.funder||'Funding unconfirmed','Verification by '+eligibility.checks,
+      'Returns via '+eligibility.returns,'Required · '+eligibility.requirement,
+      'Test catalogue · '+eligibility.edition.slice(8),eligibility.next]){
+     note.append(Object.assign(document.createElement('small'),{textContent:detail}));
+    }
+    row.firstChild.append(note);
+   }
    show('Recipient gets',intlMoney(q.net,q.currency));
    show('Fee included',intlMoney(q.fees,q.source));
    show('Gross debit',intlMoney(q.debit,q.source));
@@ -953,6 +967,9 @@ function internationalWorkspace(key,onLock){
  }
  function review(result,q,input){
   show('Review international payment',input,q);cost(result.terms[q.id]);
+  const access=result.availability[q.id];
+  entry('Test route',access.status+' · '+access.next);
+  entry('Verification and returns',access.checks+' checks · '+access.returns);
   el('stamp').textContent='Quote valid until '+fmt(result.expires);
   let retry=null;
   const box=el('tools'),target=node('label','Partner test reference · '+q.rail);
@@ -1008,9 +1025,11 @@ function internationalWorkspace(key,onLock){
    const parts=node('div',null,'ix-parts');
    const idx=node('input');idx.type='number';idx.min='1';idx.max='40';idx.value='1';
    const label=node('label','Statement part');label.append(idx);parts.append(label);
+   const revision=node('input');revision.type='number';revision.min='1';revision.step='1';revision.value='1';
+   const edition=node('label','Statement revision');edition.append(revision);parts.append(edition);
    button(parts,'Save daily test part',async()=>{
-    const file=await api('sampleBatch',{id:order.id,index:Number(idx.value)});
-    save(file,'statement-'+file.page+'-of-'+file.header.parts.length);
+    const file=await api('sampleBatch',{id:order.id,index:Number(idx.value),revision:Number(revision.value)});
+    save(file,'statement-r'+file.header.revision+'-'+file.page+'-of-'+file.header.parts.length);
     el('alert').textContent='Part '+file.page+' of '+file.header.parts.length+' · '+file.header.provider+' · test receipts for this UTC day';
    });
    el('tools').append(parts);
@@ -1022,6 +1041,7 @@ function internationalWorkspace(key,onLock){
    entry('Partner test reference',order.destination.token);
    if(order.input.invoice)entry('Shared limit',data.reserved?'Reserved by test operator':data.draft?'Draft only':'Local only · no reservation');
   }
+  if(data.phase==='Verification pending')entry('Verification','Look up the original reference. Do not send again.');
   if(data.review)entry('Original status',state.phase+' · signed receipt unchanged');
   if(data.reports.length)entry('Latest imported report',data.reports[0].role+' · #'+data.reports[0].revision+' · '+data.reports[0].finding);
   entry('Last evidence',fmt(state.at));
@@ -1132,7 +1152,10 @@ function internationalWorkspace(key,onLock){
   el('export').disabled=!result.lines;
   const counts=Object.entries(result.counts||{}).map(([label,n])=>label+' '+n).join(' · ')||'No test rows.';
   const status=result.complete?(result.clean?'All rows matched':'Review required')+' · revision '+result.revision+' · ':result.partial?'Partial comparison only · ':'';
-  el('counts').textContent=result.reason||status+counts;
+  const prev=result.previous;
+  const compare=prev?' · Previous revision '+prev.rev+' · '+(prev.counts?Object.entries(prev.counts).map(([k,v])=>k+' '+v).join(' · '):'Incomplete'):'';
+  el('counts').textContent=result.reason||status+counts+compare;
+  if(result.complete)el('counts').textContent+=' · '+result.mode+' · '+result.zone+' · '+result.exceptionCount+' exceptions across all pages';
   if(!result.complete)return;
   el('position').textContent='Page '+result.page+' of '+result.pages;
   el('earlier').disabled=result.page===1;el('later').disabled=result.page===result.pages;
@@ -1192,7 +1215,17 @@ function internationalWorkspace(key,onLock){
    lastFile=array?null:rows;renderBatch(result);
   }catch{if(id===importId&&active)el('counts').textContent='Invalid test statement. Use the sample JSON format.'}
  };
- el('export').onclick=()=>{if(batch)save({...batch,lines:batch.lines.filter(r=>r.result!=='Matched')},'exceptions')};
+ el('export').onclick=async()=>{
+  if(!batch?.lines)return;
+  const ticket=importId,current=batch;
+  try{
+   const doc=current.complete?await api('exceptions',{file:lastFile,snapshot:current.snapshot}):
+    {...current,lines:current.lines.filter(r=>r.result!=='Matched')};
+   if(active&&ticket===importId)save(doc,'exceptions');
+  }catch{
+   if(ticket===importId){clearReview();el('counts').textContent='Results changed or unavailable. Compare the latest revision before exporting.'}
+  }
+ };
  function close(){
   clearReview();el('case-status').textContent='';el('reviewer').value='';el('attention').checked=false;
   active=false;gen++;pages=[null];next=null;

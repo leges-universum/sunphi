@@ -1,5 +1,19 @@
 # International payments · offline simulation
 
+## Home 0.3.224 and Server 0.3.217
+
+Run the following subcommands with the bundled runtime and companion.mjs in a disposable workspace.
+
+* `eligibility op draft.json PROFILE` shows dated example terms. Append an opaque test request such as TEST-DOC-ABCDEF123456 to model pending partner verification. All bundled routes are test fixtures. No document upload or partner approval is implied.
+* `simulate op draft.json PROFILE request.json` requires a reserved, approved test obligation. Example request file for a missing response:
+
+      {"op":"lost","request":"TEST-001","external":"TEST-REF","outcome":"accepted","event":"TEST-1"}
+
+  Keep request and external unchanged. Use a new event for each lookup or notice. The lookup delay for a Paysend card is 180 seconds. Outcomes include accepted, delayed, success, task-error, hold and timeout. Replaying an event with identical content does not dispatch again. The simulator records its own history. It cannot release a reservation or authorize a payment.
+* `diagnose op` checks the journal against the independent checkpoint without changing it. Append a backup database path to compare it against the same checkpoint. Stop writes on a mismatch. Preserve the journal, checkpoint and backups, keep one writer and investigate independently before any manual restoration. Do not remove or recreate the checkpoint. Lookup of the original reservation remains available.
+
+For daily reports, version 1 retains its original UTC format. Version 2 uses two consecutive local midnights as Unix seconds, an IANA zone, mode changes or snapshot, and reason original, late posting, return or correction. A row carries dates for submitted, processed, settled and returned. Use null for a missing return. Keep the original reference for late events within 31 days. A changes file may omit unrelated cases. Recheck the latest lookup separately from the original receipt. A consistent amount alone cannot clear a pending verification. Export checks the entire revision again before saving.
+
 Use the bundled Linux runtime from the Server directory. All files and keys in these examples are disposable. Do not use real identities, bank records, wallets or provider credentials. The companion does not run in the validator. No command connects to a provider.
 
 ## Standalone demonstration

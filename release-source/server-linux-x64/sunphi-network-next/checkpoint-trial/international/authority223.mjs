@@ -1,5 +1,6 @@
 // The independent budget signer and checkpoint are local test controls only.
 import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
 import {join,resolve,relative,isAbsolute} from 'node:path';
 import {openSync,closeSync,writeFileSync,readFileSync,fsyncSync,mkdirSync,realpathSync,lstatSync,readdirSync} from 'node:fs';
 import {hash,verify,exact} from '../crypto.mjs';
@@ -23,6 +24,10 @@ function snapshot(db,operator,issuer,n){
  for(const sql of ['SELECT k,rev,doc FROM ix_limits ORDER BY k','SELECT obligation,contract,digest,terms,amount,owner,ref FROM ix_reserved ORDER BY obligation','SELECT obligation,contractProof FROM ix_grants ORDER BY obligation']){
   state.push(hash(db.prepare(sql).all().map(r=>({...r}))));
  }
+ if(db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='ix_dispatch'").get()){
+  const rows=db.prepare('SELECT * FROM ix_dispatch ORDER BY obligation').all();
+  if(rows.length)state.push(hash(rows.map(x=>({...x}))));
+ }
  return hash(state);
 }
 export function enroll(db,dir,path,issuer,operator){
@@ -38,7 +43,7 @@ export function enroll(db,dir,path,issuer,operator){
  create(join(folder,'0.json'),{head});
  db.prepare('INSERT INTO ix_anchor VALUES(1,0,?)').run(head);
 }
-function guard(db,dir,operator){
+export function guard(db,dir,operator){
  schema(db);
  const file=join(dir,'authority.json');
  assert(lstatSync(file).isFile());
@@ -49,7 +54,7 @@ function guard(db,dir,operator){
  assert(a&&a.head===snapshot(db,operator,issuer,a.revision),'Journal requires review');
  const name=join(folder,a.revision+'.json');
  assert(lstatSync(name).isFile()&&JSON.parse(readFileSync(name,'utf8')).head===a.head);
- assert(readdirSync(folder).length===a.revision+1,'Check the independent checkpoint');
+ assert(coverage(folder,a.revision)==='Consistent','Check the independent checkpoint');
  return {issuer,advance(){
    const n=a.revision+1,head=snapshot(db,operator,issuer,n);
    // A crash between this durable write and COMMIT must stop further reservations.
@@ -72,6 +77,39 @@ export function validateContract(b){
   assert(!ids.has(id));ids.add(id);
   assert(Array.isArray(s.destinations)&&s.destinations.length>0&&s.destinations.length<=10&&s.destinations.every(x=>typeof x==='string'&&/^TEST-[A-Z]+-(BANK|CARD)-[AB]$/.test(x)));
  }
+}
+function coverage(folder,n){
+ const files=new Set(readdirSync(folder));
+ if(files.has((n+1)+'.json'))return 'Checkpoint ahead';
+ if(files.size<n+1)return 'Missing checkpoint';
+ for(let i=0;i<=n;i++)if(!files.has(i+'.json')||!lstatSync(join(folder,i+'.json')).isFile())return 'Missing checkpoint';
+ return files.size===n+1?'Consistent':'Unexpected checkpoint';
+}
+// A read-only report is never an authorisation to restore or mint a replacement checkpoint.
+export function diagnose(dir,backup){
+ const fail=status=>({simulation:true,consistent:false,status,action:'Stop approvals. Preserve both stores and verify independent records.'});
+ let db;
+ try{
+  assert(lstatSync(dir).isDirectory()&&readFileSync(join(dir,'role'),'utf8')==='operator');
+  const a=join(dir,'authority.json');
+  assert(lstatSync(a).isFile());
+  const {folder,operator,issuer}=JSON.parse(readFileSync(a));
+  assert(hex(operator)&&hex(issuer)&&operator!==issuer);
+  const file=backup??join(dir,'reviews.db');
+  assert(lstatSync(file).isFile());
+  db=new DatabaseSync(file,{readOnly:true});
+  db.exec('PRAGMA query_only=ON; BEGIN');
+  const anchor=db.prepare('SELECT * FROM ix_anchor WHERE id=1').get();
+  if(!anchor||anchor.head!==snapshot(db,operator,issuer,anchor.revision))return fail('Journal mismatch');
+  if(!lstatSync(folder).isDirectory())return fail('Missing checkpoint');
+  const status=coverage(folder,anchor.revision);
+  if(status!=='Consistent')return fail(status);
+  if(JSON.parse(readFileSync(join(folder,anchor.revision+'.json'))).head!==anchor.head)return fail('Checkpoint mismatch');
+  return {simulation:true,consistent:true,status,revision:anchor.revision,head:anchor.head,
+    reservations:db.prepare('SELECT count(*) n FROM ix_reserved').get().n,
+    action:'Verify the independent head and stop the prior writer before supervised recovery.'};
+ }catch(e){return fail(e.code==='ENOENT'?'Missing journal or checkpoint':'Unreadable journal or checkpoint')}
+ finally{db?.close()}
 }
 export function register(db,dir,operator,doc){
  const {issuer,advance}=guard(db,dir,operator);
