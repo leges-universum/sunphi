@@ -97,11 +97,12 @@ function transact(lab,q,directory){
   const orders=Object.values(s.orders).filter(d=>role!=='Counsel'&&
     (!['Agent','Standby'].includes(role)||d.stage!=='Nomination')).reverse().map(order=>{
       const d=structuredClone(order);
-      if(d.report){
+      if(d.report&&(['Payer','Recipient'].includes(role)||d.report.by===role)){
         const row=db.prepare('SELECT detail FROM escrow226_reports WHERE id=?').get(d.report.digest);
         assert(row);d.detail=JSON.parse(row.detail);assert(hash(d.detail)===d.report.digest);
       }
       if(role!=='Recipient')delete d.attempts;
+      if(!['Payer','Recipient',d.report?.by].includes(role))delete d.report;
       d.canFund=d.route==='wallet'||eligible(d.route,d.amount);
       d.options=Object.entries(routes).filter(([k])=>eligible(k,d.available)).map(([k,v])=>({key:k,terms:hash(v)}));
       return d;

@@ -1,3 +1,4 @@
+import {local as currentTrade} from './local227.mjs';
 import {local as trade} from './local.mjs';
 import {application as agentApplication} from './directory.mjs';
 import {handle as escrow} from './escrow-journal.mjs';
@@ -37,7 +38,7 @@ import {widgetRequest,failure} from './widget-contract.mjs';
 import {signRequest} from './handoff.mjs';
 import {startScreen} from './screen.mjs';
 
-const assets=new Map([['/escrow.mjs','text/javascript'],['/escrow-ui.mjs','text/javascript'],['/escrow.css','text/css'],['/amounts.mjs','text/javascript'],['/card-policy.mjs','text/javascript'],['/','text/html'],['/receipt.mjs','text/javascript'],['/letterhead.png','image/png'],['/terms.mjs','text/javascript'],['/client.mjs','text/javascript'],['/lab.css','text/css'],['/bridge.mjs','text/javascript'],
+const assets=new Map([['/previous226.mjs','text/javascript'],['/escrow.mjs','text/javascript'],['/escrow-ui.mjs','text/javascript'],['/escrow.css','text/css'],['/amounts.mjs','text/javascript'],['/card-policy.mjs','text/javascript'],['/','text/html'],['/receipt.mjs','text/javascript'],['/letterhead.png','image/png'],['/terms.mjs','text/javascript'],['/client.mjs','text/javascript'],['/lab.css','text/css'],['/bridge.mjs','text/javascript'],
  ['/inter.woff2','font/woff2'],['/duebyte-wordmark-light-20261103.png','image/png']]);
 const routeLabel=r=>r==='cash'?'USDC':'USDRM';
 function display(q){
@@ -113,7 +114,8 @@ export function startLab(directory,{agentDirectory=()=>[],interval=5000,idle=600
   if(!current||session!==token||Date.now()-last>idle)return {locked:true,exists:existsSync(path)};
   if(a.op!=='status')last=Date.now();
   if(a.op==='lock'){lock();return {locked:true,exists:true}}
-  if(a.op==='trade226'){assert(!offline);return trade(current,a,agentDirectory())}
+  if(a.op==='trade227'){assert(!offline);return currentTrade(current,a,agentDirectory())}
+  if(a.op==='trade226'){assert(!offline&&a.action!=='create'&&!a.create);return trade(current,a,agentDirectory())}
   if(a.op==='escrow'){assert(!offline&&!a.command);return escrow(current,a,agentDirectory())}
   if(a.op==='agentApplication'){assert(!offline);return agentApplication(current.keys,a.kind)}
   if(a.op==='international'){assert(!offline&&typeof a.task==='string');return international(current,a,pending220)}

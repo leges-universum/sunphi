@@ -1,5 +1,5 @@
-# Verify an offline Home rehearsal
+# Offline TEST agreements
 
-Run the bundled Node runtime with verify-escrow.mjs followed by the exported JSON path, independently compared profile pin and latest revision. Keep the export private. Only use synthetic profiles. All version 2 balances use integer TEST cents.
+Use the bundled Node runtime with verify-escrow.mjs, the private journal path, independently retained profile pin and expected head. Optionally add the saved receipt JSON as a fourth argument. Version 3 compares the entire regenerated order, dispute or withdrawal receipt at its signed revision. Verify the current status separately. A PDF is a display copy. Version 2 checks only the private report. Version 1 uses the original verifier.
 
-The offline verifier replays each participant action and checks the directory observations, segment checkpoints, report commitments, delivery revisions and balances. It cannot establish the truth of external evidence, confirm a lawyer's identity or query the current directory. Optionally pass the saved order receipt as a fourth argument to verify its private report against the signed digest. Display lines outside the report are not verified. On any failure stop, preserve the original database and restore a known complete test copy against a separately retained head. Older single-profile archives remain verifiable in the original format. No network or financial operation is available here.
+Only the recipient controls withdrawal after release. Provider examples are synthetic. The offline relay uses pre-pinned participants, a separate store for each client and an independent server head. This is a private integration test. No real money, third-party credentials, network service or consensus authority.
