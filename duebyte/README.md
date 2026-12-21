@@ -1,6 +1,6 @@
 # DueByte protocol and verification
 
-[Component licenses and copyright holder](LICENSE.md)
+[Component licenses and copyright holder](LICENSE.md) · [Application rights declaration](declarations/applications.md) · [ΦX and ΦD currency signs](symbols/)
 
 [Future USDB series: institutional nominations, integration code and qualification](financial-partners/README.md)
 

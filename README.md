@@ -12,6 +12,8 @@ A buyer finds a supplier on Sun·Phi. In AI Agent Online, the parties compare of
 
 [Official artwork and file digest](duebyte/symbols/) · [Component licences](duebyte/LICENSE.md)
 
+[P2P payments with card payout and B2B payments with escrow · Ownership and existing licences](duebyte/declarations/applications.md)
+
 ## The shared economic model
 
 One commercial agreement connects the three services. It specifies what the buyer is purchasing, what evidence establishes acceptance and when the supplier earns payment. The parties can trace an agreed purchase from the initial request to an invoice and, when they choose ΦX, to a network receipt for the amount paid.
