@@ -2,7 +2,7 @@
 import {createConnection} from 'node:net';
 import {once} from 'node:events';
 import {Worker} from 'node:worker_threads';
-import {policy} from './request-policy.mjs';
+import {policy} from './delivery-settings.mjs';
 import {need} from './escrow-desk.mjs';
 export async function scan(bytes,address){
  const socket=createConnection({host:'127.0.0.1',port:address});
@@ -25,7 +25,23 @@ export async function scan(bytes,address){
   return reply==='stream: OK\0';
  }finally{clearTimeout(timer);socket.destroy()}
 }
-export async function screen(meta,files){
+export async function currentDefinitions(port,now=Date.now()){
+ const socket=createConnection({host:'127.0.0.1',port});
+ const timer=setTimeout(()=>socket.destroy(Error('Scanner unavailable')),5000);
+ try{
+  await once(socket,'connect');socket.write('zVERSION\0');
+  let reply='';
+  for await(const chunk of socket){
+   reply+=chunk.toString('ascii');
+   if(reply.length>256)return false;
+   if(reply.includes('\0'))break;
+  }
+  const match=/^ClamAV [^/]+\/[1-9]\d*\/([^\0]+)\0$/.exec(reply);
+  const age=now-Date.parse(match?.[1]);
+  return age>=-300000&&age<=72*3600000;
+ }finally{clearTimeout(timer);socket.destroy()}
+}
+export async function screen(meta,files,outgoing=false){
  if(!meta.length){need(Array.isArray(files)&&!files.length,'Unexpected files.');return}
  const ok=await new Promise(resolve=>{
   const w=new Worker(new URL('./attachment-check.mjs',import.meta.url),{workerData:{meta,files},resourceLimits:{maxOldGenerationSizeMb:128}});
@@ -33,6 +49,9 @@ export async function screen(meta,files){
   w.once('message',resolve);w.once('error',()=>resolve(false));w.once('exit',()=>{clearTimeout(timer);resolve(false)});
  });
  need(ok,'Document screening failed. Use a plain PDF, PNG or JPEG file.');
- need(policy?.documents===true&&Number.isInteger(policy.scanPort)&&policy.scanPort>0&&policy.scanPort<65536,'Private document delivery is unavailable.');
+ need(policy?.documents===true,'Private document delivery is unavailable.');
+ if(outgoing)return;
+ need(Number.isInteger(policy.scanPort)&&policy.scanPort>0&&policy.scanPort<65536,'Private document delivery is unavailable.');
+ need(await currentDefinitions(policy.scanPort).catch(()=>false),'Scanner definitions are stale or the local scanner is unavailable.');
  for(const file of files)need(await scan(Buffer.from(file,'base64url'),policy.scanPort).catch(()=>false),'The document was blocked or the local scanner is unavailable.');
 }

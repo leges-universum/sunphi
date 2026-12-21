@@ -9,15 +9,30 @@ import {pathToFileURL} from 'node:url';
 import {readFileSync,statfsSync} from 'node:fs';
 import {dirname} from 'node:path';
 import {hash,hex,integer,exact,verify,sign} from './crypto.mjs';
-import {policy} from './request-policy.mjs';
+import {policy,refresh,validSettings,local} from './delivery-settings.mjs';
 import {wrap,check,decode,limit,readJson,reference} from './request-wire.mjs';
+function editions(doc){
+ const {body,signature,renewals=[]}=doc;
+ assert(Array.isArray(renewals)&&renewals.length<=6);
+ const all=[{body,signature},...renewals.map(x=>({body:{...x.body,entries:body.entries},signature:x.signature}))];
+ for(const [i,x] of all.entries()){
+  const b=x.body;
+  assert(b.revision===body.revision+i&&b.issued===body.issued+i*86400000&&b.expires===b.issued+86400000);
+  assert(b.network===body.network&&b.domain===body.domain&&verify(b,x.signature,policy.issuer));
+ }
+ return all;
+}
 export function createRelay({file,key,config,tls}){
- assert(policy&&policy.configHash===hash(config)&&policy.relay===key.publicKey&&policy.issuer!==key.publicKey);
- assert(verify(policy,sign(policy,key.privateKey),key.publicKey));
+ refresh(dirname(file),true);
+ assert(validSettings()&&policy.configHash===hash(config)&&policy.relay===key.publicKey&&policy.issuer!==key.publicKey);
+ const challenge={domain:'DueByte/relay/key-check/v1',network:policy.configHash,relay:policy.relay};
+ assert(verify(challenge,sign(challenge,key.privateKey),key.publicKey));
  const db=new DatabaseSync(file);
  db.exec(`PRAGMA secure_delete=ON;
  CREATE TABLE IF NOT EXISTS mail(seq INTEGER PRIMARY KEY AUTOINCREMENT,route TEXT,token TEXT UNIQUE,box TEXT,created INTEGER,seen INTEGER);
  CREATE TABLE IF NOT EXISTS leases(route TEXT PRIMARY KEY,holder TEXT,until INTEGER);
+ CREATE TABLE IF NOT EXISTS followups(token TEXT PRIMARY KEY REFERENCES mail(token) ON DELETE CASCADE);
+ CREATE TABLE IF NOT EXISTS stamps(id TEXT PRIMARY KEY,stamp TEXT,created INTEGER);
  CREATE INDEX IF NOT EXISTS pending ON mail(route,seen,seq);
  CREATE TABLE IF NOT EXISTS directory(id INTEGER PRIMARY KEY,revision INTEGER,doc TEXT);`);
  const stats=()=>db.prepare('SELECT count(*) AS count,coalesce(sum(length(box)),0) AS bytes,min(created) AS oldest FROM mail WHERE seen IS NULL').get();
@@ -29,43 +44,67 @@ export function createRelay({file,key,config,tls}){
   if(!counters.has(id)&&counters.size>=8192)return false;
   const count=(counters.get(id)??0)+1;counters.set(id,count);return count<=n;
  }
- const companyRoutes=[policy.company,...(policy.previous??[])].map(c=>c.body.route);
- const staff=key=>policy.readers.some(x=>x.key===key&&x.until>Date.now())&&companyRoutes.includes(reference(policy.configHash,key));
+ const companyRoutes=()=>[policy.company,...(policy.previous??[])].map(c=>c.body.route);
+ const staff=key=>policy.readers.some(x=>x.key===key&&x.until>Date.now())&&companyRoutes().includes(reference(policy.configHash,key));
  function accept(msg){
+  refresh(dirname(file),true);
+  assert(validSettings()&&policy.relay===key.publicKey&&policy.configHash===hash(config));
   const {key:sender,op,id}=check(policy,msg),{data}=msg,now=Date.now();
   assert(!policy.revoked.includes(sender));
   if(!quota(sender,staff(sender)?240:48))throw Error('limit');
+  if(op==='access'){
+   assert(policy.peers===true&&data===null);
+   const old=db.prepare('SELECT stamp FROM stamps WHERE id=?').get(id);
+   if(old){const stamp=JSON.parse(old.stamp);assert(stamp.body.reader===sender);return stamp}
+   db.prepare('DELETE FROM stamps WHERE created<?').run(now-400*86400000);
+   assert(db.prepare('SELECT count(*) AS n FROM stamps').get().n<100000);
+   const body={domain:'DueByte/escrow/access-time/v1',network:policy.configHash,id,reader:sender,at:now};
+   const stamp={body,signature:sign(body,key.privateKey)};
+   db.prepare('INSERT INTO stamps VALUES(?,?,?)').run(id,JSON.stringify(stamp),now);return stamp;
+  }
   if(op==='directory'){
-   assert(data===null);return JSON.parse(directory()?.doc??'null');
+   assert(data===null);const doc=JSON.parse(directory()?.doc??'null');
+   if(!doc)return null;
+   return editions(doc).find(x=>x.body.issued<=now&&now<x.body.expires)??null;
   }
   if(op==='publish'){
    const {body:b,signature}=data;
    assert(b.domain==='DueByte/escrow/directory/v1'&&b.network===config.chainId&&verify(b,signature,policy.issuer));
-   assert(b.expires>now&&b.issued<=now&&b.expires<=b.issued+86400000&&b.entries.length<=500);
+   assert((data.renewals?.at(-1)?.body.expires??b.expires)>now&&b.issued<=now&&b.expires<=b.issued+86400000&&b.entries.length<=500);
+   const revision=editions(data).at(-1).body.revision;
    const prev=directory();
-   if(prev?.revision===b.revision){assert(hash(JSON.parse(prev.doc))===hash(data));return hash(data)}
+   if(prev?.revision===revision){assert(hash(JSON.parse(prev.doc))===hash(data));return hash(data)}
    assert(integer(b.revision,1)>(prev?.revision??0));
-   db.prepare('INSERT OR REPLACE INTO directory VALUES(1,?,?)').run(b.revision,JSON.stringify(data));return hash(data);
+   db.prepare('INSERT OR REPLACE INTO directory VALUES(1,?,?)').run(revision,JSON.stringify(data));return hash(data);
   }
-  if(op==='submit'){
+  if(op==='submit'||op==='follow'){
    exact(data,['route','box']);hex(data.route);
    assert(decode(data.box).length>1116&&id===hash(data));
    const old=db.prepare('SELECT seq,created FROM mail WHERE token=?').get(id);
    if(old)return {...old,id};
    // Pause new mail to the company while permitting acknowledgements and retrieval.
-   assert(policy.intake===true||!companyRoutes.includes(data.route));
-   if(policy.peers!==true)assert(companyRoutes.includes(data.route)||staff(sender));
+   if(op==='follow')assert(companyRoutes().includes(data.route));
+   else assert(policy.intake===true||!companyRoutes().includes(data.route));
+   if(policy.peers!==true)assert(companyRoutes().includes(data.route)||staff(sender));
    const s=stats(),fs=statfsSync(dirname(file));
    const reserved=staff(sender)&&data.box.length<=131072;
    assert(s.count<(policy.maxRows??10000)+(reserved?256:0)&&s.bytes+data.box.length<=capacity+(reserved?16*1024**2:0));
    assert(fs.bavail*fs.bsize>(reserved?64:128)*1024**2+3*data.box.length);
-   const r=db.prepare('INSERT INTO mail(route,token,box,created) VALUES(?,?,?,?)').run(data.route,id,data.box,now);
-   return {seq:Number(r.lastInsertRowid),created:now,id};
+   db.exec('BEGIN IMMEDIATE');
+   try{
+    const r=db.prepare('INSERT INTO mail(route,token,box,created) VALUES(?,?,?,?)').run(data.route,id,data.box,now);
+    if(op==='follow')db.prepare('INSERT INTO followups VALUES(?)').run(id);
+    db.exec('COMMIT');
+    return {seq:Number(r.lastInsertRowid),created:now,id};
+   }catch(error){
+    if(db.isTransaction)db.exec('ROLLBACK');
+    throw error;
+   }
   }
   assert(id===reference(policy.configHash,sender));
-  if(companyRoutes.includes(id)){
+  if(companyRoutes().includes(id)){
    assert(staff(sender));
-   if(policy.background){
+   {
     hex(data.writer);
     const lease=db.prepare('SELECT * FROM leases WHERE route=?').get(id);
     assert(!lease||lease.until<=now||data.writer===lease.holder);
@@ -73,12 +112,12 @@ export function createRelay({file,key,config,tls}){
    }
   }
   if(op==='next'){
-   assert(data===null||companyRoutes.includes(id)&&policy.background);
+   assert(data===null||companyRoutes().includes(id));
    const row=db.prepare('SELECT token,box,created FROM mail WHERE route=? AND seen IS NULL ORDER BY seq LIMIT 1').get(id);
-   return row?{...row}:null;
+   return row?{...row,follow:!!db.prepare('SELECT token FROM followups WHERE token=?').get(row.token)}:null;
   }
   assert(op==='stored');
-  const r=db.prepare("UPDATE mail SET seen=coalesce(seen,?),box='' WHERE route=? AND token=?").run(now,id,hex(companyRoutes.includes(id)&&policy.background?data.token:data));
+  const r=db.prepare("UPDATE mail SET seen=coalesce(seen,?),box='' WHERE route=? AND token=?").run(now,id,hex(companyRoutes().includes(id)?data.token:data));
   assert(r.changes===1);return data;
  }
  let active=0,window=0,requests=0,denied=0;
@@ -103,6 +142,7 @@ export function createRelay({file,key,config,tls}){
 }
 // Offline cutover only. Fence the original writer before starting the replacement.
 export async function restoreRelay(source,target){
+ refresh(dirname(target),true);assert(validSettings());
  const input=new DatabaseSync(source,{readOnly:true});
  try{
   assert(input.prepare('PRAGMA integrity_check').get().integrity_check==='ok');
@@ -112,7 +152,7 @@ export async function restoreRelay(source,target){
   }
   for(const {revision,doc} of input.prepare('SELECT revision,doc FROM directory').iterate()){
    const {body,signature}=JSON.parse(doc);
-   assert(body.revision===revision&&body.domain==='DueByte/escrow/directory/v1'&&verify(body,signature,policy.issuer));
+   assert(editions(JSON.parse(doc)).at(-1).body.revision===revision&&body.domain==='DueByte/escrow/directory/v1'&&verify(body,signature,policy.issuer));
   }
   closeSync(openSync(target,'wx',0o600));
   try{await backup(input,target)}catch(error){unlinkSync(target);throw error}
@@ -126,16 +166,17 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  const read=f=>JSON.parse(readFileSync(f,'utf8'));
  const [configPath,keyPath,file,port]=process.argv.slice(2);
  assert(/^\d+$/.test(port)&&+port>=1024&&+port<65536&&process.argv.length===6);
+ refresh(dirname(file),true);
  assert(policy&&new URL(policy.endpoint).protocol==='https:');
  const {server,stats,snapshot}=createRelay({config:read(configPath),key:read(keyPath),file,
-  tls:{cert:readFileSync(policy.certFile),key:readFileSync(policy.tlsKeyFile)}});
+  tls:{cert:readFileSync(local.certFile),key:readFileSync(local.tlsKeyFile)}});
  let busy=false;
  process.on('SIGUSR2',async()=>{
   if(busy)return;busy=true;
   try{await snapshot(file+'.'+Date.now()+'.backup');console.log('Snapshot verified')}
   catch{console.error('Snapshot failed')}finally{busy=false}
  });
- server.listen(Number(port),policy.bind??'127.0.0.1');
+ server.listen(Number(port),local.bind??'127.0.0.1');
  setInterval(()=>console.log(JSON.stringify(stats())),60000).unref();
  }
 }

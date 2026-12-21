@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import {hash,verify,exact,sign} from './crypto.mjs';
 import {reference,seal,pair,exchange,open} from './request-wire.mjs';
-import {policy} from './request-policy.mjs';
+import {policy,validSettings} from './delivery-settings.mjs';
 import {get,set,unlock,session} from './case-store.mjs';
 import {need,address} from './escrow-desk.mjs';
 const domain='DueByte/private-address/v1';
-export const online=c=>!!policy&&c.issuer===policy.issuer&&c.configHash===policy.configHash;
+export const online=c=>validSettings()&&c.issuer===policy.issuer&&c.configHash===policy.configHash;
 export function verifyCard(c,card,expected){
  exact(card,['body','signature']);
  const b=card.body;
@@ -14,7 +14,7 @@ export function verifyCard(c,card,expected){
  assert(b.domain===domain&&b.network===c.configHash&&verify(b,card.signature,b.owner));
  assert(!expected||expected===b.owner);
  assert(b.owner!==b.reader&&reference(c.configHash,b.reader)===b.route);
- need(Number.isSafeInteger(b.issued)&&Number.isSafeInteger(b.expires)&&b.issued<=Date.now()+300000&&b.expires>b.issued&&b.expires<=b.issued+365*86400000&&b.expires>Date.now()&&!policy?.revoked.includes(b.reader),'This delivery address is expired or revoked.');
+ need(Number.isSafeInteger(b.issued)&&Number.isSafeInteger(b.expires)&&b.issued<=Date.now()+300000&&b.expires>b.issued&&b.expires<=b.issued+365*86400000&&b.expires>Date.now()&&!policy?.revoked.includes(b.reader)&&!policy?.revoked.includes(b.owner)&&!policy?.revoked.includes(b.recipient),'This delivery address is expired or revoked.');
  if(online(c)&&b.owner===c.issuer)assert([policy.company,...(policy.previous??[])].some(x=>hash(x)===hash(card))&&policy.readers.some(x=>x.key===b.reader&&x.until>Date.now()));
  return b;
 }
@@ -67,6 +67,7 @@ export function channel(c){
  return k;
 }
 export function pack(c,owner,data){
+ if(data.type==='appointment')need(policy?.peers===true,'Private agreement delivery is paused.');
  const k=channel(c),to=target(c,owner);
  const body={domain,from:k.card,to:owner,route:to.route,data};
  return envelope(k,to,body);

@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import {exact,verify,sign,hash} from './crypto.mjs';
 import {get,set,unlock} from './case-store.mjs';
 import {directory,label,kinds,need} from './escrow-desk.mjs';
-import {policy} from './request-policy.mjs';
+import {policy} from './delivery-settings.mjs';
+import {verifyCard} from './contacts.mjs';
 const day=86400000,domain='DueByte/escrow/authority-review/v1';
 const roles=(ctx,key)=>policy?.configHash===ctx.configHash&&policy.issuer===ctx.issuer&&policy.counsel?.some(x=>x.key===key&&x.until>Date.now())&&!policy.revoked.includes(key)&&key!==ctx.issuer;
 const signed=(key,body)=>({body,signature:sign(body,key.privateKey)});
@@ -75,11 +76,27 @@ export function office(c,op,d,desk){
   const entry=r.entries.find(x=>x.agent===d.agent);
   assert(entry&&entry.status!=='Revoked'&&['Suspended','Revoked'].includes(d.status));
   entry.status=d.status;
- }else{
-  assert(op==='issueDirectory');
+ }
+ if(op==='restrict'||op==='issueDirectory'){
+
   need(r.revision>=(desk.revision??0),'The company register must be restored before signing a new directory.');
+  for(const entry of r.entries){
+   if(entry.status!=='Active')continue;
+   const file=r.cases.find(x=>x.task.body.agent===entry.agent);
+   if(!file||file.stage!=='Ready for publication'||file.task.body.evidence!==evidence(c,file.task.body.caseId,desk.inbox)||entry.until<=now){
+    entry.status='Suspended';continue;
+   }
+   const card=get(c,'contact/'+entry.agent);
+   try{verifyCard(c,card,entry.agent);entry.card=card}catch{entry.status='Suspended'}
+  }
   const body={network:c.network,domain:'DueByte/escrow/directory/v1',revision:++r.revision,issued:now,expires:now+day,entries:r.entries};
-  result=signed(key,body);directory(result,c,now);r.latest=result;
+  result=signed(key,body);directory(result,c,now);
+  const renewals=[];
+  for(let i=1;i<=6;i++){
+   const {entries,...header}={...body,revision:++r.revision,issued:now+i*day,expires:now+(i+1)*day};
+   renewals.push({body:header,signature:sign({...header,entries},key.privateKey)});
+  }
+  r.latest={...result,renewals};r.unpublished=true;
  }
  set(c,'office',r);return result;
 }

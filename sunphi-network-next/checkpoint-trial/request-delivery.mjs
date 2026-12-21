@@ -1,13 +1,19 @@
 import assert from 'node:assert/strict';
 import {screen} from './document-scan.mjs';
 import {archive} from './private-archive.mjs';
-import {delegate,drain} from './inbox-service.mjs';
+import {randomBytes} from 'node:crypto';
+import {ref} from './availability.mjs';
+const writers=new Map();
+function writer(c){
+ if(!writers.has(c.folder))writers.set(c.folder,randomBytes(32).toString('hex'));
+ return writers.get(c.folder);
+}
 import {hash,sign,verify,exact,hex,integer} from './crypto.mjs';
-import {policy} from './request-policy.mjs';
+import {policy,refresh} from './delivery-settings.mjs';
 import {get,set,session,unlock,recovery,archiveCase} from './case-store.mjs';
 import {deskRequest,need,label} from './escrow-desk.mjs';
 import {validateRequest} from './company-requests.mjs';
-import {prepareCard,remember,channel,pack,unpack,request,online,promoteCard} from './contacts.mjs';
+import {prepareCard,remember,channel,pack,unpack,request,online,promoteCard,target} from './contacts.mjs';
 import {office,registry} from './directory-office.mjs';
 
 const inflight=new Set(),domain='DueByte/private-case/v1';
@@ -25,7 +31,9 @@ function view(c){
   if(side==='inbox'&&!s.manager)continue;
   s[side].push(...(get(c,'archive/'+side)??[]).map(row=>row.body));
  }
- s.connected=online(c);s.documents=!!policy?.documents;s.background=!!policy?.background;
+ s.connected=online(c);s.documents=!!policy?.documents;s.intake=online(c)&&policy.intake;s.peers=online(c)&&policy.peers;
+ s.awaiting=s.rows.reduce((n,r)=>n+r.delivery.filter(x=>!x.accepted).length,0);
+ s.unpublished=manager(c)&&!!get(c,'office')?.unpublished;
  s.soon=s.expires&&s.expires-Date.now()<3600000;
  s.catchup=get(c,'catchup')?.more;s.card=local?.card.body.expires??null;s.office=registry(c,s.inbox);
  s.errors=get(c,'errors')??[];s.unread=0;
@@ -82,7 +90,8 @@ function queue(c,id,to,msg,r,files){
 }
 async function retry(c,id){
  const data=get(c,'pending/'+id);assert(data);
- const token=hash(data),ack=await request(c,'submit',token,data,channel(c),true);
+ const follow=read(c,id).events.at(-1)?.status==='Documents supplied';
+ const token=hash(data),ack=await request(c,follow?'follow':'submit',token,data,channel(c),true);
  assert(c.valid()&&ack.data.id===token&&integer(ack.data.seq,1));
  session(c,({put,read,remove})=>{
   const r=read(thread(id));
@@ -108,7 +117,7 @@ function storeIncoming(c,id,r,msg,files,ack,handled=false){
   }
  });
 }
-async function processMail(c,from,msg,receivedAt){
+async function processMail(c,from,msg){
  const {sender,card}=from,{type,id}=msg;
  if(type==='appointment'){
   exact(msg,['type','id','packet']);
@@ -116,9 +125,10 @@ async function processMail(c,from,msg,receivedAt){
   assert(p.id===id);
   const history=msg.packet.history??[];
   const last=(history.at(-1)??msg.packet.events.at(-1)).body;
-  assert(last.actor===sender&&sender!==c.key.publicKey);
+  assert(policy.peers&&sender!==c.key.publicKey);
+  assert(last.actor===sender||msg.packet.proofs?.some(x=>x.card.body.owner===sender)||history.slice(-2).some(x=>x.body.actor===sender&&['Acknowledge','Dispute','Late objection'].includes(x.body.action)));
   const prior=desk(c).rows.find(x=>x.id===id);
-  if(!prior||hash(desk(c,'export',id).download)!==hash(msg.packet))desk(c,'import',msg.packet);
+  if(!prior||hash(desk(c,'export',id).download)!==hash(msg.packet))desk(c,'_incoming',msg.packet);
   remember(c,card);
   const list=get(c,'notices')??[];
   set(c,'notices',[...new Set([id,...list])].slice(0,250));return;
@@ -136,9 +146,9 @@ async function processMail(c,from,msg,receivedAt){
   remember(c,card);
   if(!r.events.length){
    append(r,'Submitted',packet.body.at,'',packet.body.attachments,hash(packet));
-   const ack={type:'received',id,original:r.head,at:receivedAt??Date.now()};
+   const ack={type:'received',id,original:r.head,at:Date.now()};
    append(r,'Delivered',ack.at,'',[],hash(ack));
-   storeIncoming(c,id,r,msg,files,ack,!!receivedAt);
+   storeIncoming(c,id,r,msg,files,ack);
   }else assert(r.events[0].head===hash(packet));
  }else{
   const first=get(c,'signed/'+id+'/1');assert(first);
@@ -161,35 +171,63 @@ async function processMail(c,from,msg,receivedAt){
   }
  }
 }
+async function dispatch(c){
+ if(!online(c)||!policy.peers||!get(c,'local'))return;
+ const owner=c.key.publicKey;
+ for(const row of desk(c).rows){
+  const m=row.mandate;
+  if(!m?.timed||m.stage!=='Report issued'||m.access.start||![row.payer,row.draft.recipient].includes(owner))continue;
+  const packet=desk(c,'export',row.id).download;
+  if(packet.proofs?.some(x=>x.report===m.reportHead&&x.card.body.owner===owner))continue;
+  try{
+   const k=channel(c),stamp=await request(c,'access',ref(c.configHash,m.reportHead,owner),null,k);
+   assert(c.valid());
+   const confirmation=sign({domain:'DueByte/escrow/import/v1',report:m.reportHead,stamp:hash(stamp)},k.reader.privateKey);
+   desk(c,'_proof',{id:row.id,proof:{report:m.reportHead,card:k.card,stamp,confirmation}});
+  }catch{if(!c.valid())throw Error('Locked')}
+ }
+ for(const job of desk(c,'_mail').download){
+  try{
+   const slot='outbox/'+job.token;
+   let data=get(c,slot);
+   if(!data||data.route!==target(c,job.to).route){
+    data=pack(c,job.to,{type:'appointment',id:job.id,packet:job.packet});set(c,slot,data);
+   }
+   const ack=await request(c,'submit',hash(data),data,channel(c),true);
+   assert(c.valid()&&ack.data.id===hash(data)&&integer(ack.data.seq,1));
+   desk(c,'_sent',{token:job.token,at:ack.body.at});session(c,s=>s.remove(slot));
+  }catch{if(!c.valid())throw Error('Locked')}
+ }
+}
 async function sync(c){
  const keys=[channel(c),...(get(c,'prior')??[]).filter(x=>x.card.body.expires>Date.now()&&!policy.revoked.includes(x.reader.publicKey))];
- async function consume({route,token,box,at}){
+ async function consume({route,token,box,follow=false}){
   assert(hash({route,box})===hex(token));
   if(get(c,'done/'+token))return;
   try{
    const k=keys.find(x=>x.card.body.route===route);
    const source=unpack(c,k,box);
-   await processMail(c,source,source.data,at);assert(c.valid());
+   if(follow)assert(manager(c)&&source.data.type==='event'&&source.data.event.body.status==='Documents supplied');
+   await processMail(c,source,source.data);assert(c.valid());
    set(c,'done/'+token,{id:source.data.id,route,card:source.card,signature:source.signature});
   }catch(err){
    assert(c.valid());
    if(err.code?.includes('SQLITE'))throw err;
    session(c,({read,put})=>{
     const errors=read('errors')??[];
-    put('errors',[...errors,{token,at:Date.now()}]);put('quarantine/'+token,{route,box});put('done/'+token,{});
+    put('errors',[...errors,{token,at:Date.now()}]);put('quarantine/'+token,{route,box,follow});put('done/'+token,{});
    });
   }
  }
  let more=false;
- if(policy.background&&manager(c))await drain(c,consume);
- else for(const k of keys){
+ for(const k of keys){
   const route=k.card.body.route;
   for(let i=0;i<20;i++){
-   const row=await request(c,'next',route,null,k);
+   const row=await request(c,'next',route,manager(c)?{writer:writer(c)}:null,k);
    if(!row)break;
    await consume({...row,route});
    // The local message or quarantine and pending receipt are durable at this point.
-   await request(c,'stored',route,row.token,k);
+   await request(c,'stored',route,manager(c)?{writer:writer(c),token:row.token}:row.token,k);
    if(i===19)more=true;
   }
  }
@@ -206,10 +244,19 @@ async function sync(c){
 async function refreshDirectory(c){
  const doc=await request(c,'directory','0'.repeat(64),null);
  if(doc&&doc.body.revision>desk(c).revision)desk(c,'catalog',doc);
+ for(const row of desk(c).active)if(row.card&&row.agent!==c.key.publicKey){
+  const prior=get(c,'contact/'+row.agent);
+  if(!prior||prior.body.issued<row.card.body.issued)remember(c,row.card);
+ }
 }
 const uploads=new Map();
 async function handle(c,op,d){
- if(op==='delegate')return delegate(c,d);
+ assert(typeof op==='string'&&!op.startsWith('_')&&op!=='delegate');
+ async function publish(){
+  const office=get(c,'office'),doc=office.latest;
+  assert(manager(c)&&(doc.renewals?.at(-1)?.body.expires??doc.body.expires)>Date.now()&&await request(c,'publish',hash(doc),doc)===hash(doc));
+  set(c,'office',{...office,unpublished:false});
+ }
  if(op==='discardQuarantine'){
   unlock(c,d.password);hex(d.token);
   return session(c,({read,put,remove})=>{
@@ -254,7 +301,7 @@ async function handle(c,op,d){
  }
  if(op==='document'){
   const r=read(c,d.id),i=integer(d.revision,1);
-  assert(r.events[i-1].attachments[integer(d.index)]);
+  assert(manager(c)&&r.events[i-1].attachments[integer(d.index)]);
   unlock(c,d.password);
   const files=get(c,'files/'+d.id+'/'+i);await screen(r.events[i-1].attachments,files);
   return {bytes:files[d.index]};
@@ -267,12 +314,14 @@ async function handle(c,op,d){
    const status=registry(c,desk(c).inbox).cases.find(x=>x.caseId===d.id).stage;
    if(status!==r.events.at(-1).status)await notify(c,{id:d.id,status,note:'',password:d.password},'decide');
   }
-  if(op==='issueDirectory')desk(c,'catalog',doc);
+  if(op==='issueDirectory'||op==='restrict'){
+   desk(c,'catalog',doc);
+   if(op==='restrict'&&online(c))await publish();
+  }
   return doc;
  }
  if(op==='publish'){
-  assert(manager(c));unlock(c,d.password);const doc=get(c,'office').latest;
-  assert(doc.body.expires>Date.now()&&await request(c,'publish',hash(doc),doc)===hash(doc));return;
+  assert(manager(c));unlock(c,d.password);await publish();return;
  }
  if(op==='retry')return retry(c,d);
  if(op==='seen'){
@@ -280,9 +329,11 @@ async function handle(c,op,d){
  }
  if(op==='exception'){
   const {token}=d;hex(token);
-  const {box,route}=get(c,'quarantine/'+token);
+  const {box,route,follow}=get(c,'quarantine/'+token);
   const k=[channel(c),...get(c,'prior')??[]].find(x=>x.card.body.route===route);
-  const source=unpack(c,k,box);await processMail(c,source,source.data);
+  const source=unpack(c,k,box);
+  if(follow)assert(manager(c)&&source.data.type==='event'&&source.data.event.body.status==='Documents supplied');
+  await processMail(c,source,source.data);
   const id=source.data.id,ack=get(c,'confirm/'+id);
   if(ack){
    if(!get(c,'pending/'+id))queue(c,id,source.sender,ack);
@@ -292,16 +343,20 @@ async function handle(c,op,d){
   return;
  }
  if(['track','sync','fetchInbox'].includes(op)){
-  await sync(c);await refreshDirectory(c);return;
+  await sync(c);
+  if(manager(c)&&get(c,'office')?.unpublished){
+   try{await publish()}catch{assert(c.valid())}
+  }
+  await refreshDirectory(c);await dispatch(c);return;
  }
  if(op==='reportBoth'||op==='retiredNotice'){
   const row=desk(c).rows.find(r=>r.id===d.id),m=row.mandate;
   assert(m.independent&&row.head===d.head&&m.timeline.at(-1).actor===c.key.publicKey);
   const former=op==='retiredNotice';
-  if(former)assert(m.timeline.at(-1).action==='Confirm replacement'&&m.retired.length);
+  if(former)assert(m.retiredNow);
   else assert(m.agent===c.key.publicKey&&m.reportHead===m.head&&m.stage==='Report issued');
   const packet=desk(c,'export',d.id).download;
-  const batch=(former?[m.retired.at(-1)]:[row.payer,row.draft.recipient]).map(to=>{
+  const batch=(former?[m.retiredNow]:[row.payer,row.draft.recipient]).map(to=>{
    const id=hash([row.head,to]);
    const envelope=get(c,'pending/'+id)??pack(c,to,{type:'appointment',id:row.id,packet});
    return {id,envelope};
@@ -330,7 +385,8 @@ async function handle(c,op,d){
   validate(c,packet);const {owner,id,attachments}=packet.body;
   assert(owner===c.key.publicKey&&!manager(c)&&desk(c).prepared.some(x=>hash(x)===hash(packet.body)));
   const r=read(c,id);assert(!r.events.length);
-  await screen(attachments,files);assert(c.valid());
+  need(policy?.intake===true,'New requests are paused. Your signed request is still available.');
+  await screen(attachments,files,true);assert(c.valid());
   append(r,'Submitted',packet.body.at,'',attachments,hash(packet));
   queue(c,id,c.issuer,{type:'application',id,packet,files},r,files);return retry(c,id);
  }
@@ -347,12 +403,14 @@ async function handle(c,op,d){
   assert(!r.pending&&manager(c)===(op==='decide')&&(op==='follow')===(status==='Documents supplied'));
   const body={domain,network:c.configHash,id,original:hash(packet),parent:r.head,revision:r.events.length+1,at:Date.now(),status,note,attachments:d.attachments??[]};
   const event={body,signature:sign(body,key.privateKey)},files=d.files??[];
-  checkEvent(c,r,event,packet);await screen(body.attachments,files);assert(c.valid());
+  checkEvent(c,r,event,packet);await screen(body.attachments,files,true);assert(c.valid());
   append(r,status,body.at,note,body.attachments,eventId(event));
   queue(c,id,manager(c)?packet.body.owner:c.issuer,{type:'event',id,event,files},r,files);return retry(c,id);
  }
  if(op==='receive')assert(!(get(c,'archive/inbox')??[]).some(row=>row.body.id===d.body.id));
- return desk(c,op,d).download;
+ const result=desk(c,op,d).download;
+ if(op==='review'||op==='contact'||op==='import')await dispatch(c);
+ return result;
 }
 export async function handleDesk(c,q){
  exact(q,['op','owner','data']);assert(q.owner===c.key.publicKey&&c.valid());
@@ -361,7 +419,7 @@ export async function handleDesk(c,q){
  inflight.add(pin);
  try{
   if(['beginArchive','archivePage','putPage','finishArchive'].includes(q.op))return archive(c,q.op,q.data);
-  promoteCard(c);
+  refresh(c.folder);promoteCard(c);
   const download=await handle(c,q.op,q.data);assert(c.valid());
   if(q.op==='restorePart')return {loaded:true};
   return {...view(c),download};
