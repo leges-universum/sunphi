@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {DatabaseSync} from 'node:sqlite';
+import {phases,appendReview} from './mandate.mjs';
 import {join} from 'node:path';
 import {hash,exact,sign,verify} from './crypto.mjs';
 import {walletAddress} from './indexed-wallet-payment.mjs';
@@ -11,8 +12,8 @@ import {requestAction,templates,recipient} from './company-requests.mjs';
 const domain='DueByte/escrow/appointment-only/v1';
 const directoryDomain='DueByte/escrow/directory/v1';
 const week=7*86400000;
-const kinds=['Goods','Works','Services'];
-const reasons={
+export const kinds=['Goods','Works','Services'];
+export const reasons={
  Release:['Contractual obligations fulfilled','Delivery and acceptance verified','Milestone accepted','Joint instruction received','Other contractual basis'],
  Refund:['Performance deadline missed','Non-conforming performance','Required evidence insufficient','Contract terminated','Joint instruction received','Other contractual basis']
 };
@@ -53,7 +54,7 @@ function checkDraft(d,owner){
   assert(countries.includes(d.jurisdiction)&&kinds.includes(d.service)&&(d.registration===null||label(d.registration,64)));
  }
 }
-function directory(doc,ctx,now){
+export function directory(doc,ctx,now){
  exact(doc,['body','signature']);
  const b=doc.body;
  exact(b,['domain','network','revision','issued','expires','entries']);
@@ -71,7 +72,7 @@ function directory(doc,ctx,now){
  }
  return b;
 }
-function validateFee(d,fee){
+export function validateFee(d,fee){
  exact(fee,['mode','value']);
  assert(['Fixed','Percent'].includes(fee.mode));
  const percent=fee.mode==='Percent';
@@ -85,9 +86,11 @@ function validateFee(d,fee){
 // The signed prefix identifies the whole proposal, quote and earlier signatures.
 // Each participant signs only a constrained, non-financial message.
 function inspect(packet,ctx,now){
- exact(packet,['proposal','events']);
  const {proposal:p,events}=packet;
- exact(p,['domain','network','id','payer','created','expires','draft']);
+ const modern=Object.hasOwn(p,'schedule');
+ exact(packet,['proposal','events',...(Object.hasOwn(packet,'history')?['history']:[])]);
+ if(Object.hasOwn(packet,'history'))assert(modern&&events.length===5&&packet.history.length<=80);
+ exact(p,['domain','network','id','payer','created','expires','draft',...(modern?['schedule']:[])]);
  assert(p.domain===domain&&p.network===ctx.network&&typeof p.id==='string'&&/^[0-9a-f-]{36}$/.test(p.id));
  assert(Number.isSafeInteger(p.created)&&p.created<=now+300000&&p.expires===p.created+week);
  const d=p.draft;
@@ -100,17 +103,24 @@ function inspect(packet,ctx,now){
   assert(!closed);
   exact(event,['body','signature']);
   const b=event.body;
-  exact(b,['domain','head','actor','action','fee']);
+  exact(b,['domain','head','actor','action','fee',...(modern?['at']:[])]);
+  if(modern)assert(Number.isSafeInteger(b.at)&&b.at>=(events[i-1]?.body.at??p.created)&&b.at<p.expires&&b.at<=now+300000);
   assert(b.domain===domain&&b.head===head&&b.actor===roles[i]&&verify(b,event.signature,b.actor));
   if(b.action==='Decline'){assert(i>0);closed=true}
   else assert(b.action===actions[i]);
   if(b.action==='Accept')fee=validateFee(d,b.fee);else assert(b.fee===null);
   head=hash(event);
  }
- const expired=now>=p.expires;
+ const expired=now>=p.expires&&(!modern||events.length!==5||closed);
  const n=events.length;
  const status=closed?'Declined':expired?'Expired':['Draft','Awaiting recipient','Validator invited','Review fee · payer','Review fee · recipient','Terms agreed'][n];
- return {head,status,fee,closed:closed||expired,next:closed||expired?null:roles[n]||null,action:actions[n]||null};
+ const result={head,status,fee,closed:closed||expired,next:closed||expired?null:roles[n]||null,action:actions[n]||null};
+ if(modern){
+  const m=phases(packet,result,now);
+  if(status==='Terms agreed')Object.assign(result,{mandate:m,head:m.head,fee:m.fee,status:m.stage,closed:m.stage==='Closed'});
+  else assert(!packet.history?.length);
+ }
+ return result;
 }
 export function deskRequest(ctx,q){
  const owner=ctx.key.publicKey,now=Date.now();
@@ -134,7 +144,7 @@ export function deskRequest(ctx,q){
   const active=catalog?.expires>now?catalog.entries.filter(r=>r.status==='Active'&&r.until>now&&r.counselApproved&&r.accessPaid):[];
   function eligible(d){
    const r=catalog?.entries.find(r=>r.agent===d.agent);
-   if(d.registration===null)return !r;
+   if(d.registration===null)return !r&&!!catalog&&catalog.expires>now;
    return !!r&&active.includes(r)&&r.country===d.jurisdiction&&r.registration===d.registration&&r.services.includes(d.service);
   }
   const canAct=d=>need(eligible(d),'Check the appointment against the latest directory. A listed address cannot bypass its registration.');
@@ -144,9 +154,9 @@ export function deskRequest(ctx,q){
   function authorize(packet,op,fee,password){
    const check=inspect(packet,ctx,now);
    assert(check.next===owner&&(op===check.action||op==='Decline'&&packet.events.length));
-   if(op!=='Decline')canAct(packet.proposal.draft);
+   if(op!=='Decline'&&!(op==='Nominate'&&!catalog&&packet.proposal.draft.registration===null))canAct(packet.proposal.draft);
    if(op==='Accept')validateFee(packet.proposal.draft,fee);else assert(fee===null);
-   const body={domain,head:check.head,actor:owner,action:op,fee};
+   const body={domain,head:check.head,actor:owner,action:op,fee,...(packet.proposal.schedule?{at:now}:{})};
    let key;
    try{key=ctx.unlock(password)}catch{need(false,'The wallet password could not be verified.')}
    assert(key.publicKey===owner);
@@ -160,12 +170,22 @@ export function deskRequest(ctx,q){
     exact(data,['id','head','finding','grounds','note']);
     const packet=agreement(data.id),d=packet.proposal.draft;
     const check=inspect(packet,ctx,now);
-    assert(d.agent===owner&&eligible(d)&&check.head===data.head&&check.status==='Terms agreed');
+    const agent=check.mandate?.agent??d.agent;
+    assert(agent===owner&&eligible(agent===d.agent?d:{...d,agent,registration:null})&&check.head===data.head&&check.status==='Terms agreed');
     const {finding,grounds,note}=data;
     assert(Object.hasOwn(reasons,finding)&&Array.isArray(grounds)&&grounds.length===new Set(grounds).size&&grounds.every(g=>reasons[finding].includes(g)));
     need(grounds.length>0,'Select at least one reason.');
     need((!grounds.includes('Other contractual basis')&&note==='')||label(note,1000),'Explain the selected basis in up to 1,000 characters.');
     state.reports[data.id]=data;dirty=true;break;
+   }
+   case 'review':{
+    const packet=agreement(data.id),x=inspect(packet,ctx,now),m=x.mandate,d=packet.proposal.draft;
+    assert(m);
+    if(['Report','Accept replacement','Approve replacement','Confirm replacement','Propose replacement'].includes(data.action)){
+     const agent=data.action==='Propose replacement'?data.value:data.action==='Report'?m.agent:m.candidate;
+     canAct(agent===d.agent?d:{...d,agent,registration:null});
+    }
+    appendReview(ctx,packet,m,data);inspect(packet,ctx,now);dirty=true;break;
    }
    case 'prepare':
    case 'receive':download=requestAction(ctx,q,state,now);dirty=true;break;
@@ -179,11 +199,12 @@ export function deskRequest(ctx,q){
    }
    case 'remove':state.drafts.splice(state.drafts.indexOf(draft(data)),1);dirty=true;break;
    case 'sign':{
-    exact(data,['id','action','password','fee','head']);
+    exact(data,['id','action','password','fee','head',...(Object.hasOwn(data,'schedule')?['schedule']:[])]);
     if(data.action==='Nominate'){
      const r=draft(data.id);
      assert(r.draft.type==='Escrow'&&data.head===null);
-     const packet={proposal:{domain,network:ctx.network,id:r.id,payer:owner,created:now,expires:now+week,draft:r.draft},events:[]};
+     const schedule=data.schedule??{performance:90,evidence:14,review:7,dispute:7};
+     const packet={proposal:{domain,network:ctx.network,id:r.id,payer:owner,created:now,expires:now+week,draft:r.draft,schedule},events:[]};
      authorize(packet,'Nominate',null,data.password);
      add(packet);state.drafts.splice(state.drafts.indexOf(r),1);
     }else{
@@ -197,12 +218,14 @@ export function deskRequest(ctx,q){
    case 'import':{
     const packet=data,p=packet.proposal,d=p.draft;
     const checked=inspect(packet,ctx,now);
-    need(!checked.closed||checked.status==='Declined','This invitation has expired.');
-    need(packet.events.length>0&&([p.payer,d.recipient].includes(owner)||owner===d.agent&&packet.events.length>=2&&packet.events[1].body.action==='Confirm'),'This agreement is not addressed to this wallet.');
+    need(checked.status!=='Expired','This invitation has expired.');
+    const m=checked.mandate;
+    need(packet.events.length>0&&([p.payer,d.recipient].includes(owner)||owner===d.agent&&packet.events.length>=2&&packet.events[1].body.action==='Confirm'||m&&[m.agent,...m.retired,...(m.stage==='Replacement proposed'?[]:[m.candidate])].includes(owner)),'This agreement is not addressed to this wallet.');
     const prior=state.packets.find(r=>r.proposal.id===p.id);
     if(prior){
-     need(hash(prior.proposal)===hash(p)&&packet.events.length>prior.events.length&&hash(packet.events.slice(0,prior.events.length))===hash(prior.events),'Already imported, outdated or conflicting agreement.');
-     prior.events=packet.events;dirty=true;
+     const a=[...prior.events,...prior.history??[]],b=[...packet.events,...packet.history??[]];
+     need(hash(prior.proposal)===hash(p)&&b.length>a.length&&hash(b.slice(0,a.length))===hash(a),'Already imported, outdated or conflicting agreement.');
+     Object.assign(prior,packet);dirty=true;
     }else add(packet);
     break;
    }
@@ -211,13 +234,15 @@ export function deskRequest(ctx,q){
   const rows=state.packets.map(packet=>{
    const {proposal:p,events}=packet,d=p.draft;
    const v=inspect(packet,ctx,now);
-   return {...v,id:p.id,draft:d,payer:p.payer,expires:p.expires,quote:events[2]?.body.fee||null,
-    report:owner===d.agent&&eligible(d)&&!v.closed?state.reports[p.id]||null:null,
-    steps:events.map(e=>e.body.action),eligible:eligible(d),agent:owner===d.agent};
+   const m=v.mandate,agent=m?(m.stage==='Replacement invited'?m.candidate:m.agent):d.agent;
+   const eligibleNow=!!agent&&eligible(agent===d.agent?d:{...d,agent,registration:null});
+   return {...v,id:p.id,draft:d,payer:p.payer,schedule:p.schedule,expires:m?null:p.expires,quote:events[2]?.body.fee||null,
+    report:owner===agent&&eligibleNow&&!v.closed&&state.reports[p.id]?.head===v.head?state.reports[p.id]:null,
+    steps:events.map(e=>e.body.action),eligible:eligibleNow,agent:owner===agent};
   });
   if(dirty)db.prepare('INSERT OR REPLACE INTO desk VALUES(?,?)').run(pin,receiptNote(ctx.key,pin,domain,state));
   db.exec('COMMIT');
-  return {drafts:state.drafts,rows,active,expires:catalog?.expires||null,countries,assets,kinds,download,recipient,templates,reasons,
+  return {drafts:state.drafts,rows,active,revision:catalog?.revision||0,expires:catalog?.expires||null,countries,assets,kinds,download,recipient,templates,reasons,
    prepared:state.prepared.map(x=>x.body),inbox:ctx.issuer===owner?state.inbox.map(x=>x.body):[],
    registered:active.some(r=>r.agent===owner),manager:!!ctx.issuer&&ctx.issuer===owner};
  }finally{db.close()}

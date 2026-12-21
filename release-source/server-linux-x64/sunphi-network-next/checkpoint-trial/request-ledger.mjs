@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {exact,hex,integer,hash} from './crypto.mjs';
-import {policy} from './request-policy.mjs';
+import {policy} from './receipt-policy.mjs';
 export const anchorType='REGISTER_PRIVATE_COMPANY_REQUEST_V1';
 export const recordKey=id=>'company-request/v1/'+hex(id);
 export function auditReceipt(key,row){

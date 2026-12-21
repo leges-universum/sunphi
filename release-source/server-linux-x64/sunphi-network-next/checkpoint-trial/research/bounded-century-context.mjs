@@ -1,5 +1,5 @@
 import {anchorType} from '../request-ledger.mjs';
-import {policy as requestPolicy} from '../request-policy.mjs';
+import {policy as requestPolicy} from '../receipt-policy.mjs';
 import {terms as revision,extra as supplemental,credited as additional,checkRules} from './issuance-v3.mjs';
 import {controls} from './issuance-v3.mjs';
 import {companyOperations} from '../company-enrollment.mjs';

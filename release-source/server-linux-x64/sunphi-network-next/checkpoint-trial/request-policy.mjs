@@ -1,3 +1,4 @@
-// Release pins. Activation requires one coordinated Server height and matching signed builds.
-// Never accept operator keys, an endpoint or an activation height from a renderer or remote response.
+// Only release-pinned values. Mailbox credentials never enable ledger actions.
+// Transport pins: configHash, issuer, relay, endpoint, company (signed contact),
+// readers, revoked, counsel, feeAuthority and intake. No runtime UI overrides.
 export const policy=null;

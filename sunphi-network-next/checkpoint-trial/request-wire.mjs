@@ -55,7 +55,7 @@ export async function readJson(stream){
  for await(const chunk of stream){size+=chunk.length;assert(size<=limit);parts.push(chunk)}
  return JSON.parse(Buffer.concat(parts));
 }
-export async function exchange(policy,key,op,id,data,valid){
+export async function exchange(policy,key,op,id,data,valid,preserve=false){
  const msg=wrap(policy,key,op,id,data);
  const url=new URL(policy.endpoint);
  assert((url.protocol==='https:'||url.protocol==='http:'&&url.hostname==='127.0.0.1')&&!url.username&&!url.password&&!url.search&&!url.hash);
@@ -65,5 +65,5 @@ export async function exchange(policy,key,op,id,data,valid){
  const reply=await readJson(res.body);
  const b=check(policy,reply);
  assert(valid()&&b.key===policy.relay&&b.op==='receipt'&&b.id===msg.body.nonce);
- return reply.data;
+ return preserve?reply:reply.data;
 }

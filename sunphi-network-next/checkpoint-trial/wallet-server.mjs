@@ -1,4 +1,4 @@
-import {handleDesk,lookupReceipt} from './request-delivery.mjs';
+import {handleDesk} from './request-delivery.mjs';
 
 import {companyWallet} from './research/home-company-usdb.mjs';
 import {postPublicBoard} from './bank-deposits/public-board-transport.mjs';
@@ -253,7 +253,7 @@ if(req.url==='/escrow-desk'){
    const currentWallet=wallet;
    const result=await handleDesk({folder:store.directory(activeId),network:config.chainId,key:wallet.key,configHash:hash(config),
     valid:()=>wallet===currentWallet&&sessionToken===token&&admittedEpoch===sessionEpoch&&!sessionDrain.pending,
-    lookup:id=>lookupReceipt(currentWallet,id),
+    
     issuer:hash(config)===dashboardPolicy.configHash?dashboardPolicy.company:null,
     unlock:password=>store.openVault(store.vault(activeId),password)},q);
    res.end(JSON.stringify(result));
