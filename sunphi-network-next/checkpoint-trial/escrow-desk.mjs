@@ -140,6 +140,7 @@ export function deskRequest(ctx,q){
   db.exec('CREATE TABLE IF NOT EXISTS desk (pin TEXT PRIMARY KEY, value TEXT NOT NULL); BEGIN IMMEDIATE');
   const old=db.prepare('SELECT value FROM desk WHERE pin=?').get(pin);
   const state=old?receiptNote(ctx.key,pin,domain,old.value):{drafts:[],packets:[],catalog:null};
+  state.comparisons??={};
   state.prepared??=[];state.inbox??=[];state.reports??={};
   const data=q.data;
   let dirty=false,download=null;
@@ -163,6 +164,11 @@ export function deskRequest(ctx,q){
    return !!r&&active.includes(r)&&r.country===d.jurisdiction&&r.registration===d.registration&&r.services.includes(d.service);
   }
   const canAct=d=>need(eligible(d),'Check the appointment against the latest directory. A listed address cannot bypass its registration.');
+  function reference(packet,v){
+   const m=v.mandate;
+   return hash(['DueByte/escrow/reconcile/v1',packet.proposal.id,v.head,(packet.history??[]).map(e=>hash(e)).sort(),
+     (packet.proofs??[]).map(e=>hash(e)).sort(),m.dates.dispute??null,m.fee,m.bondRestored]);
+  }
   const draft=id=>{const row=state.drafts.find(r=>r.id===id);assert(row);return row};
   const agreement=id=>{const packet=state.packets.find(r=>r.proposal.id===id);assert(packet);return packet};
   const add=packet=>{need(state.packets.length<250,'Agreement storage is full.');state.packets.unshift(packet);dirty=true};
@@ -208,6 +214,14 @@ export function deskRequest(ctx,q){
     (packet.proofs??=[]).push(data.proof);inspect(packet,ctx,now);
     enqueue(packet,true);dirty=true;break;
    }
+   case 'compareReference':{
+    exact(data,['id','head','reference']);
+    const packet=agreement(data.id),v=inspect(packet,ctx,now);
+    need(v.mandate&&v.head===data.head&&/^[a-f0-9]{64}$/.test(data.reference),'Refresh the agreement and enter all 64 characters.');
+    const match=reference(packet,v)===data.reference;
+    state.comparisons[data.id]={match,at:now,head:v.head,local:reference(packet,v)};
+    dirty=true;download={match};break;
+   }
    case 'report':{
     exact(data,['id','head','finding','grounds','note']);
     const packet=agreement(data.id),d=packet.proposal.draft;
@@ -224,6 +238,8 @@ export function deskRequest(ctx,q){
    case 'review':{
     const packet=agreement(data.id),x=inspect(packet,ctx,now),m=x.mandate,d=packet.proposal.draft;
     assert(m);
+    if(state.comparisons[data.id]?.match===false)
+     need(['Dispute','Late objection','Recuse'].includes(data.action),'Different signed records. Import the missing history and compare again before continuing.');
     if(m.timed){
      const clock=packet.proposal.transport.relay;
      need(connected&&policy.peers&&!policy.revoked.includes(clock),'Time service unavailable. Keep the signed record and request a review.');
@@ -301,8 +317,15 @@ export function deskRequest(ctx,q){
    const {proposal:p,events}=packet,d=p.draft;
    const v=inspect(packet,ctx,now);
    const m=v.mandate,agent=m?(m.stage==='Replacement invited'?m.candidate:m.agent):d.agent;
-   const eligibleNow=!!agent&&eligible({...d,agent,registration:m?(agent===m.candidate?m.proposedRegistration:m.registration):d.registration});
-   return {...v,clockChanged:!!(m?.timed&&connected&&policy.relay!==p.transport.relay),delivery:state.mail.filter(x=>x.id===p.id).map(({to,at,accepted,head})=>({to,at,accepted,head})),id:p.id,draft:d,payer:p.payer,schedule:p.schedule,expires:m?null:p.expires,quote:events[2]?.body.fee||null,
+   if(m){
+     m.audit=reference(packet,v);
+     const checked=state.comparisons[p.id];
+     if(checked?.match===false)m.reconcile=true;
+     else if(checked?.local===m.audit)m.comparedAt=checked.at;
+    }
+    const eligibleNow=!!agent&&eligible({...d,agent,registration:m?(agent===m.candidate?m.proposedRegistration:m.registration):d.registration});
+   return {...v,directoryCurrent:!!current,invitation:owner===agent&&!v.closed&&
+     (m?m.stage==='Replacement invited':events.length===2),clockChanged:!!(m?.timed&&connected&&policy.relay!==p.transport.relay),delivery:state.mail.filter(x=>x.id===p.id).map(({to,at,accepted,head})=>({to,at,accepted,head})),id:p.id,draft:d,payer:p.payer,schedule:p.schedule,expires:m?null:p.expires,quote:events[2]?.body.fee||null,
     report:owner===agent&&eligibleNow&&!v.closed&&state.reports[p.id]?.head===v.head?state.reports[p.id]:null,
     steps:events.map(e=>e.body.action),eligible:eligibleNow,agent:owner===agent&&!v.closed};
   });

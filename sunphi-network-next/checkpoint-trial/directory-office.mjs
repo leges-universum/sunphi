@@ -31,7 +31,16 @@ function verdict(c,task,doc){
 }
 export function registry(c,inbox){
  const r=get(c,'office')??{cases:[],entries:[],revision:0};
- return {renewUntil:r.permission?.body.until??null,validThrough:r.latest?.renewals?.at(-1)?.body.expires??r.latest?.body.expires??null,cases:r.cases.map(x=>({...x.task.body,stage:x.task.body.evidence===evidence(c,x.task.body.caseId,inbox)?x.stage:'New legal review required'})),entries:r.entries,revision:r.revision,counsel:!!roles(c,c.key.publicKey)};
+ return {renewUntil:r.permission?.body.until??null,validThrough:r.latest?.renewals?.at(-1)?.body.expires??r.latest?.body.expires??null,cases:r.cases.map(x=>{
+   const b=x.task.body,opinion=x.opinion?.body;
+   const fresh=b.evidence===evidence(c,b.caseId,inbox);
+   const valid=!!(fresh&&opinion?.approved&&opinion.until>Date.now()&&roles(c,b.lawyer));
+   const stale=!fresh||(!opinion&&b.until<=Date.now())||(opinion?.approved&&!valid);
+   const entry=r.entries.find(e=>e.agent===b.agent);
+   return {...b,stage:stale?'New legal review required':x.stage,professional:valid?'Verified':stale?'Review expired':opinion?'Declined':'Pending',
+    activation:entry?.status==='Revoked'||entry?.status==='Suspended'?entry.status:
+     !valid?'Ineligible':!x.fee?'Not paid':entry?.accessPaid&&entry.until>Date.now()?'Fee verified':'Inactive'};
+  }),entries:r.entries,revision:r.revision,counsel:!!roles(c,c.key.publicKey)};
 }
 // Only the unlocked company profile may renew an unchanged, previously authorised list.
 export function renew(c,desk){
@@ -65,7 +74,7 @@ function issue(c,op,d,desk,key,automatic){
   const [name,capacity,service,authority]=desk.templates[q.type].slice(1).map(k=>q.fields[k]);
   need(kinds.includes(service),'Use Goods, Works or Services for the type of agreement.');
   const revision=evidence(c,d.id,desk.inbox);
-  if(row&&row.task.body.evidence===revision&&row.task.body.until>now){assert(row.task.body.lawyer===d.lawyer);return row.task}
+  if(row&&row.task.body.evidence===revision&&row.task.body.until>now&&(!row.opinion||row.opinion.body.until>now)){assert(row.task.body.lawyer===d.lawyer);return row.task}
   const task=signed(key,{domain,network:c.network,caseId:q.id,evidence:revision,type:q.type,name,capacity,service,country:q.country,authority,agent:q.owner,lawyer:d.lawyer,until:now+14*day});
   check(c,task);
   if(row)r.cases.splice(r.cases.indexOf(row),1);
@@ -96,7 +105,8 @@ function issue(c,op,d,desk,key,automatic){
   for(const entry of r.entries){
    if(entry.status!=='Active')continue;
    const file=r.cases.find(x=>x.task.body.agent===entry.agent);
-   if(!file||file.stage!=='Ready for publication'||file.task.body.evidence!==evidence(c,file.task.body.caseId,desk.inbox)||entry.until<=now){
+   if(!file||!file.fee||!file.approval||!file.opinion?.body.approved||file.opinion.body.until<=now||
+      !roles(c,file.task.body.lawyer)||file.stage!=='Ready for publication'||file.task.body.evidence!==evidence(c,file.task.body.caseId,desk.inbox)||entry.until<=now){
     entry.status='Suspended';continue;
    }
    const card=get(c,'contact/'+entry.agent);

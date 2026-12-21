@@ -8,6 +8,24 @@ import {reference,seal} from './request-wire.mjs';
 import {policy as root} from './request-policy.mjs';
 const day=86400000;
 export let policy=null;
+// The allowlist is part of the reviewed local trust bundle. Remote settings cannot widen it.
+export function qualify(pin,b){
+ const host=new URL(b.endpoint).hostname;
+ const local=host==='127.0.0.1'||host.endsWith('.invalid');
+ if(local&&!pin.pilotRoutes&&!pin.clientPilot)return null;
+ if(!local){
+  assert(b.endpoint==='https://delivery.duebyte.com/requests');
+  const feed=new URL(pin.feed),witness=new URL(pin.witness);
+  for(const u of [feed,witness])assert(u.protocol==='https:'&&!u.username&&!u.password&&!u.hash&&!u.search&&u.port==='');
+  assert(![feed.hostname,host].includes(witness.hostname));
+ }
+ assert(b.revision>=integer(pin.floor,1)&&b.documents===false&&b.peers===false);
+ if(pin.clientPilot===true){assert(!pin.pilotRoutes);return Object.freeze([])}
+ const routes=pin.pilotRoutes;
+ assert(Array.isArray(routes)&&routes.length>=1&&routes.length<=12&&new Set(routes).size===routes.length);
+ for(const route of routes)assert(hex(route)&&!b.readers.some(x=>reference(b.configHash,x.key)===route));
+ return Object.freeze([...routes]);
+}
 export const pinned=!!root;
 export function acceptSettings(pin,doc,file,now=Date.now()){
  exact(doc,['body','signature']);
@@ -15,7 +33,8 @@ export function acceptSettings(pin,doc,file,now=Date.now()){
  exact(b,['domain','revision','issued','expires','configHash','issuer','endpoint','relay','intake','documents','peers','company','previous','readers','revoked','counsel']);
  assert(b.domain==='DueByte/private-settings/v1'&&verify(b,doc.signature,pin.authority));
  assert(hex(b.configHash)===pin.configHash&&b.issuer===pin.issuer&&b.endpoint===pin.endpoint);
- const u=new URL(b.endpoint);
+ const pilotRoutes=qualify(pin,b);
+  const u=new URL(b.endpoint);
  assert(u.protocol==='https:'&&u.pathname==='/requests'&&!u.username&&!u.password&&!u.search&&!u.hash);
  integer(b.revision,1);
  assert(integer(b.issued,1)<=now&&integer(b.expires,1)>now&&b.expires<=b.issued+7*day);
@@ -49,7 +68,7 @@ export function acceptSettings(pin,doc,file,now=Date.now()){
   db.exec('COMMIT');
  }finally{db.close()}
  // Never accept local paths, credentials or fee switches from an update.
- return Object.freeze({...structuredClone(b),feesEnabled:false,scanPort:pin.scanPort});
+ return Object.freeze({...structuredClone(b),pilotRoutes,feesEnabled:false,scanPort:pin.scanPort});
 }
 let until=0,location=null;
 export function refresh(folder,server=false){
@@ -72,6 +91,7 @@ export function health(){
  if(!root)return null;
  if(!validSettings())return problem||'Delivery settings are unavailable. Refresh to check the latest signed revision.';
  if(policy.expires-Date.now()<=day)return 'Delivery settings expire within 24 hours. Renew the signed revision.';
+ if(policy.expires-Date.now()<=3*day)return 'Delivery settings expire within 72 hours. Check renewal.';
  return '';
 }
 async function readPublic(url,limit){

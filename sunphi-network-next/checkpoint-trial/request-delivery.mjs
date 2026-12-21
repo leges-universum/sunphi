@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {retentionDeadline,held} from './retention.mjs';
 import {screen,scannerReady} from './document-scan.mjs';
 import {archive} from './private-archive.mjs';
 import {randomBytes} from 'node:crypto';
@@ -16,6 +17,66 @@ import {validateRequest} from './company-requests.mjs';
 import {prepareCard,remember,channel,pack,unpack,request,online,promoteCard,target} from './contacts.mjs';
 import {exchange} from './request-wire.mjs';
 import {office,registry,renew} from './directory-office.mjs';
+
+import {receiptNote} from './wallet-receipt-notes.mjs';
+const anchor=c=>get(c,'replyCursor')??{seq:0,head:'0'.repeat(64)};
+const textPilot=()=>!!(pinSettings?.clientPilot||pinSettings?.pilotRoutes);
+const protectedInbox=c=>manager(c)&&textPilot();
+function enrolled(c,route){
+ if(!textPilot())return true;
+ if(pinSettings.pilotRoutes)return pinSettings.pilotRoutes.includes(route);
+ const ok=get(c,'admission');
+ return !!(route&&policy&&ok?.route===route&&ok.revision===policy.revision&&ok.relay===policy.relay&&ok.until>Date.now());
+}
+const holdText='Recovery hold. Verify the encrypted reply journal and restore missing records before continuing.';
+const context=c=>hash(['DueByte/company-journal/v1',c.configHash,c.issuer]);
+const rowHead=(c,row)=>hash(['DueByte/company-journal/v1',c.configHash,row.seq,row.prev,row.token,row.box]);
+
+// Authenticate every recovered event against its original signed application and predecessor.
+// The cursor, timeline and pending queue advance in a single encrypted wallet transaction.
+async function reconcileInbox(c){
+ const k=channel(c);
+ for(let i=0;i<32;i++){
+  const cursor=anchor(c);
+  const proof=await request(c,'journal',k.card.body.route,{writer:writer(c),cursor},k,true);
+  const {row,tip}=proof.data;
+  if(!row){assert(hash(cursor)===hash(tip));set(c,'replyHold',{hold:false,at:Date.now()});return}
+  assert(row.seq===cursor.seq+1&&row.prev===cursor.head&&row.head===rowHead(c,row));
+  const msg=receiptNote(c.key,context(c),row.token,row.box),id=msg.id;
+  const packet=get(c,'signed/'+id+'/1')?.packet,r=read(c,id);
+  assert(packet&&packet.body.id===id&&hash(packet)===r.events[0]?.head);
+  assert(verify(packet.body,packet.signature,packet.body.owner));
+  let rev=2,head=hash(msg);
+  if(msg.type==='event'){
+   rev=integer(msg.event.body.revision,3);head=hash(msg.event);
+   assert(msg.event.body.id===id&&verify(msg.event.body,msg.event.signature,c.issuer));
+   if(r.events.length<rev){
+    checkEvent(c,r,msg.event,packet);
+    const b=msg.event.body;
+    append(r,b.status,b.at,b.note,b.attachments,head);
+   }
+  }else{
+   assert(msg.type==='received'&&msg.original===hash(packet));
+  }
+  assert(r.events[rev-1]?.head===head&&r.head===r.events.at(-1).head);
+  session(c,({put,read,remove})=>{
+   const pending=read('pending/'+id);
+   if(pending){
+    assert(hash(pending)===row.token);
+    remove('pending/'+id);put('sending',(read('sending')??[]).filter(x=>x!==id));
+   }
+   remove('confirm/'+id);put('confirmations',(read('confirmations')??[]).filter(x=>x!==id));
+   put('signed/'+id+'/'+rev,msg);put('ack/'+id+'/'+rev,proof);
+   put(thread(id),{...r,pending:false,ack:proof});
+   put('replyCursor',{seq:row.seq,head:row.head});
+  });
+ }
+ throw Error('More journal segments pending');
+}
+async function compareInbox(c){
+ set(c,'replyHold',{hold:true,at:Date.now()});
+ try{await reconcileInbox(c)}catch{need(false,holdText)}
+}
 
 const inflight=new Set(),domain='DueByte/private-case/v1';
 const final=s=>['Approved','Rejected'].includes(s);
@@ -39,9 +100,14 @@ function view(c){
  s.soon=s.expires&&s.expires-Date.now()<3600000;
  s.catchup=get(c,'catchup')?.more;s.card=local?.card.body.expires??null;s.office=registry(c,s.inbox);
  s.settings=health();s.enrolled=pinned;
+ s.textPilot=textPilot();
+ s.policyUntil=online(c)?policy.expires:null;
+ s.authorized=!!local&&(manager(c)||enrolled(c,local.card.body.route));
  s.lastSync=get(c,'lastSync')??null;
  s.waiting=(get(c,'confirmations')??[]).length;
  s.monitor=s.manager?get(c,'monitor'):null;
+  s.protection=protectedInbox(c)?{...anchor(c),...(get(c,'replyHold')??{hold:true})}:null;
+ if(textPilot()&&!manager(c))s.intake=!!(s.intake&&s.authorized);
  s.errors=get(c,'errors')??[];s.unread=0;
  for(const [incoming,rows] of [[false,s.prepared],[true,s.inbox]])for(const row of rows){
   const r=read(c,row.id);
@@ -52,8 +118,8 @@ function view(c){
   }
   const last=r.events.at(-1);
   if(r.unread)s.unread++;
-  row.delivery={id:row.id,status:r.pending?'Delivery pending':last.status,at:last.at,note:last.note,
-   hold:!!r.hold,exportCount:r.exportCount??0,purged:r.purged,log:r.events,unread:r.unread,archived:r.archived,accepted:r.ack?.body.at,deadline:r.deadline};
+  row.delivery={id:row.id,mirrored:r.ack?.data?.mirrored===true,status:r.pending?'Delivery pending':last.status,at:last.at,note:last.note,
+   hold:held(r),holdUntil:r.holdUntil??null,exportCount:r.exportCount??0,purged:r.purged,log:r.events,unread:r.unread,archived:r.archived,accepted:r.ack?.body.at,deadline:r.deadline};
  }
  s.pending=get(c,'sending')??[];
  s.messages=get(c,'notices')??[];
@@ -97,10 +163,24 @@ function queue(c,id,to,msg,r,files){
 async function retry(c,id){
  const data=get(c,'pending/'+id);assert(data);
  const follow=read(c,id).events.at(-1)?.status==='Documents supplied';
- const token=hash(data),ack=await request(c,follow?'follow':'submit',token,data,channel(c),true);
+ const token=hash(data);
+ let ack;
+ if(protectedInbox(c)){
+  need(!get(c,'replyHold')?.hold,holdText);
+  const cursor=anchor(c),r=read(c,id),entry=get(c,'signed/'+id+'/'+r.events.length);
+  assert(entry.id===id&&['event','received'].includes(entry.type));
+  const box=receiptNote(c.key,context(c),token,entry);
+  set(c,'replyHold',{hold:true,at:Date.now()});
+  ack=await request(c,'protected',token,{writer:writer(c),cursor,box,envelope:data},channel(c),true);
+  assert(ack.data.cursor.seq===cursor.seq+1&&ack.data.cursor.head===rowHead(c,{seq:cursor.seq+1,prev:cursor.head,token,box}));
+ }else ack=await request(c,follow?'follow':'submit',token,data,channel(c),true);
  assert(c.valid()&&ack.data.id===token&&integer(ack.data.seq,1));
+ if(textPilot())need(ack.data.mirrored===true,'The second copy is unconfirmed. Retry this request without signing a new one.');
  session(c,({put,read,remove})=>{
-  const r=read(thread(id));
+  if(protectedInbox(c)){
+    put('replyCursor',ack.data.cursor);put('replyHold',{hold:false,at:Date.now()});
+   }
+   const r=read(thread(id));
   if(r){
    r.pending=false;r.ack=ack;
    put('ack/'+id+'/'+r.events.length,ack);put(thread(id),r);
@@ -258,6 +338,10 @@ async function sync(c){
 }
 async function refreshDirectory(c){
  const doc=await request(c,'directory','0'.repeat(64),null);
+ if(pinSettings?.clientPilot&&!manager(c)){
+  assert(c.valid());
+  set(c,'admission',{route:channel(c).card.body.route,revision:policy.revision,relay:policy.relay,until:Math.min(policy.expires,Date.now()+120000)});
+ }
  if(doc&&doc.body.revision>desk(c).revision)desk(c,'catalog',doc);
  for(const row of desk(c).active)if(row.card&&row.agent!==c.key.publicKey){
   const prior=get(c,'contact/'+row.agent);
@@ -275,7 +359,8 @@ async function handle(c,op,d){
  if(op==='retention'){
   assert(manager(c)&&typeof d.hold==='boolean');unlock(c,d.password);
   const r=read(c,d.id);assert(r.events.length&&!r.purged);
-  r.hold=d.hold;(r.retentionLog??=[]).push({at:Date.now(),hold:r.hold});set(c,thread(d.id),r);return;
+   r.holdUntil=d.hold&&d.until?retentionDeadline(d.until):null;
+   r.hold=d.hold;(r.retentionLog??=[]).push({at:Date.now(),hold:r.hold,until:r.holdUntil});set(c,thread(d.id),r);return;
  }
  if(op==='holdException'){
   assert(manager(c)&&typeof d.hold==='boolean');unlock(c,d.password);hex(d.token);
@@ -297,7 +382,7 @@ async function handle(c,op,d){
   unlock(c,d.password);
   return session(c,({read,put,remove})=>{
    const r=read(thread(d.id));
-   need(!r?.hold,'Document disposal is on hold.');
+   need(!held(r),'Document disposal is on hold.');
    need(r?.archived&&final(r.events.at(-1).status)&&!r.pending&&Date.now()-r.events.at(-1).at>=90*86400000,'Retain closed records for at least 90 days.');
    for(let i=1;i<=r.events.length;i++)remove('files/'+d.id+'/'+i);
    put(thread(d.id),{...r,purged:true});return {};
@@ -317,12 +402,16 @@ async function handle(c,op,d){
   const u=uploads.get(c.key.publicKey);clearTimeout(u?.timer);uploads.delete(c.key.publicKey);
   assert(u?.value.length===d.size);d.archive=JSON.parse(u.value);
  }
- if(op==='backup'||op==='restore')return recovery(c,op,d);
+ if(op==='backup'||op==='restore'){
+   const result=recovery(c,op,d);
+   if(op==='restore'&&protectedInbox(c))set(c,'replyHold',{hold:true,at:Date.now()});
+   return result;
+  }
  if(op==='address')return prepareCard(c,d.password,d.rotate);
  if(op==='contact')return remember(c,d);
  if(op==='archive'||op==='read'){
   const r=read(c,d.id);assert(r.events.length);
-  if(op==='archive'){
+   if(op==='archive'){
    assert(final(r.events.at(-1).status)&&!r.pending);
    return archiveCase(c,d.id,r);
   }
@@ -373,7 +462,12 @@ async function handle(c,op,d){
   session(c,({put,remove,read})=>{remove('quarantine/'+token);put('errors',read('errors').filter(x=>x.token!==token))});
   return;
  }
- if(['track','sync','fetchInbox'].includes(op)){
+ if(protectedInbox(c)&&['decide','assign','recordOpinion','authorise','issueDirectory','publish','restrict','retry','exception','purge','discardQuarantine','archive'].includes(op)){
+   need(online(c)&&!get(c,'replyHold')?.hold,holdText);
+   await compareInbox(c);
+  }
+  if(['track','sync','fetchInbox'].includes(op)){
+   if(protectedInbox(c))set(c,'replyHold',{hold:true,at:Date.now()});
   if(manager(c)){
    const k=channel(c);
    try{
@@ -385,7 +479,11 @@ async function handle(c,op,d){
     assert(c.valid());set(c,'monitor',{at:Date.now(),count,age,capacity,bytes,failed:failed!==false,copies,lastCopy,scanner});
    }catch{if(!c.valid())throw Error('Locked');set(c,'monitor',{failed:true,at:Date.now()})}
   }
-  await sync(c);
+  if(protectedInbox(c)){
+    need(Number.isInteger(get(c,'monitor')?.copies),holdText);
+    await compareInbox(c);
+   }
+   await sync(c);
   if(manager(c)){
    const renewed=renew(c,desk(c));
    if(renewed)desk(c,'catalog',renewed);
@@ -428,6 +526,8 @@ async function handle(c,op,d){
  }
  if(op==='deliver'){
   const {packet,files}=d;
+  if(pinSettings?.clientPilot)await refreshDirectory(c);
+  if(textPilot())need(enrolled(c,channel(c).card.body.route),'This delivery address is not enrolled.');
   validate(c,packet);const {owner,id,attachments}=packet.body;
   assert(owner===c.key.publicKey&&!manager(c)&&desk(c).prepared.some(x=>hash(x)===hash(packet.body)));
   const r=read(c,id);assert(!r.events.length);
@@ -453,7 +553,9 @@ async function handle(c,op,d){
   append(r,status,body.at,note,body.attachments,eventId(event));
   queue(c,id,manager(c)?packet.body.owner:c.issuer,{type:'event',id,event,files},r,files);return retry(c,id);
  }
- if(op==='receive')assert(!(get(c,'archive/inbox')??[]).some(row=>row.body.id===d.body.id));
+ if(op==='receive'){
+  need(!view(c).inbox.some(row=>row.id===d.body.id),'This request is already in the inbox or archive. Use its existing history.');
+ }
  const result=desk(c,op,d).download;
  if(op==='review'||op==='contact'||op==='import')await dispatch(c);
  return result;

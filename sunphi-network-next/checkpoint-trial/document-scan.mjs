@@ -54,7 +54,7 @@ export async function screen(meta,files,outgoing=false){
  });
  need(ok,'Document screening failed. Use a plain PDF, PNG or JPEG file.');
  need(policy?.documents===true,'Private document delivery is unavailable.');
- if(outgoing)return;
+ // Apply the same scanner freshness and content checks in both directions.
  need(Number.isInteger(policy.scanPort)&&policy.scanPort>0&&policy.scanPort<65536,'Private document delivery is unavailable.');
  need(await scannerReady(),'Scanner definitions are stale or the local scanner is unavailable.');
  for(const file of files)need(await scan(Buffer.from(file,'base64url'),policy.scanPort).catch(()=>false),'The document was blocked or the local scanner is unavailable.');
