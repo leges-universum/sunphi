@@ -41,6 +41,10 @@ export async function currentDefinitions(port,now=Date.now()){
   return age>=-300000&&age<=72*3600000;
  }finally{clearTimeout(timer);socket.destroy()}
 }
+export async function scannerReady(){
+ if(!policy?.documents||!Number.isInteger(policy.scanPort)||policy.scanPort<1||policy.scanPort>65535)return false;
+ return currentDefinitions(policy.scanPort).catch(()=>false);
+}
 export async function screen(meta,files,outgoing=false){
  if(!meta.length){need(Array.isArray(files)&&!files.length,'Unexpected files.');return}
  const ok=await new Promise(resolve=>{
@@ -52,6 +56,6 @@ export async function screen(meta,files,outgoing=false){
  need(policy?.documents===true,'Private document delivery is unavailable.');
  if(outgoing)return;
  need(Number.isInteger(policy.scanPort)&&policy.scanPort>0&&policy.scanPort<65536,'Private document delivery is unavailable.');
- need(await currentDefinitions(policy.scanPort).catch(()=>false),'Scanner definitions are stale or the local scanner is unavailable.');
+ need(await scannerReady(),'Scanner definitions are stale or the local scanner is unavailable.');
  for(const file of files)need(await scan(Buffer.from(file,'base64url'),policy.scanPort).catch(()=>false),'The document was blocked or the local scanner is unavailable.');
 }

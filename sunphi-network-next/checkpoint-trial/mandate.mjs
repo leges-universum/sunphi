@@ -107,7 +107,9 @@ export function phases(packet,initial,now){
  if(timed)assert(proofCount===(packet.proofs?.length??0));
  const actions={};
  for(const who of [...parties,agent,candidate].filter(Boolean))actions[who]=eligibleNext(who,now);
- return {head,stage,access,timed,agent,candidate,registration,proposedRegistration,inviteUntil,independent:v2,reportHead,retired,retiredNow,fee,quoted,report,round,dates,receipts,bondRestored,timeline,actions,overdue:now>dates.review&&stage==='Terms agreed'};
+ const objections=timeline.filter(e=>['Dispute','Late objection'].includes(e.action));
+ const objectionPending=stage==='Report issued'&&receipts.some(x=>x.action!=='Acknowledge');
+ return {objections,objectionPending,head,stage,access,timed,agent,candidate,registration,proposedRegistration,inviteUntil,independent:v2,reportHead,retired,retiredNow,fee,quoted,report,round,dates,receipts,bondRestored,timeline,actions,overdue:now>dates.review&&stage==='Terms agreed'};
 }
 export function appendReview(ctx,packet,view,data){
  exact(data,['id','head','action','value','password']);

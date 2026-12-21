@@ -1558,7 +1558,7 @@ html:root #duebyte-wallet .venue-rate-editor button:not(:disabled):is(:hover,:fo
 <div class="actions"><button id="bond-export" hidden>Save request for server signatures</button><button id="bond-sign" class="primary" hidden>Sign bond authorization</button><button id="bond-recover" hidden>Save signed authorization</button><button id="bond-back">Close</button></div></dialog>
 <dialog id="collateral-review-dialog" aria-labelledby="collateral-review-title"><small class="eyebrow">Server collateral</small><h2 id="collateral-review-title">Review your contribution</h2><p id="collateral-review-node" class="address"></p><dl id="collateral-review-values"></dl><p id="collateral-review-expiry" class="hint"></p><p class="hint">Confirming sends this exact request to the server operator. After operator approval, this wallet submits the deposit automatically while unlocked. A deposit is complete only after network confirmation.</p><p id="collateral-error" role="alert"></p><div class="actions"><button id="collateral-confirm" class="primary">Confirm contribution</button><button id="collateral-back">Back</button></div></dialog>
 <dialog id="node-link-dialog" aria-labelledby="node-link-title"><small class="eyebrow">Node connection</small><h2 id="node-link-title">Confirm in two places</h2><p id="node-link-summary" class="address"></p><p class="hint">1. Sign and download this request. 2. Open it with the server approval command and compare the code. 3. Import the server approval here. No private key is shared.</p><p id="node-link-code" class="sunphi-code"></p><p id="node-link-warning" role="status"></p><p id="node-link-error" role="alert"></p><div class="actions"><button id="node-link-confirm" class="primary">Sign &amp; download request</button><button id="node-link-cancel">Back</button></div></dialog>
-</main><footer><span>DueByte · ΦX/ΦD · 0.3.237</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a><span class="pq-signature-label">
+</main><footer><span>DueByte · ΦX/ΦD · 0.3.238</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a><span class="pq-signature-label">
   <svg viewBox="0 0 22 27" aria-hidden="true" focusable="false"><path fill="#eb102a" d="M11 0 22 4.4V11c0 8-5 13-11 16C5 24 0 19 0 11V4.4Z"/><path d="m6.1 13.3 3.6 3.4 6.6-6.9" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
   <span>Post-quantum signatures<br>ML-DSA-44</span>
 </span></footer>
@@ -2215,7 +2215,7 @@ const settlements=(()=>{
   const limit=5,n=Math.ceil(rows.length/limit),page=pages[id]=Math.min(pages[id]||0,n-1);
   for(const row of rows.slice(page*limit,page*limit+limit)){
    const d=row.draft,line=node('div',''),item=node('div','');line.className='dbrow';
-   item.append(node('b',d.name||d.reference+' · '+d.amount+' '+d.asset),node('small',d.type+' · '+(row.status||'Saved draft')+' · '+country(d.country)));
+   item.append(node('b',d.name||d.reference+' · '+d.amount+' '+d.asset),node('small',d.type+' · '+(row.mandate?.objectionPending?'Objection received':row.status||'Saved draft')+' · '+country(d.country)));
    line.append(item,button('Review',()=>review(row)));host.append(line);
   }
   if(n>1){
@@ -2279,10 +2279,15 @@ const settlements=(()=>{
   const m=r.mandate;
   if(!m)return;
   const stage=r.agent&&!r.eligible?[]:m.actions[who]||[];
+  if(m.objectionPending){
+   const notice=node('p','Signed objection received. The other party can still respond independently. No funds move.');
+   notice.style.color='inherit';notice.style.fontWeight='600';notice.setAttribute('role','alert');box.append(notice);
+  }
   for(const job of r.delivery||[]){
    const role=job.to===r.payer?'Payer':job.to===r.draft.recipient?'Recipient':m.retired.includes(job.to)?'Former validator':'Validator';
    box.append(lines([[role+' · update '+job.head.slice(0,8),job.accepted?'Accepted by relay · '+new Date(job.accepted).toUTCString():'Queued · check address and refresh']]));
   }
+  if(r.timePending||r.clockChanged)box.append(node('p',m.access?.start?'Time service changed. The original response deadline remains in effect.':'Original time confirmation pending. Refresh to retry. If overdue, both parties may propose a replacement.'));
   if(m.access)box.append(node('p',m.access.count+' of 2 wallet imports confirmed. '+(m.access.start?'Response period starts '+new Date(m.access.start).toUTCString()+'.':Date.now()>m.dates.delivery?'Delivery overdue. Retry delivery or jointly replace the validator.':'The response period starts after both wallets import this report.')));
   box.append(lines([['Mandate',m.round],['Current validator',m.agent||'None'],['Proposed validator',m.candidate],['Registration',m.proposedRegistration??m.registration],
    ['First half covered by bond',m.fee.advance],['Bond restoration if replaced',m.bondRestored],
@@ -2296,7 +2301,7 @@ const settlements=(()=>{
   const events=node('div','');
   function page(i){
    const all=[...m.timeline].reverse();
-   events.replaceChildren(...all.slice(i*5,i*5+5).map(v=>lines([['Action',v.action],['Signed by',v.actor],['Date',new Date(v.at).toUTCString()],['Reason',['Dispute','Late objection'].includes(v.action)?v.value:null]])));
+   events.replaceChildren(...all.slice(i*5,i*5+5).map(v=>lines([['Action',v.action],['Signed by',v.actor],['Date',new Date(v.at).toUTCString()],['Assessment',v.action==='Report'?v.value.finding:null],['Grounds',v.action==='Report'?v.value.grounds.join(' · '):null],['Evidence',v.action==='Report'?v.value.evidence:null],['Details',v.action==='Report'?v.value.note:null],['Reason',['Dispute','Late objection'].includes(v.action)?v.value:null]])));
    if(all.length>5)events.append(bar(button('Previous',i?()=>page(i-1):null),node('span',(i+1)+' / '+Math.ceil(all.length/5)),button('Next',(i+1)*5<all.length?()=>page(i+1):null)));
   }
   page(0);box.append(events);
@@ -2438,8 +2443,9 @@ const settlements=(()=>{
  }
  el('refresh').onclick=refresh;
  function tick(){
-  if(!state?.connected||document.hidden||modal.open||busy||Date.now()<nextUpdate)return;
+  if(!state||(!state.connected&&!state.enrolled)||document.hidden||modal.open||busy||Date.now()<nextUpdate)return;
   nextUpdate=Date.now()+(state.catchup?5000:60000);
+  if(!state.connected){refresh();return}
   if(state.manager)refreshInbox();
   else if(state.card)refresh();
  }
@@ -2508,7 +2514,11 @@ const settlements=(()=>{
      }
      showHistory(0);box.append(log);
      if(b.admission)box.append(lines([['Professional registration',b.admission]]));
-     if(d.archived&&!d.purged)box.append(button('Remove retained documents',()=>secure('purge','Remove archived documents after 90 days',{id:b.id})));
+     if(state.manager&&received&&!d.purged){
+      box.append(button(d.hold?'Lift retention hold':'Place retention hold',()=>secure('retention',d.hold?'Lift retention hold':'Place retention hold',{id:b.id,hold:!d.hold})));
+      if(d.exportCount)box.append(node('p','Document exports authorised · '+d.exportCount));
+     }
+     if(d.archived&&!d.purged&&!d.hold)box.append(button('Remove retained documents',()=>secure('purge','Remove archived documents after 90 days',{id:b.id})));
      if(d.unread)box.append(button('Mark read',()=>run('read',{id:b.id})));
      if(['Approved','Rejected'].includes(d.status))box.append(button(d.archived?'Restore to history':'Archive',()=>run('archive',{id:b.id})));
      if(state.connected){
@@ -2580,10 +2590,11 @@ const settlements=(()=>{
   if(op==='backup')box.append(node('p','Your backup includes retained files. Remove obsolete backups and exported documents separately. Keep the private correspondence backup separate from your wallet backup. You need both to recover messages and delivery keys.'));
   if(op==='restore')box.append(node('p','Restore only to an empty profile of the same wallet. Keep your existing backups.'));
   if(data.rotate)box.append(node('p',state.manager?'Save the public address for a signed policy update. The existing address remains active until approval.':'Share your new signed address with your contacts. Earlier credentials are retained for outstanding messages.'));
+  if(op==='issueDirectory')extra.renew=input('Automatically renew this unchanged list for up to 30 days while the company wallet is unlocked','checkbox');
   if(op==='issueDirectory')box.append(node('p','Sign seven daily editions for the same approved list. Changes supersede the remaining editions.'));
   box.append(...Object.values(extra).map(v=>v[0]),auth,button('Confirm',async()=>{
    const payload={...data,password:pw.value};pw.value='';
-   for(const [k,[,f]] of Object.entries(extra))payload[k]=k==='approved'?f.checked:k==='until'?Date.parse(f.value+'T23:59:59Z'):f.value.trim();
+   for(const [k,[,f]] of Object.entries(extra))payload[k]=['approved','renew'].includes(k)?f.checked:k==='until'?Date.parse(f.value+'T23:59:59Z'):f.value.trim();
    if(op==='backup'||(source&&source.name.endsWith('.dbmail'))){
     const epoch=generation,restore=!!source;busy=true;
     try{
@@ -2648,7 +2659,8 @@ const settlements=(()=>{
   if(r?.stage==='Connection fee pending')box.append(node('p','Connection is pending. No fee will be collected in Home.'));
  }
  function mailTools(s){
-  const target=el('mailbox'),tools=el('private-tools');
+  const target=s.manager?(panel.querySelector('.company-recovery')||node('div','')):el('mailbox'),tools=el('private-tools');
+  if(s.manager){target.className='company-recovery';el('mailbox').replaceChildren()}
   el('company').querySelector('summary').textContent='Requests to the management company'+(s.unread?' · '+s.unread+' unread':'');
   const options=node('details',''),head=node('summary','Private delivery and recovery');
   options.className='dbbox';const actions=bar();
@@ -2660,20 +2672,32 @@ const settlements=(()=>{
   if(s.unpublished)actions.append(node('p','Directory update pending. Refresh to retry publication.'));
   if(s.awaiting)actions.append(node('p',s.awaiting+' agreement updates queued. Check delivery addresses and refresh.'));
   if(s.connected&&!s.intake)actions.append(node('p','New requests are paused. Existing correspondence remains available.'));
+  if(s.manager&&s.office.validThrough){
+   actions.append(node('p','Signed directory coverage through '+new Date(s.office.validThrough).toUTCString()+(s.office.renewUntil?' · Renewal authorised until '+new Date(s.office.renewUntil).toUTCString():'')));
+   if(s.office.validThrough-Date.now()<86400000&&(!s.office.renewUntil||s.office.renewUntil<Date.now()+7*86400000))actions.append(node('p','Renew the directory now to avoid a gap in new appointments.'));
+  }
   if(s.soon)actions.append(node('p','The directory expires within one hour. Refresh the signed register.'));
   if(s.office.counsel)actions.append(button('Review assignment',()=>loadFile(task=>secure('opinion','Sign legal opinion',{task},'opinion.json'))));
   for(const token of s.pending)actions.append(button('Retry pending delivery · '+token.slice(0,8),()=>run('retry',token)));
   for(const err of s.errors){
    const date=new Date(err.at).toLocaleString('en-GB');
    actions.append(button('Retry unreadable message · '+date,()=>run('exception',{token:err.token})));
-   if(Date.now()-err.at>=30*86400000)actions.append(button('Remove unreadable message · '+date,()=>secure('discardQuarantine','Permanently remove unreadable message · '+date,{token:err.token})));
+   if(s.manager)actions.append(button((err.hold?'Lift hold':'Hold for review')+' · '+date,()=>secure('holdException',err.hold?'Lift hold':'Keep unreadable message',{token:err.token,hold:!err.hold})));
+   if(!err.hold&&Date.now()-err.at>=30*86400000)actions.append(button('Remove unreadable message · '+date,()=>secure('discardQuarantine','Permanently remove unreadable message · '+date,{token:err.token})));
   }
   const body=node('div','');body.className='dbbody';
   body.append(node('p','Exchange signed public delivery addresses with your contacts. Keep your private backup safe. The company does not receive your escrow messages.'),actions);
   options.open=!!target.querySelector('details[open]');options.append(head,body);
+  if(s.connected||s.lastSync)actions.append(node('p','Last successful sync · '+(s.lastSync?new Date(s.lastSync).toUTCString():'Pending')+' · Receipts waiting · '+s.waiting));
+  if(s.manager&&s.monitor){
+   const h=s.monitor;
+   actions.append(node('p',h.failed?'Recovery storage needs attention. Check the relay before continuing.':'At '+new Date(h.at).toUTCString()+' · Queue '+h.count+' · Oldest '+Math.floor(h.age/60000)+' min · Capacity used '+Math.ceil(h.bytes*100/h.capacity)+'% · Encrypted copies '+h.copies+' · Last copy '+(h.lastCopy?new Date(h.lastCopy).toUTCString():'None')+' · Scanner '+(h.scanner===null?'Off':h.scanner?'Ready':'Unavailable')));
+  }
   target.replaceChildren(node('p',s.unread+' unread · '+s.pending.length+' pending · '+s.errors.length+' delivery exceptions'),options);
+  if(s.settings)target.prepend(node('p',s.settings));
   tools.replaceChildren(bar(button('Refresh invitations',s.connected&&s.card?refresh:null),button('Import delivery address',()=>loadFile(doc=>run('contact',doc,()=>info('Signed contact verified.'))))));
   if(s.messages.length)tools.append(node('p',s.messages.length+' agreement updates received. Review the latest signed terms.'));
+  return target;
  }
  function summary(b){
   return lines([['To',b.delivery?'DueByte management company':b.to],['Wallet',b.owner],['Request ID',b.id],['Request',b.message],['Country',country(b.country)],['Backup email',b.reply],...Object.entries(b.fields),
@@ -2708,7 +2732,7 @@ const settlements=(()=>{
   const sent=prepared&&s.prepared.find(r=>r.id===prepared.doc.body.id)?.delivery;
   el('submit').disabled=!s.intake||!s.card||!!sent||s.manager||!!(prepared?.files.length&&!s.documents);
   setText('channel',sent?'See Request history for delivery and replies.':s.connected?s.card?'Only the company can read the encrypted application. Submission does not authorise payment.':'Create your signed delivery address below or use email backup.':'Private delivery is unavailable. Use the email backup below.');
-  mailTools(s);
+  const recovery=mailTools(s);
   panel.hidden=!s.manager;
   if(!s.manager)return;
   panel.classList.add('dbdesk');
@@ -2728,6 +2752,7 @@ const settlements=(()=>{
   const tools=node('div','');tools.className='dbbar';
   tools.append(button('Sign directory',()=>secure('issueDirectory','Sign directory',{},'directory.json')),button('Publish directory',s.connected&&s.card?()=>secure('publish','Publish current signed directory'):null));
   for(const e of s.office.entries)if(e.status!=='Revoked')for(const status of ['Suspended','Revoked'])tools.append(button(status+' · '+e.name,()=>secure('restrict',status+' · '+e.name,{agent:e.agent,status})));
+  panel.insertBefore(recovery,records);
   panel.insertBefore(tools,records);
   history(records,s.inbox,true);
  }

@@ -9,8 +9,9 @@ import {pathToFileURL} from 'node:url';
 import {readFileSync,statfsSync} from 'node:fs';
 import {dirname} from 'node:path';
 import {hash,hex,integer,exact,verify,sign} from './crypto.mjs';
-import {policy,refresh,validSettings,local} from './delivery-settings.mjs';
+import {policy,refresh,validSettings,local,synchronize} from './delivery-settings.mjs';
 import {wrap,check,decode,limit,readJson,reference} from './request-wire.mjs';
+import {recoveryVault,requeue} from './recovery-vault.mjs';
 function editions(doc){
  const {body,signature,renewals=[]}=doc;
  assert(Array.isArray(renewals)&&renewals.length<=6);
@@ -22,7 +23,7 @@ function editions(doc){
  }
  return all;
 }
-export function createRelay({file,key,config,tls}){
+export function createRelay({file,key,config,tls,vaultFile=local?.vaultFile,isolated=false}){
  refresh(dirname(file),true);
  assert(validSettings()&&policy.configHash===hash(config)&&policy.relay===key.publicKey&&policy.issuer!==key.publicKey);
  const challenge={domain:'DueByte/relay/key-check/v1',network:policy.configHash,relay:policy.relay};
@@ -35,6 +36,9 @@ export function createRelay({file,key,config,tls}){
  CREATE TABLE IF NOT EXISTS stamps(id TEXT PRIMARY KEY,stamp TEXT,created INTEGER);
  CREATE INDEX IF NOT EXISTS pending ON mail(route,seen,seq);
  CREATE TABLE IF NOT EXISTS directory(id INTEGER PRIMARY KEY,revision INTEGER,doc TEXT);`);
+ assert(!isolated||new URL(policy.endpoint).hostname==='127.0.0.1');
+ const vault=recoveryVault(file,vaultFile,policy.configHash,!isolated);
+ let failed=false;
  const stats=()=>db.prepare('SELECT count(*) AS count,coalesce(sum(length(box)),0) AS bytes,min(created) AS oldest FROM mail WHERE seen IS NULL').get();
  const capacity=policy.capacity??(2*1024**3);
  const prune=()=>db.prepare('DELETE FROM mail WHERE seen IS NOT NULL AND seen<?').run(Date.now()-30*86400000);
@@ -106,10 +110,16 @@ export function createRelay({file,key,config,tls}){
    assert(staff(sender));
    {
     hex(data.writer);
-    const lease=db.prepare('SELECT * FROM leases WHERE route=?').get(id);
+    const lease=db.prepare('SELECT * FROM leases WHERE route=?').get('company');
+    for(const old of db.prepare("SELECT * FROM leases WHERE route!='company' AND until>?").all(now))assert(old.holder===data.writer);
     assert(!lease||lease.until<=now||data.writer===lease.holder);
-    db.prepare('INSERT OR REPLACE INTO leases VALUES(?,?,?)').run(id,data.writer,now+120000);
+    db.prepare('INSERT OR REPLACE INTO leases VALUES(?,?,?)').run('company',data.writer,now+120000);
    }
+  }
+  if(op==='health'){
+   assert(staff(sender)&&companyRoutes().includes(id));
+   const s=stats();
+   return {count:s.count,age:s.oldest?Math.max(0,now-s.oldest):0,capacity,bytes:s.bytes,failed,...vault.status()};
   }
   if(op==='next'){
    assert(data===null||companyRoutes().includes(id));
@@ -117,6 +127,15 @@ export function createRelay({file,key,config,tls}){
    return row?{...row,follow:!!db.prepare('SELECT token FROM followups WHERE token=?').get(row.token)}:null;
   }
   assert(op==='stored');
+  if(companyRoutes().includes(id)){
+   const row=db.prepare('SELECT * FROM mail WHERE route=? AND token=?').get(id,hex(data.token));
+   assert(row);
+   if(!row.seen){
+    failed=true;
+    vault.store(row,!!db.prepare('SELECT token FROM followups WHERE token=?').get(row.token),now);
+    failed=false;
+   }
+  }
   const r=db.prepare("UPDATE mail SET seen=coalesce(seen,?),box='' WHERE route=? AND token=?").run(now,id,hex(companyRoutes().includes(id)?data.token:data));
   assert(r.changes===1);return data;
  }
@@ -133,8 +152,8 @@ export function createRelay({file,key,config,tls}){
    res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(response));
    }catch(e){denied++;res.writeHead(e.message==='limit'?429:400);res.end()}finally{active--}
  });
- server.on('close',()=>db.close());prune();
- return {server,stats:()=>({...stats(),denied,active}),snapshot:async dest=>{
+ server.on('close',()=>{db.close();vault.close()});prune();
+ return {server,stats:()=>({...stats(),denied,active,capacity,failed,...vault.status()}),snapshot:async dest=>{
    assert(!existsSync(dest));await backup(db,dest);
    const copy=new DatabaseSync(dest,{readOnly:true});
    try{assert(copy.prepare('PRAGMA integrity_check').get().integrity_check==='ok')}finally{copy.close()}
@@ -142,7 +161,7 @@ export function createRelay({file,key,config,tls}){
 }
 // Offline cutover only. Fence the original writer before starting the replacement.
 export async function restoreRelay(source,target){
- refresh(dirname(target),true);assert(validSettings());
+ await synchronize(dirname(target),true);assert(validSettings());
  const input=new DatabaseSync(source,{readOnly:true});
  try{
   assert(input.prepare('PRAGMA integrity_check').get().integrity_check==='ok');
@@ -160,13 +179,18 @@ export async function restoreRelay(source,target){
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  process.umask(0o077);
- if(process.argv[2]==='restore'&&process.argv.length===5){
+ if(process.argv[2]==='recover'&&process.argv.length===6){
+  const [, , ,source,target,since]=process.argv;
+  await restoreRelay(source,target);
+  console.log('Recovered envelopes',requeue(target,local.vaultFile,policy.configHash,[policy.company,...policy.previous].map(x=>x.body.route),Number(since)));
+ }else if(process.argv[2]==='restore'&&process.argv.length===5){
   await restoreRelay(process.argv[3],process.argv[4]);
  }else{
  const read=f=>JSON.parse(readFileSync(f,'utf8'));
  const [configPath,keyPath,file,port]=process.argv.slice(2);
  assert(/^\d+$/.test(port)&&+port>=1024&&+port<65536&&process.argv.length===6);
- refresh(dirname(file),true);
+ await synchronize(dirname(file),true);
+ setInterval(()=>void synchronize(dirname(file),true),20000).unref();
  assert(policy&&new URL(policy.endpoint).protocol==='https:');
  const {server,stats,snapshot}=createRelay({config:read(configPath),key:read(keyPath),file,
   tls:{cert:readFileSync(local.certFile),key:readFileSync(local.tlsKeyFile)}});

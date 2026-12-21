@@ -31,10 +31,23 @@ function verdict(c,task,doc){
 }
 export function registry(c,inbox){
  const r=get(c,'office')??{cases:[],entries:[],revision:0};
- return {cases:r.cases.map(x=>({...x.task.body,stage:x.task.body.evidence===evidence(c,x.task.body.caseId,inbox)?x.stage:'New legal review required'})),entries:r.entries,revision:r.revision,counsel:!!roles(c,c.key.publicKey)};
+ return {renewUntil:r.permission?.body.until??null,validThrough:r.latest?.renewals?.at(-1)?.body.expires??r.latest?.body.expires??null,cases:r.cases.map(x=>({...x.task.body,stage:x.task.body.evidence===evidence(c,x.task.body.caseId,inbox)?x.stage:'New legal review required'})),entries:r.entries,revision:r.revision,counsel:!!roles(c,c.key.publicKey)};
+}
+// Only the unlocked company profile may renew an unchanged, previously authorised list.
+export function renew(c,desk){
+ if(c.key.publicKey!==c.issuer||!c.valid())return;
+ const r=get(c,'office'),b=r?.permission?.body,now=Date.now();
+ if(!b||!policy||!policy.peers||r.unpublished||r.revision<desk.revision||b.network!==c.configHash||
+    b.domain!=='DueByte/escrow/renew-directory/v1'||!verify(b,r.permission.signature,c.issuer)||
+    b.until<now+7*day||b.entries!==hash(r.entries)||!r.latest||
+    r.latest.body.issued>now||r.latest.renewals.at(-1).body.expires>now+day)return;
+ return issue(c,'issueDirectory',{},desk,c.key,true);
 }
 export function office(c,op,d,desk){
- const manager=c.key.publicKey===c.issuer,key=unlock(c,d.password),now=Date.now();
+ return issue(c,op,d,desk,unlock(c,d.password),false);
+}
+function issue(c,op,d,desk,key,automatic){
+ const manager=c.key.publicKey===c.issuer,now=Date.now();
  const r=get(c,'office')??{cases:[],entries:[],revision:0};
  let result=null;
  if(op==='opinion'){
@@ -88,6 +101,18 @@ export function office(c,op,d,desk){
    }
    const card=get(c,'contact/'+entry.agent);
    try{verifyCard(c,card,entry.agent);entry.card=card}catch{entry.status='Suspended'}
+  }
+  if(automatic&&hash(r.entries)!==r.permission.body.entries){
+   // Withdraw stale listings immediately, never substitute a new address on renewal.
+   for(const entry of r.entries)if(entry.status==='Active'){
+    const old=r.latest.body.entries.find(x=>x.agent===entry.agent);
+    if(!old||hash(entry)!==hash(old))entry.status='Suspended';
+   }
+   delete r.permission;
+  }
+  if(!automatic){
+   delete r.permission;
+   if(op==='issueDirectory'&&d.renew===true)r.permission=signed(key,{domain:'DueByte/escrow/renew-directory/v1',network:c.configHash,entries:hash(r.entries),until:now+30*day});
   }
   const body={network:c.network,domain:'DueByte/escrow/directory/v1',revision:++r.revision,issued:now,expires:now+day,entries:r.entries};
   result=signed(key,body);directory(result,c,now);

@@ -224,7 +224,14 @@ export function deskRequest(ctx,q){
    case 'review':{
     const packet=agreement(data.id),x=inspect(packet,ctx,now),m=x.mandate,d=packet.proposal.draft;
     assert(m);
-    if(m.timed)assert(connected&&policy.peers&&policy.relay===packet.proposal.transport.relay);
+    if(m.timed){
+     const clock=packet.proposal.transport.relay;
+     need(connected&&policy.peers&&!policy.revoked.includes(clock),'Time service unavailable. Keep the signed record and request a review.');
+     // Existing countersigned imports keep their original times after transport rotation.
+     if(clock!==policy.relay)need(!!m.access?.start&&['Acknowledge','Dispute','Late objection'].includes(data.action)||
+      ['Propose replacement','Confirm replacement','Reject replacement','Recuse'].includes(data.action),
+      'Restore the original time service before continuing this appointment.');
+    }
     if(['Report','Accept replacement','Approve replacement','Confirm replacement','Propose replacement'].includes(data.action)){
      const agent=data.action==='Propose replacement'?data.value:data.action==='Report'?m.agent:m.candidate;
      const proposal=data.action==='Propose replacement',current=data.action==='Report';
@@ -295,9 +302,9 @@ export function deskRequest(ctx,q){
    const v=inspect(packet,ctx,now);
    const m=v.mandate,agent=m?(m.stage==='Replacement invited'?m.candidate:m.agent):d.agent;
    const eligibleNow=!!agent&&eligible({...d,agent,registration:m?(agent===m.candidate?m.proposedRegistration:m.registration):d.registration});
-   return {...v,delivery:state.mail.filter(x=>x.id===p.id).map(({to,at,accepted,head})=>({to,at,accepted,head})),id:p.id,draft:d,payer:p.payer,schedule:p.schedule,expires:m?null:p.expires,quote:events[2]?.body.fee||null,
+   return {...v,clockChanged:!!(m?.timed&&connected&&policy.relay!==p.transport.relay),delivery:state.mail.filter(x=>x.id===p.id).map(({to,at,accepted,head})=>({to,at,accepted,head})),id:p.id,draft:d,payer:p.payer,schedule:p.schedule,expires:m?null:p.expires,quote:events[2]?.body.fee||null,
     report:owner===agent&&eligibleNow&&!v.closed&&state.reports[p.id]?.head===v.head?state.reports[p.id]:null,
-    steps:events.map(e=>e.body.action),eligible:eligibleNow,agent:owner===agent};
+    steps:events.map(e=>e.body.action),eligible:eligibleNow,agent:owner===agent&&!v.closed};
   });
   if(dirty)db.prepare('INSERT OR REPLACE INTO desk VALUES(?,?)').run(pin,receiptNote(ctx.key,pin,domain,state));
   db.exec('COMMIT');

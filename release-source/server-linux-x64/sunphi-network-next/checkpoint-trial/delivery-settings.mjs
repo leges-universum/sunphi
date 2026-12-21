@@ -53,7 +53,7 @@ export function acceptSettings(pin,doc,file,now=Date.now()){
 }
 let until=0,location=null;
 export function refresh(folder,server=false){
- if(!root)return;
+ if(!root||root.feed)return;
  const now=Date.now(),file=join(folder,'private-settings.sqlite');
  if(location===file&&now<until&&policy?.expires>now&&policy.issued<=now)return;
  policy=null;
@@ -64,5 +64,49 @@ export function refresh(folder,server=false){
   policy=acceptSettings(root,doc,file,now);location=file;until=now+15000;
  }catch{policy=null}
 }
-export const validSettings=()=>!!policy&&policy.expires>Date.now()&&policy.issued<=Date.now();
+export const validSettings=()=> (!root?.feed||Date.now()<until)&&!!policy&&policy.expires>Date.now()&&policy.issued<=Date.now();
 export const local=root;
+
+let problem='',flight=null,nextAttempt=0;
+export function health(){
+ if(!root)return null;
+ if(!validSettings())return problem||'Delivery settings are unavailable. Refresh to check the latest signed revision.';
+ if(policy.expires-Date.now()<=day)return 'Delivery settings expire within 24 hours. Renew the signed revision.';
+ return '';
+}
+async function readPublic(url,limit){
+ const u=new URL(url);
+ assert(u.protocol==='https:'&&!u.username&&!u.password&&!u.search&&!u.hash);
+ const r=await fetch(u,{cache:'no-store',redirect:'error',credentials:'omit',signal:AbortSignal.timeout(5000)});
+ assert(r.ok&&r.body);
+ let size=0;const chunks=[];
+ for await(const data of r.body){
+  size+=data.length;assert(size<=limit);chunks.push(data);
+ }
+ return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+}
+// The independent origin serves a digest of the complete offline-signed revision,
+// including cumulative revocations. No profile, case or wallet data in either GET.
+export async function synchronize(folder,server=false){
+ if(!root?.feed){refresh(folder,server);return}
+ const target=join(folder,'private-settings.sqlite');
+ while(flight)await flight;
+ if(location===target&&Date.now()<nextAttempt&&(!policy||validSettings()))return;
+ flight=(async()=>{
+  if(location!==target){policy=null;location=target}
+  try{
+   assert(new URL(root.feed).origin!==new URL(root.witness).origin);
+   assert(new URL(root.endpoint).origin!==new URL(root.witness).origin);
+   const [doc,proof]=await Promise.all([readPublic(root.feed,1048576),readPublic(root.witness,2048)]);
+   exact(proof,['revision','digest','revocations']);
+   assert(proof.digest===hash(doc.body)&&proof.revision===doc.body.revision&&proof.revocations===hash(doc.body.revoked));
+   assert(proof.revision>=integer(root.floor,1));
+   const next=acceptSettings(root,doc,target);
+   policy=next;problem='';until=Math.min(Date.now()+120000,next.expires);
+  }catch{
+   policy=null;until=0;
+   problem='Unable to confirm current delivery settings. Check connectivity and the device clock, then refresh. Saved history is available.';
+  }finally{nextAttempt=Date.now()+15000}
+ })();
+ try{await flight}finally{flight=null}
+}

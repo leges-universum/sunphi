@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {screen} from './document-scan.mjs';
+import {screen,scannerReady} from './document-scan.mjs';
 import {archive} from './private-archive.mjs';
 import {randomBytes} from 'node:crypto';
 import {ref} from './availability.mjs';
@@ -9,12 +9,13 @@ function writer(c){
  return writers.get(c.folder);
 }
 import {hash,sign,verify,exact,hex,integer} from './crypto.mjs';
-import {policy,refresh} from './delivery-settings.mjs';
+import {policy,health,synchronize,pinned,local as pinSettings} from './delivery-settings.mjs';
 import {get,set,session,unlock,recovery,archiveCase} from './case-store.mjs';
 import {deskRequest,need,label} from './escrow-desk.mjs';
 import {validateRequest} from './company-requests.mjs';
 import {prepareCard,remember,channel,pack,unpack,request,online,promoteCard,target} from './contacts.mjs';
-import {office,registry} from './directory-office.mjs';
+import {exchange} from './request-wire.mjs';
+import {office,registry,renew} from './directory-office.mjs';
 
 const inflight=new Set(),domain='DueByte/private-case/v1';
 const final=s=>['Approved','Rejected'].includes(s);
@@ -32,10 +33,15 @@ function view(c){
   s[side].push(...(get(c,'archive/'+side)??[]).map(row=>row.body));
  }
  s.connected=online(c);s.documents=!!policy?.documents;s.intake=online(c)&&policy.intake;s.peers=online(c)&&policy.peers;
+ for(const row of s.rows)if(row.mandate?.reportHead)row.timePending=get(c,'time/'+row.id)?.report===row.mandate.reportHead;
  s.awaiting=s.rows.reduce((n,r)=>n+r.delivery.filter(x=>!x.accepted).length,0);
  s.unpublished=manager(c)&&!!get(c,'office')?.unpublished;
  s.soon=s.expires&&s.expires-Date.now()<3600000;
  s.catchup=get(c,'catchup')?.more;s.card=local?.card.body.expires??null;s.office=registry(c,s.inbox);
+ s.settings=health();s.enrolled=pinned;
+ s.lastSync=get(c,'lastSync')??null;
+ s.waiting=(get(c,'confirmations')??[]).length;
+ s.monitor=s.manager?get(c,'monitor'):null;
  s.errors=get(c,'errors')??[];s.unread=0;
  for(const [incoming,rows] of [[false,s.prepared],[true,s.inbox]])for(const row of rows){
   const r=read(c,row.id);
@@ -47,7 +53,7 @@ function view(c){
   const last=r.events.at(-1);
   if(r.unread)s.unread++;
   row.delivery={id:row.id,status:r.pending?'Delivery pending':last.status,at:last.at,note:last.note,
-   purged:r.purged,log:r.events,unread:r.unread,archived:r.archived,accepted:r.ack?.body.at,deadline:r.deadline};
+   hold:!!r.hold,exportCount:r.exportCount??0,purged:r.purged,log:r.events,unread:r.unread,archived:r.archived,accepted:r.ack?.body.at,deadline:r.deadline};
  }
  s.pending=get(c,'sending')??[];
  s.messages=get(c,'notices')??[];
@@ -180,11 +186,20 @@ async function dispatch(c){
   const packet=desk(c,'export',row.id).download;
   if(packet.proofs?.some(x=>x.report===m.reportHead&&x.card.body.owner===owner))continue;
   try{
-   const k=channel(c),stamp=await request(c,'access',ref(c.configHash,m.reportHead,owner),null,k);
+   const k=channel(c),id=ref(c.configHash,m.reportHead,owner),clock=packet.proposal.transport.relay;
+   assert(!policy.revoked.includes(clock));
+   let stamp;
+   if(clock===policy.relay)stamp=await request(c,'access',id,null,k);
+   else{
+    const endpoint=pinSettings?.clocks?.find(x=>x.key===clock)?.endpoint;
+    assert(endpoint&&new URL(endpoint).protocol==='https:'&&new URL(endpoint).pathname==='/requests');
+    stamp=await exchange({...policy,relay:clock,endpoint},k.reader,'access',id,null,c.valid);
+   }
    assert(c.valid());
    const confirmation=sign({domain:'DueByte/escrow/import/v1',report:m.reportHead,stamp:hash(stamp)},k.reader.privateKey);
    desk(c,'_proof',{id:row.id,proof:{report:m.reportHead,card:k.card,stamp,confirmation}});
-  }catch{if(!c.valid())throw Error('Locked')}
+   session(c,s=>s.remove('time/'+row.id));
+  }catch{if(!c.valid())throw Error('Locked');set(c,'time/'+row.id,{report:m.reportHead})}
  }
  for(const job of desk(c,'_mail').download){
   try{
@@ -257,10 +272,23 @@ async function handle(c,op,d){
   assert(manager(c)&&(doc.renewals?.at(-1)?.body.expires??doc.body.expires)>Date.now()&&await request(c,'publish',hash(doc),doc)===hash(doc));
   set(c,'office',{...office,unpublished:false});
  }
+ if(op==='retention'){
+  assert(manager(c)&&typeof d.hold==='boolean');unlock(c,d.password);
+  const r=read(c,d.id);assert(r.events.length&&!r.purged);
+  r.hold=d.hold;(r.retentionLog??=[]).push({at:Date.now(),hold:r.hold});set(c,thread(d.id),r);return;
+ }
+ if(op==='holdException'){
+  assert(manager(c)&&typeof d.hold==='boolean');unlock(c,d.password);hex(d.token);
+  return session(c,({read,put})=>{
+   const errors=read('errors')??[],item=errors.find(x=>x.token===d.token);assert(item);
+   item.hold=d.hold;item.changed=Date.now();put('errors',errors);return {};
+  });
+ }
  if(op==='discardQuarantine'){
   unlock(c,d.password);hex(d.token);
   return session(c,({read,put,remove})=>{
    const list=read('errors')??[],entry=list.find(x=>x.token===d.token);
+   need(!entry?.hold,'Message disposal is on hold.');
    need(entry&&Date.now()-entry.at>=30*86400000,'Retain unreadable messages for at least 30 days.');
    remove('quarantine/'+d.token);put('errors',list.filter(x=>x.token!==d.token));return {};
   });
@@ -269,6 +297,7 @@ async function handle(c,op,d){
   unlock(c,d.password);
   return session(c,({read,put,remove})=>{
    const r=read(thread(d.id));
+   need(!r?.hold,'Document disposal is on hold.');
    need(r?.archived&&final(r.events.at(-1).status)&&!r.pending&&Date.now()-r.events.at(-1).at>=90*86400000,'Retain closed records for at least 90 days.');
    for(let i=1;i<=r.events.length;i++)remove('files/'+d.id+'/'+i);
    put(thread(d.id),{...r,purged:true});return {};
@@ -304,6 +333,7 @@ async function handle(c,op,d){
   assert(manager(c)&&r.events[i-1].attachments[integer(d.index)]);
   unlock(c,d.password);
   const files=get(c,'files/'+d.id+'/'+i);await screen(r.events[i-1].attachments,files);
+  assert(c.valid());r.exportCount=(r.exportCount??0)+1;r.lastExport=Date.now();set(c,thread(d.id),r);
   return {bytes:files[d.index]};
  }
  if(['assign','opinion','recordOpinion','authorise','confirmFee','restrict','issueDirectory'].includes(op)){
@@ -329,6 +359,7 @@ async function handle(c,op,d){
  }
  if(op==='exception'){
   const {token}=d;hex(token);
+  need(!get(c,'errors')?.find(x=>x.token===token)?.hold,'Lift the retention hold before moving this record.');
   const {box,route,follow}=get(c,'quarantine/'+token);
   const k=[channel(c),...get(c,'prior')??[]].find(x=>x.card.body.route===route);
   const source=unpack(c,k,box);
@@ -343,11 +374,26 @@ async function handle(c,op,d){
   return;
  }
  if(['track','sync','fetchInbox'].includes(op)){
+  if(manager(c)){
+   const k=channel(c);
+   try{
+    const health=await request(c,'health',k.card.body.route,{writer:writer(c)},k);
+    assert(c.valid());
+    const {count,age,capacity,bytes,failed,copies,lastCopy}=health;
+    assert([count,age,capacity,bytes,copies].every(n=>Number.isSafeInteger(n)&&n>=0));
+    const scanner=policy.documents?await scannerReady():null;
+    assert(c.valid());set(c,'monitor',{at:Date.now(),count,age,capacity,bytes,failed:failed!==false,copies,lastCopy,scanner});
+   }catch{if(!c.valid())throw Error('Locked');set(c,'monitor',{failed:true,at:Date.now()})}
+  }
   await sync(c);
+  if(manager(c)){
+   const renewed=renew(c,desk(c));
+   if(renewed)desk(c,'catalog',renewed);
+  }
   if(manager(c)&&get(c,'office')?.unpublished){
    try{await publish()}catch{assert(c.valid())}
   }
-  await refreshDirectory(c);await dispatch(c);return;
+  await refreshDirectory(c);await dispatch(c);assert(c.valid());set(c,'lastSync',Date.now());return;
  }
  if(op==='reportBoth'||op==='retiredNotice'){
   const row=desk(c).rows.find(r=>r.id===d.id),m=row.mandate;
@@ -419,7 +465,7 @@ export async function handleDesk(c,q){
  inflight.add(pin);
  try{
   if(['beginArchive','archivePage','putPage','finishArchive'].includes(q.op))return archive(c,q.op,q.data);
-  refresh(c.folder);promoteCard(c);
+  await synchronize(c.folder);assert(c.valid());promoteCard(c);
   const download=await handle(c,q.op,q.data);assert(c.valid());
   if(q.op==='restorePart')return {loaded:true};
   return {...view(c),download};
