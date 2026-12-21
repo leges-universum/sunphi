@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {exact,hash,integer,verify,sign} from './crypto.mjs';
-import {address,label,need,validateFee,reasons} from './escrow-desk.mjs';
+import {checkAward,address,label,need,validateFee,reasons} from './escrow-terms.mjs';
 import {availability} from './availability.mjs';
 const responses=['Acknowledge','Dispute','Late objection'];
 const scope='DueByte/escrow/nonfinancial-review/v1',day=86400000;
@@ -51,7 +51,8 @@ export function phases(packet,initial,now){
   assert(b.scope===scope&&b.head===(reply?reportHead:head)&&integer(b.at,reply?reportTime:last)<=now+300000&&verify(b,e.signature,actor));
   assert(eligibleNext(actor,b.at).includes(action));last=Math.max(last,b.at);
   if(action==='Report'){
-   exact(v,['finding','grounds','note','evidence']);
+   exact(v,['finding','grounds','note','evidence',...(v.finding==='Split'?['award']:[])]);
+   checkAward(d,v);
    assert(Object.hasOwn(reasons,v.finding)&&Array.isArray(v.grounds)&&v.grounds.length&&new Set(v.grounds).size===v.grounds.length&&v.grounds.every(g=>reasons[v.finding].includes(g)));
    if(timed&&v.grounds.includes('Performance deadline missed'))need(b.at>dates.performance&&now>dates.performance,'The performance deadline has not passed.');
    need(label(v.evidence,180),'Enter an evidence reference. Keep the documents private.');
