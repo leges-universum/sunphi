@@ -1,6 +1,9 @@
 // Private mail only. No RPC, consensus queue, wallet keys or plaintext documents.
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
+import {createServer as secureServer} from 'node:https';
+import {backup} from 'node:sqlite';
+import {existsSync,openSync,closeSync,unlinkSync} from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
 import {pathToFileURL} from 'node:url';
 import {readFileSync,statfsSync} from 'node:fs';
@@ -8,21 +11,30 @@ import {dirname} from 'node:path';
 import {hash,hex,integer,exact,verify,sign} from './crypto.mjs';
 import {policy} from './request-policy.mjs';
 import {wrap,check,decode,limit,readJson,reference} from './request-wire.mjs';
-export function createRelay({file,key,config}){
+export function createRelay({file,key,config,tls}){
  assert(policy&&policy.configHash===hash(config)&&policy.relay===key.publicKey&&policy.issuer!==key.publicKey);
  assert(verify(policy,sign(policy,key.privateKey),key.publicKey));
  const db=new DatabaseSync(file);
  db.exec(`PRAGMA secure_delete=ON;
  CREATE TABLE IF NOT EXISTS mail(seq INTEGER PRIMARY KEY AUTOINCREMENT,route TEXT,token TEXT UNIQUE,box TEXT,created INTEGER,seen INTEGER);
+ CREATE TABLE IF NOT EXISTS leases(route TEXT PRIMARY KEY,holder TEXT,until INTEGER);
  CREATE INDEX IF NOT EXISTS pending ON mail(route,seen,seq);
  CREATE TABLE IF NOT EXISTS directory(id INTEGER PRIMARY KEY,revision INTEGER,doc TEXT);`);
  const stats=()=>db.prepare('SELECT count(*) AS count,coalesce(sum(length(box)),0) AS bytes,min(created) AS oldest FROM mail WHERE seen IS NULL').get();
  const capacity=policy.capacity??(2*1024**3);
  const prune=()=>db.prepare('DELETE FROM mail WHERE seen IS NOT NULL AND seen<?').run(Date.now()-30*86400000);
  const directory=()=>db.prepare('SELECT * FROM directory WHERE id=1').get();
+ const counters=new Map();
+ function quota(id,n){
+  if(!counters.has(id)&&counters.size>=8192)return false;
+  const count=(counters.get(id)??0)+1;counters.set(id,count);return count<=n;
+ }
+ const companyRoutes=[policy.company,...(policy.previous??[])].map(c=>c.body.route);
+ const staff=key=>policy.readers.some(x=>x.key===key&&x.until>Date.now())&&companyRoutes.includes(reference(policy.configHash,key));
  function accept(msg){
   const {key:sender,op,id}=check(policy,msg),{data}=msg,now=Date.now();
   assert(!policy.revoked.includes(sender));
+  if(!quota(sender,staff(sender)?240:48))throw Error('limit');
   if(op==='directory'){
    assert(data===null);return JSON.parse(directory()?.doc??'null');
   }
@@ -41,43 +53,89 @@ export function createRelay({file,key,config}){
    const old=db.prepare('SELECT seq,created FROM mail WHERE token=?').get(id);
    if(old)return {...old,id};
    // Pause new mail to the company while permitting acknowledgements and retrieval.
-   assert(policy.intake===true||data.route!==policy.company.body.route);
+   assert(policy.intake===true||!companyRoutes.includes(data.route));
+   if(policy.peers!==true)assert(companyRoutes.includes(data.route)||staff(sender));
    const s=stats(),fs=statfsSync(dirname(file));
-   assert(s.count<10000&&s.bytes+data.box.length<=capacity&&fs.bavail*fs.bsize>128*1024**2+3*data.box.length);
+   const reserved=staff(sender)&&data.box.length<=131072;
+   assert(s.count<(policy.maxRows??10000)+(reserved?256:0)&&s.bytes+data.box.length<=capacity+(reserved?16*1024**2:0));
+   assert(fs.bavail*fs.bsize>(reserved?64:128)*1024**2+3*data.box.length);
    const r=db.prepare('INSERT INTO mail(route,token,box,created) VALUES(?,?,?,?)').run(data.route,id,data.box,now);
    return {seq:Number(r.lastInsertRowid),created:now,id};
   }
   assert(id===reference(policy.configHash,sender));
-  if(id===policy.company.body.route)assert(policy.readers.some(r=>r.key===sender&&r.until>now));
+  if(companyRoutes.includes(id)){
+   assert(staff(sender));
+   if(policy.background){
+    hex(data.writer);
+    const lease=db.prepare('SELECT * FROM leases WHERE route=?').get(id);
+    assert(!lease||lease.until<=now||data.writer===lease.holder);
+    db.prepare('INSERT OR REPLACE INTO leases VALUES(?,?,?)').run(id,data.writer,now+120000);
+   }
+  }
   if(op==='next'){
-   assert(data===null);
+   assert(data===null||companyRoutes.includes(id)&&policy.background);
    const row=db.prepare('SELECT token,box,created FROM mail WHERE route=? AND seen IS NULL ORDER BY seq LIMIT 1').get(id);
    return row?{...row}:null;
   }
   assert(op==='stored');
-  const r=db.prepare("UPDATE mail SET seen=coalesce(seen,?),box='' WHERE route=? AND token=?").run(now,id,hex(data));
+  const r=db.prepare("UPDATE mail SET seen=coalesce(seen,?),box='' WHERE route=? AND token=?").run(now,id,hex(companyRoutes.includes(id)&&policy.background?data.token:data));
   assert(r.changes===1);return data;
  }
- let active=0,window=0,requests=0;
- const server=createServer({requestTimeout:35000,headersTimeout:5000,maxHeaderSize:4096},async(req,res)=>{
-  if(Date.now()-window>=60000){window=Date.now();requests=0;prune()}
+ let active=0,window=0,requests=0,denied=0;
+ const server=(tls?secureServer:createServer)({...tls,minVersion:'TLSv1.2',requestTimeout:35000,headersTimeout:5000,maxHeaderSize:4096},async(req,res)=>{
+  if(Date.now()-window>=60000){window=Date.now();requests=0;counters.clear();prune()}
   if(req.method!=='POST'||req.url!=='/requests'||req.headers.origin||req.headers['content-type']!=='application/json'||!(Number(req.headers['content-length'])<=limit)){res.writeHead(403);res.end();return}
-  if(active>=3||++requests>240){res.writeHead(429,{'Retry-After':'60'});res.end();return}
+  const small=Number(req.headers['content-length'])<=160000;
+  const source=req.socket.remoteAddress;
+  if(active>=(small?4:3)||++requests>(small?320:240)||!quota('src/'+source+'/'+small,small?250:60)){denied++;res.writeHead(429,{'Retry-After':'60'});res.end();return}
   active++;
   try{
    const msg=await readJson(req),response=wrap(policy,key,'receipt',msg.body.nonce,accept(msg));
    res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(response));
-  }catch{res.writeHead(400);res.end()}finally{active--}
+   }catch(e){denied++;res.writeHead(e.message==='limit'?429:400);res.end()}finally{active--}
  });
  server.on('close',()=>db.close());prune();
- return {server,stats};
+ return {server,stats:()=>({...stats(),denied,active}),snapshot:async dest=>{
+   assert(!existsSync(dest));await backup(db,dest);
+   const copy=new DatabaseSync(dest,{readOnly:true});
+   try{assert(copy.prepare('PRAGMA integrity_check').get().integrity_check==='ok')}finally{copy.close()}
+  }};
+}
+// Offline cutover only. Fence the original writer before starting the replacement.
+export async function restoreRelay(source,target){
+ const input=new DatabaseSync(source,{readOnly:true});
+ try{
+  assert(input.prepare('PRAGMA integrity_check').get().integrity_check==='ok');
+  input.prepare('SELECT route,holder,until FROM leases LIMIT 0').all();
+  for(const {token,route,box} of input.prepare('SELECT token,route,box FROM mail WHERE seen IS NULL').iterate()){
+   assert(hash({route,box})===token);
+  }
+  for(const {revision,doc} of input.prepare('SELECT revision,doc FROM directory').iterate()){
+   const {body,signature}=JSON.parse(doc);
+   assert(body.revision===revision&&body.domain==='DueByte/escrow/directory/v1'&&verify(body,signature,policy.issuer));
+  }
+  closeSync(openSync(target,'wx',0o600));
+  try{await backup(input,target)}catch(error){unlinkSync(target);throw error}
+ }finally{input.close()}
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  process.umask(0o077);
+ if(process.argv[2]==='restore'&&process.argv.length===5){
+  await restoreRelay(process.argv[3],process.argv[4]);
+ }else{
  const read=f=>JSON.parse(readFileSync(f,'utf8'));
  const [configPath,keyPath,file,port]=process.argv.slice(2);
  assert(/^\d+$/.test(port)&&+port>=1024&&+port<65536&&process.argv.length===6);
- const {server,stats}=createRelay({config:read(configPath),key:read(keyPath),file});
- server.listen(Number(port),'127.0.0.1');
+ assert(policy&&new URL(policy.endpoint).protocol==='https:');
+ const {server,stats,snapshot}=createRelay({config:read(configPath),key:read(keyPath),file,
+  tls:{cert:readFileSync(policy.certFile),key:readFileSync(policy.tlsKeyFile)}});
+ let busy=false;
+ process.on('SIGUSR2',async()=>{
+  if(busy)return;busy=true;
+  try{await snapshot(file+'.'+Date.now()+'.backup');console.log('Snapshot verified')}
+  catch{console.error('Snapshot failed')}finally{busy=false}
+ });
+ server.listen(Number(port),policy.bind??'127.0.0.1');
  setInterval(()=>console.log(JSON.stringify(stats())),60000).unref();
+ }
 }

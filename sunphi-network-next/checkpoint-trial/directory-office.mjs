@@ -6,10 +6,18 @@ import {policy} from './request-policy.mjs';
 const day=86400000,domain='DueByte/escrow/authority-review/v1';
 const roles=(ctx,key)=>policy?.configHash===ctx.configHash&&policy.issuer===ctx.issuer&&policy.counsel?.some(x=>x.key===key&&x.until>Date.now())&&!policy.revoked.includes(key)&&key!==ctx.issuer;
 const signed=(key,body)=>({body,signature:sign(body,key.privateKey)});
+function evidence(c,id,inbox){
+ const changes=get(c,'thread/'+id)?.events??[];
+ if(!changes.length){
+  const body=inbox.find(row=>row.id===id);
+  return body?hash(body):null;
+ }
+ return hash(changes.filter(e=>['Submitted','Documents supplied'].includes(e.status)).map(e=>e.head));
+}
 function check(c,doc){
  const b=doc.body;
- exact(b,['domain','network','caseId','type','name','capacity','country','service','authority','agent','lawyer','until']);
- assert(b.domain===domain&&b.network===c.network&&verify(b,doc.signature,c.issuer));
+ exact(b,['domain','network','evidence','caseId','type','name','capacity','country','service','authority','agent','lawyer','until']);
+ assert(/^[a-f0-9]{64}$/.test(b.evidence)&&b.domain===domain&&b.network===c.network&&verify(b,doc.signature,c.issuer));
  need(roles(c,b.lawyer)&&b.until>Date.now(),'The assigned legal review is unavailable or expired.');
  return b;
 }
@@ -20,9 +28,9 @@ function verdict(c,task,doc){
  assert(typeof v.approved==='boolean'&&label(v.reference,64)&&Number.isSafeInteger(v.until)&&v.until>Date.now()&&v.until<=Date.now()+366*day);
  return v;
 }
-export function registry(c){
+export function registry(c,inbox){
  const r=get(c,'office')??{cases:[],entries:[],revision:0};
- return {cases:r.cases.map(x=>({...x.task.body,stage:x.stage})),entries:r.entries,revision:r.revision,counsel:!!roles(c,c.key.publicKey)};
+ return {cases:r.cases.map(x=>({...x.task.body,stage:x.task.body.evidence===evidence(c,x.task.body.caseId,inbox)?x.stage:'New legal review required'})),entries:r.entries,revision:r.revision,counsel:!!roles(c,c.key.publicKey)};
 }
 export function office(c,op,d,desk){
  const manager=c.key.publicKey===c.issuer,key=unlock(c,d.password),now=Date.now();
@@ -36,13 +44,15 @@ export function office(c,op,d,desk){
  }
  assert(manager);
  const row=r.cases.find(x=>x.task.body.caseId===d.id);
+ if(['authorise','recordOpinion','confirmFee'].includes(op))need(row?.task.body.evidence===evidence(c,d.id,desk.inbox),'The documents changed. Assign a new legal review.');
  if(op==='assign'){
   const q=desk.inbox.find(x=>x.id===d.id);
   assert(q.type==='Escrow validator application'&&q.owner!==d.lawyer);
   const [name,capacity,service,authority]=desk.templates[q.type].slice(1).map(k=>q.fields[k]);
   need(kinds.includes(service),'Use Goods, Works or Services for the type of agreement.');
-  if(row&&row.task.body.until>now){assert(row.task.body.lawyer===d.lawyer);return row.task}
-  const task=signed(key,{domain,network:c.network,caseId:q.id,type:q.type,name,capacity,service,country:q.country,authority,agent:q.owner,lawyer:d.lawyer,until:now+14*day});
+  const revision=evidence(c,d.id,desk.inbox);
+  if(row&&row.task.body.evidence===revision&&row.task.body.until>now){assert(row.task.body.lawyer===d.lawyer);return row.task}
+  const task=signed(key,{domain,network:c.network,caseId:q.id,evidence:revision,type:q.type,name,capacity,service,country:q.country,authority,agent:q.owner,lawyer:d.lawyer,until:now+14*day});
   check(c,task);
   if(row)r.cases.splice(r.cases.indexOf(row),1);
   r.cases.push({task,stage:'Legal review'});result=task;
@@ -54,7 +64,7 @@ export function office(c,op,d,desk){
   row.approval=signed(key,{domain,opinion:hash(row.opinion),at:now});row.stage='Connection fee pending';
  }else if(op==='confirmFee'){
   const b=row.task.body,v=verdict(c,row.task,row.opinion);
-  assert(row.stage==='Connection fee pending'&&v.approved&&policy.feeAuthority&&policy.feeAuthority!==c.issuer);
+  assert(policy.feesEnabled===true&&row.stage==='Connection fee pending'&&v.approved&&policy.feeAuthority&&policy.feeAuthority!==c.issuer);
   const f=d.doc.body;
   exact(f,['domain','network','approval','settled','reference']);
   assert(f.domain==='DueByte/escrow/fee-confirmed/v1'&&f.network===c.network&&f.approval===hash(row.approval)&&f.settled===true&&label(f.reference,64));

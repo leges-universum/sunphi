@@ -4,7 +4,8 @@ import {address,label,need,validateFee,reasons} from './escrow-desk.mjs';
 const scope='DueByte/escrow/nonfinancial-review/v1',day=86400000;
 export function phases(packet,initial,now){
  const p=packet.proposal,d=p.draft,parties=[p.payer,d.recipient];
- const history=packet.history??[];
+ const history=packet.history??[],v2=p.rules===2;
+ let previous=null,inviteUntil=null,registration=d.registration,proposedRegistration=null,reportHead=null,reportTime=0,answers=[];
  assert(Array.isArray(history)&&history.length<=80);
  let agent=d.agent,fee=initial.fee,head=initial.head,stage='Terms agreed',report=null,round=1;
  let candidate=null,by=null,receipts=[],retired=[],timeline=[],bondRestored=null,quoted=null;
@@ -15,6 +16,11 @@ export function phases(packet,initial,now){
  for(const k of ['performance','evidence','review','dispute'])dates[k]=cursor+=terms[k]*day;
  const eligibleNext=(actor,at)=>{
   if(stage==='Closed')return [];
+  if(v2&&inviteUntil&&at>inviteUntil)return parties.includes(actor)?['Restart selection']:[];
+  if(v2&&stage==='Report issued'){
+   if(at>dates.dispute)return parties.includes(actor)?['Propose replacement']:[];
+   return parties.includes(actor)&&!receipts.some(r=>r.actor===actor)?['Acknowledge','Dispute']:[];
+  }
   if(stage==='Replacement proposed')return parties.includes(actor)&&actor!==by?['Confirm replacement','Reject replacement']:[];
   if(stage==='Replacement invited')return actor===candidate?['Accept replacement','Decline replacement']:[];
   // The parties extend the same signed head in order, as in the initial fee agreement.
@@ -29,46 +35,85 @@ export function phases(packet,initial,now){
   exact(e,['body','signature']);const b=e.body;
   exact(b,['scope','head','actor','action','value','at']);
   const {action,actor,value:v}=b;
-  assert(b.scope===scope&&b.head===head&&integer(b.at,last)<=now+300000&&verify(b,e.signature,actor));
-  assert(eligibleNext(actor,b.at).includes(action));last=b.at;
+  const reply=v2&&stage==='Report issued'&&['Acknowledge','Dispute'].includes(action);
+  assert(b.scope===scope&&b.head===(reply?reportHead:head)&&integer(b.at,reply?reportTime:last)<=now+300000&&verify(b,e.signature,actor));
+  assert(eligibleNext(actor,b.at).includes(action));last=Math.max(last,b.at);
   if(action==='Report'){
    exact(v,['finding','grounds','note','evidence']);
    assert(Object.hasOwn(reasons,v.finding)&&Array.isArray(v.grounds)&&v.grounds.length&&new Set(v.grounds).size===v.grounds.length&&v.grounds.every(g=>reasons[v.finding].includes(g)));
    need(label(v.evidence,180),'Enter an evidence reference. Keep the documents private.');
    need(label(v.note,1000)||(!v.grounds.includes('Other contractual basis')&&v.note===''),'Provide a reason for the report.');
    report=v;stage='Report issued';receipts=[];
+   if(v2){reportTime=b.at;reportHead=hash(e);answers=[];dates.dispute=reportTime+terms.dispute*day}
   }else if(action==='Acknowledge'||action==='Dispute'){
    assert(action==='Dispute'?label(v,500):v===null);receipts.push({actor,action});
+   if(reply)answers.push(e);
    if(receipts.length===2)stage=receipts.some(r=>r.action==='Dispute')?'Disputed':'Closed';
   }else if(action==='Propose replacement'){
-   address(v);assert(![...parties,agent,...retired].includes(v));candidate=v;by=actor;stage='Replacement proposed';
+   let wallet=v;
+   if(v2){
+    previous=stage;inviteUntil=b.at+7*day;proposedRegistration=null;
+    if(typeof v==='object'){
+     exact(v,['agent','registration','jurisdiction','service']);
+     assert(label(v.registration,64)&&v.jurisdiction===d.jurisdiction&&v.service===d.service);
+     wallet=v.agent;proposedRegistration=v.registration;
+    }
+   }
+   address(wallet);assert(![...parties,agent,...retired].includes(wallet));candidate=wallet;by=actor;stage='Replacement proposed';
   }else if(action==='Confirm replacement'){
    assert(v===null);if(agent){retired.push(agent);bondRestored=fee.advance}
    stage='Replacement invited';receipts=[];agent=null;
+   if(v2){inviteUntil=b.at+7*day;previous=null;report=null}
   }else if(action==='Accept replacement'){
-   quoted=validateFee(d,v);stage='Replacement fee';receipts=[];
+   quoted=validateFee(d,v);stage='Replacement fee';receipts=[];if(v2)inviteUntil=b.at+7*day;
   }else if(action==='Approve replacement'){
    assert(v===null);receipts.push({actor,action});
    if(receipts.length===2){
-    agent=candidate;round++;candidate=null;fee=quoted;quoted=null;stage='Terms agreed';receipts=[];report=null;
+    agent=candidate;registration=proposedRegistration;inviteUntil=null;round++;candidate=null;fee=quoted;quoted=null;stage='Terms agreed';receipts=[];report=null;
     dates.review=Math.max(dates.evidence,b.at)+terms.review*day;dates.dispute=dates.review+terms.dispute*day;
    }
   }else{
    assert(v===null);
    if(action==='Recuse'){retired.push(agent);bondRestored=fee.advance;agent=null}
-   stage='Replacement needed';candidate=null;quoted=null;receipts=[];
+   const resume=v2&&stage==='Replacement proposed'&&previous;
+   stage=resume||'Replacement needed';candidate=null;quoted=null;inviteUntil=null;proposedRegistration=null;
+   if(!resume)receipts=[];
   }
-  head=hash(e);timeline.push({...b,head});
+  head=reply&&answers.length===2?hash(answers.slice().sort((a,b)=>parties.indexOf(a.body.actor)-parties.indexOf(b.body.actor))):hash(e);timeline.push({...b,head});
  }
  const actions={};
  for(const who of [...parties,agent,candidate].filter(Boolean))actions[who]=eligibleNext(who,now);
- return {head,stage,agent,candidate,retired,fee,quoted,report,round,dates,receipts,bondRestored,timeline,actions,overdue:now>dates.review&&stage==='Terms agreed'};
+ return {head,stage,agent,candidate,registration,proposedRegistration,inviteUntil,independent:v2,reportHead,retired,fee,quoted,report,round,dates,receipts,bondRestored,timeline,actions,overdue:now>dates.review&&stage==='Terms agreed'};
 }
 export function appendReview(ctx,packet,view,data){
  exact(data,['id','head','action','value','password']);
  const actor=ctx.key.publicKey;
  need(view.head===data.head&&view.actions[actor]?.includes(data.action),'Refresh the agreement before signing.');
  const key=ctx.unlock(data.password);assert(key.publicKey===actor);
- const body={scope,head:data.head,actor,action:data.action,value:data.value,at:Date.now()};
+ const reply=view.independent&&['Acknowledge','Dispute'].includes(data.action);
+ const body={scope,head:reply?view.reportHead:data.head,actor,action:data.action,value:data.value,at:Date.now()};
  (packet.history??=[]).push({body,signature:sign(body,key.privateKey)});
+}
+
+
+// Two parties may countersign the same report offline in either order.
+// Merge only those sibling responses. Divergent assessments always require review.
+export function reconcile(previous,next){
+ const old=previous.history??[],incoming=next.history??[];
+ if(previous.proposal.rules!==2||hash(previous.events)!==hash(next.events))return false;
+ const response=e=>e&&['Acknowledge','Dispute'].includes(e.body.action);
+ let i=old.length;
+ while(i&&response(old[i-1]))i--;
+ if(i===old.length||old[i-1]?.body.action!=='Report'||hash(old.slice(0,i))!==hash(incoming.slice(0,i)))return false;
+ const merged=old.slice(i);
+ let j=i;
+ while(response(incoming[j])){
+  const e=incoming[j++],known=merged.find(a=>a.body.actor===e.body.actor);
+  if(known)need(hash(known)===hash(e),'Conflicting signed responses. Keep both records for review.');
+  else merged.push(e);
+ }
+ if(merged.length===old.length-i&&j===incoming.length)return false;
+ if(merged.length!==2)return false;
+ next.history=[...old.slice(0,i),...merged,...incoming.slice(j)];
+ return true;
 }

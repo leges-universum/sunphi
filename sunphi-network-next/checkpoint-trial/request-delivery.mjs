@@ -1,18 +1,21 @@
 import assert from 'node:assert/strict';
-import {Worker} from 'node:worker_threads';
+import {screen} from './document-scan.mjs';
+import {archive} from './private-archive.mjs';
+import {delegate,drain} from './inbox-service.mjs';
 import {hash,sign,verify,exact,hex,integer} from './crypto.mjs';
 import {policy} from './request-policy.mjs';
 import {get,set,session,unlock,recovery,archiveCase} from './case-store.mjs';
 import {deskRequest,need,label} from './escrow-desk.mjs';
 import {validateRequest} from './company-requests.mjs';
-import {prepareCard,remember,channel,pack,unpack,request,online} from './contacts.mjs';
+import {prepareCard,remember,channel,pack,unpack,request,online,promoteCard} from './contacts.mjs';
 import {office,registry} from './directory-office.mjs';
 
 const inflight=new Set(),domain='DueByte/private-case/v1';
 const final=s=>['Approved','Rejected'].includes(s);
 const desk=(c,op='list',data=null)=>deskRequest(c,{owner:c.key.publicKey,op,data});
 const thread=id=>'thread/'+id,empty=()=>({events:[],head:null});
-const roles=['Under review','Additional information required','Approved','Rejected'];
+const stages=['Legal review','Awaiting company approval','Legal review declined','Connection fee pending','Ready for publication'];
+const roles=[...stages,'Under review','Additional information required','Approved','Rejected'];
 const manager=c=>c.issuer===c.key.publicKey;
 const read=(c,id)=>get(c,thread(id))??empty();
 const eventId=e=>hash(e);
@@ -22,28 +25,25 @@ function view(c){
   if(side==='inbox'&&!s.manager)continue;
   s[side].push(...(get(c,'archive/'+side)??[]).map(row=>row.body));
  }
- s.connected=online(c);s.card=local?.card.body.expires??null;s.office=registry(c);
+ s.connected=online(c);s.documents=!!policy?.documents;s.background=!!policy?.background;
+ s.soon=s.expires&&s.expires-Date.now()<3600000;
+ s.catchup=get(c,'catchup')?.more;s.card=local?.card.body.expires??null;s.office=registry(c,s.inbox);
  s.errors=get(c,'errors')??[];s.unread=0;
  for(const [incoming,rows] of [[false,s.prepared],[true,s.inbox]])for(const row of rows){
   const r=read(c,row.id);
   if(!r.events.length)continue;
+  if(row.type==='Escrow validator application'){
+   const registered=s.active.find(x=>x.agent===row.owner);
+   row.admission=registered?'Active validator':s.office.cases.find(x=>x.caseId===row.id)?.stage??r.events.filter(e=>stages.includes(e.status)).at(-1)?.status??'Registration pending';
+  }
   const last=r.events.at(-1);
   if(r.unread)s.unread++;
   row.delivery={id:row.id,status:r.pending?'Delivery pending':last.status,at:last.at,note:last.note,
-   log:r.events,unread:r.unread,archived:r.archived,accepted:r.ack?.body.at,deadline:r.deadline};
+   purged:r.purged,log:r.events,unread:r.unread,archived:r.archived,accepted:r.ack?.body.at,deadline:r.deadline};
  }
  s.pending=get(c,'sending')??[];
  s.messages=get(c,'notices')??[];
  return s;
-}
-async function screen(meta,files){
- if(!meta.length){assert(Array.isArray(files)&&files.length===0);return}
- const ok=await new Promise(resolve=>{
-  const w=new Worker(new URL('./attachment-check.mjs',import.meta.url),{workerData:{meta,files},resourceLimits:{maxOldGenerationSizeMb:128}});
-  const timer=setTimeout(()=>{void w.terminate();resolve(false)},15000);
-  w.once('message',resolve);w.once('error',()=>resolve(false));w.once('exit',()=>{clearTimeout(timer);resolve(false)});
- });
- need(ok,'Document screening failed. Use a plain PDF, PNG or JPEG file.');
 }
 function validate(c,packet){
  exact(packet,['body','signature']);validateRequest(packet.body,c.network,Date.now());
@@ -61,7 +61,7 @@ function checkEvent(c,r,e,packet){
   validateRequest({...packet.body,attachments:b.attachments},c.network,Date.now());
  }else{
   assert(roles.includes(b.status)&&last&&last!=='Additional information required'&&b.attachments.length===0);
-  assert(label(b.note,1000)||b.note===''&&['Approved','Under review'].includes(b.status));
+  assert(label(b.note,1000)||b.note===''&&['Approved','Under review',...stages].includes(b.status));
  }
  assert(verify(b,e.signature,follow?packet.body.owner:c.issuer));
 }
@@ -89,21 +89,26 @@ async function retry(c,id){
   if(r){
    r.pending=false;r.ack=ack;
    put('ack/'+id+'/'+r.events.length,ack);put(thread(id),r);
-   if(read('confirm/'+id))remove('confirm/'+id);
+   if(read('confirm/'+id)){
+    remove('confirm/'+id);
+    put('confirmations',(read('confirmations')??[]).filter(x=>x!==id));
+   }
   }
   put('sending',read('sending').filter(k=>k!==id));remove('pending/'+id);
  });
 }
-function storeIncoming(c,id,r,msg,files,ack){
+function storeIncoming(c,id,r,msg,files,ack,handled=false){
  const rev=ack?1:r.events.length;
- session(c,({put})=>{
+ session(c,({put,read})=>{
   if(ack)put('signed/'+id+'/2',ack);
   put('signed/'+id+'/'+rev,{...msg,files:[]});put('files/'+id+'/'+rev,files);
   put(thread(id),{...r,unread:true,pending:false});
-  if(ack)put('confirm/'+id,ack);
+  if(ack&&!handled){
+   put('confirm/'+id,ack);put('confirmations',[...new Set([...(read('confirmations')??[]),id])]);
+  }
  });
 }
-async function processMail(c,from,msg){
+async function processMail(c,from,msg,receivedAt){
  const {sender,card}=from,{type,id}=msg;
  if(type==='appointment'){
   exact(msg,['type','id','packet']);
@@ -126,14 +131,14 @@ async function processMail(c,from,msg){
   assert(manager(c)&&packet.body.owner===sender&&packet.body.id===id);
   await screen(packet.body.attachments,files);assert(c.valid());
   const existing=view(c).inbox.find(x=>x.id===id);
-  if(existing){const {delivery,...body}=existing;assert(hash(body)===hash(packet.body))}
+  if(existing){const {delivery,admission,...body}=existing;assert(hash(body)===hash(packet.body))}
   else desk(c,'receive',packet);
   remember(c,card);
   if(!r.events.length){
    append(r,'Submitted',packet.body.at,'',packet.body.attachments,hash(packet));
-   const ack={type:'received',id,original:r.head,at:Date.now()};
+   const ack={type:'received',id,original:r.head,at:receivedAt??Date.now()};
    append(r,'Delivered',ack.at,'',[],hash(ack));
-   storeIncoming(c,id,r,msg,files,ack);
+   storeIncoming(c,id,r,msg,files,ack,!!receivedAt);
   }else assert(r.events[0].head===hash(packet));
  }else{
   const first=get(c,'signed/'+id+'/1');assert(first);
@@ -157,39 +162,45 @@ async function processMail(c,from,msg){
  }
 }
 async function sync(c){
- const key=channel(c),keys=[key,...(get(c,'prior')??[]).filter(x=>x.card.body.expires>Date.now()&&!policy.revoked.includes(x.reader.publicKey))];
- for(const k of keys){
+ const keys=[channel(c),...(get(c,'prior')??[]).filter(x=>x.card.body.expires>Date.now()&&!policy.revoked.includes(x.reader.publicKey))];
+ async function consume({route,token,box,at}){
+  assert(hash({route,box})===hex(token));
+  if(get(c,'done/'+token))return;
+  try{
+   const k=keys.find(x=>x.card.body.route===route);
+   const source=unpack(c,k,box);
+   await processMail(c,source,source.data,at);assert(c.valid());
+   set(c,'done/'+token,{id:source.data.id,route,card:source.card,signature:source.signature});
+  }catch(err){
+   assert(c.valid());
+   if(err.code?.includes('SQLITE'))throw err;
+   session(c,({read,put})=>{
+    const errors=read('errors')??[];
+    put('errors',[...errors,{token,at:Date.now()}]);put('quarantine/'+token,{route,box});put('done/'+token,{});
+   });
+  }
+ }
+ let more=false;
+ if(policy.background&&manager(c))await drain(c,consume);
+ else for(const k of keys){
   const route=k.card.body.route;
-  for(let i=0;i<5;i++){
+  for(let i=0;i<20;i++){
    const row=await request(c,'next',route,null,k);
    if(!row)break;
-   const {token,box}=row;assert(hash({route,box})===hex(token));
-   if(!get(c,'done/'+token)){
-    let source;
-    try{
-     source=unpack(c,k,box);
-     await processMail(c,source,source.data);
-     assert(c.valid());
-     // Retain the signed route proof separately from display data and file bytes.
-     set(c,'done/'+token,{id:source.data.id,route,card:source.card,signature:source.signature});
-    }catch(err){
-     assert(c.valid());
-     if(err.code?.startsWith('SQLITE')||err.code==='ERR_SQLITE_ERROR')throw err;
-     session(c,({read,put})=>{
-      const errors=read('errors')??[];
-      need(errors.length<100,'Resolve the delivery exceptions before continuing.');
-      put('errors',[...errors,{token,at:Date.now()}]);put('quarantine/'+token,{route,box});put('done/'+token,{});
-     });
-    }
-   }
-   const {id}=get(c,'done/'+token);
-   if(id&&get(c,'confirm/'+id)){
-    const ack=get(c,'confirm/'+id);
-    if(!get(c,'pending/'+id))queue(c,id,get(c,'signed/'+id+'/1').packet.body.owner,ack);
-    await retry(c,id);session(c,s=>s.remove('confirm/'+id));
-   }
-   await request(c,'stored',route,token,k);
+   await consume({...row,route});
+   // The local message or quarantine and pending receipt are durable at this point.
+   await request(c,'stored',route,row.token,k);
+   if(i===19)more=true;
   }
+ }
+ set(c,'catchup',{more});
+ const out=new Set([...(get(c,'confirmations')??[]),...(get(c,'sending')??[])]);
+ for(const id of [...out].slice(0,12)){
+  try{
+   const ack=get(c,'confirm/'+id);
+   if(ack&&!get(c,'pending/'+id))queue(c,id,get(c,'signed/'+id+'/1').packet.body.owner,ack);
+   await retry(c,id);
+  }catch{if(!c.valid())throw Error('Locked')}
  }
 }
 async function refreshDirectory(c){
@@ -198,6 +209,24 @@ async function refreshDirectory(c){
 }
 const uploads=new Map();
 async function handle(c,op,d){
+ if(op==='delegate')return delegate(c,d);
+ if(op==='discardQuarantine'){
+  unlock(c,d.password);hex(d.token);
+  return session(c,({read,put,remove})=>{
+   const list=read('errors')??[],entry=list.find(x=>x.token===d.token);
+   need(entry&&Date.now()-entry.at>=30*86400000,'Retain unreadable messages for at least 30 days.');
+   remove('quarantine/'+d.token);put('errors',list.filter(x=>x.token!==d.token));return {};
+  });
+ }
+ if(op==='purge'){
+  unlock(c,d.password);
+  return session(c,({read,put,remove})=>{
+   const r=read(thread(d.id));
+   need(r?.archived&&final(r.events.at(-1).status)&&!r.pending&&Date.now()-r.events.at(-1).at>=90*86400000,'Retain closed records for at least 90 days.');
+   for(let i=1;i<=r.events.length;i++)remove('files/'+d.id+'/'+i);
+   put(thread(d.id),{...r,purged:true});return {};
+  });
+ }
  if(op==='restorePart'){
   exact(d,['offset','chunk']);assert(typeof d.chunk==='string'&&d.chunk.length<=4194304&&/^[\x20-\x7e]+$/.test(d.chunk));
   const u=d.offset===0?'':uploads.get(c.key.publicKey)?.value;
@@ -226,10 +255,18 @@ async function handle(c,op,d){
  if(op==='document'){
   const r=read(c,d.id),i=integer(d.revision,1);
   assert(r.events[i-1].attachments[integer(d.index)]);
-  return {bytes:get(c,'files/'+d.id+'/'+i)[d.index]};
+  unlock(c,d.password);
+  const files=get(c,'files/'+d.id+'/'+i);await screen(r.events[i-1].attachments,files);
+  return {bytes:files[d.index]};
  }
  if(['assign','opinion','recordOpinion','authorise','confirmFee','restrict','issueDirectory'].includes(op)){
+  const r=d.id&&read(c,d.id);
+  if(r?.events.length)need(!r.pending&&!final(r.events.at(-1).status)&&r.events.at(-1).status!=='Additional information required','Wait for the current request to finish.');
   const doc=office(c,op,d,desk(c));
+  if(r?.events.length&&online(c)&&['assign','recordOpinion','authorise'].includes(op)){
+   const status=registry(c,desk(c).inbox).cases.find(x=>x.caseId===d.id).stage;
+   if(status!==r.events.at(-1).status)await notify(c,{id:d.id,status,note:'',password:d.password},'decide');
+  }
   if(op==='issueDirectory')desk(c,'catalog',doc);
   return doc;
  }
@@ -257,6 +294,25 @@ async function handle(c,op,d){
  if(['track','sync','fetchInbox'].includes(op)){
   await sync(c);await refreshDirectory(c);return;
  }
+ if(op==='reportBoth'||op==='retiredNotice'){
+  const row=desk(c).rows.find(r=>r.id===d.id),m=row.mandate;
+  assert(m.independent&&row.head===d.head&&m.timeline.at(-1).actor===c.key.publicKey);
+  const former=op==='retiredNotice';
+  if(former)assert(m.timeline.at(-1).action==='Confirm replacement'&&m.retired.length);
+  else assert(m.agent===c.key.publicKey&&m.reportHead===m.head&&m.stage==='Report issued');
+  const packet=desk(c,'export',d.id).download;
+  const batch=(former?[m.retired.at(-1)]:[row.payer,row.draft.recipient]).map(to=>{
+   const id=hash([row.head,to]);
+   const envelope=get(c,'pending/'+id)??pack(c,to,{type:'appointment',id:row.id,packet});
+   return {id,envelope};
+  });
+  session(c,({read,put})=>{
+   for(const {id,envelope} of batch)put('pending/'+id,envelope);
+   put('sending',[...new Set([...(read('sending')??[]),...batch.map(x=>x.id)])]);
+  });
+  for(const {id} of batch)try{await retry(c,id)}catch{if(!c.valid())throw Error('Locked')}
+  return;
+ }
  if(op==='share'){
   const row=desk(c).rows.find(r=>r.id===d.id),packet=desk(c,'export',d.id).download;
   const last=(packet.history?.at(-1)??packet.events.at(-1)).body;
@@ -279,6 +335,14 @@ async function handle(c,op,d){
   queue(c,id,c.issuer,{type:'application',id,packet,files},r,files);return retry(c,id);
  }
  if(op==='decide'||op==='follow'){
+  assert(!stages.includes(d.status));
+  if(d.status==='Approved'){
+   const q=get(c,'signed/'+d.id+'/1').packet;
+   if(q.body.type==='Escrow validator application')need(desk(c).active.some(r=>r.agent===q.body.owner)&&get(c,'office')?.cases.some(x=>x.task.body.caseId===d.id&&x.stage==='Ready for publication'),'This registration is not active. Complete the professional review first.');
+  }
+  return notify(c,d,op);
+ }
+ async function notify(c,d,op){
   const {id,status,note,password}=d,r=read(c,id),packet=get(c,'signed/'+id+'/1').packet,key=unlock(c,password);
   assert(!r.pending&&manager(c)===(op==='decide')&&(op==='follow')===(status==='Documents supplied'));
   const body={domain,network:c.configHash,id,original:hash(packet),parent:r.head,revision:r.events.length+1,at:Date.now(),status,note,attachments:d.attachments??[]};
@@ -296,6 +360,8 @@ export async function handleDesk(c,q){
  need(!inflight.has(pin),'Please wait for the current request to finish.');
  inflight.add(pin);
  try{
+  if(['beginArchive','archivePage','putPage','finishArchive'].includes(q.op))return archive(c,q.op,q.data);
+  promoteCard(c);
   const download=await handle(c,q.op,q.data);assert(c.valid());
   if(q.op==='restorePart')return {loaded:true};
   return {...view(c),download};

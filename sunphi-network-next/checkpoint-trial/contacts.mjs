@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {hash,verify,exact,sign} from './crypto.mjs';
 import {reference,seal,pair,exchange,open} from './request-wire.mjs';
 import {policy} from './request-policy.mjs';
-import {get,set,unlock} from './case-store.mjs';
+import {get,set,unlock,session} from './case-store.mjs';
 import {need,address} from './escrow-desk.mjs';
 const domain='DueByte/private-address/v1';
 export const online=c=>!!policy&&c.issuer===policy.issuer&&c.configHash===policy.configHash;
@@ -15,7 +15,7 @@ export function verifyCard(c,card,expected){
  assert(!expected||expected===b.owner);
  assert(b.owner!==b.reader&&reference(c.configHash,b.reader)===b.route);
  need(Number.isSafeInteger(b.issued)&&Number.isSafeInteger(b.expires)&&b.issued<=Date.now()+300000&&b.expires>b.issued&&b.expires<=b.issued+365*86400000&&b.expires>Date.now()&&!policy?.revoked.includes(b.reader),'This delivery address is expired or revoked.');
- if(online(c)&&b.owner===c.issuer)assert(hash(card)===hash(policy.company)&&policy.readers.some(x=>x.key===b.reader&&x.until>Date.now()));
+ if(online(c)&&b.owner===c.issuer)assert([policy.company,...(policy.previous??[])].some(x=>hash(x)===hash(card))&&policy.readers.some(x=>x.key===b.reader&&x.until>Date.now()));
  return b;
 }
 export function prepareCard(c,password,rotate=false){
@@ -25,7 +25,11 @@ export function prepareCard(c,password,rotate=false){
  const body={domain,network:c.configHash,owner:key.publicKey,reader:reader.publicKey,recipient:recipient.publicKey,route:reference(c.configHash,reader.publicKey),issued,expires:issued+365*86400000};
  const card={body,signature:sign(body,key.privateKey)};
  if(old){
-  need(key.publicKey!==c.issuer,'Company rotation requires a coordinated change of signed service settings.');
+  if(key.publicKey===c.issuer){
+   const staged=get(c,'staged');
+   if(staged&&staged.card.body.expires>Date.now())return staged.card;
+   set(c,'staged',{reader,recipient,card});return card;
+  }
   const prior=get(c,'prior')??[];
   need(prior.length<3,'Archive earlier addresses before rotating again.');
   set(c,'prior',[old,...prior]);
@@ -45,6 +49,16 @@ export function target(c,owner){
  need(card,'Import the recipient’s signed delivery address first.');
  return verifyCard(c,card,owner);
 }
+export function promoteCard(c){
+ if(!online(c)||c.key.publicKey!==c.issuer)return;
+ const staged=get(c,'staged');
+ if(!staged||hash(staged.card)!==hash(policy.company))return;
+ verifyCard(c,staged.card,c.issuer);
+ session(c,({read,put,remove})=>{
+  put('prior',[read('local'),...(read('prior')??[])].filter(Boolean));
+  put('local',staged);remove('staged');
+ });
+}
 export function channel(c){
  need(online(c),'Private delivery is unavailable. You can use the email backup.');
  const k=get(c,'local');
@@ -55,8 +69,14 @@ export function channel(c){
 export function pack(c,owner,data){
  const k=channel(c),to=target(c,owner);
  const body={domain,from:k.card,to:owner,route:to.route,data};
+ return envelope(k,to,body);
+}
+export function envelope(k,to,body){
  const message={body,signature:sign(body,k.reader.privateKey)};
  return {route:to.route,box:seal(to.recipient,to.route,message)};
+}
+export function automaticReply(k,to,data){
+ return envelope(k,to,{domain,from:k.card,to:to.owner,route:to.route,data});
 }
 export function unpack(c,k,box){
  const route=k.card.body.route;

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {DatabaseSync} from 'node:sqlite';
-import {phases,appendReview} from './mandate.mjs';
+import {phases,appendReview,reconcile} from './mandate.mjs';
 import {join} from 'node:path';
 import {hash,exact,sign,verify} from './crypto.mjs';
 import {walletAddress} from './indexed-wallet-payment.mjs';
@@ -90,7 +90,8 @@ function inspect(packet,ctx,now){
  const modern=Object.hasOwn(p,'schedule');
  exact(packet,['proposal','events',...(Object.hasOwn(packet,'history')?['history']:[])]);
  if(Object.hasOwn(packet,'history'))assert(modern&&events.length===5&&packet.history.length<=80);
- exact(p,['domain','network','id','payer','created','expires','draft',...(modern?['schedule']:[])]);
+ if(Object.hasOwn(p,'rules'))assert(p.rules===2&&modern);
+ exact(p,[...(p.rules===2?['rules']:[]),'domain','network','id','payer','created','expires','draft',...(modern?['schedule']:[])]);
  assert(p.domain===domain&&p.network===ctx.network&&typeof p.id==='string'&&/^[0-9a-f-]{36}$/.test(p.id));
  assert(Number.isSafeInteger(p.created)&&p.created<=now+300000&&p.expires===p.created+week);
  const d=p.draft;
@@ -171,7 +172,7 @@ export function deskRequest(ctx,q){
     const packet=agreement(data.id),d=packet.proposal.draft;
     const check=inspect(packet,ctx,now);
     const agent=check.mandate?.agent??d.agent;
-    assert(agent===owner&&eligible(agent===d.agent?d:{...d,agent,registration:null})&&check.head===data.head&&check.status==='Terms agreed');
+    assert(agent===owner&&eligible({...d,agent,registration:check.mandate?check.mandate.registration:d.registration})&&check.head===data.head&&check.status==='Terms agreed');
     const {finding,grounds,note}=data;
     assert(Object.hasOwn(reasons,finding)&&Array.isArray(grounds)&&grounds.length===new Set(grounds).size&&grounds.every(g=>reasons[finding].includes(g)));
     need(grounds.length>0,'Select at least one reason.');
@@ -183,7 +184,9 @@ export function deskRequest(ctx,q){
     assert(m);
     if(['Report','Accept replacement','Approve replacement','Confirm replacement','Propose replacement'].includes(data.action)){
      const agent=data.action==='Propose replacement'?data.value:data.action==='Report'?m.agent:m.candidate;
-     canAct(agent===d.agent?d:{...d,agent,registration:null});
+     const proposal=data.action==='Propose replacement',current=data.action==='Report';
+     const ref=proposal?(typeof agent==='string'?{agent,registration:null}:agent):{agent,registration:current?m.registration:m.proposedRegistration};
+     canAct({...d,agent:ref.agent,registration:ref.registration});
     }
     appendReview(ctx,packet,m,data);inspect(packet,ctx,now);dirty=true;break;
    }
@@ -204,7 +207,7 @@ export function deskRequest(ctx,q){
      const r=draft(data.id);
      assert(r.draft.type==='Escrow'&&data.head===null);
      const schedule=data.schedule??{performance:90,evidence:14,review:7,dispute:7};
-     const packet={proposal:{domain,network:ctx.network,id:r.id,payer:owner,created:now,expires:now+week,draft:r.draft,schedule},events:[]};
+     const packet={proposal:{rules:2,domain,network:ctx.network,id:r.id,payer:owner,created:now,expires:now+week,draft:r.draft,schedule},events:[]};
      authorize(packet,'Nominate',null,data.password);
      add(packet);state.drafts.splice(state.drafts.indexOf(r),1);
     }else{
@@ -224,8 +227,8 @@ export function deskRequest(ctx,q){
     const prior=state.packets.find(r=>r.proposal.id===p.id);
     if(prior){
      const a=[...prior.events,...prior.history??[]],b=[...packet.events,...packet.history??[]];
-     need(hash(prior.proposal)===hash(p)&&b.length>a.length&&hash(b.slice(0,a.length))===hash(a),'Already imported, outdated or conflicting agreement.');
-     Object.assign(prior,packet);dirty=true;
+     need(hash(prior.proposal)===hash(p)&&((b.length>a.length&&hash(b.slice(0,a.length))===hash(a))||reconcile(prior,packet)),'Already imported, outdated or conflicting agreement.');
+     inspect(packet,ctx,now);Object.assign(prior,packet);dirty=true;
     }else add(packet);
     break;
    }
@@ -235,7 +238,7 @@ export function deskRequest(ctx,q){
    const {proposal:p,events}=packet,d=p.draft;
    const v=inspect(packet,ctx,now);
    const m=v.mandate,agent=m?(m.stage==='Replacement invited'?m.candidate:m.agent):d.agent;
-   const eligibleNow=!!agent&&eligible(agent===d.agent?d:{...d,agent,registration:null});
+   const eligibleNow=!!agent&&eligible({...d,agent,registration:m?(agent===m.candidate?m.proposedRegistration:m.registration):d.registration});
    return {...v,id:p.id,draft:d,payer:p.payer,schedule:p.schedule,expires:m?null:p.expires,quote:events[2]?.body.fee||null,
     report:owner===agent&&eligibleNow&&!v.closed&&state.reports[p.id]?.head===v.head?state.reports[p.id]:null,
     steps:events.map(e=>e.body.action),eligible:eligibleNow,agent:owner===agent};
