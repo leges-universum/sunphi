@@ -69,6 +69,7 @@ function answer(request,get,candidates){
    data=get(m[2]?issueNode(Number(m[1]),m[2]):issueDay(Number(m[1])))??null;
   }
  }
+ else if(request.type==='company-request')data=get('company-request/v1/'+hex(request.id))??null;
  else if(request.type==='operator-voting'){
   if(request.id==='summary'){
    const h=get(ballotHead),s=decodeSection(get,'meta/network'),money=decodeSection(get,'meta/money'),phase=governancePhase(s,h,money.time);

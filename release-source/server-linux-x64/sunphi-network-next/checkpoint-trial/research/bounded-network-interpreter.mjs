@@ -1,3 +1,4 @@
+import {anchorType,registerRequest,auditReceipt} from '../request-ledger.mjs';
 import {terms as revision,controls,guardTerms,pledge} from './issuance-v3.mjs';
 import {auditDays} from './award-days.mjs';
 import {executeResolution,auditResolutions,supplementalKey,retirementKey} from './resolution-execution.mjs';
@@ -114,7 +115,7 @@ function auditNamespaces(records,config){auditFinancialBook(records);auditReserv
  if(auditCompanyRecord(records,key))continue;
  if(auditExchangeRecord(records,key))continue;
  if(/^fund-period\/[0-9]{10}$/.test(key))continue;
- if(ballotRecord(key))continue;
+ if(ballotRecord(key)||auditReceipt(key,records.get(key)))continue;
  if(key===ENROLLMENT_HEAD||/^server-enrollment\/recipient\/[a-f0-9]{64}$/.test(key))continue;
  if(isServiceRecord(key)||isOperatorRecord(key)||isProtectionCaseRecord(key)||isPosRecord(key))continue;
  if(/^paid-admission\/(head|records\/[a-f0-9]{64}|(index|homes)\/(root|[a-f0-9]{1,64}))$/.test(key))continue;
@@ -353,6 +354,7 @@ export class BoundedNetworkInterpreter{
   guardTerms(s,a);
   if(revision(s)&&a.type===CREDIT_FIRST_INVESTOR)assert.fail('allocation retired');
   if([declareUSD,issueUSDB,'REGISTER_FUNDED_RESERVE_ORDER_V1','SETTLE_STABILIZATION_SALE_V1','ISSUE_SETTLED_RESERVE_USDB_V1'].includes(a.type))assert(!tx.get(retirementKey),'pilot closed');
+  if(a.type===anchorType)return registerRequest(s,a,author,tx,this.config);
   if(governanceActions.includes(a.type)){
     const next=operatorBallotAction(s,a,author,tx,this.config);
     if(a.type==='CONSENT_TO_EARLY_BALLOT_CLOSE_V1'||a.type==='FINISH_OPERATOR_BALLOT_V1')indexInterimClosure(next,tx,this.config,a.id);

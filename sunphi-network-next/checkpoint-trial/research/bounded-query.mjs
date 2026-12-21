@@ -48,6 +48,7 @@ function answer(request,get,candidates){
  else if(request.type==='usdb-payment')data=get('usdb/payment/'+hex(request.id))??null;
  else if(request.type==='company-usdb')data=companyRecord(get,request.id);
  else if(request.type==='settlement-order'){hex(request.id);data=get('settlement-assurance/order/'+request.id)??null;}
+ else if(request.type==='company-request')data=get('company-request/v1/'+hex(request.id))??null;
  else if(request.type==='operator-voting'){
   if(request.id==='summary'){
    const h=get(ballotHead),s=decodeSection(get,'meta/network'),money=decodeSection(get,'meta/money'),phase=governancePhase(s,h,money.time);

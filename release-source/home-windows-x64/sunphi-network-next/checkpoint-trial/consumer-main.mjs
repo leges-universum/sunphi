@@ -62,7 +62,25 @@ const single=app.requestSingleInstanceLock({version:app.getVersion()});if(!singl
  ipcMain.handle('duebyte-node',async(event,action,args={})=>{try{
   assert(event.sender===win.webContents&&event.senderFrame===win.webContents.mainFrame,'main window only');
   const url=event.senderFrame.url,isNode=url===nodeURL,isWallet=url===`http://127.0.0.1:${profile.walletPort}/`;
-  assert(isNode||isWallet,'untrusted document');assert(isNode||action==='back'||action==='appearance'||action==='copy-public-address','wallet navigation only');
+  assert(isNode||isWallet,'untrusted document');assert(isNode||action==='back'||action==='appearance'||action==='copy-public-address'||action==='company-compose','wallet navigation only');
+  if(action==='company-compose'){
+   assert(isWallet&&args&&Object.keys(args).length===1&&typeof args.service==='string','Invalid mail request');
+   // Never put wallet details, personal data, file names or signing material into a URL.
+   const to='partnerships@duebyte.com',encodedEmail=encodeURIComponent(to);
+   const subject=encodeURIComponent('DueByte - Signed request');
+   const body=encodeURIComponent('Dear DueByte team,\r\n\r\nPlease review my attached signed request.\r\n\r\nThank you.');
+   const fields='subject='+subject+'&body='+body;
+   const urls=new Map([
+    ['gmail','https://mail.google.com/mail/?view=cm&fs=1&to='+encodedEmail+'&su='+subject+'&body='+body],
+    ['outlook','https://outlook.live.com/mail/0/deeplink/compose?to='+encodedEmail+'&'+fields],
+    ['yahoo','https://compose.mail.yahoo.com/?to='+encodedEmail+'&'+fields],
+    ['default','mailto:'+to+'?'+fields]
+   ]);
+   assert(urls.has(args.service),'Unknown mail service');
+   await shell.openExternal(urls.get(args.service));
+   return {ok:true};
+  }
+
   if(action==='copy-public-address'){
    assert(isWallet,'wallet document only');
    assert(args&&Object.keys(args).length===1&&typeof args.address==='string'&&/^[A-Za-z0-9_-]{14,196}$/.test(args.address),'public address required');
