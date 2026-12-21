@@ -13,6 +13,8 @@ export function phases(packet,initial,now){
  let agent=d.agent,fee=initial.fee,head=initial.head,stage='Terms agreed',report=null,round=1;
  let candidate=null,by=null,receipts=[],retired=[],timeline=[],bondRestored=null,quoted=null;
  const terms=p.schedule;
+ const accounts=d.ethereum?.version===2?[d.ethereum.payer,d.ethereum.recipient,d.ethereum.reviewer,d.ethereum.appeal,d.ethereum.substitute,d.ethereum.token,d.ethereum.contract]:null;
+ let nextAccount;
  exact(terms,['performance','evidence','review','dispute']);
  for(const [k,n] of Object.entries(terms))assert(integer(n,1)<=(k==='performance'?365:30));
  const dates={};let cursor=p.expires;
@@ -86,10 +88,17 @@ export function phases(packet,initial,now){
    stage='Replacement invited';receipts=[];agent=null;
    if(v2){inviteUntil=b.at+7*day;previous=null;report=null}
   }else if(action==='Accept replacement'){
-   quoted=validateFee(d,v);stage='Replacement fee';receipts=[];if(v2)inviteUntil=b.at+7*day;
+   if(accounts){
+    exact(v,['mode','value','ethereum']);
+    need(typeof v.ethereum==='string'&&/^0x[a-f0-9]{40}$/.test(v.ethereum)&&BigInt(v.ethereum)>0n&&!accounts.includes(v.ethereum),'A different Ethereum address is required.');
+    nextAccount=v.ethereum;
+    quoted=validateFee(d,{mode:v.mode,value:v.value});
+    need(quoted.total===initial.fee.total,'The replacement must accept the original fee.');
+   }else quoted=validateFee(d,v);stage='Replacement fee';receipts=[];if(v2)inviteUntil=b.at+7*day;
   }else if(action==='Approve replacement'){
    assert(v===null);receipts.push({actor,action});
    if(receipts.length===2){
+    if(accounts)accounts.push(nextAccount);
     agent=candidate;registration=proposedRegistration;inviteUntil=null;round++;candidate=null;fee=quoted;quoted=null;stage='Terms agreed';receipts=[];report=null;
     dates.review=Math.max(dates.evidence,b.at)+terms.review*day;dates.dispute=dates.review+terms.dispute*day;
    }

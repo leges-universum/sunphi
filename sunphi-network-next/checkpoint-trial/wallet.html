@@ -1107,6 +1107,15 @@ html:root #duebyte-wallet .venue-rate-editor button:not(:disabled):is(:hover,:fo
 .dbdesk .dbbody{padding:var(--dbpad)}
 .dbdesk .dbgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:16px}
 .dbdesk .dbgrid>*{min-width:0}
+#db-ethereum[open]>:not(summary),#db-dialog .dbexecution[open]>:not(summary){margin:0 var(--dbpad,14px) 16px;min-width:0}
+#db-dialog .dbexecution[open]>button{display:block;max-width:calc(100% - 32px)}
+#db-dialog .dbexecution>summary{overflow-wrap:anywhere}
+#db-dialog .dbexecution label{display:grid;gap:8px}
+#db-dialog .dbexecution input{margin:0;min-width:0;width:100%}
+#db-dialog .dbexecution .dbbar{gap:12px}
+#db-dialog .dbexecution p{overflow-wrap:anywhere}
+#db-dialog .dbexecution[open],#db-ethereum[open]{padding-bottom:4px}
+#db-dialog .dbexecution[open]>summary,#db-ethereum[open]>summary{margin-bottom:14px}
 .dbdesk label{display:grid;gap:7px;margin:0;font-weight:600;color:var(--ink)}
 .dbdesk input,.dbdesk select,.dbdesk textarea{width:100%;min-width:0;min-height:40px;margin:0;font-weight:400}
 .dbdesk .dbbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
@@ -1278,13 +1287,17 @@ html:root #duebyte-wallet .venue-rate-editor button:not(:disabled):is(:hover,:fo
    <div class="dbband"><b>Appointment</b><span>Both parties confirm the same wallet. The validator accepts and quotes a fee. Both parties review the terms before funding.</span></div>
    <details id="db-ethereum" class="dbbox" hidden>
  <summary>Ethereum · USDC</summary>
- <p>Use a different Ethereum address for each role. Enter lowercase addresses beginning with 0x. Leave all three blank to agree terms without an Ethereum account.</p>
+ <p>Sepolia only · No real funds. Use addresses from an independently verified test deployment. Leave the fields empty to agree terms without Ethereum.</p>
  <div class="dbgrid">
-  <label>Payer<input id="db-eth-payer" spellcheck="false" autocomplete="off" placeholder="0x…"></label>
-  <label>Recipient<input id="db-eth-recipient" spellcheck="false" autocomplete="off" placeholder="0x…"></label>
-  <label>Validator<input id="db-eth-reviewer" spellcheck="false" autocomplete="off" placeholder="0x…"></label>
+  <label>Payer<input id="db-eth-payer" spellcheck="false" autocomplete="off" placeholder="0x…" maxlength="42"></label>
+  <label>Recipient<input id="db-eth-recipient" spellcheck="false" autocomplete="off" placeholder="0x…" maxlength="42"></label>
+  <label>Validator<input id="db-eth-reviewer" spellcheck="false" autocomplete="off" placeholder="0x…" maxlength="42"></label>
+  <label>Appeal authority<input id="db-eth-appeal" spellcheck="false" autocomplete="off" placeholder="0x…" maxlength="42"></label>
+  <label>Reserve authority<input id="db-eth-substitute" spellcheck="false" autocomplete="off" placeholder="0x…" maxlength="42"></label>
+  <label>Escrow contract<input id="db-eth-contract" spellcheck="false" autocomplete="off" placeholder="0x…" maxlength="42"></label>
  </div>
- <p>All three addresses become part of the signed agreement. Funding is disabled. Do not send USDC.</p>
+ <p>Each address must be different. Both authorities must agree before funding. Each has seven days in sequence after escalation. Silence never releases funds. If both are unavailable the funds remain held for a joint replacement.</p>
+ <p>Use a separate test wallet. Never enter its recovery phrase or private key here.</p>
 </details>
 
    <div class="dbbar"><button id="db-save" class="primary">Save escrow draft</button><button id="db-reset-filter">Clear filters</button><button id="db-directory">Import signed directory</button></div>
@@ -1569,7 +1582,7 @@ html:root #duebyte-wallet .venue-rate-editor button:not(:disabled):is(:hover,:fo
 <div class="actions"><button id="bond-export" hidden>Save request for server signatures</button><button id="bond-sign" class="primary" hidden>Sign bond authorization</button><button id="bond-recover" hidden>Save signed authorization</button><button id="bond-back">Close</button></div></dialog>
 <dialog id="collateral-review-dialog" aria-labelledby="collateral-review-title"><small class="eyebrow">Server collateral</small><h2 id="collateral-review-title">Review your contribution</h2><p id="collateral-review-node" class="address"></p><dl id="collateral-review-values"></dl><p id="collateral-review-expiry" class="hint"></p><p class="hint">Confirming sends this exact request to the server operator. After operator approval, this wallet submits the deposit automatically while unlocked. A deposit is complete only after network confirmation.</p><p id="collateral-error" role="alert"></p><div class="actions"><button id="collateral-confirm" class="primary">Confirm contribution</button><button id="collateral-back">Back</button></div></dialog>
 <dialog id="node-link-dialog" aria-labelledby="node-link-title"><small class="eyebrow">Node connection</small><h2 id="node-link-title">Confirm in two places</h2><p id="node-link-summary" class="address"></p><p class="hint">1. Sign and download this request. 2. Open it with the server approval command and compare the code. 3. Import the server approval here. No private key is shared.</p><p id="node-link-code" class="sunphi-code"></p><p id="node-link-warning" role="status"></p><p id="node-link-error" role="alert"></p><div class="actions"><button id="node-link-confirm" class="primary">Sign &amp; download request</button><button id="node-link-cancel">Back</button></div></dialog>
-</main><footer><span>DueByte · ΦX/ΦD · 0.3.241</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a><span class="pq-signature-label">
+</main><footer><span>DueByte · ΦX/ΦD · 0.3.242</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a><span class="pq-signature-label">
   <svg viewBox="0 0 22 27" aria-hidden="true" focusable="false"><path fill="#eb102a" d="M11 0 22 4.4V11c0 8-5 13-11 16C5 24 0 19 0 11V4.4Z"/><path d="m6.1 13.3 3.6 3.4 6.6-6.9" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
   <span>Post-quantum signatures<br>ML-DSA-44</span>
 </span></footer>
@@ -2234,7 +2247,7 @@ const settlements=(()=>{
    host.append(bar(button('Previous',page?pageAt(page-1):null),node('span',(page+1)+' / '+n),button('Next',page+1<n?pageAt(page+1):null)));
   }
  }
- const ethRoles=['payer','recipient','reviewer'];
+ const ethRoles=['payer','recipient','reviewer','appeal','substitute','contract'];
  function allocation(d,v){
   if(!d.ethereum||!v||v.finding!=='Split')return [];
   const units=s=>BigInt(s.split('.')[0]+(s.split('.')[1]||'').padEnd(6,'0'));
@@ -2275,18 +2288,66 @@ const settlements=(()=>{
   if(d.asset!=='USDC')return;
   const roles=Object.fromEntries(ethRoles.map(k=>[k,field('eth-'+k)]));
   if(Object.values(roles).some(Boolean)){
-   d.ethereum={chainId:1,token:'0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48',...roles};
+   d.ethereum={version:2,chainId:11155111,token:'0x1c7d4b196cb0c7b01d743fbc6116a902379c7238',...roles};
    el('ethereum').open=true;
   }
  }
- function showEthereum(r,lineset){
-  const e=r.draft.ethereum,h=r.ethereumPlan;
+ function restoreEthereum(e){
+  for(const k of ethRoles)el('eth-'+k).value=e?.chainId===11155111?e[k]:'';
+ }
+ function showEthereum(r,items){
+  const e=r.draft.ethereum,h=r.ethereumPlan,x=r.executionView;
   if(!e)return;
-  lineset.push(['Network','Ethereum · USDC · chain 1'],['USDC contract',e.token],
-   ['Ethereum payer',e.payer],['Ethereum recipient',e.recipient],['Original validator',e.reviewer],
-   ['Validator bond',r.fee?.advance&&r.fee.advance+' USDC'],['Agreement commitment',h?.terms.commitment],
+  items.push(['Network',e.chainId===11155111?'Ethereum Sepolia · test USDC':e.chainId===31337?'Isolated Ethereum':'Ethereum · legacy terms only'],
+   ['USDC contract',e.token],['Escrow contract',e.contract],['Ethereum payer',e.payer],['Ethereum recipient',e.recipient],
+   ['Original validator',e.reviewer],['Current validator address',x?.reviewer],['Appeal authority',e.appeal],['Reserve authority',e.substitute],
+   ['Validator bond',r.fee?.advance&&r.fee.advance+' USDC'],['Execution agreement',x?.id],
    ['Funding deadline',h&&new Date(h.terms.fundBy*1000).toUTCString()],
-   ['Funding',h?.round>1?'New validator address required. Funding disabled.':'Disabled. Signing terms cannot move USDC.']);
+   ['Funding','Disabled. Signing terms cannot move USDC.'],['Settlement','No confirmed transfer'],['Review rule',e.version===2?'A missing report returns both fee portions to the payer on a final ruling. The original bond covers the advance.':null]);
+ }
+ function executionPanel(r){
+  const x=r.executionView;
+  if(!x)return;
+  const wrap=node('details','');wrap.className='dbbox dbexecution';
+  wrap.append(node('summary','Ethereum account verification · Round '+x.round),
+    node('p','Confirm account control with an external wallet. Receipt of a report is separate from approval and settlement. Never share wallet keys.'));
+  const labels=['Payer','Recipient','Validator','Appeal authority','Reserve authority'];
+  if(x.canPrepare){
+   const controls=bar(),[label,sig]=input('External signature · 0x…');
+   sig.autocomplete='off';sig.spellcheck=false;
+   let selected=0;
+   const target=node('p','');target.style.overflowWrap='anywhere';
+   const tabs=x.verified.map((verified,i)=>button(labels[i]+(verified?' · Checked':''),()=>choose(i)));
+   function choose(i){
+    selected=i;sig.value='';
+    tabs.forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)));
+    target.textContent=labels[i]+' · '+(i===2?x.reviewer:r.draft.ethereum[ethRoles[i]]);
+   }
+   controls.append(...tabs);choose(0);
+   const request=signature=>({id:r.id,round:x.round,role:selected,signature});
+   wrap.append(controls,target,node('p','Compare the agreement ID, chain, role, contract and expiry in the signing wallet. Contract accounts require independent Server verification.'),
+    button('Save typed request',()=>run('accountProof',request(null),v=>saveFile(v.download,'DueByte-account-'+x.round+'-'+selected+'.json'))),
+    node('p','The verification file contains the signed agreement and locally checked signatures. Share only with an authorized verifier.'),
+    button('Save private verification file',()=>run('accountPackage',r.id,v=>saveFile(v.download,'DueByte-ownership-'+x.round+'.json'))),
+    label,button('Verify signature',()=>run('accountProof',request(sig.value.trim()),()=>info('Account signature checked locally. No funds moved.'))));
+  }else wrap.append(node('p','The signing window is closed or a review is in progress.'));
+  const gas=node('details','');gas.className='dbbox dbexecution';
+  const [l,units]=input('Total estimated gas units'),[k,price]=input('Maximum fee per gas · Gwei'),out=node('p','');
+  function calculate(){
+   out.textContent='Enter estimates from your Ethereum wallet. Gas is separate from the validator fee.';
+   if(!/^[1-9][0-9]{0,8}$/.test(units.value)||!/^\d{1,8}(\.\d{1,9})?$/.test(price.value))return;
+   const [a,b='']=price.value.split('.'),n=BigInt(units.value)*BigInt(a+b.padEnd(9,'0'));
+   const fraction=String(n%10n**18n).padStart(18,'0').replace(/0+$/,'');
+   out.textContent='Maximum network cost · '+String(n/10n**18n)+(fraction?'.'+fraction:'')+' ETH';
+  }
+  units.oninput=price.oninput=calculate;calculate();
+  gas.append(node('summary','Network costs'),node('p','Include two token approvals, funding, report, both receipts and votes, and individual claims. Replacement or appeal costs extra.'),l,k,out);
+  box.append(wrap,gas);
+  if(who===r.draft.recipient){
+   const withdraw=node('details','');withdraw.className='dbbox dbexecution';
+   withdraw.append(node('summary','After settlement'),node('p','Keep USDC or choose your own withdrawal after a finalized receipt. No payout provider is enabled. A card or bank transfer requires a separate authorization.'),button('Withdraw to own account',null));
+   box.append(withdraw);
+  }
  }
 
  function capture(escrow){
@@ -2311,7 +2372,7 @@ const settlements=(()=>{
   for(const k of ['recipient','reference','asset','amount'])setValue(k,d[k]);
   refreshEthereum();
   el('ethereum').open=!!d.ethereum;
-  for(const k of ethRoles)el('eth-'+k).value=d.ethereum?.[k]||'';
+  restoreEthereum(d.ethereum);
   setValue('destination',d.country);el('escrow').open=!!d.agent;
   setValue('country',d.jurisdiction||'');setValue('service',d.service||'');mode(!d.registration&&!!d.agent);
   el('agent').value=direct?d.agent:'';el('name').value=direct?'':d.agent||'';filter();el('recipient').focus();
@@ -2400,6 +2461,10 @@ const settlements=(()=>{
     dialog(action,lines([['Agreement',r.draft.reference],['Current validator',m.agent],...allocation(r.draft,m.report),['Proposed validator',m.candidate],['Quoted fee',m.quoted?.total]]));
     const title={'Propose replacement':'New private validator wallet','Accept replacement':'Fixed fee · '+r.draft.asset,'Late objection':'Reason for late objection',Dispute:'Reason for dispute'}[action];
     const [l,v]=input(title||'');
+    const [nextLabel,nextAddress]=input('New validator Ethereum address');
+    if(action==='Accept replacement'&&r.draft.ethereum?.version===2){
+     box.append(nextLabel);v.value=m.fee.total;v.readOnly=true;
+    }
     let nominee;
     if(action==='Propose replacement'&&m.independent){
      const [place,c]=input('Country or country code'),[search,f]=input('Validator name');
@@ -2417,7 +2482,7 @@ const settlements=(()=>{
     }
     if(title)box.append(l);
     box.append(node('p','Confirm this instruction. Check delivery after signing. No funds will move.'),auth,button('Sign instruction',()=>{
-     const value=nominee??(action==='Accept replacement'?{mode:'Fixed',value:v.value.trim()}:title?v.value.trim():null);
+     const value=nominee??(action==='Accept replacement'?{mode:'Fixed',value:v.value.trim(),...(r.draft.ethereum?.version===2?{ethereum:nextAddress.value.trim()}:{} )}:title?v.value.trim():null);
      void run('review',{id:r.id,head:r.head,action,value,password:pw.value});pw.value='';
     }));
    }));
@@ -2425,7 +2490,7 @@ const settlements=(()=>{
  }
  function review(r){
   const d=r.draft,controls=bar(),lineset=[
-   ['Status',r.status||'Saved on this device'],['Reference',d.reference],['Payer',d.recipient?r.payer||who:null],['Recipient',d.recipient],
+   ['Status',d.ethereum?.version===2&&r.status==='Closed'?'Report received by both parties':r.status||'Saved on this device'],['Reference',d.reference],['Payer',d.recipient?r.payer||who:null],['Recipient',d.recipient],
    ['Name',d.name],['Profession',d.profession],['Country',country(d.country)],['Amount',d.amount?d.amount+' '+d.asset:null],
    ['Service',d.service],['Jurisdiction',d.jurisdiction&&country(d.jurisdiction)],['Validator',d.agent],
    ['Registration',d.agent?d.registration||'Private appointment · unverified':null],['Request ID',r.id],
@@ -2434,6 +2499,7 @@ const settlements=(()=>{
    ['Validator consent',r.steps?.[2]==='Accept'?'Accepted':null],['Fee approvals',r.fee?r.steps.filter(s=>s==='Approve').length+' / 2':null]];
   showEthereum(r,lineset);
   dialog(d.type+' · '+(d.reference||d.name),lines(lineset));
+  executionPanel(r);
   if(r.invitation)box.append(node('p','Invitation only. You have no decision authority. Accept and quote a fee for both parties to approve, or decline.'));
   if(d.agent&&!(state.expires>Date.now()))box.append(node('p','Directory unavailable. Your saved terms and signed evidence remain here. Refresh the directory to check eligibility.'));
   const permit=(action,title)=>{

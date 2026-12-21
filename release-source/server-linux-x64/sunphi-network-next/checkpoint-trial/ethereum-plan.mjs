@@ -16,12 +16,12 @@ export function ethereumPlan(packet,ctx,now=Date.now()){
  const original=m.round===1&&m.agent===d.agent&&!m.candidate;
  const accepted=original&&m.stage==='Closed'&&m.receipts.length===2&&m.receipts.every(a=>a.action==='Acknowledge');
  let decision=null;
- if(accepted){
+ if(accepted&&e.version!==2){
   const award=m.report.finding==='Release'?terms.principal:m.report.finding==='Split'?units(m.report.award):'0';
   decision={report:'0x'+m.reportHead,award,refund:String(BigInt(terms.principal)-BigInt(award)),acknowledgements:'0x'+m.head};
  }
  return {chainId:e.chainId,token:e.token,decimals:6,terms,advance:units(quote.advance),completion:units(quote.balance),
   bond:units(quote.advance),round:m.round,decision,stage:m.stage,
   initialTermsCurrent:original&&m.stage==='Terms agreed'&&!packet.history?.length&&now<terms.fundBy*1000,
-  paymentsEnabled:false};
+  ...(e.version===2?{executionVersion:2}:{}),paymentsEnabled:false};
 }

@@ -15,6 +15,7 @@ import {verifyCard} from './contacts.mjs';
 import {domain,week,assets,checkAward,checkDraft,inspect,kinds,countries,reasons,address,label,need,directory,validateFee} from './escrow-terms.mjs';
 export {kinds,countries,reasons,address,label,need,directory,validateFee};
 import {ethereumPlan} from './ethereum-plan.mjs';
+import {execution,typedRequest,checkEOA} from './agreement-v2.mjs';
 export function deskRequest(ctx,q){
  const owner=ctx.key.publicKey,now=Date.now();
  exact(q,['owner','op','data']);
@@ -173,6 +174,28 @@ export function deskRequest(ctx,q){
     }
     break;
    }
+   case 'accountPackage':{
+    const packet=agreement(data),p=execution(packet,ctx,now),a=p.appointments.at(-1);
+    assert(p.canPrepare);
+    const proofs=state.accountProofs?.[p.id+':'+a.round]??{};
+    download={packet,signatures:a.challenges.map((_,i)=>proofs[i]??null)};
+    break;
+   }
+   case 'accountProof':{
+    exact(data,['id','round','role','signature']);
+    const plan=execution(agreement(data.id),ctx,now),a=plan.appointments.at(-1);
+    assert(a.round===data.round&&plan.canPrepare&&Number.isInteger(data.role));
+    const c=a.challenges[data.role];assert(c);
+    if(data.signature===null)download=typedRequest(c);
+    else{
+     need(typeof data.signature==='string'&&data.signature.length===132,'Use a 65-byte Ethereum signature. Contract accounts require Server verification.');
+     try{checkEOA(c,data.signature,now)}catch{need(false,'This signature does not match the selected address and current request.')}
+     state.accountProofs??={};
+     const proofs=state.accountProofs[a.challenges[0].message.agreement+':'+a.round]??={};
+     proofs[data.role]=data.signature;dirty=true;
+    }
+    break;
+   }
    case 'export':download=agreement(data);break;
    case '_incoming':
    case 'import':{
@@ -210,7 +233,14 @@ export function deskRequest(ctx,q){
      else if(checked?.local===m.audit)m.comparedAt=checked.at;
     }
     const eligibleNow=!!agent&&eligible({...d,agent,registration:m?(agent===m.candidate?m.proposedRegistration:m.registration):d.registration});
-   return {...v,directoryCurrent:!!current,invitation:owner===agent&&!v.closed&&
+   let executionView=null;
+   if(d.ethereum?.version===2&&m){
+    const plan=execution(packet,ctx,now),a=plan.appointments.at(-1);
+    const proofs=state.accountProofs?.[plan.id+':'+a.round]??{};
+    executionView={id:plan.id,round:a.round,reviewer:a.reviewer,expires:a.expires,canPrepare:plan.canPrepare,
+      verified:a.challenges.map((c,i)=>!!proofs[i])};
+   }
+   return {...v,executionView,directoryCurrent:!!current,invitation:owner===agent&&!v.closed&&
      (m?m.stage==='Replacement invited':events.length===2),clockChanged:!!(m?.timed&&connected&&policy.relay!==p.transport.relay),delivery:state.mail.filter(x=>x.id===p.id).map(({to,at,accepted,head})=>({to,at,accepted,head})),id:p.id,draft:d,ethereumPlan:d.ethereum&&m?ethereumPlan(packet,ctx,now):null,payer:p.payer,schedule:p.schedule,expires:m?null:p.expires,quote:events[2]?.body.fee||null,
     report:owner===agent&&eligibleNow&&!v.closed&&state.reports[p.id]?.head===v.head?state.reports[p.id]:null,
     steps:events.map(e=>e.body.action),eligible:eligibleNow,agent:owner===agent&&!v.closed};

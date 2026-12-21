@@ -52,11 +52,18 @@ function checkDraft(d,owner){
  if(escrow){
   if(Object.hasOwn(d,'ethereum')){
    const e=d.ethereum;
+   if(e?.version===2){
+    exact(e,['version','chainId','token','contract','payer','recipient','reviewer','appeal','substitute']);
+    need(d.asset==='USDC'&&(e.chainId===31337||e.chainId===11155111&&e.token==='0x1c7d4b196cb0c7b01d743fbc6116a902379c7238'),'Only isolated Ethereum or Sepolia test USDC is available.');
+    const all=[e.payer,e.recipient,e.reviewer,e.appeal,e.substitute,e.contract,e.token];
+    need(new Set(all).size===7&&all.every(x=>typeof x==='string'&&/^0x[a-f0-9]{40}$/.test(x)&&BigInt(x)>0n),'Use seven distinct valid lowercase addresses for the participants, deployment and token.');
+   }else{
    exact(e,['chainId','token','payer','recipient','reviewer']);
    need(d.asset==='USDC'&&e.chainId===1&&e.token===usdc,'Select Ethereum USDC.');
    const roles=[e.payer,e.recipient,e.reviewer];
    need(new Set(roles).size===3&&roles.every(x=>typeof x==='string'&&/^0x[a-f0-9]{40}$/.test(x)&&x!==usdc&&BigInt(x)>0n),
     'Enter three different lowercase Ethereum addresses. Check all 40 digits after 0x.');
+   }
   }
   address(d.agent);
   need(![d.recipient,owner].includes(d.agent),'The validator must be independent of both parties.');
