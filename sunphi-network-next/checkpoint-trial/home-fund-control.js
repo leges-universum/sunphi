@@ -1,10 +1,10 @@
 export function mountFundControl({role,panel,read,lookup,relay,setFundLocked}){
   const box=document.createElement('section');
   box.className='fund-control';
-  box.innerHTML='<header><h2>Stabilization Fund</h2><strong role="status"></strong></header><div class="fund-current"></div><div class="fund-pending"></div><footer><button type="button" data-op="pause" disabled>Pause fund sales</button><button type="button" data-op="resume" disabled>Resume fund sales</button></footer><p class="fund-error" role="alert"></p>';
+  box.innerHTML='<header><h2>Historical fund decisions</h2><strong role="status"></strong></header><div class="fund-current"></div><div class="fund-pending"></div><footer><button type="button" data-op="pause" disabled>Pause fund sales</button><button type="button" data-op="resume" disabled>Resume fund sales</button></footer><p class="fund-error" role="alert"></p>';
   panel.prepend(box);
   const status=box.querySelector('[role=status]'),actions=box.querySelector('footer');
-  actions.hidden=role!=='company';
+  actions.hidden=true;
   const search=document.createElement('form');search.className='fund-search';
   search.innerHTML='<label for="fund-block-number">Council decision block</label><div><input id="fund-block-number" type="text" inputmode="numeric" pattern="[1-9][0-9]*" required><button type="submit">Find block</button></div><output aria-live="polite"></output>';
   box.querySelector('.fund-pending').before(search);search.hidden=role!=='company';
@@ -36,7 +36,7 @@ export function mountFundControl({role,panel,read,lookup,relay,setFundLocked}){
     if(record.decision.previous)row('Previous decision',record.decision.previous);
   }
   function eligible(){return pending&&state&&pending.decisionId===state.latest?.decisionId&&pending.decision.previous===(state.stop?.decisionId??null)&&state.stop?.decisionId!==pending.decisionId&&pending.available;}
-  function buttons(){for(const b of actions.querySelectorAll('button'))b.disabled=busy||!eligible()||pending.decision.operation!==b.dataset.op;}
+  function buttons(){for(const b of actions.querySelectorAll('button'))b.disabled=true;}
   const error=box.querySelector('.fund-error');
   function clearSearch(){searchVersion++;pending=null;detail('.fund-pending','',null);feedback.textContent='';buttons();}
   input.oninput=clearSearch;

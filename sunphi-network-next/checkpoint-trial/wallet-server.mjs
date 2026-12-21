@@ -360,6 +360,10 @@ if(req.url==='/escrow-directory'){
   assert(active===wallet&&admittedEpoch===sessionEpoch,'Wallet session changed.');
   res.setHeader('Content-Type','application/json');res.end(JSON.stringify(access));return;
  }
+ // Revision 3 preserves legacy reads and exercises. No new protected orders or sales relays.
+ if(['/reserve/buy/sign','/reserve/buy/import','/reserve/buy/prepare','/reserve/fund/relay'].includes(req.url)){
+  throw Error('New protected purchases and fund sales are closed.');
+ }
  if(['/reserve/fund/status','/reserve/fund/lookup','/reserve/fund/relay'].includes(req.url)){
   const active=wallet;
   const session=()=>assert(active && active===wallet && active.key.publicKey===owner && token===sessionToken && sessionEpoch===admittedEpoch && !sessionDrain.pending,'Wallet session changed.');

@@ -789,7 +789,7 @@ return drawCompany;
           do{
             if(!active())return;
             const data=await api('/reserve/purchases',{scope:'company',after});
-            if(!data.active)line('Personal purchase protection is awaiting network activation.');
+            if(!data.active)line('No new protected purchases are available.');
             else if(!after&&!data.lots.length)line('No confirmed reserve postings.');
             for(const lot of data.lots){
               line(lot.posting+' · '+decimals(lot.netUnits,lot.asset==='USD'?2:6)+' '+lot.asset+' · From '+(lot.sender||'unidentified source')+' to '+lot.reserveAccount+
@@ -813,10 +813,10 @@ return drawCompany;
     function clearTreasury(){++treasuryGeneration;treasuryRead.disabled=older.disabled=false;older.hidden=true;historyCursor=null;treasuryStatus.replaceChildren();}
     new MutationObserver(()=>{if(screen('networkManagement').hidden)clearTreasury();}).observe(screen('networkManagement'),{attributes:true,attributeFilter:['hidden']});
     const buyBox=el('details',null,'wallet-bank-controls');
-    buyBox.append(el('summary','Protected purchase through Leges Universum LLC'));
+    buyBox.append(el('summary','Past purchase requests'));
     const ordinaryBox=el('details',null,'wallet-bank-controls'),marketState=el('p'),marketLinks=el('div',null,'actions');
     const checkMarkets=el('button','Check Kraken markets');checkMarkets.type='button';marketState.setAttribute('role','status');
-    ordinaryBox.append(el('summary','Buy or sell ΦX on Kraken'),el('p','Trade from your own Kraken account at market or limit prices. Personal purchase protection applies only to the separate company route.'),checkMarkets,marketState,marketLinks);
+    ordinaryBox.append(el('summary','Buy or sell ΦX on Kraken'),el('p','Trade from your own Kraken account at market or limit prices. Ordinary trades do not create protection.'),checkMarkets,marketState,marketLinks);
     async function refreshMarkets(){
       checkMarkets.disabled=true;marketLinks.replaceChildren();marketState.textContent='Checking Kraken…';
       try{
@@ -830,23 +830,11 @@ return drawCompany;
       finally{checkMarkets.disabled=false;}
     }
     checkMarkets.onclick=()=>void refreshMarkets();ordinaryBox.ontoggle=()=>{if(ordinaryBox.open&&!checkMarkets.disabled)void refreshMarkets();};
-    const buyForm=el('form',null,'wallet-bank-controls'),buyStatus=el('p'),buyHistory=el('div');
-    buyStatus.setAttribute('role','status');
-    const buyField=(title,control)=>{const label=el('label',title);label.append(control);buyForm.append(label);return control;};
-    const settlement=buyField('Payment asset',el('select'));
-    for(const a of ['USD','USDC','USDT'])settlement.add(new Option(a,a));
-    const buyQty=buyField('ΦX quantity',el('input')),buyLimit=buyField('Maximum total payment including fees',el('input'));
-    for(const input of [buyQty,buyLimit]){input.required=true;input.inputMode='decimal';}
-    const reviewBuy=el('button','Review request');reviewBuy.type='submit';buyForm.append(reviewBuy);
-    const reviewBox=el('div',null,'wallet-bank-controls'),summary=el('p');
-    const pwLabel=el('label','Wallet password'),pw=el('input');pw.type='password';pw.autocomplete='current-password';pwLabel.append(pw);
-    const approve=el('button','Sign and save request'),change=el('button','Edit request');
-    reviewBox.append(summary,pwLabel,approve,change);reviewBox.hidden=true;
-    buyBox.append(el('p','Sign a purchase request and export it for the company. Exchange execution requires an approved institutional route.'),buyForm,reviewBox,buyStatus,buyHistory);
+    const buyHistory=el('div');
+    buyBox.append(el('p','New protected purchases are closed. Existing records remain available.'),buyHistory);
     hub.after(ordinaryBox,buyBox);
-    const intake=el('details',null,'wallet-bank-controls'),intakeStatus=el('div'),fileInput=el('input'),importLabel=el('label','Signed purchase request file');
-    fileInput.type='file';fileInput.accept='.json,application/json';importLabel.append(fileInput);
-    intake.append(el('summary','Company purchase requests'),importLabel,intakeStatus);screen('networkManagement').append(intake);
+    const intake=el('details',null,'wallet-bank-controls'),intakeStatus=el('div');
+    intake.append(el('summary','Past company requests'),intakeStatus);screen('networkManagement').append(intake);
     async function showInbox(){
       const who=current(),epoch=buyEpoch;if(!companyAccess())return;
       const data=await api('/reserve/buy/inbox',{});
@@ -854,36 +842,21 @@ return drawCompany;
       intakeStatus.replaceChildren();for(const {intent:i} of data.requests){
         const expired=i.expires<=Date.now()/1000;
         intakeStatus.append(el('p',i.id+' · '+decimals(i.quantityMicro,6)+' ΦX · up to '+
-          decimals(i.maxDebitUnits,i.asset==='USD'?2:6)+' '+i.asset+' · '+i.wallet+' · '+(expired?'Expired':'Received for review')));
-        if(!expired){const native=i.domain==='BUY_DUBYT_WITH_NATIVE_HEDGE_LOCK_V1',prepare=el('button',native?'Export signed purchase for settlement':'Export for network registration');prepare.type='button';intakeStatus.append(prepare);
-          prepare.onclick=async()=>{try{const draft=await api('/reserve/buy/prepare',{id:i.id});
-            if(epoch!==buyEpoch||!companyAccess())return;downloadBuyFile(draft,(native?'DueByte-settlement-':'DueByte-registration-')+i.id);
-          }catch{if(epoch===buyEpoch)intakeStatus.textContent='Could not prepare the request. Refresh the inbox.';}};}
+          decimals(i.maxDebitUnits,i.asset==='USD'?2:6)+' '+i.asset+' · '+i.wallet+' · '+(expired?'Expired':'Archived')));
+        
       }
       if(!data.requests.length)intakeStatus.textContent='No requests received.';
     }
     intake.ontoggle=()=>{if(intake.open)void showInbox().catch(()=>{});};
-    fileInput.onchange=async()=>{const epoch=buyEpoch,file=fileInput.files[0];fileInput.value='';
-      if(!file||!companyAccess())return;
-      try{if(file.size>12000)throw Error('Invalid request size.');const packet=JSON.parse(await file.text());
-        if(epoch!==buyEpoch||!companyAccess())return;await api('/reserve/buy/import',{packet});await showInbox();
-      }catch{if(epoch===buyEpoch)intakeStatus.textContent='Import failed. Check the signature, wallet network and expiry.';}};
-    let reviewed=null,buyEpoch=0,buyBusy=false;
-    function clearBuyForm(){++buyEpoch;reviewed=null;pw.value=buyQty.value=buyLimit.value='';settlement.selectedIndex=0;reviewBox.hidden=true;buyForm.hidden=false;buyHistory.replaceChildren();buyStatus.textContent='';intakeStatus.replaceChildren();fileInput.value='';}
-    function asBuyUnits(raw,scale){
-      const m=/^(0|[1-9]\d{0,19})(?:\.(\d+))?$/.exec(raw.trim());
-      if(!m||(m[2]||'').length>scale)throw Error('Enter a positive amount with the supported precision.');
-      const units=BigInt(m[1])*10n**BigInt(scale)+BigInt((m[2]||'').padEnd(scale,'0'));
-      if(units<=0n||units>18446744073709551615n)throw Error('Amount outside the supported range.');
-      return String(units);
-    }
+    let buyEpoch=0;
+    function clearBuyForm(){++buyEpoch;buyHistory.replaceChildren();intakeStatus.replaceChildren();}
     function downloadBuyFile(data,name){
       const href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'})),a=el('a');
       a.href=href;a.download=name+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(href),1000);
     }
     function showPacket(packet){
       const line=el('p','Saved locally · '+packet.intent.id+' · '+decimals(packet.intent.quantityMicro,6)+' ΦX');
-      const download=el('button','Export signed request');download.type='button';
+      const download=el('button','Save archive copy');download.type='button';
       download.onclick=()=>{if(packet.intent.wallet!==current()||packet.intent.network!==lastStatus?.network)return;
         downloadBuyFile(packet,'DueByte-buy-'+packet.intent.id);};
       buyHistory.append(line,download);
@@ -892,35 +865,9 @@ return drawCompany;
       const who=current(),epoch=buyEpoch;if(!who)return;
       const data=await api('/reserve/buy/latest',{});
       if(epoch!==buyEpoch||who!==current())return;
-      buyHistory.replaceChildren();for(const packet of data.packets)showPacket(packet);
+      buyHistory.replaceChildren();if(!data.packets.length)buyHistory.textContent='No prior requests.';for(const packet of data.packets)showPacket(packet);
     }
-    buyBox.ontoggle=()=>{if(buyBox.open)void loadBuyHistory().catch(()=>{});else pw.value='';};
-    buyForm.onsubmit=e=>{
-      e.preventDefault();const wallet=current();if(!wallet)return;
-      try{
-        const now=Math.floor(Date.now()/1000),asset=settlement.value;
-        reviewed={domain:nativePolicy?'BUY_DUBYT_WITH_NATIVE_HEDGE_LOCK_V1':'REGISTER_PROTECTED_BUY_REQUEST_V1',...(nativePolicy?{reservePolicy:nativePolicy.policy}:{}),network:lastStatus.network,venue:'Kraken',route:'company_account',wallet,id:crypto.randomUUID(),asset,
-          quantityMicro:asBuyUnits(buyQty.value,6),maxDebitUnits:asBuyUnits(buyLimit.value,asset==='USD'?2:6),created:now,expires:now+(nativePolicy?300:86400)};
-        summary.textContent='Buy '+decimals(reviewed.quantityMicro,6)+' ΦX for up to '+decimals(reviewed.maxDebitUnits,asset==='USD'?2:6)+' '+asset+
-          ', including fees. Execution through Leges Universum LLC. Receiving wallet: '+wallet+'. Expires '+new Date(reviewed.expires*1000).toISOString()+'.';
-        if(nativePolicy)summary.textContent+=' The delivered ΦX will be locked in this purchase lot. Exercising the lot returns ΦX for 95% of its purchase value in ΦD.';
-        buyStatus.textContent='';buyForm.hidden=true;reviewBox.hidden=false;pw.focus();
-      }catch(error){buyStatus.textContent=error.message;}
-    };
-    change.onclick=()=>{reviewed=null;pw.value='';reviewBox.hidden=true;buyForm.hidden=false;};
-    approve.onclick=async()=>{
-      const intent=reviewed,epoch=buyEpoch;if(buyBusy||!intent||intent.wallet!==current()||!pw.value)return;
-      buyBusy=true;approve.disabled=change.disabled=true;
-      const password=pw.value;pw.value='';
-      try{
-        const {packet}=await api('/reserve/buy/sign',{intent,password});
-        if(epoch!==buyEpoch||intent.wallet!==current())return;
-        clearBuyForm();showPacket(packet);buyStatus.textContent='Signed and saved locally. No order sent to Kraken.';
-        void loadBuyHistory().catch(()=>{});
-      }catch(error){if(epoch===buyEpoch)buyStatus.textContent=error.message;}
-      finally{buyBusy=false;approve.disabled=change.disabled=false;}
-    };
-
+    buyBox.ontoggle=()=>{if(buyBox.open)void loadBuyHistory().catch(()=>{});};
     function currencies(){
       for(const [control,side] of [[pay,0],[receive,1]]){
         const values=side===0?[...new Set(['DUBYT','USDB',...entries.map(r=>r.direction.split('/')[0])])]:
@@ -953,10 +900,7 @@ return drawCompany;
         address.hidden=label.hidden=false;
         if(fiat&&!native(coin.value)){label.textContent=pay.value==='USDB'?'Operator wallet receiving ΦD':'Operator wallet';address.value='';}
       }
-      const buying=Boolean(nativePolicy&&receive.value==='DUBYT'&&['USD','USDC','USDT'].includes(pay.value));
-      buyBox.hidden=Boolean(nativePolicy)&&!buying;
-      if(buying){settlement.value=pay.value;settlement.disabled=true;buyBox.open=true;}
-      else settlement.disabled=false;
+      buyBox.hidden=false;
       if(showProtection())return;
       exchange.disabled=picker.disabled=true;
       picker.replaceChildren(new Option('No available operator',''));

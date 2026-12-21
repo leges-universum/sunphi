@@ -1,0 +1,66 @@
+DueByte Server — explicit operator control
+
+One Linux x64 package supports configured follower, validator, attester,
+public-RPC, expiry-relay and checkpoint-publisher services. Installing a package
+does not register a node, issue tokens or grant consensus authority. Existing
+enrollment and signed network policy remain separate requirements. External
+Sun·Phi observers and mesh infrastructure retain their own deployments.
+
+INITIAL INSTALLATION
+Verify SHA256SUMS from the release, extract into a new directory, then:
+  sudo sh install.sh
+This creates /opt/duebyte-server/releases/0.3.36 and a check-only systemd timer.
+It does not restart a validator. Existing services continue unchanged.
+
+REGISTER AN EXISTING CONFIGURED SERVICE
+  sudo duebyte-server adopt duebyte-node0.service validator
+Use the actual local service name. Other supported roles: follower, attester,
+rpc, relay, checkpoints. Adopt checks the existing command; it never enrolls
+or restarts the node. Only explicitly adopted services participate in updates.
+Initial admission/configuration must be completed before adoption.
+
+MANUAL ACTIVATION
+  sudo duebyte-server activate
+Applies this installed package to adopted services one at a time, retaining
+the service user, arguments, data directory and existing sandbox settings.
+For the current ten-validator network, maintenance requires at least nine
+recent signatures. Do not update several hosts simultaneously. A failed
+service restart restores its previous executable command, never old data.
+Read /var/lib/duebyte-server-updates/last-activation.json after maintenance.
+
+NOTIFICATIONS AND FUTURE UPDATES
+  sudo duebyte-server check
+  sudo duebyte-server status
+  sudo journalctl -u duebyte-update-check --since today
+  sudo duebyte-server update
+The timer only verifies and records notices. It has no root privileges and
+cannot write installed software, network configuration or node data. Notices
+include available version, importance and deadline/activation height when
+declared by the signed release. The final command is an explicit manual
+installation. Protocol/data-format changes require a coordinated procedure.
+
+No email or Sun·Phi message is sent by this local notifier. Bind external
+monitoring to the journal/status explicitly if remote alerts are wanted.
+Offline or expired update metadata does not stop a running node. Investigate
+unverified notices; never bypass signatures. Wallets and signing keys are
+never included in the package, uploaded, replaced or rolled back.
+
+NETWORK ECONOMICS | Decisions 01–05 | 21 December 2026
+
+The lifetime limit is 10,000,000,000 ΦX. The node calendar runs from 2027 through 2126. It allows up to 9,880,000,000 ΦX, including a 100 ΦX advance. The first eligible block is scheduled for 1 January 2027 at 00:00 UTC.
+
+For each assignment, multiply accepted service seconds by the smaller of eligible locked collateral and assigned insured exposure. Count overlapping work only once. Sum each node’s work and apply one factor for the full UTC service day.
+
+Base ×1, confirmed voluntary registration ×1.5, annual legal verification ×2. A pending update leaves any valid status in force. These factors change reward shares only. They do not change voting power.
+
+Each node receives its share of the total weighted work. Remaining millionths go to the largest fractional remainders, with ties resolved by node ID. With no qualifying work, the unused budget carries forward within the calendar. Any remainder after 2126 stays unissued.
+
+The founder retains 10,000,000 ΦX under the original vesting schedule, including 900 ΦX already released. Additional compensation equals 5% of cumulative new node rewards, rounded down to millionths and capped at 100,000,000 ΦX. Advances, fees, warmup and collateral are excluded.
+
+The 10,000,000 ΦX warmup includes 5,500,000 in earlier collateral, 4,491,000 in additional restricted collateral across eleven positions and 9,000 for service. The additional collateral confers no extra voting power.
+
+At block 335851 on 21 December 2026, issued supply was 10,001,000 ΦX. This includes restricted balances. It is not a measure of liquid supply.
+
+The unissued investor allocation was retired. No investor tokens were distributed or burned. The model has no development treasury or automatic transfer to a stabilization fund. It creates no new protected sale or personal hedge. Historical records and existing rights remain intact.
+
+ΦD targets one US dollar per unit. The snapshot includes 10 pilot ΦD outside the ΦX ceiling. No pilot retirement, public redemption or real international payout is enabled by these decisions.
