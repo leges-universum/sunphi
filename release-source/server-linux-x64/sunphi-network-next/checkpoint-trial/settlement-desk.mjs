@@ -1,3 +1,4 @@
+import {capacity,requireCapacity} from './capacity.runtime.mjs';
 import {open,seal,observer} from './statement-recovery.mjs';
 import {receipts,ownership,authorize} from './receipt-book.mjs';
 import {offer} from './payout.mjs';
@@ -11,6 +12,7 @@ const natural=v=>typeof v==='string'&&/^(0|[1-9][0-9]{0,71})$/.test(v);
 const digest=v=>typeof v==='string'&&/^0x[a-f0-9]{64}$/.test(v);
 const roleNames=['Payer','Validator','Appeal','Substitute','Panel 1','Panel 2','Panel 3','Final reviewer'];
 export function signRequest(plan,index){
+ requireCapacity(plan);
  const q=plan.proofs[index];assert(q&&Number.isInteger(index)&&plan.paymentsEnabled===false);
  return {domain:q.domain,primaryType:'Appointment',types:{...q.types,EIP712Domain:[
   {name:'name',type:'string'},{name:'version',type:'string'},{name:'chainId',type:'uint256'},{name:'verifyingContract',type:'address'}

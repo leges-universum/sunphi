@@ -66,5 +66,5 @@ export function fencedCoordinator(file,folder,owner,epoch,policy,keys,clock=Date
   return result;
  });
  return Object.freeze({get service(){return invoke('service',[])},
-  ...Object.fromEntries(['hold','prepare','accept','refund','expire','lookup','settle','inspect','checkpoint','notice','exceptions','missing'].map(op=>[op,(...args)=>invoke(op,args)]))});
+  ...Object.fromEntries(['inquiry','hold','prepare','accept','refund','expire','lookup','settle','inspect','checkpoint','notice','exceptions','missing'].map(op=>[op,(...args)=>invoke(op,args)]))});
 }

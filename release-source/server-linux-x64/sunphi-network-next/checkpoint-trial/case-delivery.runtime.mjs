@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {join} from 'node:path';
+import {existsSync} from 'node:fs';
 import {hash,verify,integer,hex,exact} from './crypto.mjs';
 import {seal,open,check,wrap,decode,exchange} from './request-wire.mjs';
 import {directory} from './escrow-terms.mjs';
@@ -199,7 +200,7 @@ export function advanceCase(folder,p,statement,reader,now=Date.now(),change){
    integer(e.index??0)>=cursor.idx&&e.log>cursor.log),'Out-of-order case observation');
   let next=p;
   if(e.phase==='Replaced'){
-   assert(p.round===1&&e.round===2&&e.previous===p.reviewer&&prev.phase==='Held');
+   assert(p.round===1&&e.round===2&&e.previous===p.reviewer&&['Held','Missed'].includes(prev.phase));
    const {grant,signatures,catalog}=change;
    const g=grant.body;
    assert(g.scope==='DueByte/successor/1'&&g.previous===p.configHash&&matchesObservation(g.event,e)&&integer(g.revision)>p.revision&&g.noConflict===true);
@@ -222,15 +223,17 @@ export function advanceCase(folder,p,statement,reader,now=Date.now(),change){
    next=Object.freeze({...p,round:2,review:e.deadline,configHash:hash(g),reviewer:e.reviewer,actors:Object.freeze(actors),revision:g.revision});
   }else{
    assert(e.round===p.round||e.phase==='Closed'&&p.round===1&&e.round===2&&e.index!=null);
-   if(e.phase==='Disputed'){
+   if(e.phase==='Missed'){
+    assert(prev.phase==='Held'&&!e.report&&!e.challenge&&integer(e.deadline)>0&&e.deadline<=p.review+28*day*1000);
+   }else if(e.phase==='Disputed'){
     assert(prev.phase==='Held'&&digest(e.report)&&digest(e.challenge));
-    assert(integer(e.deadline)>now&&e.deadline<=Math.min(p.until,p.review+p.window+28*day*1000));
+    assert(integer(e.deadline)>0&&e.deadline<=Math.min(p.until,p.review+p.window+28*day*1000));
    }else assert(e.phase==='Closed');
   }
   pinGrant(db,next,true);
   db.prepare('INSERT OR REPLACE INTO applied VALUES(?,?,?,?,?,?)').run(p.schedule,identity(e),e.block,integer(e.index??0),e.log,JSON.stringify(next));
   db.prepare('UPDATE authority SET config=?,revision=?,round=?,phase=?,deadline=?,report=?,challenge=?,height=?,event=? WHERE schedule=?')
-   .run(next.configHash,next.revision,next.round,e.phase==='Replaced'?'Held':e.phase,e.deadline??now,e.report??null,e.challenge??null,String(e.height),hash(e),p.schedule);
+   .run(next.configHash,next.revision,e.phase==='Closed'?e.round:next.round,e.phase==='Replaced'?'Held':e.phase,e.deadline??now,e.report??null,e.challenge??null,String(e.height),hash(e),p.schedule);
   db.exec('COMMIT');
   return next;
  }finally{db.close()}
@@ -251,6 +254,15 @@ export function pack(policy,header,doc){
  const boxes=policy.boxes.map((pub,i)=>seal(pub,[policy.configHash,header,i],doc));
  return {header,boxes};
 }
+function checkHold(folder,p){
+ const file=join(folder,'case-scan.sqlite');
+ if(!existsSync(file))return;
+ const db=new DatabaseSync(file,{readOnly:true});
+ try{
+  const key=hash([p.network,p.chain,p.contract,p.schedule]);
+  assert(!db.prepare('SELECT 1 FROM holds WHERE id=?').get(key),'Case reconciliation pending');
+ }finally{db.close()}
+}
 export function relayCase(folder,policy,key,msg,now=Date.now()){
  assert(key.publicKey===policy.relay&&now<policy.retainUntil);
  const req=check(policy,msg),{header,boxes}=msg.data;
@@ -263,6 +275,7 @@ export function relayCase(folder,policy,key,msg,now=Date.now()){
   const active=stored(db,policy);
   assert(active&&header.round===policy.round);
   const appeal=req.key===policy.actors[3];
+  if(appeal||req.op==='deposit')checkHold(folder,policy);
   if(appeal){
    assert(active.phase==='Disputed'&&now<active.deadline&&active.config===policy.configHash);
    if(header.kind==='Assessment')assert(header.digest===active.report);
@@ -327,6 +340,7 @@ export function invite(folder,p,statement,headers,signer,now=Date.now()){
   db.exec('BEGIN IMMEDIATE');
   pinGrant(db,p);
   const row=stored(db,p);
+  checkHold(folder,p);
   assert(row?.phase==='Disputed'&&row.event===hash(e)&&row.config===p.configHash&&now<row.deadline);
   assert(headers.length===2&&e.at<=now&&now-e.at<120000);
   const copies=headers.map((header,i)=>{
@@ -340,5 +354,15 @@ export function invite(folder,p,statement,headers,signer,now=Date.now()){
    terms:{...p.terms,reviewer:p.reviewer,reviewBy:p.review/1000},asset:p.asset,decimals:p.decimals},signer);
   db.exec('COMMIT');
   return result;
+ }finally{db.close()}
+}
+
+export function projection(folder,p){
+ const db=stateDb(folder);
+ try{
+  pinGrant(db,p);
+  const r=stored(db,p);
+  assert(r&&r.config===p.configHash);
+  return {height:Number(r.height),phase:r.phase,round:r.round,deadline:r.deadline,report:r.report};
  }finally{db.close()}
 }

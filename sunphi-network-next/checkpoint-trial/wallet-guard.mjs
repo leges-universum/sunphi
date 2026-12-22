@@ -1,3 +1,4 @@
+import {capacity,requireCapacity} from './capacity.runtime.mjs';
 import {requireService} from './case-delivery.runtime.mjs';
 import assert from 'node:assert/strict';
 import {Interface,keccak256} from './ethers-v6.mjs';
@@ -11,6 +12,7 @@ export {testProfiles} from './profiles.runtime.mjs';
 const abi=new Interface(['function approve(address,uint256)','function allowance(address,address) view returns(uint256)','function balanceOf(address) view returns(uint256)',
  'function decimals() view returns(uint8)','function token() view returns(address)','function fund('+termType+',bytes[3])','function fundSchedule('+structure+',bytes[])']);
 export function intent(plan,who,op,signatures=[]){
+ requireCapacity(plan);
  const spender=plan.domain.verifyingContract;
  const deposit=deposits(plan).find(x=>x[0]===who);assert(deposit);
  if(op==='Approve'||op==='Reset')return {from:who,to:plan.token,data:abi.encodeFunctionData('approve',[spender,op==='Reset'?0n:deposit[1]])};

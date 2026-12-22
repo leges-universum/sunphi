@@ -1,3 +1,4 @@
+import {inquire} from './partner-inquiry.runtime.mjs';
 // One Server-owned store. No transport to providers. Never accept a client journal path.
 import assert from 'node:assert/strict';
 import {join} from 'node:path';
@@ -101,13 +102,13 @@ export function coordinator(folder,policy,keys,clock=Date.now){
    return full?'Returned':'Partially returned';
   });
  }
- return Object.freeze({service,hold,prepare,refund,expire:()=>expire(file,clock()),lookup:(invoice,reason)=>lookup(file,invoice,reason,clock()),
+ return Object.freeze({service,hold,prepare,refund,inquiry:(invoice,policy)=>journal(file,db=>inquire(db,invoice,policy,clock())),expire:()=>expire(file,clock()),lookup:(invoice,reason)=>lookup(file,invoice,reason,clock()),
   missing:(notice,proof)=>missingSession(file,notice,proof,clock()),
   notice:(provider,raw,signature,key)=>webhook(file,provider,raw,signature,key),
   exceptions:()=>journal(file,db=>db.prepare("SELECT o.invoice,o.provider,o.partnerId,d.sent,d.accepted FROM orders o JOIN dispatch d USING(invoice) WHERE d.sent IS NOT NULL AND o.status IN ('Reserved','Pending','OnHold') ORDER BY d.sent LIMIT 100").all()),
   accept:env=>session(file,env,trust.partner,clock()),settle:env=>reconcile(file,env,trust.partner,clock()),
   inspect:invoice=>{const state=status(file,invoice);
-   const extra=journal(file,db=>db.prepare('SELECT returned,fiat,sent,gross,fee,net,statement_lines.currency,tokenAmount,destination,kind,retained,reason FROM shared_orders JOIN statement_lines USING(invoice) LEFT JOIN adjustments USING(invoice) WHERE invoice=?').get(invoice));
-   return {...state,...extra,status:state.status==='Paid'&&extra.returned!=='0'?'Partially returned':state.status,paymentsEnabled:false};
+   const extra=journal(file,db=>db.prepare('SELECT returned,fiat,sent,gross,fee,statement_lines.net,statement_lines.currency,tokenAmount,destination,kind,retained,reason,source,symbol,token,decimals FROM shared_orders JOIN statement_lines USING(invoice) JOIN holds USING(invoice) LEFT JOIN adjustments USING(invoice) WHERE invoice=?').get(invoice));
+   return {...state,...extra,country:service.country,status:state.status==='Paid'&&extra.returned!=='0'?'Partially returned':state.status,paymentsEnabled:false};
   }});
 }

@@ -2,7 +2,10 @@
 // No browser navigation, on-chain transfer or credentials in the handoff.
 import assert from 'node:assert/strict';
 import {hash} from './crypto.mjs';
-export function partnerHost(book,adapters){
+import {qualifyCorridor,sandboxRequest} from './corridor.runtime.mjs';
+export function partnerHost(book,adapters,qualification){
+ const clock=qualification?.clock??Date.now;
+ if(qualification)assert(qualification.environment==='sandbox'&&qualification.paymentsEnabled===false);
  const pick=provider=>{
   assert(provider==='ramp'||provider==='paysend');
   const a=adapters[provider];
@@ -13,6 +16,7 @@ export function partnerHost(book,adapters){
   const invoice=proof.body.invoice;
   const row=book.inspect(invoice),adapter=pick(row.provider);
   assert(row.status==='Reserved'&&row.destination&&row.currency==='EUR'&&row.net===proof.body.net);
+  const approval=qualification?qualifyCorridor(row,qualification.records[row.provider],qualification.trust,clock()):null;
   const order=book.prepare(proof);
   const {setup}=order;
   assert(order.paymentsEnabled===false);
@@ -27,6 +31,7 @@ export function partnerHost(book,adapters){
    request={...common,kind:'Prefunded payout',task:setup,conversion:proof.body.conversion};
   }
   // Only the original dispatch can enter here. Any uncertain outcome enters reconciliation.
+  if(approval)request.sandbox=sandboxRequest(row,request,approval);
   let response;
   try{response=await adapter.submit(Object.freeze(request))}
   catch{return {invoice,state:'Reconcile',paymentsEnabled:false}}
@@ -35,14 +40,17 @@ export function partnerHost(book,adapters){
  }
  async function recover(invoice,reason='Timeout'){
   const row=book.inspect(invoice),adapter=pick(row.provider);
-  if(row.provider==='paysend'&&!row.partnerId&&row.sent)return 'Await signed acknowledgement';
-  const instruction=book.lookup(invoice,reason);
-  const response=await adapter.status(instruction);
+  const lost=row.provider==='paysend'&&!row.partnerId&&row.sent!=null;
+  const instruction=lost?book.inquiry(invoice,adapter.inquiryPolicy):book.lookup(invoice,reason);
+  if(instruction.state)return instruction.state;
+  let response;
+  try{response=await adapter.status(Object.freeze(instruction))}catch{return 'Unresolved'}
   if(!response)return 'Unresolved';
   const {session,statement,missing,credit}=response;
   for(const value of [session,statement,missing].filter(Boolean))assert(value.body.invoice===invoice);
   if(missing){assert(!session&&!statement);return book.missing(missing,credit)}
   if(session&&!row.partnerId)book.accept(session);
+  if(lost&&!session)return 'Unresolved';
   if(!statement)return 'Pending';
   return statement.body.scope==='DueByte/sandbox/cumulative-return/1'?book.refund(statement,credit):book.settle(statement);
  }

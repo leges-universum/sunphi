@@ -1,3 +1,4 @@
+import {capacity,requireCapacity} from './capacity.runtime.mjs';
 import assert from 'node:assert/strict';
 import {costReview} from './schedule-plan.mjs';
 import {hash} from './crypto.mjs';
@@ -32,6 +33,7 @@ export function operations(plan,allowance){
 }
 // The inputs are prepared by two isolated simulation readers. Never infer a price from a missing call.
 export function estimate(plan,pair,policy,key,now=Date.now()){
+ requireCapacity(plan);
  assert(plan.paymentsEnabled===false&&pair.length===2&&pair[0].source&&pair[1].source&&pair[0].source!==pair[1].source);
  const [a,b]=pair;
  for(const r of pair){

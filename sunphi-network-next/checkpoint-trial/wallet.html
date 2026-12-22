@@ -1623,7 +1623,7 @@ html:root #duebyte-wallet .venue-rate-editor button:not(:disabled):is(:hover,:fo
 <div class="actions"><button id="bond-export" hidden>Save request for server signatures</button><button id="bond-sign" class="primary" hidden>Sign bond authorization</button><button id="bond-recover" hidden>Save signed authorization</button><button id="bond-back">Close</button></div></dialog>
 <dialog id="collateral-review-dialog" aria-labelledby="collateral-review-title"><small class="eyebrow">Server collateral</small><h2 id="collateral-review-title">Review your contribution</h2><p id="collateral-review-node" class="address"></p><dl id="collateral-review-values"></dl><p id="collateral-review-expiry" class="hint"></p><p class="hint">Confirming sends this exact request to the server operator. After operator approval, this wallet submits the deposit automatically while unlocked. A deposit is complete only after network confirmation.</p><p id="collateral-error" role="alert"></p><div class="actions"><button id="collateral-confirm" class="primary">Confirm contribution</button><button id="collateral-back">Back</button></div></dialog>
 <dialog id="node-link-dialog" aria-labelledby="node-link-title"><small class="eyebrow">Node connection</small><h2 id="node-link-title">Confirm in two places</h2><p id="node-link-summary" class="address"></p><p class="hint">1. Sign and download this request. 2. Open it with the server approval command and compare the code. 3. Import the server approval here. No private key is shared.</p><p id="node-link-code" class="sunphi-code"></p><p id="node-link-warning" role="status"></p><p id="node-link-error" role="alert"></p><div class="actions"><button id="node-link-confirm" class="primary">Sign &amp; download request</button><button id="node-link-cancel">Back</button></div></dialog>
-</main><footer><span>DueByte · ΦX/ΦD · 0.3.249</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a><span class="pq-signature-label">
+</main><footer><span>DueByte · ΦX/ΦD · 0.3.250</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a><span class="pq-signature-label">
   <svg viewBox="0 0 22 27" aria-hidden="true" focusable="false"><path fill="#eb102a" d="M11 0 22 4.4V11c0 8-5 13-11 16C5 24 0 19 0 11V4.4Z"/><path d="m6.1 13.3 3.6 3.4 6.6-6.9" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
   <span>Post-quantum signatures<br>ML-DSA-44</span>
 </span></footer>
@@ -3206,6 +3206,28 @@ if([state.bindingPolicy,state.protectedPolicy].includes(r.stages?.[0]?.exitPolic
  }
 
  section.append(node('h3','Settlement balances'));
+ if(x.caseStatus){
+  const event=x.caseStatus;
+  const panel=node('section','');
+  panel.className='dbexecution dbjourney';
+  const actions={Missed:'The validator withdrew or missed the deadline. Both parties can nominate a replacement during the first round if the window is still open.',Reported:'Read the report before the objection deadline.',Disputed:'An objection was filed. Review the appeal deadline.',Closed:'Allocation recorded. Check the transfer receipt before treating tokens as received.',Held:'Awaiting the validator’s report.',Paused:'Processing paused. Refresh signed evidence before continuing.'};
+  if(event.phase==='Missed'&&event.round===2)actions.Missed='The replacement validator is unavailable. Check the agreed fallback and deadline.';
+  const note=node('p',actions[event.phase]);
+  const stamp=node('h4','');
+  const refresh=()=>{
+   const expired=event.stale||Date.now()>=event.until;
+   stamp.textContent=expired?'Status update required':event.phase==='Missed'?'Validator unavailable':event.phase;
+   if(expired)note.textContent='Import a fresh signed update to verify the current position.';
+  };
+  refresh();
+  if(!event.stale)setTimeout(()=>{if(panel.isConnected)refresh()},Math.max(0,event.until-Date.now()+20));
+  panel.append(stamp,note);
+  if(event.reason)panel.append(node('p',event.reason));
+  panel.append(lines([['Last update',new Date(event.asOf).toUTCString()],['Recorded deadline',new Date(event.deadline).toUTCString()]]));
+  section.append(panel);
+ }
+ if(x.qualification||x.caseStatus?.test)section.append(node('p','Ethereum Sepolia · Test evidence only. No spendable funds or fiat payment.'));
+
  if(r.stages?.[0]?.exitPolicy===state.protectedPolicy&&!x.blocked){
   const rec=x.balances?.rows?.[0],host=node('section','');
   host.className='dbexecution dbjourney';
@@ -3221,7 +3243,7 @@ if([state.bindingPolicy,state.protectedPolicy].includes(r.stages?.[0]?.exitPolic
     ['Appeal and delivery','No separate fee in the contract. Agree any outside costs before funding.']]));
   }
   if(done)host.append(lines([['Received by recipient',amount(rec.paid)],['Returned to payer',amount(rec.returned)],['Awaiting collection',amount(rec.available)]]));
-  if(paid&&x.transfers?.length){
+  if(paid&&!x.qualification&&x.transfers?.length){
    const text=node('p','The tokens are already in your external account. Keeping them requires no action.');
    const keep=button('Keep tokens',()=>{text.textContent='No conversion requested. No transfer or fee is needed.'});
    const card=button('Withdraw to card',null),bank=button('Withdraw to bank account',null);
@@ -3239,7 +3261,7 @@ if([state.bindingPolicy,state.protectedPolicy].includes(r.stages?.[0]?.exitPolic
      const dialog=node('dialog','');dialog.className='dbreceipt';
      const close=()=>dialog.close();
      dialog.setAttribute('aria-label','Escrow receipt');
-     dialog.append(node('h2','DueByte · Escrow receipt'),lines(fields),node('p','For reference only. This record does not confirm a fiat payout or current balance.'),bar(button('Print',()=>window.print()),button('Close',close)));
+     dialog.append(node('h2','DueByte · Escrow receipt'),lines(fields),node('p',x.qualification?'Ethereum Sepolia · Test evidence only. No monetary value.':'For reference only. This record does not confirm a fiat payout or current balance.'),bar(button('Print',()=>window.print()),button('Close',close)));
      dialog.firstElementChild.tabIndex=-1;
      dialog.firstElementChild.autofocus=true;
      document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();
@@ -3309,7 +3331,7 @@ if(x.blocked)section.append(node('p','Evidence verification suspended. A trusted
    return run('stageEvidenceExport',{id,passphrase},v=>saveFile(v.download,'DueByte-private-evidence.json'));
   })));
  }else section.append(node('p','No verified funding record. A decision alone does not establish payment.'));
- if(x.canRead)vault.append(bar(read('stageEvidence','Import encrypted evidence or signed statement')));
+ if(x.canRead)vault.append(bar(read('stageEvidence','Import signed status or encrypted evidence')));
  if(x.canRead||x.balances)section.append(vault);
  const q=x.quote;
  if(q&&Date.now()<q.expires){
@@ -3320,6 +3342,7 @@ if(x.blocked)section.append(node('p','Evidence verification suspended. A trusted
    ['Gas including margin',q.gas],['Publication cost',amount(q.publication,18,q.currency)],
    ['Estimated total',amount(q.estimate,18,q.currency)],['Valid until',new Date(q.expires).toUTCString()],['Request fingerprint',q.request]]));
  }else section.append(node('p','Network fee unavailable. A fresh estimate is required before any transfer.'));
+ if(x.capacity?.eligible===false&&!x.balances)section.append(node('p',x.capacity.message));
  if(x.roles){
   const area=node('details','');
   area.append(node('summary','External wallet approvals'),node('p','Confirm the schedule only after checking every payment address and the final split. This approval is separate from a transfer or allowance. Never share your private key.'),
@@ -3329,14 +3352,14 @@ if(x.blocked)section.append(node('p','Evidence verification suspended. A trusted
   const select=node('select','');select.setAttribute('aria-label','External signer');
   for(const [i,role] of x.roles.entries()){
    area.append(lines([[role.name+(role.approved?' · Signed':' · Pending'),role.address]]));
-   if(!role.approved){const option=node('option',role.name);option.value=String(i);select.append(option)}
+   if(!role.approved&&(!x.qualification||x.signingRole===i)){const option=node('option',role.name);option.value=String(i);select.append(option)}
   }
   select.onchange=()=>{field.value=''};
   if(select.options.length)area.append(select,bar(button('Save signing request',()=>{
    const index=Number(select.value);
    void run('stageChallenge',{id,index},v=>saveFile(v.download,'DueByte-schedule-'+id+'-'+index+'.json'));
   })),label,bar(button('Verify signature',()=>run('stageApproval',{id,schedule:x.schedule,approvals:{[select.value]:field.value.trim()}},reopen))));
-if(select.options.length&&x.reviewFloor&&window.ethereum?.request&&x.chain>=31338&&x.chain<=31344){
+if(select.options.length&&x.reviewFloor&&window.ethereum?.request&&((x.chain>=31338&&x.chain<=31344)||(x.qualification&&x.chain===11155111&&x.appointmentUntil>Date.now()))){
    const notice=node('p','Check the selected address in your external wallet.');
    const connect=button('Sign appointment in wallet',async()=>{
     const index=Number(select.value),expected=x.roles[index].address,provider=window.ethereum;
@@ -3356,6 +3379,11 @@ if(select.options.length&&x.reviewFloor&&window.ethereum?.request&&x.chain>=3133
         q.domain.version!=='7'||q.domain.chainId!==x.chain||q.domain.verifyingContract!==x.contract||
         q.message.expires*1000<=Date.now())throw Error('Stale request');
      await valid();
+     if(x.qualification){
+      const native=await provider.request({method:'eth_getBalance',params:[expected,'latest']});
+      if(BigInt(native)<=0n||Date.now()>=x.appointmentUntil)throw Error('Refresh the appointment');
+      await valid();
+     }
      const signature=await provider.request({method:'eth_signTypedData_v4',params:[expected,JSON.stringify(q)]});
      await valid();
      if(Date.now()>=q.message.expires*1000)throw Error('Expired');

@@ -1,3 +1,6 @@
+import {verifyTypedData} from './ethers-v6.mjs';
+import {statusView,evidenceView,appointmentPlan} from './case-status.runtime.mjs';
+import {capacity,requireCapacity} from './capacity.runtime.mjs';
 import {open,seal,observer} from './statement-recovery.mjs';
 import {receipts,ownership,authorize} from './receipt-book.mjs';
 import {offer} from './payout.mjs';
@@ -11,6 +14,7 @@ const natural=v=>typeof v==='string'&&/^(0|[1-9][0-9]{0,71})$/.test(v);
 const digest=v=>typeof v==='string'&&/^0x[a-f0-9]{64}$/.test(v);
 const roleNames=['Payer','Validator','Appeal','Substitute','Panel 1','Panel 2','Panel 3','Final reviewer'];
 export function signRequest(plan,index){
+ requireCapacity(plan);
  const q=plan.proofs[index];assert(q&&Number.isInteger(index)&&plan.paymentsEnabled===false);
  return {domain:q.domain,primaryType:'Appointment',types:{...q.types,EIP712Domain:[
   {name:'name',type:'string'},{name:'version',type:'string'},{name:'chainId',type:'uint256'},{name:'verifyingContract',type:'address'}
@@ -89,12 +93,71 @@ export function settlementDesk(packet,ctx,op,data,state,now){
   assert(decoded.id===id);data=decoded;
  }
  const reader=observer(ctx,now);
- const file=files??(importEvidence?data.roles:old?.roles);
+ const incoming=importEvidence&&data.envelope?.body?.scope==='DueByte/approved-appointment/1'?data.roles:null;
+ if(incoming&&files){
+  assert(files.digest===incoming.digest&&files.id===incoming.id&&hash(files.env)===hash(incoming.env));
+  assert(files.proofs.every((prior,i)=>!prior||hash(prior)===hash(incoming.proofs[i])),'Existing role proof differs');
+ }
+ const file=incoming??files??(importEvidence?data.roles:old?.roles);
  assert(file);
  const original={proposal:packet.proposal,events:packet.events};
  const plan=schedulePlan(original,ctx,file,Math.min(now,packet.proposal.expires-1));
  const book=old??{schedule:plan.id,roles:file,approvals:{}};
  assert(book.schedule===plan.id);
+ if(['stageChallenge','stageApproval'].includes(op))requireCapacity(plan);
+ if(importEvidence&&data.envelope?.body?.scope==='DueByte/approved-appointment/1'){
+  assert(!book.balances&&!book.qualification&&!book.status&&!book.cost&&!book.quote);
+  assert(book.session||!Object.keys(book.approvals).length);
+  const next=appointmentPlan(plan,data.envelope,reader,ctx,now,true);
+  if(book.session)assert(book.session.body.schedule===next.id&&book.session.body.at<data.envelope.body.at);
+  if(incoming){
+   (state.roleFiles??={})[id]=file;
+   book.roles=file;
+  }
+  book.session=data.envelope;
+  books[id]=book;return null;
+ }
+ if(book.session){
+  const test=appointmentPlan(plan,book.session,reader,ctx,now,!importEvidence&&op!=='stageEvidenceExport'&&op!=='stageProofs');
+  if(importEvidence)assert((data.envelope?.body?.schedule??data.envelope?.statement?.body?.schedule)===test.id);
+  if(op==='stageChallenge'||op==='stageApproval'||op==='stageProofs'){
+   assert(!book.status&&!book.qualification);
+   if(op==='stageChallenge')assert([packet.proposal.payer,packet.proposal.draft.recipient,v.mandate.agent][data.index]===ctx.key.publicKey,'Sign only your appointed role');
+   Object.assign(plan,{proofs:test.proofs,id:test.id,domain:test.domain,token:test.token});
+  }
+ }
+ if(importEvidence&&data.envelope?.body?.scope==='DueByte/case-status/1'){
+  const current=statusView(plan,data.envelope,reader,ctx.issuer,now,book.status);
+  assert(!current.stale);
+  if(book.qualification)assert(data.envelope.body.schedule===book.qualification.statement.body.schedule);
+  if(book.lastState&&current.phase!=='Paused')statusView(plan,data.envelope,reader,ctx.issuer,now,book.lastState);
+  book.status=data.envelope;
+  if(current.phase!=='Paused')book.lastState=book.status;
+  books[id]=book;return null;
+ }
+ if(importEvidence&&data.envelope?.statement?.body?.scope==='DueByte/sepolia-evidence/1'){
+  assert(reader&&!book.balances&&plan.domain.version==='7');
+  const view=evidenceView(plan,data.envelope,reader,ctx.issuer,book.qualification);
+  assert(!book.status||book.status.body.schedule===view.schedule);
+  checkProgress(view.balances,book.qualification?.statement.body,plan);
+  const row=view.balances.rows[0];
+  if(BigInt(row.report)!==0n&&v.stageViews[0].decision&&row.round===v.mandate.round){
+   const local=standardReport(plan,packet,ctx,now);
+   assert(row.report===local.report);
+   if(row.phase!==4)assert(row.award===local.award);
+  }
+  book.qualification=data.envelope;
+  delete book.quote;delete book.offer;delete book.cost;
+  books[id]=book;return null;
+ }
+ if((book.session||book.status?.body.record)&&importEvidence)throw Error('Separate evidence required');
+ if(book.status)assert(!['stageChallenge','stageApproval'].includes(op),'Case already under observation');
+ if(book.qualification){
+  assert(op==='stageEvidenceExport');
+  evidenceView(plan,book.qualification,reader,ctx.issuer);
+  return seal({id,roles:book.roles,envelope:book.qualification},data.passphrase);
+ }
+
  if(['payoutOffer','payoutConsent','payoutProof'].includes(op)){
   assert(plan.domain.version!=='7'&&ctx.payoutSandboxKey&&ctx.key.publicKey===packet.proposal.draft.recipient&&book.balances);
   const {config,quote}=op==='payoutOffer'?data:book.offer;
@@ -153,7 +216,11 @@ export function settlementDesk(packet,ctx,op,data,state,now){
  const list=Object.entries(data.approvals);assert(list.length&&list.length<=plan.proofs.length);
  for(const [key,sig] of list){
   const i=Number(key);assert(natural(key)&&plan.proofs[i]);
-  verifyApproval(plan.proofs[i],sig);
+  if(book.session){
+   const {domain,types,message}=plan.proofs[i];
+   assert(domain.chainId===11155111&&domain.version==='7'&&domain.name==='DueByte Escrow'&&message.role===50+i&&i<3);
+   assert(/^0x[0-9a-fA-F]{130}$/.test(sig)&&verifyTypedData(domain,types,message,sig).toLowerCase()===message.account);
+  }else verifyApproval(plan.proofs[i],sig);
   assert(!book.approvals[key]||book.approvals[key]===sig);
   book.approvals[key]=sig;
  }
@@ -175,6 +242,32 @@ export function settlementView(packet,state,ctx,now){
  output.principal=plan.schedule.terms.principal;
  output.schedule=plan.id;output.chain=plan.domain.chainId;output.contract=plan.domain.verifyingContract;
  if(book)assert(book.schedule===plan.id);
+ if(book?.session){
+  try{
+   const test=appointmentPlan(plan,book.session,reader,ctx,now);
+   Object.assign(output,{chain:test.domain.chainId,contract:test.domain.verifyingContract,schedule:test.id,token:test.token,
+    qualification:true,canQuote:false,appointmentUntil:book.session.body.until,
+    signingRole:[packet.proposal.payer,packet.proposal.draft.recipient,inspect(packet,ctx,now).mandate.agent].indexOf(ctx.key.publicKey)});
+   if(!book.qualification&&!book.status){
+    if(now<Math.min(packet.proposal.expires,book.session.body.until)&&!packet.history?.length&&!packet.stageRecords?.length)
+     output.roles=test.proofs.map(({message},i)=>({address:message.account,name:['Payer','Beneficiary','Validator'][i],approved:Boolean(book.approvals[i])}));
+    return output;
+   }
+  }catch{return {canRead:Boolean(reader),blocked:true}}
+ }
+ if(book?.status||book?.qualification){
+  try{
+   assert(reader);
+   if(book.status)output.caseStatus=statusView(plan,book.status,reader,ctx.issuer,now);
+   if(book.session&&!book.qualification)return output;
+   if(book.qualification){
+    const view=evidenceView(plan,book.qualification,reader,ctx.issuer);
+    const transfers=view.receipt&&ctx.key.publicKey===packet.proposal.draft.recipient?[{...view.receipt,index:0}]:[];
+    return {...output,qualification:true,chain:view.record.chain,contract:view.record.contract,schedule:view.schedule,token:view.record.token,balances:view.balances,transfers,canQuote:false};
+   }
+  }catch{return {canRead:Boolean(reader),blocked:true}}
+ }
+
  for(const k of ['quote','balances']){
   const e=book?.[k];
   if(e&&reader&&verify(e.body,e.signature,reader)&&e.body.schedule===plan.id&&(k!=='quote'||now<e.body.expires))output[k]=e.body;
@@ -190,7 +283,8 @@ export function settlementView(packet,state,ctx,now){
   }
   output.transfers=receipts(plan,book.balances,reader).filter(r=>r.beneficiary===packet.proposal.draft.route.recipient);
  }
- if(!book?.balances&&!packet.stageRecords?.length&&!packet.history?.length&&now<packet.proposal.expires)
+ output.capacity=capacity(plan);
+ if(output.capacity.eligible&&!book?.status&&!book?.balances&&!packet.stageRecords?.length&&!packet.history?.length&&now<packet.proposal.expires)
   output.roles=plan.proofs.map(({message},i)=>({address:message.account,name:(['5','6','7'].includes(plan.domain.version)?['Payer','Beneficiary','Validator']:roleNames)[i]??'Payee '+(i-7),approved:Boolean(book?.approvals[i])}));
  return output;
 }

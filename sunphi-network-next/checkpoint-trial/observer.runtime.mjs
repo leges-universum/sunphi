@@ -8,7 +8,8 @@ import {checkpoint} from './finality.runtime.mjs';
 import {issue} from './statement-recovery.mjs';
 import {Interface,keccak256} from './ethers-v6.mjs';
 const word=x=>typeof x==='string'&&/^0x[0-9a-f]{64}$/.test(x)&&BigInt(x)>0n;
-const abi=new Interface([
+export const abi=new Interface([
+ 'event Dispute(bytes32 indexed id,uint32 round,uint64 until,bool missed)',
  'event Replaced(bytes32 indexed id,uint32 round,address reviewer,bytes32 mandate)',
  'event Challenged(bytes32 indexed id,uint32 round,address party,bytes32 reasons)',
  'event Allocated(bytes32 indexed id,uint32 round,uint128 award,bool missed)',
@@ -56,11 +57,17 @@ export async function caseEvent(call,block,p,task){
  assert(args.id===p.schedule);
  const raw=await call('eth_call',[{to:p.contract,data:abi.encodeFunctionData('read',[p.schedule])},block.number]);
  const [d]=abi.decodeFunctionResult('read',raw);
- assert(d.round===args.round&&d.terms.commitment===p.terms.commitment&&d.terms.appeal.toLowerCase()===p.appeal);
+ const superseded=name==='Dispute'&&args.missed&&args.round===1n&&d.round===2n;
+ assert((superseded||d.round===args.round)&&d.terms.commitment===p.terms.commitment&&d.terms.appeal.toLowerCase()===p.appeal);
  const e={scope:'DueByte/observed-case/1',network:p.network,chain:p.chain,contract:p.contract,schedule:p.schedule,
   round:Number(d.round),index:integer(Number(BigInt(log.transactionIndex??0))),tx:task.tx,log:task.log,height:integer(Number(block.number),1),block:block.hash,final:true};
  if(name==='Allocated'){assert(d.phase===4n&&d.award===args.award);return {...e,phase:'Closed'}}
  e.deadline=integer(Number(d.deadline)*1000);
+ if(name==='Dispute'){
+  if(!args.missed||superseded||d.phase===4n)return {...e,phase:'History'};
+  assert(d.phase===3n&&d.missed&&d.deadline===args.until);
+  return {...e,phase:'Missed'};
+ }
  if(name==='Challenged'&&d.phase===4n){
   // A ruling can follow the challenge within this block. No new appeal rights.
   assert(!d.missed&&word(d.report)&&word(args.reasons));
@@ -105,7 +112,7 @@ export async function observeOnce(host,task){
    if(cached&&body.phase!=='Closed'&&body.phase!=='History'){
     const raw=await r.call('eth_call',[{to:p.contract,data:abi.encodeFunctionData('read',[p.schedule])},head.number]);
     const [current]=abi.decodeFunctionResult('read',raw);
-    assert(current.round===BigInt(body.round)&&current.phase===(body.phase==='Disputed'?3n:1n)&&Number(current.deadline)*1000===body.deadline,'Case advanced. Synchronize finalized events.');
+    assert(current.round===BigInt(body.round)&&current.phase===(['Disputed','Missed'].includes(body.phase)?3n:1n)&&Number(current.deadline)*1000===body.deadline,'Case advanced. Synchronize finalized events.');
    }
    const reread=await r.call('eth_getBlockByNumber',[anchor.number,false]);
    assert(reread.hash===anchor.hash&&reread.number===anchor.number);
