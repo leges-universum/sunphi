@@ -234,6 +234,20 @@ export class VerifiedClient{
   const request={type:'service-work',id:node},root=certificate.appHash;
   return boundedHttpQuery(this.bounded.url).withLease(root,async query=>{const r=verifyBoundedQuery(await query(request,root),request,root,hash(this.config));assert.equal(r.height,certificate.appHeight);assert(!r.isolatedIssuance);return r.data;});
  }
+ async phiBonds(certificate,owner,ids){
+  assert(this.bounded&&hash(certificate)===this.verifiedServiceCertificate);
+  const root=certificate.appHash,bonds={};
+  return boundedHttpQuery(this.bounded.url).withLease(root,async query=>{
+   for(const id of ids){
+    const r={type:'operator-voting',id:'bond-'+id};
+    const result=verifyBoundedQuery(await query(r,root),r,root,hash(this.config));
+    assert(result.height===certificate.appHeight&&!result.isolatedIssuance);
+    bonds[id]=result.data;
+   }
+   return {height:certificate.appHeight,owner,bonds};
+  });
+ }
+
  async operatorBallots(certificate,owner,page=0,bondedNodes=[],eligibilityOnly=false){
   assert(Number.isSafeInteger(page)&&page>=0);
   assert(this.bounded&&hash(certificate)===this.verifiedServiceCertificate,'Current verified network view required');

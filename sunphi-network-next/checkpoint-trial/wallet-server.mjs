@@ -232,7 +232,7 @@ const server=createServer(async(req,res)=>{let beforeSend=req.url==='/send';try{
  // Reading the request body yields to lock/unlock and wallet-selection requests.
  // Bind admission to this session lifetime, including when the same token is reused.
  const admittedEpoch=sessionEpoch;
- assert.equal(req.method,'POST');let size=0,chunks=[];for await(const b of req){size+=b.length;assert(size<=(req.url==='/escrow-desk'?12582912:req.url==='/nodes/rule-review'?131072:req.url==='/restore'?98304:16384));chunks.push(b);}const q=JSON.parse(Buffer.concat(chunks));
+ assert.equal(req.method,'POST');let size=0,chunks=[];for await(const b of req){size+=b.length;assert(size<=(req.url==='/phi-market'?65536:req.url==='/escrow-desk'?12582912:req.url==='/nodes/rule-review'?131072:req.url==='/restore'?98304:16384));chunks.push(b);}const q=JSON.parse(Buffer.concat(chunks));
  assert.equal(admittedEpoch,sessionEpoch,'Wallet session changed. Retry the action in the current session.');
  assert(!sessionDrain.pending,'Wallet switching is in progress. Please wait.');
  const proposalRead=['/nodes/rule-review','/nodes/vote-access','/nodes/vote-notices','/voting/list','/nodes/server-versions','/activity','/invoice/receipt'].includes(req.url);
@@ -244,6 +244,50 @@ const server=createServer(async(req,res)=>{let beforeSend=req.url==='/send';try{
  assert(Date.now()>=updateDrainUntil,'The node is installing an update. Please reopen the wallet after it restarts.');
  if(wallet && token !== sessionToken) throw new Error('Wallet is open in another session. Lock it there first.');
  if(!wallet)assert(['/status','/unlock','/create','/restore','/select-wallet','/lock'].includes(req.url),'unlock your wallet first');
+
+if(req.url==='/phi-market'){
+  const current=wallet,snap=view;
+  const valid=()=>assert(wallet&&wallet===current&&owner===q.owner&&owner===wallet.key.publicKey&&activeId&&sessionToken===token&&admittedEpoch===sessionEpoch&&!sessionDrain.pending&&req.headers.origin==='http://127.0.0.1:'+port,'Wallet changed.');
+  valid();
+  const check=async()=>{
+    const {assertBoundedWalletView}=await import('./research/bounded-wallet-view.mjs');
+    valid();
+    assert(bounded&&snap?.certificate&&snap===view&&hash(snap.certificate)===current.client.verifiedServiceCertificate&&!error&&checkedAt&&Date.now()>=checkedAt&&Date.now()-checkedAt<=60000,'Refresh verified data.');
+    assertBoundedWalletView(snap.state,snap.certificate,config,owner);
+  };
+  res.setHeader('Content-Type','application/json');
+  try{
+   if(q.op==='collateral'){
+    const {collateral:inspect}=await import('./council.runtime.mjs');
+    await check();
+    const ids=Object.keys(snap.state.workerFunding?.accounts??{}).filter(id=>snap.state.workerFunding.accounts[id].owner===owner);
+    const proof=await current.client.phiBonds(snap.certificate,owner,ids);
+    await check();
+    const summary=inspect(snap.state,owner,proof);
+    summary.free=String(BigInt(balances(snap.state,owner).available)*(1000000n/BigInt(unitScale(snap.state))));
+    res.end(JSON.stringify(summary));return;
+   }
+   const {market,priceWindow}=await import('./market.runtime.mjs');
+   let available='0';
+   if(['sign','prepare'].includes(q.op)){
+    await check();
+    assert(String(unitScale(snap.state))==='1000000');
+    available=balances(snap.state,owner).available;
+   }
+   valid();
+   const data=market({owner,network:hash(config),oracle:priceWindow(home,hash(config)),available,folder:store.directory(activeId),
+     unlock:pw=>{valid();assert(typeof pw==='string'&&pw.length>0);return store.openVault(store.vault(activeId),pw)}},q);
+   res.end(JSON.stringify(data));return;
+  }catch(e){
+   res.writeHead(400);
+   const message=['No current reference price.','Price outside permitted limits.'].includes(e.message)?'Price limits have changed. Refresh the offers and check the permitted range.':
+    q.op==='collateral'?'Refresh the verified network view to check collateral.':
+    ['sign','cancel'].includes(q.op)?'Check your wallet password, signature, expiry and available balance.':
+    q.op==='import'?'Invalid, expired or conflicting offer. Import the signed original before a cancellation.':
+    'Check the amount, network, address and current offer.';
+   res.end(JSON.stringify({error:message}));return;
+  }
+}
 
 if(req.url==='/escrow-desk'){
   assert(wallet&&wallet.key.publicKey===owner&&q.owner===owner&&sessionToken===token&&activeId&&
