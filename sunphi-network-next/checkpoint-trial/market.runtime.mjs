@@ -44,7 +44,18 @@ export function priceWindow(home,network,approval=approvedCheckpoint){
 }
 // No public price authority has been activated. Only the host can supply a
 // pinned signer and its current route checkpoint, never the wallet request.
+const privateHeads=new WeakMap();
+export function privateContext(base,verified){
+ const oracle={};
+ privateHeads.set(oracle,verified);
+ return {...base,network:verified.network,available:verified.free,oracle};
+}
 export function benchmark(network,id,now,oracle){
+ const head=privateHeads.get(oracle);
+ if(head){
+  assert(network===head.network&&now>=head.time*1000&&now<(head.time+61)*1000,'Refresh verified offers.');
+  return head.markets[id]?.reference??null;
+ }
  const r=route(id);
  // Version 2 binds direction and explicit permission to retain an observation
  // once it stops being live. Expiry never extends an offer or its signature.
@@ -160,24 +171,42 @@ export function market(ctx,q){
  if(existsSync(path))assert(statSync(path).size<=2000000);
  const all=existsSync(path)?JSON.parse(readFileSync(path,'utf8')):[];
  assert(Array.isArray(all)&&all.length<=160);
- const offers=directory(all,network,now,ctx.oracle);
+ const local=directory(all,network,now,ctx.oracle),head=privateHeads.get(ctx.oracle);
+ const locked=new Map();
+ if(head){
+  for(const {rows} of Object.values(head.markets))for(const row of rows){
+   assert(row.key===hash(row.packet)&&row.packet.body.action==='sell'&&!locked.has(row.key));
+   assert(units(row.available)<=units(row.packet.body.size));
+   locked.set(row.key,row);
+  }
+ }
+ const offers=head?directory(Array.from(locked.values(),r=>r.packet),network,now,ctx.oracle):local;
+ const fit=(id,size)=>{
+  if(!head)return;
+  const row=locked.get(id);assert(row&&offers.some(x=>hash(x)===id));
+  for(const limit of [row.available,row.other])quote({...row.packet.body,size:limit},size);
+ };
  const cancelled=new Set(all.filter(p=>p.body.action==='cancel').map(p=>p.body.order));
  const ownAsks=new Set(all.filter(p=>p.body.action==='sell'&&p.body.owner===owner).map(p=>hash(p)));
  // Reconstruct both parties only from validated records, even after expiry.
  const sellers=new Map(all.filter(p=>p.body.action==='sell').map(p=>[hash(p),p.body]));
  const describe=p=>{
   const seller=p.body.action==='interest'?sellers.get(p.body.offer):null;
-  return {...p.body,id:hash(p),mine:p.body.owner===owner,active:offers.includes(p),cancelled:cancelled.has(p.body.order),
+  const row=locked.get(hash(p));
+  return {...p.body,...(row?{size:row.available,other:row.other}:{}),id:hash(p),mine:p.body.owner===owner,active:offers.includes(p),cancelled:cancelled.has(p.body.order),
    ...(seller?{seller:{owner:seller.owner,address:seller.address}}:{})};
  };
  const report=()=>({routes:routes.map(({id,name,asset,token,decimals,chainId})=>({id,name,asset,token,decimals,chainId,reference:benchmark(network,id,now,ctx.oracle)})),
   offers:offers.map(describe),history:all.filter(p=>p.body.owner===owner||ownAsks.has(p.body.offer)).reverse().map(describe),
   asOf:now,executable:false});
  if(q.op==='list')return report();
- if(q.op==='prepare')return prepare(ctx,q,all,now);
+ if(q.op==='prepare'){
+  if(q.action==='interest')fit(q.offer,q.size);
+  return prepare(ctx,q,head?offers:all,now);
+ }
  if(q.op==='quote'){
   const ask=offers.find(p=>hash(p)===q.id)?.body;assert(ask);
-  return {total:quote(ask,q.size)};
+  fit(q.id,q.size);return {total:quote(ask,q.size)};
  }
  if(q.op==='export'){
   const p=all.find(x=>hash(x)===q.id&&x.body.owner===owner);assert(p);
@@ -201,7 +230,7 @@ export function market(ctx,q){
   if(!cancellation){
    assert(admissible(body,network,now,ctx.oracle),'Price outside permitted limits.');
    if(body.action==='interest'){
-    const seller=offers.find(p=>hash(p)===body.offer)?.body;
+    fit(body.offer,body.size);const seller=offers.find(p=>hash(p)===body.offer)?.body;
     assert(seller&&seller.address!==body.address&&seller.owner!==owner&&seller.route===body.route,'Check the selected seller.');
    }
    addressProof(body,external);
@@ -210,6 +239,13 @@ export function market(ctx,q){
   assert(k.publicKey===owner);
   if(!cancellation)assert(admissible(body,network,Date.now(),ctx.oracle));
   packet={body,external,signature:sign({body,external},k.privateKey)};
+ }
+ if(head&&packet?.body?.action==='interest'){
+  const b=packet.body;
+  fit(b.offer,b.size);
+  const ask=locked.get(b.offer).packet;
+  assert(b.owner===owner||ask.body.owner===owner);
+  if(!all.some(x=>hash(x)===b.offer))reconcile(all,ask,network,now);
  }
  if(packet?.body?.action==='interest')assert(packet.body.owner===owner||ownAsks.has(packet.body.offer),'Unrelated buyer interest.');
  if(!reconcile(all,packet,network,now))return {id:hash(packet),duplicate:true};

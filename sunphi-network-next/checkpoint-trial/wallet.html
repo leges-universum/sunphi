@@ -1749,7 +1749,7 @@ html:root #duebyte-wallet .venue-rate-editor button:not(:disabled):is(:hover,:fo
 <div class="actions"><button id="bond-export" hidden>Save request for server signatures</button><button id="bond-sign" class="primary" hidden>Sign bond authorization</button><button id="bond-recover" hidden>Save signed authorization</button><button id="bond-back">Close</button></div></dialog>
 <dialog id="collateral-review-dialog" aria-labelledby="collateral-review-title"><small class="eyebrow">Server collateral</small><h2 id="collateral-review-title">Review your contribution</h2><p id="collateral-review-node" class="address"></p><dl id="collateral-review-values"></dl><p id="collateral-review-expiry" class="hint"></p><p class="hint">Confirming sends this exact request to the server operator. After operator approval, this wallet submits the deposit automatically while unlocked. A deposit is complete only after network confirmation.</p><p id="collateral-error" role="alert"></p><div class="actions"><button id="collateral-confirm" class="primary">Confirm contribution</button><button id="collateral-back">Back</button></div></dialog>
 <dialog id="node-link-dialog" aria-labelledby="node-link-title"><small class="eyebrow">Node connection</small><h2 id="node-link-title">Confirm in two places</h2><p id="node-link-summary" class="address"></p><p class="hint">1. Sign and download this request. 2. Open it with the server approval command and compare the code. 3. Import the server approval here. No private key is shared.</p><p id="node-link-code" class="sunphi-code"></p><p id="node-link-warning" role="status"></p><p id="node-link-error" role="alert"></p><div class="actions"><button id="node-link-confirm" class="primary">Sign &amp; download request</button><button id="node-link-cancel">Back</button></div></dialog>
-</main><footer><span>DueByte · ΦX/ΦD · 0.3.251</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a><span class="pq-signature-label">
+</main><footer><span>DueByte · ΦX/ΦD · 0.3.252</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a><span class="pq-signature-label">
   <svg viewBox="0 0 22 27" aria-hidden="true" focusable="false"><path fill="#eb102a" d="M11 0 22 4.4V11c0 8-5 13-11 16C5 24 0 19 0 11V4.4Z"/><path d="m6.1 13.3 3.6 3.4 6.6-6.9" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
   <span>Post-quantum signatures<br>ML-DSA-44</span>
 </span></footer>
@@ -2201,7 +2201,7 @@ const phiDesk=(()=>{
   const priceOK=band.allowed(phiPriceInput(field.value));
 
   const guidance=el('limits');
-  guidance.textContent=ref?(ref.historical?'Last confirmed ΦX price':'Current ΦX price')+' · 1 ΦX = '+ref.value+' '+r.asset+' · '+time(ref.from)+' · Allowed '+ref.min+' – '+ref.max+' (−5% / +15%)':'No current or historical price for this market. Listing is unavailable.';
+  guidance.textContent=ref?(ref.source==='opening'?'Opening ΦX reference':ref.historical?'Last confirmed ΦX price':'Current ΦX price')+' · 1 ΦX = '+ref.value+' '+r.asset+' · '+time(ref.from)+' · Allowed '+ref.min+' – '+ref.max+' (−5% / +15%)':'No current or historical price for this market. Listing is unavailable.';
   guidance.classList.toggle('ph-warn',!ref||(!buying&&!!el('price').value&&!priceOK));
   el('price').setAttribute('aria-invalid',String(!buying&&!!el('price').value&&!priceOK));
   const qty=el('size').value.trim();
@@ -2209,7 +2209,7 @@ const phiDesk=(()=>{
   const n=/^(0|[1-9][0-9]{0,10})([.][0-9]{1,6})?$/.test(qty)?units(qty):0n;
   const inspect=x=>{
    const left=units(x.size)-n,limit=units(x.minimum),cost=n*band.price(x.price);
-   const fits=n>=limit&&(left===0n||left>=limit)&&cost%1000000n===0n;
+   const other=x.other?units(x.other)-n:0n;const fits=(other===0n||other>=limit)&&n>=limit&&(left===0n||left>=limit)&&cost%1000000n===0n;
    return {x,fits,total:fits?money(cost/1000000n,r.decimals):n?'Outside limits':'—'};
   };
   const shown=list.offers.filter(x=>x.route===r.id&&!x.mine&&x.expiry>now&&ref?.pin===x.pin&&band.allowed(x.price)).map(inspect)
@@ -2264,6 +2264,7 @@ const phiDesk=(()=>{
   }),Math.max(1,first-now+1));
   const box=el('history');box.replaceChildren();
   if(mode!=='orders')return;
+  settlements(box,list.desk);
   const pages=Math.max(1,Math.ceil(list.history.length/5));
   page=Math.max(0,Math.min(page,pages-1));
   if(!list.history.length)line(box,'No signed orders on this device.');
@@ -2333,6 +2334,7 @@ const phiDesk=(()=>{
    line(n,'You receive '+t.asset+' on '+t.name+' · '+b.address);
    line(n,'You send ΦX · '+owner);line(n,'Minimum fill · '+b.minimum+' ΦX');
   }
+  if(ask)line(n,'Net collateral if settled · '+b.size+' ΦX · Seller covers the native fee under the proposed rules.');
   line(n,'Gas estimate unavailable · Expires '+time(b.expiry));
   el('sign').textContent='Sign and save';el('preview').hidden=el('signing').hidden=false;
   el('proof').hidden=!window.ethereum?.request;
@@ -2369,29 +2371,83 @@ const phiDesk=(()=>{
   let packet;try{packet=JSON.parse(text)}catch{throw Error('Invalid signed file.')}
   await call('import',{packet});await load();status('Verified and saved locally.');
  });
+ function councilSummary(box,data){
+  const panel=make('div',null,'ph-card');
+  panel.append(make('strong','Council mandate'));
+  box.append(panel);
+  if(!data){
+   line(panel,'Existing voting procedure · No verified five-seat election available.');
+   line(panel,'Warmup counts toward Council eligibility only. Operator voting weight excludes it.');
+   return;
+  }
+  const c=data.council;
+  line(panel,c.authority+' · '+c.status+(c.qualified?'':' · Below 2% threshold'));
+  line(panel,c.eligible+' eligible · '+c.vacant+' vacant · '+c.misses+' consecutive misses');
+  if(c.misses===1||c.misses===2)panel.append(make('div',c.misses===2?'One more missed ballot suspends this mandate.':'Participate in the next ballot to reset attendance.','ph-warn'));
+  if(c.purpose){
+   line(panel,(c.ballot?'Open · '+c.quorum+' eligible · Ends at block '+c.until:'Last decision · '+c.last)+' · '+c.purpose);
+   line(panel,'Yes '+c.tally.yes+' · No '+c.tally.no+' · Abstain '+c.tally.abstain+' · Majority '+c.required);
+   if(!c.ballot&&c.tie)line(panel,'2–2 collateral · Yes '+money(c.tie.yes)+' ΦX · No '+money(c.tie.no)+' ΦX');
+  }
+  if(c.canResume){
+   line(panel,'Ask the remaining members to restore your mandate. Signing saves a local request only.');
+   const row=make('div',null,'ph-row'),pw=make('input'),note=make('div',null,'ph-data');
+   pw.type='password';pw.autocomplete='off';pw.placeholder='Wallet password';pw.setAttribute('aria-label',pw.placeholder);
+   row.append(pw);panel.append(row,note);
+   action(row,'Sign resumption request',async()=>{
+    const password=pw.value;pw.value='';
+    if(!password){note.textContent='Enter your wallet password.';return}
+    try{
+     const r=await call('resume',{tip:data.tip,password});
+     if(!panel.isConnected)return;
+     save(r,'council-resumption');note.textContent='Signed file saved locally. No vote was cast.';
+    }catch{note.textContent='Refresh the mandate and check your password.'}
+   });
+  }
+ }
+ function settlements(box,data){
+  if(!data?.recovery?.length)return;
+  const card=make('details',null,'ph-card');
+  card.append(make('summary','Recent reservations · '+data.recovery.length));
+  for(const item of data.recovery){
+   const f=item.terms;
+   line(card,money(f.quantity)+' ΦX · '+f.route+' · '+item.status);
+   line(card,'Seller fee · '+money(f.fee)+' ΦX · Deadline '+time(f.until*1000));
+   line(card,f.payer+' → '+f.recipient);
+   if(item.status==='Evidence required')line(card,'The deadline alone cannot release funds. A final contract result is required.');
+   action(card,'Save recovery details',async()=>save(item,'reservation-'+item.id));
+  }
+  box.append(card);
+ }
+
+ let checkSeq=0;
  async function check(node){
-  const box=el('totals'),v=epoch;
+  const box=el('totals'),v=epoch,order=++checkSeq;
   box.textContent='Reading verified collateral…';
   try{
-   const x=await call('collateral');
+   const x=await call('collateral');if(order!==checkSeq||!node&&!el('cdetails').open)return;
    box.replaceChildren();
    line(box,'Block '+x.height+' · Issued '+money(x.supply)+' ΦX');
-   line(box,'Total collateral · '+money(x.gross)+' ΦX across '+x.nodes.length+' nodes');
+   line(box,'Total collateral · '+money(x.gross)+' ΦX across '+x.nodes.length+(x.nodes.length===1?' node':' nodes'));
    line(box,'Council minimum (2%) · '+money(x.minimum)+' ΦX');
-   line(box,x.qualified?'Amount qualifies. Election required.':'Shortfall · '+money(x.gap)+' ΦX');
+   line(box,x.qualified?(x.desk?.council.authority==='Council'?'Collateral requirement met.':'Amount qualifies. Election required.'):'Shortfall · '+money(x.gap)+' ΦX');
    line(box,'Operator voting weight · '+(x.operator===null?'Awaiting complete evidence':money(x.operator)+' ΦX'));
-   for(const row of x.nodes)line(box,row.id+' · '+money(row.posted)+' ΦX');
+   councilSummary(box,x.desk);
+   const nodes=make('details',null,'ph-card');
+   nodes.append(make('summary','Collateral by node · '+x.nodes.length));
+   if(x.nodes.length)box.append(nodes);
+   for(const row of x.nodes)line(nodes,row.id+' · '+money(row.posted)+' ΦX');
    if(node){
     const s=lastStatus;
     if(!x.admission||s?.unitScale!=='1000000'||s?.owner!==x.owner||s.error)throw Error('Refresh the current node requirements.');
     const gap=BigInt(x.admission)-BigInt(x.free);
     drop();resetOffers();el('size').value=gap>0n?money(gap):'';
-    el('gap').textContent='Node minimum '+money(x.admission)+' ΦX · Shortfall '+money(gap>0n?gap:0n)+' ΦX before fees.';render();
+    el('gap').textContent='Node minimum '+money(x.admission)+' ΦX · Shortfall '+money(gap>0n?gap:0n)+' ΦX net. The proposed seller fee does not reduce your collateral. External gas is separate.';render();
    }
-  }catch(e){if(v===epoch){box.textContent='Refresh verified data to check collateral.';if(node)el('gap').textContent=e.message}}
+  }catch(e){if(v===epoch&&order===checkSeq){box.textContent='Refresh verified data to check collateral.';if(node)el('gap').textContent=e.message}}
  }
  el('node').onclick=run(()=>check(true));el('check').onclick=run(()=>check(false));
- el('cdetails').ontoggle=()=>{if(el('cdetails').open&&owner)void check(false)};
+ el('cdetails').ontoggle=()=>{if(el('cdetails').open&&owner)void check(false);else el('totals').replaceChildren()};
  if(window.ResizeObserver){
   let narrow;
   new ResizeObserver(([e])=>{

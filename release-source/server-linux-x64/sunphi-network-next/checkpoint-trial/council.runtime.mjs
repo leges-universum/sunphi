@@ -48,8 +48,8 @@ export const initial=()=>({formed:null,seats:[],open:null,results:[],height:0});
 const majority=(yes,no,n)=>yes*2>n?'yes':no*2>n?'no':'pending';
 export function step(before,event,frame){
  const s=structuredClone(before),{height,network,supply,positions}=frame;
- assert(Number.isSafeInteger(height)&&height>s.height&&hex(network)&&(!s.network||network===s.network));
- s.height=height;s.network=network;
+ assert(Number.isSafeInteger(height)&&(height>s.height||height===s.height&&Number.isSafeInteger(frame.index)&&frame.index>(s.index??-1))&&hex(network)&&(!s.network||network===s.network));
+ s.height=height;s.index=frame.index??0;s.network=network;
  const min=threshold(amount(supply)),byWallet=new Map(),seen=new Set();
  for(const {id,owner,posted} of positions){
   assert(!seen.has(hex(id))&&typeof owner==='string'&&owner);seen.add(id);
@@ -66,7 +66,12 @@ export function step(before,event,frame){
   assert(slate.length===5&&new Set(slate).size===5&&slate.every(id=>valid(id)&&frame.consents.includes(id)));
   s.seats=slate.map(seat);s.formed=height;return s;
  }
- const member=s.seats.find(x=>x.id===subject);
+ assert(height>s.formed);const member=s.seats.find(x=>x.id===subject);
+ if(kind==='restoreCapacity'){
+  assert(!s.open&&member?.status==='suspended'&&frame.electionFinal===true&&valid(subject));
+  assert(frame.consents.includes(subject)&&s.seats.filter(m=>m.status==='serving'&&valid(m.id)).length<3);
+  Object.assign(member,seat(subject));return s;
+ }
  if(kind==='replace'){
   assert(!s.open&&member?.status==='vacant'&&frame.electionFinal===true&&frame.elected.length===1);
   const id=frame.elected[0];
@@ -82,7 +87,7 @@ export function step(before,event,frame){
   const voters=s.seats.filter(x=>x.status==='serving'&&valid(x.id)&&!recused.includes(x.id))
    .map(x=>({id:x.id,bond:String(gross(x.id))}));
   assert(voters.length>=3,'Operator procedure needed to restore capacity');
-  const body={network,height,purpose,textHash,end,supply,subject:subject??null,voters};
+  const body={network,height,index:s.index,purpose,textHash,end,supply,subject:subject??null,recused,voters};
   s.open={...body,id:hash(body),votes:[]};return s;
  }
  const b=s.open;

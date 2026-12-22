@@ -257,6 +257,16 @@ if(req.url==='/phi-market'){
   };
   res.setHeader('Content-Type','application/json');
   try{
+   if(q.op==='resume'){
+    const {resume}=await import('./desk.runtime.mjs');
+    await check();
+    const command=resume(current.client,owner,snap.state.height,snap.certificate.appHash,Math.floor(Date.now()/1000),q.tip,()=>{
+     valid();assert(typeof q.password==='string'&&q.password.length>0);
+     return store.openVault(store.vault(activeId),q.password);
+    });
+    await check();res.end(JSON.stringify(command));return;
+   }
+
    if(q.op==='collateral'){
     const {collateral:inspect}=await import('./council.runtime.mjs');
     await check();
@@ -264,6 +274,9 @@ if(req.url==='/phi-market'){
     const proof=await current.client.phiBonds(snap.certificate,owner,ids);
     await check();
     const summary=inspect(snap.state,owner,proof);
+    const {review}=await import('./desk.runtime.mjs');
+    await check();
+    summary.desk=review(current.client,owner,snap.state.height,snap.certificate.appHash,Math.floor(Date.now()/1000));
     summary.free=String(BigInt(balances(snap.state,owner).available)*(1000000n/BigInt(unitScale(snap.state))));
     res.end(JSON.stringify(summary));return;
    }
@@ -275,8 +288,26 @@ if(req.url==='/phi-market'){
     available=balances(snap.state,owner).available;
    }
    valid();
-   const data=market({owner,network:hash(config),oracle:priceWindow(home,hash(config)),available,folder:store.directory(activeId),
-     unlock:pw=>{valid();assert(typeof pw==='string'&&pw.length>0);return store.openVault(store.vault(activeId),pw)}},q);
+   const ctx={owner,network:hash(config),oracle:priceWindow(home,hash(config)),available,folder:store.directory(activeId),
+     unlock:pw=>{valid();assert(typeof pw==='string'&&pw.length>0);return store.openVault(store.vault(activeId),pw)}};
+   const {connected,review:privateReview}=await import('./desk.runtime.mjs');
+   const {privateContext}=await import('./market.runtime.mjs');
+   valid();
+   let active=ctx;
+   if(connected(current.client)){
+    await check();
+    active=privateContext(ctx,privateReview(current.client,owner,snap.state.height,snap.certificate.appHash,Math.floor(Date.now()/1000)));
+   }
+   const data=market(active,q);
+   if(q.op==='list'&&snap?.certificate){
+    const {review}=await import('./desk.runtime.mjs');
+    valid();
+    try{
+     await check();
+     data.desk=review(current.client,owner,snap.state.height,snap.certificate.appHash,Math.floor(Date.now()/1000));
+    }catch{data.desk=null}
+    valid();
+   }
    res.end(JSON.stringify(data));return;
   }catch(e){
    res.writeHead(400);
