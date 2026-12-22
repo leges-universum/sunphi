@@ -6,7 +6,7 @@ export const lockKey=f=>keccak256(abi.encode(['bytes32','address','address','uin
  ['0x'+hash(f),f.payer,f.recipient,f.payment,'0x'+f.commitment,f.until]));
 export const storageKey=f=>keccak256(abi.encode(['bytes32','uint256'],[lockKey(f),0]));
 // Verify inclusion, never infer expiry from an empty path. Require canonical RLP and the full key.
-function inclusion(root,key,nodes){
+export function inclusion(root,key,nodes,allowAbsent=false){
  assert(Array.isArray(nodes)&&nodes.length>0&&nodes.length<=65);
  let expected=root,tail=keccak256(key).slice(2);
  for(const [i,bytes] of nodes.entries()){
@@ -15,11 +15,13 @@ function inclusion(root,key,nodes){
   assert(encodeRlp(node)===bytes&&Array.isArray(node));
   if(node.length===17){
    assert(tail.length);expected=node[parseInt(tail[0],16)];tail=tail.slice(1);
+   if(allowAbsent&&expected==='0x'&&i===nodes.length-1)return null;
   }else{
    assert(node.length===2);
    const flag=parseInt(node[0][2],16);
    assert(flag<4&&(flag%2||node[0][3]==='0'));
    const path=node[0].slice(flag%2?3:4);
+   if(allowAbsent&&i===nodes.length-1&&!tail.startsWith(path))return null;
    assert(tail.startsWith(path));tail=tail.slice(path.length);
    if(flag>=2){assert(!tail.length&&i===nodes.length-1);return decodeRlp(node[1])}
    assert(path.length);expected=node[1];
@@ -40,7 +42,7 @@ export function attest(message,signatures,committee){
 export function terminal(f,proof,policy){
  const {header:h,signatures,account,storage}=proof;
  exact(h,['domain','network','chain','height','block','root','time','epoch']);
- assert(h.domain==='DueByte/LocalFinality/252'&&h.network===f.network&&h.epoch===policy.epoch&&h.chain===31337&&f.chain===h.chain);
+ assert(h.domain==='DueByte/LocalFinality/253'&&h.network===f.network&&h.epoch===policy.epoch&&h.chain===31337&&f.chain===h.chain);
  assert([h.block,h.root].every(x=>/^0x[a-f0-9]{64}$/.test(x)));
  assert(Number.isSafeInteger(h.height)&&h.height>f.floor&&Number.isSafeInteger(h.time)&&h.time>=f.start);
  attest(h,signatures,policy.readers);

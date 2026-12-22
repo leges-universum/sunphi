@@ -67,6 +67,14 @@ export function step(before,event,frame){
   s.seats=slate.map(seat);s.formed=height;return s;
  }
  assert(height>s.formed);const member=s.seats.find(x=>x.id===subject);
+ if(kind==='reelect'){
+  const slate=frame.elected;
+  assert(!s.open&&frame.adopted===true&&frame.electionFinal===true&&frame.continuity===true);
+  assert(s.seats.every(m=>m.status==='serving')&&s.seats.filter(m=>valid(m.id)).length<3);
+  assert(slate.length===5&&new Set(slate).size===5&&slate.every(id=>valid(id)&&frame.consents.includes(id)));
+  s.seats=slate.map(id=>s.seats.find(m=>m.id===id)??seat(id));
+  s.renewed=height;return s;
+ }
  if(kind==='restoreCapacity'){
   assert(!s.open&&member?.status==='suspended'&&frame.electionFinal===true&&valid(subject));
   assert(frame.consents.includes(subject)&&s.seats.filter(m=>m.status==='serving'&&valid(m.id)).length<3);
@@ -79,6 +87,7 @@ export function step(before,event,frame){
   s.seats[s.seats.indexOf(member)]=seat(id);return s;
  }
  if(kind==='open'){
+  assert(height>(s.renewed??0));
   const {purpose,textHash,end,recused=[]}=event;
   assert(!s.open&&['admission','nomination','ordinary','restore'].includes(purpose));
   assert(Number.isSafeInteger(end)&&end>height&&hex(textHash));

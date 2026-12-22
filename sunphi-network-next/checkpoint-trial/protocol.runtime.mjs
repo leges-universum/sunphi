@@ -17,18 +17,19 @@ function census(frame){
  assert(total<=amount(frame.supply));return weights;
 }
 export function create(policy,frame,balances,height=0,time=0){
- assert(policy.mode==='isolated-252'&&policy.chain===31337&&policy.activation===null);
+ assert(policy.mode==='isolated-253'&&policy.chain===31337&&policy.activation===null);
  assert(Number.isSafeInteger(height)&&Number.isSafeInteger(time)&&time>0);
  assert(policy.quorumBps===6700&&policy.duration>=2&&Number.isSafeInteger(policy.duration));
  assert(new Set(policy.validators).size===policy.validators.length&&policy.validators.length>=3);
  assert(policy.readers.length>=3&&new Set(policy.readers).size===policy.readers.length&&policy.readers.every(k=>!policy.validators.includes(k)));
  assert(Number.isSafeInteger(policy.epoch)&&policy.epoch>0&&amount(policy.feeCap)>0n);
- const network=hash(['DueByte/PrivateReplay/252',policy,frame,balances,height,time]);
+ const network=hash(['DueByte/PrivateReplay/253',policy,frame,balances,height,time]);
  const s=structuredClone({network,policy,frame,balances,height,time,council:initial(),adopted:{},operator:null,used:{},decisions:[],tip:network});
+ if(frame.spendableHash!==undefined)assert.equal(frame.spendableHash,hash(balances));
  census(frame);initBook(s);checkSupply(s);return s;
 }
 export function message(s,action,actor,nonce,expires){
- return {domain:'DueByte/PrivateAction/252',network:s.network,actor,nonce,expires,action};
+ return {domain:'DueByte/PrivateAction/253',network:s.network,actor,nonce,expires,action};
 }
 function authorize(s,command){
  const {action,proofs}=command;exact(command,['action','proofs']);
@@ -47,6 +48,15 @@ const gross=(s,id)=>s.frame.positions.reduce((v,p)=>p.owner===id?v+amount(p.post
 const qualifies=(s,id)=>gross(s,id)>=threshold(amount(s.frame.supply));
 const active=s=>!!s.council.formed&&s.height>s.council.formed;
 const serving=s=>s.council.seats.filter(m=>m.status==='serving'&&qualifies(s,m.id));
+const grace=14*86400;
+function shortage(s){
+ return active(s)&&s.council.seats.every(m=>m.status==='serving')&&serving(s).length<3;
+}
+function monitor(s){
+ if(!shortage(s))s.shortSince=null;
+ else s.shortSince??=s.time;
+}
+const due=s=>!!s.adopted.Continuity&&s.adopted.Continuity===s.policy.motions.Continuity&&shortage(s)&&s.shortSince!=null&&s.time>=s.shortSince+grace;
 function council(s,event,extra={}){
  s.council=step(s.council,event,{...s.frame,network:s.network,height:s.height,index:s.index,...extra});
 }
@@ -54,12 +64,14 @@ function operator(s,x,actors){
  if(x.kind==='propose'){
   exact(x,['kind','motion','textHash','slate','seat']);
   const {motion,slate,seat}=x;
-  assert(!s.operator&&!s.council.open&&['A','B','found','replace','recover'].includes(motion));
+  assert(!s.operator&&!s.council.open&&['A','B','Continuity','found','replace','recover','reelect'].includes(motion));
   assert(Array.isArray(slate)&&new Set(slate).size===slate.length&&hex(x.textHash));
   if(!s.council.formed){
    assert(actors[0]===s.policy.founder&&seat===null);
-   if(motion==='found')assert(s.adopted.A&&s.adopted.B&&slate.length===5);
-   else assert(['A','B'].includes(motion)&&!s.adopted[motion]&&slate.length===0&&s.policy.motions[motion]===x.textHash);
+   if(motion==='found')assert(s.adopted.A&&s.adopted.B&&s.adopted.Continuity&&slate.length===5);
+   else assert(['A','B','Continuity'].includes(motion)&&!s.adopted[motion]&&slate.length===0&&s.policy.motions[motion]===x.textHash);
+  }else if(motion==='reelect'){
+   assert(due(s)&&seat===null&&slate.length===5&&x.textHash===s.policy.motions.Continuity);
   }else{
    const prior=s.council.seats.find(m=>m.id===seat);
    assert(active(s)&&slate.length===1&&(prior?.status==='vacant'||(motion==='recover'&&prior?.status==='suspended'&&slate[0]===seat)));
@@ -68,10 +80,10 @@ function operator(s,x,actors){
    }else assert(motion==='recover'&&serving(s).length<3);
   }
   assert.deepEqual(actors,s.council.formed?slate:[s.policy.founder,...slate.filter(k=>k!==s.policy.founder)]);
-  assert(slate.every(k=>qualifies(s,k)&&(motion==='recover'&&seat===k||!s.council.seats.some(m=>m.id===k))));
+  assert(slate.every(k=>qualifies(s,k)&&(motion==='reelect'||motion==='recover'&&seat===k||!s.council.seats.some(m=>m.id===k))));
   const weights=census(s.frame),end=s.height+s.policy.duration;
   const id=hash([s.network,x,weights,s.frame.root,s.height,s.index,end]);
-  s.operator={id,weights,end,votes:[],proposal:x,opening:s.frame.root};return;
+  s.operator={id,shortSince:s.shortSince,weights,end,votes:[],proposal:x,opening:s.frame.root};return;
  }
  const b=s.operator;assert(b&&x.ballot===b.id);
  if(x.kind==='operatorVote'){
@@ -83,9 +95,12 @@ function operator(s,x,actors){
  const sum=v=>b.votes.reduce((a,r)=>r.choice===v?a+amount(b.weights[r.actor]):a,0n);
  const possible=Object.values(b.weights).reduce((a,v)=>a+amount(v),0n);
  const yes=sum('yes'),no=sum('no'),{motion,slate,seat}=b.proposal;
- const passed=yes>no&&(yes+no)*10000n>=possible*BigInt(s.policy.quorumBps)&&slate.every(k=>qualifies(s,k))&&(motion!=='recover'||serving(s).length<3);
+ const continuity=motion!=='reelect'||(due(s)&&b.shortSince===s.shortSince);
+ const passed=continuity&&yes>no&&(yes+no)*10000n>=possible*BigInt(s.policy.quorumBps)&&slate.every(k=>qualifies(s,k))&&(motion!=='recover'||serving(s).length<3);
  if(passed){
-  if(motion==='found'||seat!==null){
+  if(motion==='reelect'){
+   council(s,{kind:'reelect'},{elected:slate,consents:slate,adopted:true,electionFinal:true,continuity:due(s)});
+  }else if(motion==='found'||seat!==null){
    council(s,seat===null?{kind:'found'}:{kind:motion==='recover'&&slate[0]===seat?'restoreCapacity':'replace',subject:seat},{adopted:true,electionFinal:true,elected:slate,consents:slate});
   }else s.adopted[motion]=b.proposal.textHash;
  }
@@ -118,14 +133,17 @@ export function applyBlock(before,block){
  assert(Number.isSafeInteger(header.time)&&header.time>=before.time&&header.state===hash(frame));
  assert(Array.isArray(commands)&&commands.length<=128&&header.transactions===hash(commands)&&Buffer.byteLength(canonical(block))<=2097152);
  attest(header,signatures,before.policy.validators);census(frame);
+ // Separate offline overlays cannot follow a base spend without a fresh reconciliation.
+ assert.equal(frame.spendableHash,before.frame.spendableHash,'Unreconciled base spend');
  const s=structuredClone(before);
  Object.assign(s,{height:header.height,time:header.time,frame:structuredClone(frame)});
- roll(s);
+ monitor(s);roll(s);
  for(const [index,c] of structuredClone(commands).entries()){
   s.index=index;
   const actors=authorize(s,c),x=c.action;
-  if(['post','cancel','reserve','finish'].includes(x.kind))applyBook(s,x,actors);
+  if(['transfer','bond','post','cancel','reserve','finish'].includes(x.kind))applyBook(s,x,actors);
   else govern(s,x,actors);
+  monitor(s);
  }
  checkSupply(s);s.tip=hash(header);return s;
 }
@@ -134,8 +152,8 @@ export function overview(s,owner,route,quantity,offset=0,limit=5){
  const mine=Object.entries(s.fills).filter(([,v])=>[v.terms.buyer,v.terms.seller].includes(owner));
  const last=s.council.results.at(-1);
  return {network:s.network,height:s.height,book:offers(s,route,quantity,offset,limit),
-  recovery:mine.slice(-10).reverse().map(([id])=>recovery(s,id)),
-  council:{authority:active(s)?'Council':'Existing procedure',qualified:qualifies(s,owner),
+  recovery:[...mine.filter(([,v])=>!v.result).reverse(),...mine.filter(([,v])=>v.result).slice(-10).reverse()].map(([id])=>recovery(s,id)),
+  council:{shortSince:s.shortSince??null,graceEnds:shortage(s)?s.shortSince+grace:null,canReelect:due(s)&&!s.operator&&!b,authority:active(s)?'Council':'Existing procedure',qualified:qualifies(s,owner),
    status:seat?.status??'Not elected',misses:seat?.misses??0,eligible:serving(s).length,
    quorum:b?b.voters.length:0,ballot:b?.id??null,cast:b?.votes.length??0,until:b?.end??null,
    vacant:s.council.seats.filter(m=>m.status==='vacant').length,last:last?.result??null,tie:last?.tie??null,

@@ -9,8 +9,18 @@ const credit=(s,id,n)=>{
  const bal=BigInt(s.balances[id]??0)+n;
  assert(bal>=0n,'Insufficient spendable ΦX');s.balances[id]=String(bal);
 };
+// One isolated spendable ledger for native payments, additional node bonds and sales.
+export function feeBudget(total,cap){
+ const n=micro(total)/100n,limit=micro(cap);
+ return n<limit?n:limit;
+}
+export function fillFee(pool,quantity){
+ const total=BigInt(pool.initial),used=total-BigInt(pool.available),fee=BigInt(pool.budget);
+ assert(quantity>0n&&used+quantity<=total);
+ return String((used+quantity)*fee/total-used*fee/total);
+}
 export function initBook(s){
- s.pools={};s.asks={};s.fills={};s.consumed={};s.fees='0';s.references={};
+ s.additionalBonds={};s.pools={};s.asks={};s.fills={};s.consumed={};s.fees='0';s.references={};
  for(const [id,p] of Object.entries(s.policy.routes)){
   const r=route(id);
   assert(['1-USDC','1-USDT','1-DAI'].includes(id)&&p.scale===r.decimals&&p.scale===({USDC:6,USDT:6,DAI:18})[r.asset]);
@@ -28,7 +38,7 @@ export function price(s,id){
  const ref=s.references[id];if(!ref)return null;
  const {min,max}=phiBand(ref.value,route(id).decimals);
  return {value:ref.value,min,max,source:ref.kind==='opening'?'opening':s.time-ref.at>3600?'historical':'current',
-  pin:hash([s.network,id,ref.value,ref.at,ref.kind])};
+  last:structuredClone(ref.last??null),asOf:ref.at,pin:hash([s.network,id,ref.value,ref.at,ref.kind])};
 }
 function allowed(s,b){
  const ref=price(s,b.route);
@@ -45,6 +55,7 @@ export function roll(s){
    const {terms:f,result,closed}=s.fills[k];
    if(f.route!==id||result!=='paid'||Math.floor(closed/86400)!==r.epoch)continue;
    const parties=[f.seller,f.buyer,f.payer,f.recipient];
+   if(BigInt(f.quantity)<BigInt(s.policy.observationMinimum??'1000000'))continue;
    if(parties.some(w=>seen.has(w)))continue;
    parties.forEach(w=>seen.add(w));samples.push(units(f.price,scale));
   }
@@ -70,7 +81,8 @@ export function fillTerms(s,interest,ask,commitment,until,fee,start=s.time){
  const payment=units(quote(b,bid.size),p.scale);
  assert(Number.isSafeInteger(until)&&until>=s.time+300&&until<=s.time+86400);
  assert(hex(commitment)!=='0'.repeat(64));
- assert(micro(fee)<=micro(s.policy.feeCap)&&micro(fee)*100n<=units(bid.size));
+ assert.equal(fee,fillFee(s.pools[a.pool],units(bid.size)),'Refresh the cumulative fee estimate');
+ if(a.standing)assert(until===start+a.standing.seconds&&until>=s.time+300);
  assert(![b.address,bid.address].some(x=>[p.token,p.contract].includes(x)));
  return {network:s.network,ask,pool:a.pool,revision:a.revision,bid:hash(interest),seller:b.owner,buyer:bid.owner,
   payer:bid.address,recipient:b.address,route:b.route,token:p.token,contract:p.contract,code:p.code,chain:31337,floor:p.floor,
@@ -79,32 +91,52 @@ export function fillTerms(s,interest,ask,commitment,until,fee,start=s.time){
 export function applyBook(s,x,actors){
  const own=id=>assert(actors.length===1&&actors[0]===id);
  switch(x.kind){
+ case 'transfer':{
+  exact(x,['kind','owner','to','amount']);own(x.owner);
+  assert(x.owner!==x.to&&/^[a-zA-Z0-9_-]{43,96}$/.test(x.to));
+  const n=micro(x.amount);credit(s,x.owner,-n);credit(s,x.to,n);break;
+ }
+ case 'bond':{
+  exact(x,['kind','owner','node','amount']);own(x.owner);
+  assert(s.frame.positions.some(p=>p.owner===x.owner&&p.id===hex(x.node)));
+  const n=micro(x.amount);credit(s,x.owner,-n);
+  s.additionalBonds[x.node]=String(BigInt(s.additionalBonds[x.node]??0)+n);break;
+ }
  case 'post':{
-  exact(x,['kind','pool','revision','packet','total']);
+  exact(x,['kind','pool','revision','packet','total',...('standing' in x?['standing']:[])]);
+  if('standing' in x){
+   exact(x.standing,['seconds','budget','token','contract','code']);
+   const rule=s.policy.routes[x.packet.body.route];
+   assert(Number.isSafeInteger(x.standing.seconds)&&x.standing.seconds>=600&&x.standing.seconds<=3600);
+   assert(x.standing.budget===String(feeBudget(x.total,s.policy.feeCap)));
+   for(const k of ['token','contract','code'])assert.equal(x.standing[k],rule[k]);
+  }
   const b=verifyPacket(x.packet,s.network,s.time*1000);own(b.owner);
   assert(b.action==='sell'&&allowed(s,b)&&b.created<=s.time*1000&&Number.isSafeInteger(x.revision));
   const k=hash(x.packet),id=hex(x.pool);
   if(!s.pools[id]){
    assert(id===hash([s.network,b.owner,b.order])&&x.revision===1);
-   credit(s,b.owner,-micro(x.total));
-   s.pools[id]={owner:b.owner,available:x.total,initial:x.total,heads:{},closed:false};
+   const budget=feeBudget(x.total,s.policy.feeCap);
+   assert(budget>0n);
+   credit(s,b.owner,-micro(x.total)-budget);
+   s.pools[id]={owner:b.owner,available:x.total,initial:x.total,budget:String(budget),feeLeft:String(budget),heads:{},closed:false};
   }
   const p=s.pools[id],last=p.heads[b.route];
   assert(p.owner===b.owner&&!p.closed&&p.initial===x.total&&units(b.size)<=BigInt(p.available));
   assert(!s.asks[k]&&!s.consumed[b.order]&&x.revision===(last?s.asks[last].revision+1:1));
   if(last)s.asks[last].cancelled=true;
   p.heads[b.route]=k;s.consumed[b.order]=true;
-  s.asks[k]={packet:x.packet,pool:id,revision:x.revision,available:String(units(b.size)),cancelled:false};break;
+  s.asks[k]={packet:x.packet,standing:x.standing??null,pool:id,revision:x.revision,available:String(units(b.size)),cancelled:false};break;
  }
  case 'cancel':{
   const p=s.pools[hex(x.pool)];own(p.owner);assert(!p.closed);
   for(const k of Object.values(p.heads))s.asks[k].cancelled=true;
-  credit(s,p.owner,BigInt(p.available));p.closed=true;p.available='0';break;
+  credit(s,p.owner,BigInt(p.available)+BigInt(p.feeLeft));p.feeLeft='0';p.closed=true;p.available='0';break;
  }
  case 'reserve':{
   exact(x,['kind','terms','interest']);
   const f=x.terms;
-  assert.deepEqual(actors,[f.seller,f.buyer]);
+  assert.deepEqual(actors,s.asks[f.ask]?.standing?[f.buyer]:[f.seller,f.buyer]);
   assert.deepEqual(f,fillTerms(s,x.interest,f.ask,f.commitment,f.until,f.fee,f.start));
   const p=s.pools[f.pool],a=s.asks[f.ask],n=micro(f.quantity),minimum=units(a.packet.body.minimum);
   assert([p,a].every(o=>BigInt(o.available)===n||BigInt(o.available)>=n+minimum),'Lot unavailable or dust');
@@ -112,7 +144,7 @@ export function applyBook(s,x,actors){
   assert(recent.filter(v=>!v.result).length<3&&recent.filter(v=>['unfunded','refunded'].includes(v.result)).length<3,'Reservation limit');
   for(const id of [f.commitment,f.bid,x.interest.body.order]){assert(!s.consumed[id]);s.consumed[id]=true}
   for(const o of [p,a])o.available=String(BigInt(o.available)-n);
-  credit(s,f.seller,-micro(f.fee));
+  assert(BigInt(p.feeLeft)>=BigInt(f.fee));p.feeLeft=String(BigInt(p.feeLeft)-BigInt(f.fee));
   s.fills[hash(f)]={terms:f,result:null};break;
  }
  case 'finish':{
@@ -124,7 +156,10 @@ export function applyBook(s,x,actors){
   s.checkpoints[key]=root;
   const paid=r==='paid';
   credit(s,paid?f.buyer:f.seller,micro(f.quantity));
-  if(paid)s.fees=String(BigInt(s.fees)+micro(f.fee));else credit(s,f.seller,micro(f.fee));
+  if(paid){
+   s.fees=String(BigInt(s.fees)+BigInt(f.fee));
+   s.references[f.route].last={at:s.time,price:f.price};
+  }else credit(s,f.seller,BigInt(f.fee));
   Object.assign(item,{result:r,closed:s.time,proof:hash(x.proof)});break;
  }
  default:throw Error('Unknown book action');
@@ -133,13 +168,14 @@ export function applyBook(s,x,actors){
 export function checkSupply(s){
  let sum=BigInt(s.fees);
  for(const b of Object.values(s.balances)){assert(BigInt(b)>=0n);sum+=BigInt(b)}
- for(const p of Object.values(s.pools))sum+=BigInt(p.available);
- for(const {terms:f,result} of Object.values(s.fills))if(!result)sum+=micro(f.quantity)+micro(f.fee);
+ for(const held of Object.values(s.additionalBonds))sum+=micro(held);
+ for(const p of Object.values(s.pools))sum+=BigInt(p.available)+BigInt(p.feeLeft);
+ for(const {terms:f,result} of Object.values(s.fills))if(!result)sum+=micro(f.quantity)+BigInt(f.fee);
  assert.equal(String(sum),s.initial);
  const bonded=s.frame.positions.reduce((v,p)=>v+BigInt(p.posted),0n);
  assert(sum+bonded<=BigInt(s.frame.supply),'Collateral cannot back offers');
 }
-export function offers(s,id,quantity,offset=0,limit=5){
+export function ranked(s,id,quantity,offset=0,limit=5){
  assert(Number.isSafeInteger(offset)&&offset>=0&&[3,5].includes(limit));
  const scale=route(id).decimals,rows=[],pools=new Set();let available=0n;
  for(const [key,a] of Object.entries(s.asks)){
@@ -150,12 +186,16 @@ export function offers(s,id,quantity,offset=0,limit=5){
   assert(!pools.has(a.pool));pools.add(a.pool);available+=n;
   let subtotal=null;
   if(quantity)try{const q=units(quantity);if([p,a].every(o=>BigInt(o.available)===q||BigInt(o.available)>=q+units(b.minimum)))subtotal=quote(b,quantity)}catch{}
-  rows.push({key,available:decimal(n),other:decimal(BigInt(p.available)>BigInt(a.available)?p.available:a.available),revision:a.revision,subtotal,packet:a.packet});
+  rows.push({key,standing:a.standing,feeLeft:p.feeLeft,available:decimal(n),other:decimal(BigInt(p.available)>BigInt(a.available)?p.available:a.available),revision:a.revision,subtotal,packet:structuredClone(a.packet)});
  }
  rows.sort((a,b)=>Number(!!b.subtotal)-Number(!!a.subtotal)||phiBand('1',scale).sort(a.packet.body,b.packet.body)||(a.key<b.key?-1:1));
- return {height:s.height,reference:price(s,id),available:decimal(available),total:rows.length,rows:rows.slice(offset,offset+limit)};
+ return {height:s.height,reference:price(s,id),available:decimal(available),total:rows.length,rows};
+}
+export function offers(s,id,quantity,offset=0,limit=5){
+ const book=ranked(s,id,quantity,offset,limit);
+ book.rows=book.rows.slice(offset,offset+limit);return book;
 }
 export function recovery(s,id){
  const {terms:f,result}=s.fills[hex(id)];
- return {id,terms:f,slot:storageKey(f),status:result??(s.time>=f.until?'Evidence required':'Reserved')};
+ return {id,terms:structuredClone(f),slot:storageKey(f),status:result??(s.time>=f.until?'Evidence required':'Reserved')};
 }

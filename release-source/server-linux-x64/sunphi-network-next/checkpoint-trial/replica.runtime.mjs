@@ -27,11 +27,11 @@ export function snapshot(engine){
   if(n>0n)free[owner]=String(n);
  }
  assert.equal(engine.root,root);
- return {frame:{root,supply:String(s.money.supply),positions},free,height:s.height,time:s.money.time};
+ return {frame:{root,spendableHash:hash(free),supply:String(s.money.supply),positions},free,height:s.height,time:s.money.time};
 }
 // Replay the signed extension log against externally supplied canonical roots.
 export function replica(path,genesis,anchor){
- assert(genesis.policy.mode==='isolated-252'&&genesis.network===genesis.tip);
+ assert(genesis.policy.mode==='isolated-253'&&genesis.network===genesis.tip);
  assert.deepEqual(anchor(genesis.height),genesis.frame);
  const db=new DatabaseSync(path);let current=structuredClone(genesis);
  function next(b){

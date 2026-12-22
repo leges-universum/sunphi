@@ -9,6 +9,12 @@ import {routes} from './routes.mjs';
 const scope='DueByte/IndicativePhiMarket/2',unit=1000000n;
 export const paymentsEnabled=false;
 const nonce=()=>randomBytes(32).toString('hex');
+function enough(ctx,size){
+ const n=units(size),cap=privateHeads.get(ctx.oracle)?.feeCap;
+ if(!cap)return n<=BigInt(ctx.available);
+ const fee=n/100n<BigInt(cap)?n/100n:BigInt(cap);
+ return fee>0n&&n+fee<=BigInt(ctx.available);
+}
 export function units(str,places=6){
  assert(typeof str==='string'&&/^(0|[1-9][0-9]{0,10})([.][0-9]+)?$/.test(str),'Use a positive decimal amount.');
  const [a,b='']=str.split('.');
@@ -162,7 +168,7 @@ export function prepare(ctx,q,records,now){
   quote(ask,q.size);
  }
  checkBody(body,network,now);assert(admissible(body,network,now,ctx.oracle),'Price outside permitted limits.');
- if(!ask)assert(units(q.size)<=BigInt(ctx.available),'Amount exceeds your free balance.');
+ if(!ask)assert(enough(ctx,q.size),'Leave enough free ΦX for the seller fee.');
  return {body,typed:typed(body),total:quote(body,body.size),reference:ref};
 }
 // Local per-wallet file. Only validated, public signed messages are persisted.
@@ -180,7 +186,10 @@ export function market(ctx,q){
    locked.set(row.key,row);
   }
  }
- const offers=head?directory(Array.from(locked.values(),r=>r.packet),network,now,ctx.oracle):local;
+ const offers=head?Array.from(locked.values(),r=>r.packet).filter(p=>{
+  const b=verifyPacket(p,network,now);
+  return admissible(b,network,now,ctx.oracle);
+ }):local;
  const fit=(id,size)=>{
   if(!head)return;
   const row=locked.get(id);assert(row&&offers.some(x=>hash(x)===id));
@@ -193,20 +202,36 @@ export function market(ctx,q){
  const describe=p=>{
   const seller=p.body.action==='interest'?sellers.get(p.body.offer):null;
   const row=locked.get(hash(p));
-  return {...p.body,...(row?{size:row.available,other:row.other}:{}),id:hash(p),mine:p.body.owner===owner,active:offers.includes(p),cancelled:cancelled.has(p.body.order),
+  return {...p.body,...(row?{size:row.available,other:row.other,standing:row.standing??null}:{}),id:hash(p),mine:p.body.owner===owner,active:offers.includes(p),cancelled:cancelled.has(p.body.order),
    ...(seller?{seller:{owner:seller.owner,address:seller.address}}:{})};
  };
  const report=()=>({routes:routes.map(({id,name,asset,token,decimals,chainId})=>({id,name,asset,token,decimals,chainId,reference:benchmark(network,id,now,ctx.oracle)})),
   offers:offers.map(describe),history:all.filter(p=>p.body.owner===owner||ownAsks.has(p.body.offer)).reverse().map(describe),
-  asOf:now,executable:false});
+  asOf:now,executable:false,feeCap:head?.feeCap??null,free:head?.free??null});
  if(q.op==='list')return report();
  if(q.op==='prepare'){
   if(q.action==='interest')fit(q.offer,q.size);
-  return prepare(ctx,q,head?offers:all,now);
+  return prepare(ctx,q,head?offers.filter(p=>hash(p)===q.offer):all,now);
  }
  if(q.op==='quote'){
   const ask=offers.find(p=>hash(p)===q.id)?.body;assert(ask);
   fit(q.id,q.size);return {total:quote(ask,q.size)};
+ }
+ if(q.op==='mandate'){
+  assert(head&&head.tip===q.tip&&head.owner===owner,'Verified session required.');
+  const packet=all.find(x=>hash(x)===q.id&&x.body.owner===owner&&x.body.action==='sell');
+  assert(packet&&!cancelled.has(packet.body.order)&&!locked.has(q.id));
+  const b=verifyPacket(packet,network,now);
+  assert(admissible(b,network,now,ctx.oracle)&&enough(ctx,b.size));
+  const {contract,token,code}=head.markets[b.route],n=units(b.size);
+  const budget=String(n/100n<BigInt(head.feeCap)?n/100n:BigInt(head.feeCap));
+  assert(q.budget===budget&&q.seconds===900);
+  const standing={seconds:900,budget,contract,token,code};
+  const action={kind:'post',packet,pool:hash([network,owner,b.order]),revision:1,total:String(n),standing};
+  const key=ctx.unlock(q.password);assert.equal(key.publicKey,owner);
+  const actor=owner,expires=Math.min(Math.floor(b.expiry/1000),head.time+60),salt=nonce();
+  const msg={domain:'DueByte/PrivateAction/253',network,actor,nonce:salt,expires,action};
+  return {action,proofs:[{actor,nonce:salt,expires,sig:sign(msg,key.privateKey)}]};
  }
  if(q.op==='export'){
   const p=all.find(x=>hash(x)===q.id&&x.body.owner===owner);assert(p);
@@ -225,7 +250,7 @@ export function market(ctx,q){
   const body=cancellation?{...ask.body,action:'cancel',revision:2}:q.body;
   checkBody(body,network,now);
   assert(body.owner===owner&&(cancellation||['sell','interest'].includes(body.action))&&body.expiry>now);
-  if(body.action==='sell')assert(units(body.size)<=BigInt(ctx.available),'Insufficient free balance.');
+  if(body.action==='sell')assert(enough(ctx,body.size),'Leave enough free ΦX for the seller fee.');
   const external=cancellation?null:q.external;
   if(!cancellation){
    assert(admissible(body,network,now,ctx.oracle),'Price outside permitted limits.');
