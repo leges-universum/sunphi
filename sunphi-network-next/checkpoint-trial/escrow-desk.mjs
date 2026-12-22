@@ -3,7 +3,7 @@ import {payeeQuote} from './payout.mjs';
 import {ownership as receiptRequest,authorize as receiptSignature} from './receipt-book.mjs';
 import {recoverPayee} from './recipient.runtime.mjs';
 import {observer as payeeReader,seal as sealPayee} from './statement-recovery.mjs';
-import {exitPolicy,bindingPolicy,standardPolicy} from './stage-policy.mjs';
+import {exitPolicy,bindingPolicy,protectedPolicy,standardPolicy} from './stage-policy.mjs';
 import {settlementDesk,settlementView} from './settlement-desk.mjs';
 import {edition,checkAcceptance,consentLog} from './procedure.mjs';
 import {makeArchive,readArchive} from './case-record.mjs';
@@ -333,13 +333,13 @@ export function deskRequest(ctx,q){
       verified:a.challenges.map((c,i)=>!!proofs[i])};
    }
    return {...v,settlement:settlementView(packet,state,ctx,now),stages:p.stages,consents:consentLog(packet),stageSigner:packet.stageRecords?.at(-1)?.body.actor,roleView:roleView(state.roleFiles?.[p.id],packet,owner),executionView,directoryCurrent:!!current,invitation:owner===agent&&!v.closed&&
-     (m?m.stage==='Replacement invited':events.length===2),clockChanged:!!(m?.timed&&connected&&policy.relay!==p.transport.relay),delivery:state.mail.filter(x=>x.id===p.id).map(({to,at,accepted,head})=>({to,at,accepted,head})),id:p.id,draft:d,ethereumPlan:d.ethereum&&m?ethereumPlan(packet,ctx,now):null,payer:p.payer,schedule:p.schedule,expires:m?null:p.expires,quote:events[2]?.body.fee||null,
+     (m?m.stage==='Replacement invited':events.length===2),clockChanged:!!(m?.timed&&connected&&policy.relay!==p.transport.relay),delivery:state.mail.filter(x=>x.id===p.id).map(({to,at,accepted,head})=>({to,at,accepted,head})),id:p.id,draft:d,ethereumPlan:d.ethereum&&m?ethereumPlan(packet,ctx,now):null,payer:p.payer,schedule:p.schedule,originalReview:p.schedule?Math.floor(p.expires/1000)+(p.schedule.performance+p.schedule.evidence+p.schedule.review)*86400:null,expires:m?null:p.expires,quote:events[2]?.body.fee||null,
     report:owner===agent&&eligibleNow&&!v.closed&&state.reports[p.id]?.head===v.head?state.reports[p.id]:null,
     steps:events.map(e=>e.body.action),eligible:eligibleNow,agent:owner===agent&&!v.closed};
   });
   if(dirty)db.prepare('INSERT OR REPLACE INTO desk VALUES(?,?)').run(pin,receiptNote(ctx.key,pin,domain,state));
   db.exec('COMMIT');
-  return {canReviewPayee:Boolean(payeeKey&&ctx.balanceSandboxKey&&ctx.payoutSandboxKey),payees:ownReceipts().map(e=>e.body.receipt),payeeReady:Boolean(payeeKey),procedure:edition(),exitPolicy,bindingPolicy,standardPolicy,drafts:state.drafts,rows,active,revision:catalog?.revision||0,expires:catalog?.expires||null,countries,assets,kinds,download,recipient,templates,reasons,
+  return {canReviewPayee:Boolean(payeeKey&&ctx.balanceSandboxKey&&ctx.payoutSandboxKey),payees:ownReceipts().map(e=>e.body.receipt),payeeReady:Boolean(payeeKey),procedure:edition(),exitPolicy,bindingPolicy,protectedPolicy,standardPolicy,drafts:state.drafts,rows,active,revision:catalog?.revision||0,expires:catalog?.expires||null,countries,assets,kinds,download,recipient,templates,reasons,
    prepared:state.prepared.map(x=>x.body),inbox:ctx.issuer===owner?state.inbox.map(x=>x.body):[],
    registered:active.some(r=>r.agent===owner),manager:!!ctx.issuer&&ctx.issuer===owner};
  }finally{db.close()}

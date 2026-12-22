@@ -1,3 +1,4 @@
+export const protectedPolicy='Binding V7 · One beneficiary. Both parties receive a private assessment. The award stands unless challenged within the agreed period after filing. Appeal review lasts up to 28 days. A revised or unanswered appeal earns only the advance. No report earns nothing. The parties can appoint one replacement within 28 days of withdrawal or the missed deadline, whichever comes first. Without service the agreed fallback requires both the original review cutoff and the 28-day waiting period to pass. A failed appeal uses the agreed fallback after its own deadline. Every settlement requires a separate transaction.';
 export const bindingPolicy='Binding V6 · One beneficiary. Both parties receive a private report with a signed delivery attestation. Once filed, the validator award stands unless challenged within the signed response window. An independent appeal reviewer has 28 days after an objection. An overturned or unanswered appeal earns only the advance. A missing report earns nothing and permits one joint replacement within 28 days of withdrawal or the missed deadline, whichever comes first. Late escalation cannot extend the window. Only failed review or missing service uses the signed fallback. Settlement requires a call. No funds move by time alone.';
 export const standardPolicy='Standard V5 · One recipient and one validator. A delivery deadline permits a late-delivery finding only after that day. A missed review deadline or withdrawal permits escalation and a jointly approved replacement. The bond covers the missed advance. Both parties must accept the report during the response period. An objection or unanswered report goes to dispute without a panel. A submitted report earns the fee even in dispute. After 28 days from escalation anyone may execute only the signed split. If no report was made the fee returns to the payer. Time alone moves no funds.';
 
@@ -31,7 +32,7 @@ export function stagePolicy(p,fee=null,env=null){
   assert(seen.has(d.route.recipient));cumulative+=cap;
   const toDate=totalFee*cumulative/principal,charge=toDate-assigned;assigned=toDate;
   if(fee)assert(charge>=2n&&charge<=cap,'Fee must cover both installments on every stage.');
-  if([standardPolicy,bindingPolicy].includes(s.exitPolicy))assert(stages.length===1&&s.priority.length===1&&Object.hasOwn(s,'exitAward'));
+  if([standardPolicy,bindingPolicy,protectedPolicy].includes(s.exitPolicy))assert(stages.length===1&&s.priority.length===1&&Object.hasOwn(s,'exitAward'));
   else if(Object.hasOwn(s,'exitAward'))assert.equal(s.exitPolicy,exitPolicy);
   const exitAward=Object.hasOwn(s,'exitAward')?units(s.exitAward,r):null;
   assert(exitAward===null||exitAward<=cap,'Final allocation exceeds the stage limit');

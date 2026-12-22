@@ -1,3 +1,4 @@
+import {requireService} from './case-delivery.runtime.mjs';
 import assert from 'node:assert/strict';
 import {Interface,keccak256} from './ethers-v6.mjs';
 import {atomic,deposits} from './cost-plan.mjs';
@@ -18,10 +19,11 @@ export function intent(plan,who,op,signatures=[]){
  if(op==='Approve'||op==='Reset')return {from:who,to:plan.token,data:abi.encodeFunctionData('approve',[spender,op==='Reset'?0n:deposit[1]])};
  assert(op==='Fund'&&who===plan.schedule.terms.payer&&signatures.length===plan.proofs.length);
  plan.proofs.forEach((q,i)=>verifyApproval(q,signatures[i]));
- if(plan.domain.version==='6')return {from:who,to:spender,data:new Interface(['function fund('+bindingType+',bytes[3])']).encodeFunctionData('fund',[plan.schedule.terms,signatures])};
+ if(['6','7'].includes(plan.domain.version))return {from:who,to:spender,data:new Interface(['function fund('+bindingType+',bytes[3])']).encodeFunctionData('fund',[plan.schedule.terms,signatures])};
  return {from:who,to:spender,data:plan.domain.version==='5'?abi.encodeFunctionData('fund',[plan.schedule.terms,signatures]):abi.encodeFunctionData('fundSchedule',[plan.schedule,signatures])};
 }
 export async function review(plan,quote,readerKey,readers,pin,tx,op,sigs=[],now=Date.now()){
+ if(plan.domain.version==='7')requireService(plan,pin.service,now);
  const b=quote.body;
  assert(verify(b,quote.signature,readerKey)&&b.scope==='DueByte/cost-plan/1'&&b.schedule===plan.id&&b.appointment===plan.appointment&&b.paymentsEnabled===false);
  assert(b.issued<=now&&now<b.expires&&b.expires===b.issued+120000&&now<plan.schedule.terms.fundBy*1000);
@@ -43,6 +45,7 @@ export async function review(plan,quote,readerKey,readers,pin,tx,op,sigs=[],now=
   const gas=BigInt(await call('eth_estimateGas',[tx,'latest']));
   assert(gas>0n&&gas<=atomic(row.gas));
  }
+ if(plan.domain.version==='7')requireService(plan,pin.service,Math.max(now,Date.now()));
  return {verified:true,broadcast:false};
 }
 export async function externalApproval(plan,index,wallet,check){

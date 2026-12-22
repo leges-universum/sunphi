@@ -8,7 +8,7 @@ export function deposits(plan){
  return [[t.payer,atomic(t.principal)+atomic(t.fee)],[t.reviewer,plan.stages.reduce((n,s)=>n+atomic(s.fee)/2n,0n)]];
 }
 export function operations(plan,allowance){
- const t=plan.schedule.terms,binding=plan.domain.version==='6',standard=binding||plan.domain.version==='5',ops=[];
+ const t=plan.schedule.terms,binding=['6','7'].includes(plan.domain.version),standard=binding||plan.domain.version==='5',ops=[];
  function add(op,who,i=0,optional=false){ops.push({op,who,i,optional})}
  for(const [who,n] of deposits(plan)){
   const current=atomic(allowance[who]);
@@ -61,7 +61,7 @@ export function estimate(plan,pair,policy,key,now=Date.now()){
   calls.push({...op,cost:String(cost),gas:budget.required,dataHash:samples[0].dataHash});
  }
  for(const [who,row] of Object.entries(totals))assert(atomic(a.native[who])>=atomic(row.regular),'Insufficient native balance');
- if(plan.domain.version==='6')for(const [who,row] of Object.entries(totals))row.native=a.native[who];
+ if(['6','7'].includes(plan.domain.version))for(const [who,row] of Object.entries(totals))row.native=a.native[who];
  const issued=Math.min(a.issued,b.issued);
  return issue({scope:'DueByte/cost-plan/1',appointment:plan.appointment,schedule:plan.id,block:a.block,height:a.height,
   currency:plan.summary.feeCurrency,issued,expires:issued+120000,totals,calls,allowance:a.allowance,

@@ -8,7 +8,7 @@ export const testProfiles=Object.freeze([
 export async function verifyTestDeployment(profile,record,key,readers,now=Date.now()){
  const p=testProfiles.find(p=>p.chainId===profile.chainId);assert(p&&p.token===profile.token&&record?.body);
  const b=record.body;
- assert(verify(b,record.signature,key)&&b.scope==='DueByte/test-deployment/6'&&b.until>now&&b.from<=now);
+ assert(verify(b,record.signature,key)&&b.scope==='DueByte/test-deployment/7'&&b.until>now&&b.from<=now);
  assert(b.chain===p.chainId&&b.token===p.token&&b.decimals===6&&b.asset==='USDC'&&b.contract!==p.token);
  assert(/^0x[a-f0-9]{40}$/.test(b.contract)&&BigInt(b.contract)>0n&&readers.length===2);
  assert(readers[0].operator&&readers[1].operator&&readers[0].operator!==readers[1].operator&&readers[0].origin!==readers[1].origin);

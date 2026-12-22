@@ -32,7 +32,7 @@ export async function witnesses(plan,readers,pin){
  return block;
 }
 export async function observeStandard(plan,funding,transactions,readers,pin,key){
- const binding=plan.domain.version==='6',abi=codec(binding?bindingType:termType);
+ const binding=['6','7'].includes(plan.domain.version),abi=codec(binding?bindingType:termType);
  assert((binding||plan.domain.version==='5')&&hex(funding)&&transactions.every(hex)&&new Set(transactions).size===transactions.length);
  const block=await witnesses(plan,readers,pin),h=block.number,contract=pin.escrow,t=plan.schedule.terms;
  const results=await Promise.all(readers.map(async({call})=>{

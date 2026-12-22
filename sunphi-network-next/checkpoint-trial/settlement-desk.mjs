@@ -44,7 +44,7 @@ function checkProgress(body,last,plan){
    const id=r.tx+'/'+r.log;
    assert(digest(r.tx)&&natural(r.log)&&natural(r.amount)&&!seen.has(id));seen.add(id);
   }
-  if(plan.domain.version==='6'){
+  if(['6','7'].includes(plan.domain.version)){
    assert([1,2,3,4].includes(row.phase)&&Number.isSafeInteger(row.deadline)&&row.deadline>0&&typeof row.missed==='boolean');
    assert(natural(row.award)&&BigInt(row.award)<=BigInt(plan.schedule.terms.principal)&&row.disputed===(row.phase===3));
    assert(/^0x[a-f0-9]{40}$/.test(row.reviewer)&&[1,2].includes(row.round));
@@ -96,7 +96,7 @@ export function settlementDesk(packet,ctx,op,data,state,now){
  const book=old??{schedule:plan.id,roles:file,approvals:{}};
  assert(book.schedule===plan.id);
  if(['payoutOffer','payoutConsent','payoutProof'].includes(op)){
-  assert(ctx.payoutSandboxKey&&ctx.key.publicKey===packet.proposal.draft.recipient&&book.balances);
+  assert(plan.domain.version!=='7'&&ctx.payoutSandboxKey&&ctx.key.publicKey===packet.proposal.draft.recipient&&book.balances);
   const {config,quote}=op==='payoutOffer'?data:book.offer;
   const {receipt,q}=offer(plan,book.balances,{reader,partner:ctx.payoutSandboxKey},config,quote,now);
   assert(receipt.beneficiary===packet.proposal.draft.route.recipient);
@@ -113,7 +113,7 @@ export function settlementDesk(packet,ctx,op,data,state,now){
   if(body.scope==='DueByte/stage-balances/v1'){
    checkProgress(body,book.balances?.body,plan);
    receipts(plan,data.envelope,reader);
-   if(plan.domain.version==='6'){
+   if(['6','7'].includes(plan.domain.version)){
     const row=body.rows[0];
     if(BigInt(row.report)!==0n&&v.stageViews[0].decision&&row.round===v.mandate.round){
      const filed=standardReport(plan,packet,ctx,now);
@@ -124,7 +124,7 @@ export function settlementDesk(packet,ctx,op,data,state,now){
    }
    book.balances=data.envelope;
   }else if(body.scope==='DueByte/cost-plan/1'){
-   if(plan.domain.version==='6'){
+   if(['6','7'].includes(plan.domain.version)){
     assert(!book.balances&&Object.values(body.totals).every(t=>natural(t.native)&&BigInt(t.native)>=BigInt(t.regular)));
     assert(body.calls.every(c=>natural(c.cost)&&Object.hasOwn(body.totals,c.who)));
    }
@@ -168,6 +168,7 @@ export function settlementView(packet,state,ctx,now){
  if(book?.balances&&(!reader||!verify(book.balances.body,book.balances.signature,reader)))return {...output,blocked:true};
  if(!file||!file.proofs.every(Boolean))return output;
  const plan=schedulePlan({proposal:packet.proposal,events:packet.events},ctx,file,Math.min(now,packet.proposal.expires-1));
+ if(plan.domain.version==='7')output.reviewFloor=plan.schedule.terms.reviewBy;
  output.principal=plan.schedule.terms.principal;
  output.schedule=plan.id;output.chain=plan.domain.chainId;output.contract=plan.domain.verifyingContract;
  if(book)assert(book.schedule===plan.id);
@@ -177,7 +178,7 @@ export function settlementView(packet,state,ctx,now){
  }
  if(book?.cost&&reader&&verify(book.cost.body,book.cost.signature,reader)&&book.cost.body.expires>now)output.cost=book.cost.body;
  if(output.balances&&ctx.key.publicKey===packet.proposal.draft.recipient){
-  output.canQuote=Boolean(ctx.payoutSandboxKey);
+  output.canQuote=plan.domain.version!=='7'&&Boolean(ctx.payoutSandboxKey);
   if(book.offer&&ctx.payoutSandboxKey){
    try{
     const {receipt,q,route}=offer(plan,book.balances,{reader,partner:ctx.payoutSandboxKey},book.offer.config,book.offer.quote,now);
@@ -187,6 +188,6 @@ export function settlementView(packet,state,ctx,now){
   output.transfers=receipts(plan,book.balances,reader).filter(r=>r.beneficiary===packet.proposal.draft.route.recipient);
  }
  if(!book?.balances&&!packet.stageRecords?.length&&!packet.history?.length&&now<packet.proposal.expires)
-  output.roles=plan.proofs.map(({message},i)=>({address:message.account,name:(['5','6'].includes(plan.domain.version)?['Payer','Beneficiary','Validator']:roleNames)[i]??'Payee '+(i-7),approved:Boolean(book?.approvals[i])}));
+  output.roles=plan.proofs.map(({message},i)=>({address:message.account,name:(['5','6','7'].includes(plan.domain.version)?['Payer','Beneficiary','Validator']:roleNames)[i]??'Payee '+(i-7),approved:Boolean(book?.approvals[i])}));
  return output;
 }

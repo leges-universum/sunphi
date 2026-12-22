@@ -16,7 +16,7 @@ export const actions=new Interface([
  'function replace(bytes32,address,bytes32,uint64,bytes[3])'
 ]);
 export function delivered(plan,round,expires,{report,award,late,copies}){
- assert(plan.domain.version==='6'&&plan.paymentsEnabled===false&&digest(report)&&digest(copies));
+ assert(['6','7'].includes(plan.domain.version)&&plan.paymentsEnabled===false&&digest(report)&&digest(copies));
  assert(typeof late==='boolean'&&BigInt(award)>=0n&&BigInt(award)<=BigInt(plan.schedule.terms.principal));
  return {domain:plan.domain,types:proofTypes,message:{agreement:plan.id,round,account:plan.schedule.terms.delivery,role:56,
   mandate:keccak256(codec.encode(['bytes32','uint128','bool','bytes32'],[report,award,late,copies])),expires}};
@@ -32,7 +32,7 @@ function signed(q,signature){
 }
 export function prepare(plan,row,who,op,v,now){
  const t=plan.schedule.terms,{round,deadline,phase,reviewer}=row;
- assert(plan.domain.version==='6'&&plan.paymentsEnabled===false&&Number.isSafeInteger(now));
+ assert(['6','7'].includes(plan.domain.version)&&plan.paymentsEnabled===false&&Number.isSafeInteger(now));
  assert(Number.isSafeInteger(round)&&[1,2].includes(round)&&Number.isSafeInteger(deadline));
  const parties=[t.payer,t.recipient],id=plan.id;
  let args=[id,round];
@@ -51,13 +51,13 @@ export function prepare(plan,row,who,op,v,now){
  case 'escalate':
   assert(phase===1&&(now>=deadline||who===reviewer));break;
  case 'replace':{
-  assert(phase===3&&row.missed&&round===1&&now<deadline&&digest(v.mandate)&&v.until>=now+86400&&v.until<=now+30*86400);
+  assert(phase===3&&row.missed&&round===1&&now<deadline&&digest(v.mandate)&&v.until>=now+86400&&v.until<=(plan.domain.version==='7'?Math.max(now,t.reviewBy):now)+30*86400);
   assert(![...parties,t.appeal,t.delivery,reviewer].includes(v.next)&&v.until>=Number(t.due)+86400);
   const proofs=replacementProofs(plan,{...v,round:2,previous:reviewer,deadline});
   proofs.forEach((q,i)=>signed(q,v.signatures[i]));
   args=[id,v.next,v.mandate,v.until,v.signatures];break;
  }
- case 'finish':assert([2,3].includes(phase)&&now>=deadline);break;
+ case 'finish':if(plan.domain.version==='7'&&row.missed)assert(now>=t.reviewBy);assert([2,3].includes(phase)&&now>=deadline);break;
  case 'claim':assert(phase===4&&[...parties,reviewer].includes(who));args=[id,who];break;
  default:throw Error('Unsupported operation');
  }
@@ -103,7 +103,9 @@ export async function reconcileAction(folder,checked,txHash,plan,readers,pin){
   db.exec('PRAGMA busy_timeout=4000; CREATE TABLE IF NOT EXISTS actions(id TEXT PRIMARY KEY,intent TEXT,tx TEXT,stage TEXT);');
   db.prepare("INSERT OR IGNORE INTO actions VALUES(?,?,?,'Pending')").run(key,checked.intent,txHash);
   const saved=db.prepare('SELECT * FROM actions WHERE id=?').get(key);
-  assert(saved.intent===checked.intent&&saved.tx===txHash,'Resolve the existing wallet transaction first');
+  assert(saved.intent===checked.intent,'Resolve the existing wallet transaction first');
+  const replaced=saved.tx!==txHash;
+  if(replaced)assert(saved.stage==='Pending');
   const anchor=await witnesses(plan,readers,pin);
   const results=await Promise.all(readers.map(async r=>{
    const receipt=await r.call('eth_getTransactionReceipt',[txHash]);
@@ -118,7 +120,8 @@ export async function reconcileAction(folder,checked,txHash,plan,readers,pin){
   assert.deepEqual(...results);
   const stage=!results[0]?'Pending':results[0][1]==='0x1'?'Confirmed':'Reverted';
   assert((await witnesses(plan,readers,pin)).hash===anchor.hash);
-  assert(db.prepare("UPDATE actions SET stage=? WHERE id=? AND (stage='Pending' OR stage=?)").run(stage,key,stage).changes===1);
+  if(replaced)assert(results[0],'A replacement must be finalized with the same intent');
+  assert(db.prepare("UPDATE actions SET stage=?, tx=? WHERE id=? AND tx=? AND intent=? AND (stage='Pending' OR stage=?)").run(stage,txHash,key,saved.tx,checked.intent,stage).changes===1);
   return {stage,broadcast:false};
  }finally{db.close()}
 }

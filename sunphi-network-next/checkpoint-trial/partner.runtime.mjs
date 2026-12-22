@@ -40,12 +40,15 @@ export function confirmSession(db,envelope,key,now){
  const b=envelope.body;
  assert(verify(b,envelope.signature,key)&&b.scope==='DueByte/sandbox-session/1');
  const row=db.prepare('SELECT o.*,h.quote,h.expires FROM orders o JOIN holds h USING(invoice) WHERE invoice=?').get(b.invoice);
- assert(row&&now<row.expires);
+ const dispatch=db.prepare('SELECT * FROM dispatch WHERE invoice=?').get(b.invoice);
+ assert(row&&dispatch&&dispatch.partnerKey===key&&dispatch.sent!==null&&dispatch.sent<=b.at&&b.at<row.expires);
+ assert(dispatch.accepted===null||dispatch.accepted===b.at);
  assert(row&&row.status==='Reserved'&&b.quote===row.quote&&b.provider===row.provider&&b.funding===row.funding);
- assert(typeof b.partnerId==='string'&&/^[A-Za-z0-9_-]{1,96}$/.test(b.partnerId)&&row.created<=b.at&&b.at<=now&&now-b.at<120000);
+ assert(typeof b.partnerId==='string'&&/^[A-Za-z0-9_-]{1,96}$/.test(b.partnerId)&&row.created<=b.at&&b.at<=now);
  assert(!row.partnerId||row.partnerId===b.partnerId);
  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS unique_session ON orders(provider,partnerId)');
  db.prepare('UPDATE orders SET partnerId=? WHERE invoice=?').run(b.partnerId,b.invoice);
+ db.prepare('UPDATE dispatch SET accepted=? WHERE invoice=?').run(b.at,b.invoice);
  return {invoice:b.invoice,session:b.partnerId,paymentsEnabled:false};
 }
 export function inbox(db,provider,notice){

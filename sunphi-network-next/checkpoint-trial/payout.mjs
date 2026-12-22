@@ -1,3 +1,4 @@
+import {init,track,expireOrders,markDispatch,allowLookup,checkSettlement,closeMissing} from './orders.runtime.mjs';
 import {checkBalance,lockBalance} from './recipient.runtime.mjs';
 import {confirmSession,inbox,verifiedNotice} from './partner.runtime.mjs';
 // Offline adapters only. No transport, provider key, wallet secret or payment submission.
@@ -25,7 +26,7 @@ function journal(file,action){
  const db=new DatabaseSync(file);
  try{
   db.exec('PRAGMA busy_timeout=4000; BEGIN IMMEDIATE; CREATE TABLE IF NOT EXISTS credits(id TEXT PRIMARY KEY, fingerprint TEXT, remaining TEXT); CREATE TABLE IF NOT EXISTS orders(invoice TEXT PRIMARY KEY, credit TEXT, funding TEXT UNIQUE, amount TEXT, provider TEXT, created INTEGER, status TEXT, updated INTEGER, partnerId TEXT UNIQUE); CREATE TABLE IF NOT EXISTS notices(digest TEXT PRIMARY KEY,invoice TEXT);');
-  const result=action(db);db.exec('COMMIT');return result;
+  init(db); const result=action(db);db.exec('COMMIT');return result;
  }finally{db.close()}
 }
 export function offer(plan,statement,trust,config,quote,now=Date.now()){
@@ -50,7 +51,7 @@ export function reserve(file,plan,statement,trust,config,quote,signature,now=Dat
 }
 export function reservePayee(file,env,owner,trust,config,quote,signature,balance,now=Date.now()){
  const {route,receipt,q,proof}=payeeQuote(env,owner,trust,config,quote,balance,now);
- return saveOrder(file,route,receipt,q,signature,now,proof);
+ return saveOrder(file,route,receipt,q,signature,now,proof,trust.balance,trust.partner,config.body.expires);
 }
 export function payeeQuote(env,owner,trust,config,quote,balance,now=Date.now()){
  const r=env.body,q=quote.body;
@@ -63,6 +64,15 @@ export function payeeQuote(env,owner,trust,config,quote,balance,now=Date.now()){
  assert(atomic(proof.height)>=atomic(r.height));
  return {route,receipt,q,proof};
 }
+export function missingSession(file,notice,evidence,now=Date.now()){
+ return journal(file,db=>closeMissing(db,notice,evidence,now));
+}
+export function dispatch(file,invoice,now=Date.now()){
+ return journal(file,db=>markDispatch(db,invoice,now));
+}
+export function expire(file,now=Date.now()){
+ return journal(file,db=>expireOrders(db,now));
+}
 export function session(file,data,key,now=Date.now()){
  return journal(file,db=>confirmSession(db,data,key,now));
 }
@@ -70,10 +80,11 @@ export function webhook(file,provider,raw,signature,key){
  const notice=verifiedNotice(provider,raw,signature,key);
  return journal(file,db=>inbox(db,provider,notice));
 }
-function saveOrder(file,route,receipt,q,signature,now,proof){
+function saveOrder(file,route,receipt,q,signature,now,proof,balanceKey,partnerKey,configExpiry){
  const n=atomic(q.amount);
  authorize(receipt,q,signature);
  return journal(file,db=>{
+  if(proof)expireOrders(db,now);
   if(proof)lockBalance(db,proof,q,route);
   db.prepare('INSERT OR IGNORE INTO credits VALUES(?,?,?)').run(receipt.id,hash(receipt),receipt.amount);
   const credit=db.prepare('SELECT * FROM credits WHERE id=?').get(receipt.id);
@@ -83,7 +94,11 @@ function saveOrder(file,route,receipt,q,signature,now,proof){
   db.prepare('INSERT INTO orders VALUES(?,?,?,?,?,?,?,?,NULL)').run(q.invoice,receipt.id,q.fundingId,q.amount,route.provider,now,'Reserved',now);
   const setup=route.provider==='ramp'?{enabledFlows:['OFFRAMP'],enabledCryptoAssets:route.symbol,inAssetValue:q.amount,userAddress:receipt.beneficiary}:
    {type:route.method==='own-card'?'pay.toCard':'pay.toAccount',invoiceId:q.invoice,amount:String(atomic(q.fiatMinor)-atomic(q.feeMinor)),currency:route.currency};
-  return {invoice:q.invoice,remaining,setup,paymentsEnabled:false};
+  if(proof){
+   if(route.provider==='ramp')Object.assign(setup,{defaultFlow:'OFFRAMP',inAsset:route.symbol,outAsset:route.currency});
+   track(db,q,balanceKey,partnerKey,setup,Math.min(proof.expires,q.expires,configExpiry));
+  }
+  return {invoice:q.invoice,remaining,paymentsEnabled:false};
  });
 }
 export function status(file,invoice){
@@ -96,7 +111,7 @@ export function lookup(file,invoice,reason,now=Date.now()){
  const r=status(file,invoice);
  assert(['Reserved','Pending','OnHold'].includes(r.status)&&['Timeout','RFI'].includes(reason));
  if(r.provider==='ramp')return {action:'Reconcile hosted sale',invoice};
- assert(now>=r.created+180000,'Wait three minutes before exception lookup');
+ journal(file,db=>allowLookup(db,invoice,now));
  return {type:'task.statusGet',invoiceId:invoice};
 }
 export function paysendNotice(raw,signature,key){
@@ -107,7 +122,7 @@ export function paysendNotice(raw,signature,key){
  // Raw webhooks never constitute final monetary reconciliation.
  return {invoice:x.invoiceId,transaction:x.transactionId,action:x.status==='OnHold'?'RFI':'Reconcile',digest:hash(raw)};
 }
-const allowed={Reserved:['Pending','OnHold','Rejected','Paid','Returned'],Pending:['OnHold','Paid','Rejected','Returned'],OnHold:['Pending','Paid','Rejected','Returned'],Paid:['Returned'],Rejected:[],Returned:[]};
+const allowed={Reserved:['Pending','OnHold','Rejected','Paid','Returned'],Pending:['OnHold','Paid','Rejected','Returned'],OnHold:['Pending','Paid','Rejected','Returned'],Paid:['Returned'],Rejected:[],Returned:[],Expired:[]};
 export function reconcile(file,envelope,key,now=Date.now()){
  const e=envelope.body;
  assert(e.scope==='DueByte/partner-reconciliation/sandbox/3'&&verify(e,envelope.signature,key));
@@ -122,6 +137,7 @@ export function reconcile(file,envelope,key,now=Date.now()){
   if(db.prepare('SELECT digest FROM notices WHERE digest=?').get(hash(e)))return 'Duplicate';
   if(e.at<=row.updated)return 'Stale';
   assert(allowed[row.status].includes(e.status));
+  checkSettlement(db,row,e,envelope,key);
   if(['Returned','Rejected'].includes(e.status)){
    assert(e.balanceRestored===true,'Reconcile returned funding first');
    const credit=db.prepare('SELECT remaining FROM credits WHERE id=?').get(row.credit);
