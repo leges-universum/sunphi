@@ -4,7 +4,10 @@ import {readFileSync,statSync} from 'node:fs';
 import {execution,typedRequest} from './agreement-v2.mjs';
 import {preflight,reconcileExecution} from './observe-v2.mjs';
 import {record} from './sandbox-book.mjs';
-const allow=new Set(['eth_getBlockByNumber','eth_getTransactionReceipt','eth_getLogs','eth_getCode','eth_chainId','eth_call']);
+import {qualify} from './qualification.mjs';
+import {reviewedPanel,ruling} from './panel.mjs';
+import {snapshot} from './progress.mjs';
+const allow=new Set(['eth_getStorageAt','eth_getTransactionByHash','eth_getBlockByNumber','eth_getTransactionReceipt','eth_getLogs','eth_getCode','eth_chainId','eth_call']);
 function client(url){
  let id=0;
  return async(method,params)=>{
@@ -23,7 +26,7 @@ function read(file){
 }
 async function main(){
  const [action,policy,input]=process.argv.slice(2);
- const config=read(policy),{packet,signatures,tx,prior,order}=read(input);
+ const config=read(policy),{packet,signatures,tx,prior,order,review,replacement,decision}=read(input);
  const ctx={network:config.network,configHash:config.configHash};
  const plan=execution(packet,ctx);
  if(action==='requests')return plan.appointments.at(-1).challenges.map(typedRequest);
@@ -32,9 +35,16 @@ async function main(){
  for(const u of urls)assert(!u.password&&!u.username&&(config.pin.chainId===11155111?u.protocol==='https:':
   u.protocol==='http:'&&['127.0.0.1','localhost'].includes(u.hostname)));
  const readers=urls.map(client);
+ if(action==='qualify')return qualify(readers,config.pin);
+ if(action==='panel')return reviewedPanel(plan,review,config.counsel);
  if(action==='verify')return preflight(packet,ctx,config.pin,readers,signatures);
- assert(action==='observe'||action==='withdrawal');
- const receipt=await reconcileExecution(packet,ctx,config.pin,readers,{tx,prior});
+ assert(['observe','withdrawal','snapshot','ruling'].includes(action));
+ const receipt=await reconcileExecution(packet,ctx,config.pin,readers,{tx,prior,replacement,historyFile:policy+'.history.sqlite'});
+ if(action==='snapshot')return snapshot(plan,receipt,Date.now());
+ if(action==='ruling'){
+  assert(receipt.status==='challenged'&&receipt.panel&&decision.appealBy===receipt.deadlines.appeal);
+  return ruling(plan,receipt.panel,decision,Math.floor(Date.now()/1000));
+ }
  if(action==='observe')return receipt;
  assert(typeof config.sandboxBook==='string'&&config.sandboxBook.endsWith('.sandbox.sqlite'));
  return record(config.sandboxBook,receipt,packet.proposal.draft.recipient,config.sandboxIssuer,order);

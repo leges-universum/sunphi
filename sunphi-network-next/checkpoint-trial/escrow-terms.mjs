@@ -1,3 +1,7 @@
+import {stagePolicy} from './stage-policy.mjs';
+import {checkEdition,checkAcceptance} from './procedure.mjs';
+import {stageRecords} from './stage-record.mjs';
+import {checkRoute,placesFor} from './routes.mjs';
 import assert from 'node:assert/strict';
 import {phases} from './mandate.mjs';
 import {hash,exact,verify} from './crypto.mjs';
@@ -13,7 +17,7 @@ export const reasons={
  Release:['Contractual obligations fulfilled','Delivery and acceptance verified','Milestone accepted','Joint instruction received','Other contractual basis'],
  Refund:['Performance deadline missed','Non-conforming performance','Required evidence insufficient','Contract terminated','Joint instruction received','Other contractual basis']
 };
-const assets=['USD','EUR','GBP','USDC','ΦX'];
+const assets=['USD','EUR','GBP','USDC','USDT','DAI','ΦX'];
 export const countries='AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW'.split(' ');
 export function need(condition,message){
  if(!condition)throw Object.assign(Error(message),{name:'DeskError'});
@@ -25,15 +29,15 @@ export function address(s){
  try{walletAddress(s)}catch{need(false,'Enter a valid DueByte wallet address.')}
 }
 function amount(s,unit){
- const places=['USDC','ΦX'].includes(unit)?6:2;
- need(typeof s==='string'&&/^(0|[1-9]\d{0,11})(\.\d{1,6})?$/.test(s)&&(s.split('.')[1]||'').length<=places,'Check the amount and decimal places.');
+ const places=placesFor(unit);
+ need(typeof s==='string'&&/^(0|[1-9]\d{0,11})(\.\d{1,18})?$/.test(s)&&(s.split('.')[1]||'').length<=places,'Check the amount and decimal places.');
  const value=BigInt(s.split('.')[0]+(s.split('.')[1]||'').padEnd(places,'0'));
  need(value>0n,'The amount must be positive.');
  return value;
 }
 export function checkAward(d,report){
  if(report.finding==='Split'){
-  need(d.ethereum&&amount(report.award,'USDC')<amount(d.amount,'USDC'),'Enter a positive recipient share below the agreed USDC amount.');
+  need((d.ethereum||d.route)&&amount(report.award,d.asset)<amount(d.amount,d.asset),'Enter a positive recipient share below the agreed amount.');
  }
 }
 function checkDraft(d,owner){
@@ -44,10 +48,11 @@ function checkDraft(d,owner){
  }
  const escrow=d.type==='Escrow';
  assert(escrow||d.type==='Transfer');
- exact(d,['type','recipient','amount','asset','reference','country',...(escrow?['service','agent','registration','jurisdiction']:[]),...(escrow&&Object.hasOwn(d,'ethereum')?['ethereum']:[])]);
+ exact(d,['type','recipient','amount','asset','reference','country',...(escrow?['service','agent','registration','jurisdiction']:[]),...(Object.hasOwn(d,'route')?['route']:[]),...(escrow&&Object.hasOwn(d,'ethereum')?['ethereum']:[])]);
  address(d.recipient);
  need(owner!==d.recipient,'Choose a different recipient.');
  need(assets.includes(d.asset)&&countries.includes(d.country)&&label(d.reference,64),'Complete the reference, country and currency.');
+ checkRoute(d);
  amount(d.amount,d.asset);
  if(escrow){
   if(Object.hasOwn(d,'ethereum')){
@@ -95,7 +100,7 @@ export function validateFee(d,fee){
  const base=amount(d.amount,d.asset),v=amount(fee.value,percent?'USD':d.asset);
  const charge=percent?(base*v+5000n)/10000n:v;
  need((!percent||v<=10000n)&&charge>=2n&&charge<=base,'Check the fee. Both instalments must be positive and the total cannot exceed the principal.');
- const digits=['ΦX','USDC'].includes(d.asset)?6:2;
+ const digits=placesFor(d.asset);
  const format=n=>{const v=String(n).padStart(digits+1,'0');return v.slice(0,-digits)+'.'+v.slice(-digits)};
  return {total:format(charge),advance:format(charge/2n),balance:format(charge-charge/2n)};
 }
@@ -104,14 +109,16 @@ export function validateFee(d,fee){
 function inspect(packet,ctx,now){
  const {proposal:p,events}=packet;
  const modern=Object.hasOwn(p,'schedule');
- exact(packet,[...(p.rules===3&&packet.proofs?['proofs']:[]),'proposal','events',...(Object.hasOwn(packet,'history')?['history']:[])]);
+ exact(packet,[...(Object.hasOwn(packet,'stageRecords')?['stageRecords']:[]),...(p.rules===3&&packet.proofs?['proofs']:[]),'proposal','events',...(Object.hasOwn(packet,'history')?['history']:[])]);
  if(Object.hasOwn(packet,'history'))assert(modern&&events.length===5&&packet.history.length<=80);
  if(Object.hasOwn(p,'rules'))assert([2,3].includes(p.rules)&&modern);
  if(p.rules===3){
   exact(p.transport,['network','relay']);assert(p.transport.network===ctx.configHash&&typeof p.transport.relay==='string');
   assert(!packet.proofs||Array.isArray(packet.proofs)&&packet.proofs.length<=40);
  }
- exact(p,[...(p.rules===3?['rules','transport']:p.rules===2?['rules']:[]),'domain','network','id','payer','created','expires','draft',...(modern?['schedule']:[])]);
+ const procedure=Object.hasOwn(p,'procedure');
+ if(procedure){assert(modern&&p.rules>=2);checkEdition(p.procedure)}
+ exact(p,[...(Object.hasOwn(p,'stages')?['stages']:[]),...(procedure?['procedure']:[]),...(p.rules===3?['rules','transport']:p.rules===2?['rules']:[]),'domain','network','id','payer','created','expires','draft',...(modern?['schedule']:[])]);
  assert(p.domain===domain&&p.network===ctx.network&&typeof p.id==='string'&&/^[0-9a-f-]{36}$/.test(p.id));
  assert(Number.isSafeInteger(p.created)&&p.created<=now+300000&&p.expires===p.created+week);
  const d=p.draft;
@@ -124,7 +131,9 @@ function inspect(packet,ctx,now){
   assert(!closed);
   exact(event,['body','signature']);
   const b=event.body;
-  exact(b,['domain','head','actor','action','fee',...(modern?['at']:[])]);
+  const accept=procedure&&b.action!=='Decline';
+  if(accept)checkAcceptance(p,b);
+  exact(b,[...(accept?['consent']:[]),'domain','head','actor','action','fee',...(modern?['at']:[])]);
   if(modern)assert(Number.isSafeInteger(b.at)&&b.at>=(events[i-1]?.body.at??p.created)&&b.at<p.expires&&b.at<=now+300000);
   assert(b.domain===domain&&b.head===head&&b.actor===roles[i]&&verify(b,event.signature,b.actor));
   if(b.action==='Decline'){assert(i>0);closed=true}
@@ -132,6 +141,7 @@ function inspect(packet,ctx,now){
   if(b.action==='Accept')fee=validateFee(d,b.fee);else assert(b.fee===null);
   head=hash(event);
  }
+ if(Object.hasOwn(p,'stages'))stagePolicy(p,fee);
  const expired=now>=p.expires&&(!modern||events.length!==5||closed);
  const n=events.length;
  const status=closed?'Declined':expired?'Expired':['Draft','Awaiting recipient','Validator invited','Review fee · payer','Review fee · recipient','Terms agreed'][n];
@@ -140,6 +150,12 @@ function inspect(packet,ctx,now){
   const m=phases(packet,result,now);
   if(status==='Terms agreed')Object.assign(result,{mandate:m,head:m.head,fee:m.fee,status:m.stage,closed:m.stage==='Closed'});
   else assert(!packet.history?.length);
+ }
+ if(Object.hasOwn(packet,'stageRecords'))assert(p.stages&&result.mandate&&Array.isArray(packet.stageRecords)&&packet.stageRecords.length);
+ if(p.stages&&result.mandate){
+  assert(!result.mandate.timeline.some(e=>e.action==='Report'));
+  if(packet.stageRecords)assert(result.mandate.stage==='Terms agreed');
+  result.stageViews=stageRecords(packet,result.mandate,now);
  }
  return result;
 }

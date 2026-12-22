@@ -21,7 +21,12 @@ export function routes(matrix,providerKey,country,customer,network){
 }
 // Replay the signed order log on every import. Do not modify the settlement object.
 export function withdrawal(receipt,recipientKey,providerKey,matrix,quote,consent,history=[],now=Date.now()){
- assert(receipt.status==='finalized'&&receipt.paymentsEnabled===false&&micro(receipt.received)&&recipientKey!==providerKey);
+ const item=receipt.receipts?.[receipt.receiver];
+ assert(['allocated','finalized'].includes(receipt.status)&&receipt.paymentsEnabled===false&&micro(receipt.received)&&BigInt(receipt.received)>0n&&recipientKey!==providerKey);
+ assert(item&&item.amount===receipt.received&&item.beneficiary===receipt.receiver&&item.finalizedAt===receipt.checkpoint.hash&&
+  item.finalizedHeight===Number(receipt.checkpoint.number)&&item.height<=item.finalizedHeight&&
+  ['id','contract','network','token','round'].every(k=>item[k]===receipt[k]));
+ assert(receipt.journal.some(e=>e.kind==='Paid'&&e.block===item.block&&e.key===[item.network,item.contract,item.id,item.tx,item.event].join('/')));
  const q=authenticated(quote,providerKey);
  exact(q,['scope','route','id','deal','recipient','country','customer','amount','cost','fiatMinor','currency','issued','expires','session']);
  const choices=routes(matrix,providerKey,q.country,q.customer,receipt.network).filter(r=>r.id===q.route);
@@ -58,8 +63,8 @@ export function withdrawal(receipt,recipientKey,providerKey,matrix,quote,consent
    state=e.kind;
   }
  }
- if(!seq)assert(now<q.expires);
- const query=['accepted','authorized'].includes(state)&&now-last>=60000;
+ if(!seq&&now>=q.expires)state='unknown';
+ const query=state==='unknown'||['accepted','authorized'].includes(state)&&now-last>=60000;
  return {order,state,matched,returned:String(returned),action:query?'Check status':state==='authorized'?'Open hosted verification':matched?'Reconciled':'Check statement',
   hosted:!query&&state==='authorized'?'https://'+route.host+'/sandbox/'+q.session:null,
   paymentsEnabled:false};

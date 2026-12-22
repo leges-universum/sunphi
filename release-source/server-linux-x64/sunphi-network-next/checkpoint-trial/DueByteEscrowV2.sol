@@ -103,7 +103,43 @@ contract DueByteEscrowV2 {
         d.phase=phase;
         emit Recorded(id,d.round,phase,d.report,d.award);
     }
+    // Optional pre-agreed, deal-specific fallback. Never appoint after funding.
+    struct Panel { address[3] members; bytes32 policy; }
+    mapping(bytes32=>Panel) private panels;
+    event PanelBound(bytes32 indexed id,bytes32 policy,address[3] members);
+    function panel(bytes32 id) external view returns(Panel memory){return panels[id];}
+    function fundProtected(Terms calldata t,bytes[5] calldata signatures,Panel calldata group,bytes[8] calldata consents) external guard returns(bytes32 id){
+        require(group.policy!=0);
+        id=fundCore(t,signatures);
+        bytes32 binding=keccak256(abi.encode("DueByte panel v1",group));
+        address[8] memory parties=[t.payer,t.recipient,t.reviewer,t.appeal,t.substitute,group.members[0],group.members[1],group.members[2]];
+        for(uint8 i=0;i<8;i++){
+            require(valid(parties[i]));
+            for(uint8 j=0;j<i;j++)require(parties[i]!=parties[j]);
+            proof(id,1,parties[i],i+10,binding,t.fundBy,consents[i]);
+        }
+        panels[id]=group;
+        emit PanelBound(id,group.policy,group.members);
+    }
+    // Two independent signatures on one report and split. No discretionary receiver.
+    function panelRule(bytes32 id,uint32 round,bytes32 reason,uint128 award,uint64 until,uint8[2] calldata seats,bytes[2] calldata sig) external guard {
+        Deal storage d=deals[id];
+        Panel storage group=panels[id];
+        require(d.phase==Phase.Challenged && d.round==round && group.policy!=0);
+        require(block.timestamp>=d.appealBy+7 days && block.timestamp<until && until<=block.timestamp+7 days);
+        require(reason!=0 && award<=d.terms.principal && seats[0]<seats[1] && seats[1]<3);
+        bytes32 binding=keccak256(abi.encode("DueByte ruling v1",group.policy,reason,award,d.appealBy));
+        for(uint8 i=0;i<2;i++)proof(id,round,group.members[seats[i]],20+seats[i],binding,until,sig[i]);
+        d.report=reason;
+        d.award=award;
+        emit Ruling(id,round,address(this),reason);
+        allocate(id,d);
+    }
     function fund(Terms calldata t,bytes[5] calldata signatures) external guard returns(bytes32 id) {
+        require(network==31337);
+        return fundCore(t,signatures);
+    }
+    function fundCore(Terms calldata t,bytes[5] calldata signatures) private returns(bytes32 id) {
         require(msg.sender==t.payer && t.commitment!=0 && t.fee>=2 && t.principal>=t.fee);
         require(block.timestamp<t.fundBy && t.reviewBy>t.fundBy && t.window>=1 days && t.window<=30 days);
         id=keccak256(abi.encode(network,address(this),address(token),t));
@@ -190,6 +226,7 @@ contract DueByteEscrowV2 {
         require(valid(next) && next!=t.reviewer && !retired[id][next] && next!=t.payer &&
             next!=t.recipient && next!=t.appeal && next!=t.substitute && mandate!=0);
         require(msg.sender==next);
+        for(uint8 i=0;i<3;i++)require(next!=panels[id].members[i]);
         bytes32 change=keccak256(abi.encode(next,mandate));
         proof(id,round+1,t.payer,0,change,until,sig[0]);
         proof(id,round+1,t.recipient,1,change,until,sig[1]);

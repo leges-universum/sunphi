@@ -43,7 +43,7 @@ export function execution(packet,ctx,now=Date.now()){
  }
  assert(appointments.length===m.round);
  const decision=m.report&&m.reportHead?{report:'0x'+m.reportHead,award:m.report.finding==='Release'?t.principal:m.report.finding==='Split'?String(BigInt(m.report.award.split('.')[0])*1000000n+BigInt((m.report.award.split('.')[1]||'').padEnd(6,'0'))):'0'}:null;
- return {id,domain,token:e.token,terms:t,appointments,decision,stage:m.stage,canPrepare:!m.candidate&&!!m.agent&&m.stage==='Terms agreed'&&now<appointments.at(-1).expires*1000,paymentsEnabled:false};
+ return {id,domain,jurisdiction:p.draft.jurisdiction,token:e.token,terms:t,appointments,decision,stage:m.stage,canPrepare:!m.candidate&&!!m.agent&&m.stage==='Terms agreed'&&now<appointments.at(-1).expires*1000,paymentsEnabled:false};
 }
 export function typedRequest(challenge){
  return {...challenge,types:{EIP712Domain:['string name','string version','uint256 chainId','address verifyingContract'].map(v=>{const [type,name]=v.split(' ');return {name,type}}),...challenge.types}};

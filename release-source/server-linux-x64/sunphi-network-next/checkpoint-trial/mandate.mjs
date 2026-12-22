@@ -1,3 +1,5 @@
+import {checkAcceptance,reappoint} from './procedure.mjs';
+import {stageRecords} from './stage-record.mjs';
 import assert from 'node:assert/strict';
 import {exact,hash,integer,verify,sign} from './crypto.mjs';
 import {checkAward,address,label,need,validateFee,reasons} from './escrow-terms.mjs';
@@ -10,6 +12,7 @@ export function phases(packet,initial,now){
  let access=null,proofCount=0,retiredNow=null;
  let previous=null,inviteUntil=null,registration=d.registration,proposedRegistration=null,reportHead=null,reportTime=0,answers=[];
  assert(Array.isArray(history)&&history.length<=80);
+ let frozen=[];
  let agent=d.agent,fee=initial.fee,head=initial.head,stage='Terms agreed',report=null,round=1;
  let candidate=null,by=null,receipts=[],retired=[],timeline=[],bondRestored=null,quoted=null;
  const terms=p.schedule;
@@ -47,8 +50,17 @@ export function phases(packet,initial,now){
  for(const e of history){
   retiredNow=null;
   exact(e,['body','signature']);const b=e.body;
-  exact(b,['scope','head','actor','action','value','at']);
+  const explicit=!!p.procedure&&reappoint(b.action);
+  if(explicit)checkAcceptance(p,b);
+  const checkpoint=!!p.stages&&['Propose replacement','Recuse'].includes(b.action);
+  exact(b,[...(checkpoint?['assessments']:[]),...(explicit?['consent']:[]),'scope','head','actor','action','value','at']);
   const {action,actor,value:v}=b;
+  if(checkpoint){
+   assert(Array.isArray(b.assessments)&&b.assessments.length<=160);
+   const records=stageRecords({...packet,stageRecords:b.assessments},{head,agent,fee,timeline,dates,frozen},now);
+   for(const event of b.assessments)assert(event.body.at<=b.at);
+   frozen=records;
+  }
   const reply=v2&&stage==='Report issued'&&responses.includes(action);
   assert(b.scope===scope&&b.head===(reply?reportHead:head)&&integer(b.at,reply?reportTime:last)<=now+300000&&verify(b,e.signature,actor));
   assert(eligibleNext(actor,b.at).includes(action));last=Math.max(last,b.at);
@@ -88,13 +100,13 @@ export function phases(packet,initial,now){
    stage='Replacement invited';receipts=[];agent=null;
    if(v2){inviteUntil=b.at+7*day;previous=null;report=null}
   }else if(action==='Accept replacement'){
-   if(accounts){
+   if(accounts||p.stages?.every(s=>s.exitAward!==undefined)){
     exact(v,['mode','value','ethereum']);
-    need(typeof v.ethereum==='string'&&/^0x[a-f0-9]{40}$/.test(v.ethereum)&&BigInt(v.ethereum)>0n&&!accounts.includes(v.ethereum),'A different Ethereum address is required.');
+    need(typeof v.ethereum==='string'&&/^0x[a-f0-9]{40}$/.test(v.ethereum)&&BigInt(v.ethereum)>0n&&!(accounts??p.stages.flatMap(s=>s.priority.map(x=>x.account))).includes(v.ethereum),'A different Ethereum address is required.');
     nextAccount=v.ethereum;
     quoted=validateFee(d,{mode:v.mode,value:v.value});
     need(quoted.total===initial.fee.total,'The replacement must accept the original fee.');
-   }else quoted=validateFee(d,v);stage='Replacement fee';receipts=[];if(v2)inviteUntil=b.at+7*day;
+   }else quoted=validateFee(d,v);if(p.stages)assert(quoted.total===initial.fee.total);stage='Replacement fee';receipts=[];if(v2)inviteUntil=b.at+7*day;
   }else if(action==='Approve replacement'){
    assert(v===null);receipts.push({actor,action});
    if(receipts.length===2){
@@ -119,15 +131,20 @@ export function phases(packet,initial,now){
  for(const who of [...parties,agent,candidate].filter(Boolean))actions[who]=eligibleNext(who,now);
  const objections=timeline.filter(e=>['Dispute','Late objection'].includes(e.action));
  const objectionPending=stage==='Report issued'&&receipts.some(x=>x.action!=='Acknowledge');
- return {objections,objectionPending,head,stage,access,timed,agent,candidate,registration,proposedRegistration,inviteUntil,independent:v2,reportHead,retired,retiredNow,fee,quoted,report,round,dates,receipts,bondRestored,timeline,actions,overdue:now>dates.review&&stage==='Terms agreed'};
+ return {frozen,objections,objectionPending,head,stage,access,timed,agent,candidate,registration,proposedRegistration,inviteUntil,independent:v2,reportHead,retired,retiredNow,fee,quoted,report,round,dates,receipts,bondRestored,timeline,actions,overdue:now>dates.review&&stage==='Terms agreed'};
 }
 export function appendReview(ctx,packet,view,data){
- exact(data,['id','head','action','value','password']);
+ const explicit=reappoint(data.action);
+ if(explicit)need(!!packet.proposal.procedure,'A new agreement is required for new appointments.');
+ exact(data,['id','head','action','value','password',...(explicit?['consent']:[])]);
+ const checkpoint=!!packet.proposal.stages&&['Propose replacement','Recuse'].includes(data.action);
  const actor=ctx.key.publicKey;
  need(view.head===data.head&&view.actions[actor]?.includes(data.action),'Refresh the agreement before signing.');
  const key=ctx.unlock(data.password);assert(key.publicKey===actor);
  const reply=view.independent&&responses.includes(data.action);
- const body={scope,head:reply?view.reportHead:data.head,actor,action:data.action,value:data.value,at:Date.now()};
+ const body={...(checkpoint?{assessments:packet.stageRecords??[]}:{}),...(explicit?{consent:data.consent}:{}),scope,head:reply?view.reportHead:data.head,actor,action:data.action,value:data.value,at:Date.now()};
+ if(checkpoint)delete packet.stageRecords;
+ if(explicit)checkAcceptance(packet.proposal,body);
  (packet.history??=[]).push({body,signature:sign(body,key.privateKey)});
 }
 

@@ -1,3 +1,4 @@
+import {deliveryEntry,deliveryId} from './stage-record.mjs';
 import assert from 'node:assert/strict';
 import {retentionDeadline,held} from './retention.mjs';
 import {screen,scannerReady} from './document-scan.mjs';
@@ -210,7 +211,7 @@ async function processMail(c,from,msg){
   const p=msg.packet.proposal;
   assert(p.id===id);
   const history=msg.packet.history??[];
-  const last=(history.at(-1)??msg.packet.events.at(-1)).body;
+  const last=deliveryEntry(msg.packet);
   assert(policy.peers&&sender!==c.key.publicKey);
   assert(last.actor===sender||msg.packet.proofs?.some(x=>x.card.body.owner===sender)||history.slice(-2).some(x=>x.body.actor===sender&&['Acknowledge','Dispute','Late objection'].includes(x.body.action)));
   const prior=desk(c).rows.find(x=>x.id===id);
@@ -514,12 +515,12 @@ async function handle(c,op,d){
  }
  if(op==='share'){
   const row=desk(c).rows.find(r=>r.id===d.id),packet=desk(c,'export',d.id).download;
-  const last=(packet.history?.at(-1)??packet.events.at(-1)).body;
+  const last=deliveryEntry(packet);
   assert(last.actor===c.key.publicKey&&d.to!==last.actor);
   const m=row.mandate;
   const targets=[row.payer,row.draft.recipient,...(row.steps[1]==='Confirm'?[row.draft.agent]:[]),m?.agent,...(m?.stage==='Replacement proposed'?[]:[m?.candidate])];
   assert(targets.includes(d.to)&&!m?.retired.includes(d.to));
-  const id=hash([row.head,d.to]);
+  const id=deliveryId(packet,row.head,d.to);
   if(!get(c,'pending/'+id))queue(c,id,d.to,{type:'appointment',id:row.id,packet});
   await retry(c,id);
   set(c,'notices',(get(c,'notices')??[]).filter(x=>x!==row.id));return;

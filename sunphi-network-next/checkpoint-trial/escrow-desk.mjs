@@ -1,3 +1,9 @@
+import {exitPolicy} from './stage-policy.mjs';
+import {settlementDesk,settlementView} from './settlement-desk.mjs';
+import {edition,checkAcceptance,consentLog} from './procedure.mjs';
+import {makeArchive,readArchive} from './case-record.mjs';
+import {mergeStages,stageSign} from './stage-record.mjs';
+import {exchange as roleExchange,roleView} from './role-exchange.mjs';
 // Wallet-local preparation only. No transaction, ledger write, provider API or spending authority.
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
@@ -16,6 +22,7 @@ import {domain,week,assets,checkAward,checkDraft,inspect,kinds,countries,reasons
 export {kinds,countries,reasons,address,label,need,directory,validateFee};
 import {ethereumPlan} from './ethereum-plan.mjs';
 import {execution,typedRequest,checkEOA} from './agreement-v2.mjs';
+import {accept} from './progress.mjs';
 export function deskRequest(ctx,q){
  const owner=ctx.key.publicKey,now=Date.now();
  exact(q,['owner','op','data']);
@@ -53,7 +60,7 @@ export function deskRequest(ctx,q){
   function reference(packet,v){
    const m=v.mandate;
    return hash(['DueByte/escrow/reconcile/v1',packet.proposal.id,v.head,(packet.history??[]).map(e=>hash(e)).sort(),
-     (packet.proofs??[]).map(e=>hash(e)).sort(),m.dates.dispute??null,m.fee,m.bondRestored]);
+     ...(packet.stageRecords?[packet.stageRecords.map(e=>hash(e)).sort()]:[]),(packet.proofs??[]).map(e=>hash(e)).sort(),m.dates.dispute??null,m.fee,m.bondRestored]);
   }
   const draft=id=>{const row=state.drafts.find(r=>r.id===id);assert(row);return row};
   const agreement=id=>{const packet=state.packets.find(r=>r.proposal.id===id);assert(packet);return packet};
@@ -79,6 +86,11 @@ export function deskRequest(ctx,q){
    if(op!=='Decline'&&!(op==='Nominate'&&!catalog&&packet.proposal.draft.registration===null))canAct(packet.proposal.draft);
    if(op==='Accept')validateFee(packet.proposal.draft,fee);else assert(fee===null);
    const body={domain,head:check.head,actor:owner,action:op,fee,...(packet.proposal.schedule?{at:now}:{})};
+   if(op!=='Decline'){
+    need(!!packet.proposal.procedure,'This earlier invitation requires a new agreement with the current rules.');
+    body.consent=data.consent;
+    checkAcceptance(packet.proposal,body);
+   }
    let key;
    try{key=ctx.unlock(password)}catch{need(false,'The wallet password could not be verified.')}
    assert(key.publicKey===owner);
@@ -122,6 +134,12 @@ export function deskRequest(ctx,q){
     need((!grounds.includes('Other contractual basis')&&note==='')||label(note,1000),'Explain the selected basis in up to 1,000 characters.');
     state.reports[data.id]=data;dirty=true;break;
    }
+   case 'stageSign':{
+    const packet=agreement(data.id),v=inspect(packet,ctx,now),m=v.mandate;
+    assert(packet.proposal.stages&&m&&state.comparisons[data.id]?.match!==false);
+    if(data.action==='Report')canAct({...packet.proposal.draft,agent:m.agent,registration:m.registration});
+    stageSign(packet,m,data,ctx,now);inspect(packet,ctx,now);dirty=true;break;
+   }
    case 'review':{
     const packet=agreement(data.id),x=inspect(packet,ctx,now),m=x.mandate,d=packet.proposal.draft;
     assert(m);
@@ -158,13 +176,22 @@ export function deskRequest(ctx,q){
     state.drafts.unshift({id:randomUUID(),draft:data,at:now});dirty=true;break;
    }
    case 'remove':state.drafts.splice(state.drafts.indexOf(draft(data)),1);dirty=true;break;
+   case 'caseArchive':download=makeArchive(agreement(data.id),ctx,data,now);break;
+   case 'caseVerify':{
+    try{
+     const check=readArchive(data.file,data.passphrase,ctx,now);
+     const prior=state.packets.find(x=>x.proposal.id===check.packet.proposal.id);
+     download={...check,local:prior?(hash(prior)===check.fingerprint?'Matches this wallet':'Different history'):'No local copy'};
+    }catch{need(false,'Check the file, archive passphrase and destination wallet.')}
+    break;
+   }
    case 'sign':{
-    exact(data,['id','action','password','fee','head',...(Object.hasOwn(data,'schedule')?['schedule']:[])]);
+    exact(data,['id','action','password','fee','head',...(data.action==='Decline'?[]:['consent']),...(Object.hasOwn(data,'stages')&&data.action==='Nominate'?['stages']:[]),...(Object.hasOwn(data,'schedule')?['schedule']:[])]);
     if(data.action==='Nominate'){
      const r=draft(data.id);
      assert(r.draft.type==='Escrow'&&data.head===null);
      const schedule=data.schedule??{performance:90,evidence:14,review:7,dispute:7};
-     const packet={proposal:{...(connected&&policy.peers?{rules:3,transport:{network:ctx.configHash,relay:policy.relay}}:{rules:2}),domain,network:ctx.network,id:r.id,payer:owner,created:now,expires:now+week,draft:r.draft,schedule},events:[]};
+     const packet={proposal:{procedure:edition(),...(Object.hasOwn(data,'stages')?{stages:data.stages}:{}),...(connected&&policy.peers?{rules:3,transport:{network:ctx.configHash,relay:policy.relay}}:{rules:2}),domain,network:ctx.network,id:r.id,payer:owner,created:now,expires:now+week,draft:r.draft,schedule},events:[]};
      authorize(packet,'Nominate',null,data.password);
      add(packet);state.drafts.splice(state.drafts.indexOf(r),1);
     }else{
@@ -173,6 +200,29 @@ export function deskRequest(ctx,q){
      authorize(packet,data.action,data.fee,data.password);
     }
     break;
+   }
+   case 'executionStatus':{
+    const plan=execution(agreement(data.id),ctx,now);
+    state.progress??={};
+    state.progress[plan.id]=accept(plan,data.envelope,ctx.issuer,state.progress[plan.id],now);
+    dirty=true;break;
+   }
+   case 'executionReceipt':{
+    const plan=execution(agreement(data),ctx,now);
+    const item=state.progress?.[plan.id];
+    assert(item?.envelope.body.round===plan.appointments.length&&item.envelope.body.checkpoint);
+    download=item.envelope;break;
+   }
+   case 'stageChallenge':case 'stageApproval':case 'stageProofs':case 'stageEvidence':case 'stageEvidenceExport':{
+    const packet=agreement(data.id);
+    if(q.op==='stageChallenge'||q.op==='stageApproval')canAct(packet.proposal.draft);
+    download=settlementDesk(packet,ctx,q.op,data,state,now);
+    dirty=q.op==='stageApproval'||q.op==='stageEvidence';break;
+   }
+   case 'roleDiscard':case 'roleImport':case 'roleChallenge':case 'roleApprove':case 'roleExport':{
+    const packet=agreement(data.id);canAct(packet.proposal.draft);
+    download=roleExchange(packet,ctx,q.op,data,state.roleFiles??={},now);
+    dirty=q.op==='roleDiscard'||q.op==='roleImport'||q.op==='roleApprove';break;
    }
    case 'accountPackage':{
     const packet=agreement(data),p=execution(packet,ctx,now),a=p.appointments.at(-1);
@@ -210,13 +260,14 @@ export function deskRequest(ctx,q){
     if(prior){
      const a=[...prior.events,...prior.history??[]],b=[...packet.events,...packet.history??[]];
      assert(hash(prior.proposal)===hash(p));
+     const staged=mergeStages(prior,packet);
      const extended=p.rules===3&&mergeProofs(prior,packet);
      const known=b.every(e=>a.some(x=>hash(x)===hash(e)));
-     if(known&&extended){
+     if(staged){inspect(packet,ctx,now)}else if(known&&extended){
       const proofs=packet.proofs;Object.assign(packet,structuredClone(prior),{proofs});
      }else if(known&&q.op==='_incoming')break;
      else need((b.length>a.length&&hash(b.slice(0,a.length))===hash(a))||reconcile(prior,packet),'Already imported, outdated or conflicting agreement.');
-     inspect(packet,ctx,now);Object.assign(prior,packet);dirty=true;
+     inspect(packet,ctx,now);if(!packet.stageRecords)delete prior.stageRecords;Object.assign(prior,packet);dirty=true;
     }else add(packet);
     break;
    }
@@ -237,17 +288,18 @@ export function deskRequest(ctx,q){
    if(d.ethereum?.version===2&&m){
     const plan=execution(packet,ctx,now),a=plan.appointments.at(-1);
     const proofs=state.accountProofs?.[plan.id+':'+a.round]??{};
-    executionView={id:plan.id,round:a.round,reviewer:a.reviewer,expires:a.expires,canPrepare:plan.canPrepare,
+    const latest=state.progress?.[plan.id]?.envelope.body;
+    executionView={progress:latest?.round===a.round?latest:null,id:plan.id,round:a.round,reviewer:a.reviewer,expires:a.expires,canPrepare:plan.canPrepare,
       verified:a.challenges.map((c,i)=>!!proofs[i])};
    }
-   return {...v,executionView,directoryCurrent:!!current,invitation:owner===agent&&!v.closed&&
+   return {...v,settlement:settlementView(packet,state,ctx,now),stages:p.stages,consents:consentLog(packet),stageSigner:packet.stageRecords?.at(-1)?.body.actor,roleView:roleView(state.roleFiles?.[p.id],packet,owner),executionView,directoryCurrent:!!current,invitation:owner===agent&&!v.closed&&
      (m?m.stage==='Replacement invited':events.length===2),clockChanged:!!(m?.timed&&connected&&policy.relay!==p.transport.relay),delivery:state.mail.filter(x=>x.id===p.id).map(({to,at,accepted,head})=>({to,at,accepted,head})),id:p.id,draft:d,ethereumPlan:d.ethereum&&m?ethereumPlan(packet,ctx,now):null,payer:p.payer,schedule:p.schedule,expires:m?null:p.expires,quote:events[2]?.body.fee||null,
     report:owner===agent&&eligibleNow&&!v.closed&&state.reports[p.id]?.head===v.head?state.reports[p.id]:null,
     steps:events.map(e=>e.body.action),eligible:eligibleNow,agent:owner===agent&&!v.closed};
   });
   if(dirty)db.prepare('INSERT OR REPLACE INTO desk VALUES(?,?)').run(pin,receiptNote(ctx.key,pin,domain,state));
   db.exec('COMMIT');
-  return {drafts:state.drafts,rows,active,revision:catalog?.revision||0,expires:catalog?.expires||null,countries,assets,kinds,download,recipient,templates,reasons,
+  return {procedure:edition(),exitPolicy,drafts:state.drafts,rows,active,revision:catalog?.revision||0,expires:catalog?.expires||null,countries,assets,kinds,download,recipient,templates,reasons,
    prepared:state.prepared.map(x=>x.body),inbox:ctx.issuer===owner?state.inbox.map(x=>x.body):[],
    registered:active.some(r=>r.agent===owner),manager:!!ctx.issuer&&ctx.issuer===owner};
  }finally{db.close()}

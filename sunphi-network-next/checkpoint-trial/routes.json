@@ -1,0 +1,72 @@
+[
+  {
+    "id": "1-USDC",
+    "chainId": 1,
+    "name": "Ethereum",
+    "gas": "ETH",
+    "asset": "USDC",
+    "token": "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48",
+    "decimals": 6,
+    "lab": 31338
+  },
+  {
+    "id": "1-USDT",
+    "chainId": 1,
+    "name": "Ethereum",
+    "gas": "ETH",
+    "asset": "USDT",
+    "token": "0xdac17f958d2ee523a2206206994597c13d831ec7",
+    "decimals": 6,
+    "lab": 31339
+  },
+  {
+    "id": "1-DAI",
+    "chainId": 1,
+    "name": "Ethereum",
+    "gas": "ETH",
+    "asset": "DAI",
+    "token": "0x6b175474e89094c44da98b954eedeac495271d0f",
+    "decimals": 18,
+    "lab": 31340
+  },
+  {
+    "id": "8453-USDC",
+    "chainId": 8453,
+    "name": "Base",
+    "gas": "ETH",
+    "asset": "USDC",
+    "token": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+    "decimals": 6,
+    "lab": 31341
+  },
+  {
+    "id": "43114-USDC",
+    "chainId": 43114,
+    "name": "Avalanche C-Chain",
+    "gas": "AVAX",
+    "asset": "USDC",
+    "token": "0xb97ef9ef8734c71904d8002f8b6bc66dd9c48a6e",
+    "decimals": 6,
+    "lab": 31342
+  },
+  {
+    "id": "43114-USDT",
+    "chainId": 43114,
+    "name": "Avalanche C-Chain",
+    "gas": "AVAX",
+    "asset": "USDT",
+    "token": "0x9702230a8ea53601f5cd2dc00fdbc13d4df4a8c7",
+    "decimals": 6,
+    "lab": 31343
+  },
+  {
+    "id": "137-USDC",
+    "chainId": 137,
+    "name": "Polygon PoS",
+    "gas": "POL",
+    "asset": "USDC",
+    "token": "0x3c499c542cef5e3811e1192ce70d8cc03d5c3359",
+    "decimals": 6,
+    "lab": 31344
+  }
+]
