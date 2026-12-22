@@ -1,5 +1,5 @@
 // Separate DueByte consent for external roles. This operation never signs a spend.
-import {stagePolicy,standardPolicy} from './stage-policy.mjs';
+import {stagePolicy,standardPolicy,bindingPolicy} from './stage-policy.mjs';
 import assert from 'node:assert/strict';
 import {inspect} from './escrow-terms.mjs';
 import {checkRoute,routes} from './routes.mjs';
@@ -10,13 +10,14 @@ export function binding(packet,ctx,env,now=Date.now()){
  const {proposal:p,events}=packet,d=p.draft,r=checkRoute(d);
  assert(p.procedure&&events.every(e=>e.body.consent),'Explicit agreement to the escrow rules is required');
  assert(m&&p.rules>=2&&events.length===5&&m.round===1&&m.agent===d.agent&&!m.candidate&&d.type==='Escrow'&&r);
- if(p.stages?.[0]?.exitPolicy===standardPolicy){
-  exact(env,['version','chainId','contract','token','payer','reviewer']);
-  assert(env.version===5&&env.chainId===r.lab);
+ const v6=p.stages?.[0]?.exitPolicy===bindingPolicy;
+ if(v6||p.stages?.[0]?.exitPolicy===standardPolicy){
+  exact(env,[...(v6?['appeal','delivery']:[]),'version','chainId','contract','token','payer','reviewer']);
+  assert(env.version===(v6?6:5)&&env.chainId===r.lab);
   stagePolicy(p,m.fee,env);
-  const actors=[env.payer,d.route.recipient,env.reviewer],all=[env.contract,env.token,...actors];
-  assert(new Set(all).size===5&&all.every(x=>typeof x==='string'&&/^0x[a-f0-9]{40}$/.test(x)&&BigInt(x)>0n&&!routes.some(y=>y.token===x)));
-  const body={domain:'DueByte/escrow/isolated-roles/v5',network:p.network,proposal:p.id,terms:hash(p),approval:hash(events[4]),route:d.route,environment:env,expires:p.expires,authority:standardPolicy};
+  const actors=[env.payer,d.route.recipient,env.reviewer],all=[env.contract,env.token,...actors,...(v6?[env.appeal,env.delivery]:[])];
+  assert(new Set(all).size===(v6?7:5)&&all.every(x=>typeof x==='string'&&/^0x[a-f0-9]{40}$/.test(x)&&BigInt(x)>0n&&!routes.some(y=>y.token===x)));
+  const body={domain:'DueByte/escrow/isolated-roles/v'+env.version,network:p.network,proposal:p.id,terms:hash(p),approval:hash(events[4]),route:d.route,environment:env,expires:p.expires,authority:v6?bindingPolicy:standardPolicy};
   return {body,actors,owners:[p.payer,d.recipient,d.agent],open:now>=p.created&&now<p.expires&&!packet.history?.length&&!packet.stageRecords?.length&&m.stage==='Terms agreed'};
  }
  exact(env,[...(p.stages?['lastResort']:[]),'chainId','contract','token','payer','reviewer','appeal','substitute','members','policy']);

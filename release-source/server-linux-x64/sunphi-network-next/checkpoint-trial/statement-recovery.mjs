@@ -1,3 +1,4 @@
+import {retain} from './monitor.runtime.mjs';
 // Private settlement statements only. Header recovery remains in recovery.mjs.
 import assert from 'node:assert/strict';
 import {scryptSync,randomBytes,createCipheriv,createDecipheriv} from 'node:crypto';
@@ -32,6 +33,7 @@ export function observer(ctx,now){
  assert(verify(body,signature,root)&&body.scope==='DueByte/observer-keys/1'&&body.network===ctx.network);
  assert(Number.isSafeInteger(body.revision)&&body.revision>=minRevision&&body.from<=now&&now<body.until);
  assert(!revoked.includes(body.active)&&!body.revoked.includes(body.active));
+ if(ctx.folder)retain(ctx.folder,['observer',ctx.network,root],body.revision,hash(body));
  return body.active;
 }
 export function issue(body,key){return {body,signature:sign(body,key.privateKey)}}

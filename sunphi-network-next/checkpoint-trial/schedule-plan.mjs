@@ -26,7 +26,7 @@ export function costReview(estimates,policy){
   required:String(required),budget:String(budget),paymentsEnabled:false};
 }
 export function schedulePlan(packet,ctx,file,now=Date.now()){
- const view=checkPackage(packet,ctx,file,now,true);assert(view.open&&file.env.version!==5);
+ const view=checkPackage(packet,ctx,file,now,true);assert(view.open&&![5,6].includes(file.env.version));
  const {proposal:p}=packet,d=p.draft,env=file.env;
  const {chainId,contract,token,payer,reviewer,appeal,substitute,members,policy,lastResort}=env;
  const v=inspect(packet,ctx,now),st=stagePolicy(p,v.fee,env);
@@ -105,7 +105,7 @@ export function appealPlan(plan,index,base,appealBy,authority,reason,now,until){
 }
 export function verifyApproval(challenge,signature){
  const {domain,types,message}=challenge;
- assert(domain.name==='DueByte Escrow'&&(domain.version==='4'||(domain.version==='5'&&message.role>=50&&message.role<=55))&&domain.chainId>=31338&&domain.chainId<=31344);
+ assert(domain.name==='DueByte Escrow'&&(domain.version==='4'||(['5','6'].includes(domain.version)&&message.role>=50&&message.role<=55))&&domain.chainId>=31338&&domain.chainId<=31344);
  assert(/^0x[0-9a-fA-F]{130}$/.test(signature)&&verifyTypedData(domain,types,message,signature).toLowerCase()===message.account);
  return signature;
 }

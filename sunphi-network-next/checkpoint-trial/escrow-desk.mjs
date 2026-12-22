@@ -1,4 +1,9 @@
-import {exitPolicy,standardPolicy} from './stage-policy.mjs';
+import {hash as payeeOwner,verify as verifyPayee} from './crypto.mjs';
+import {payeeQuote} from './payout.mjs';
+import {ownership as receiptRequest,authorize as receiptSignature} from './receipt-book.mjs';
+import {recoverPayee} from './recipient.runtime.mjs';
+import {observer as payeeReader,seal as sealPayee} from './statement-recovery.mjs';
+import {exitPolicy,bindingPolicy,standardPolicy} from './stage-policy.mjs';
 import {settlementDesk,settlementView} from './settlement-desk.mjs';
 import {edition,checkAcceptance,consentLog} from './procedure.mjs';
 import {makeArchive,readArchive} from './case-record.mjs';
@@ -99,7 +104,42 @@ export function deskRequest(ctx,q){
    packet.events.push({body,signature});
    inspect(packet,ctx,now);dirty=true;
   }
+  let payeeKey;
+  try{payeeKey=payeeReader(ctx,now)}catch{payeeKey=null}
+  const payeeList=state.externalReceipts??=[];
+  const ownReceipts=()=>payeeKey?payeeList.filter(e=>e.body.owner===payeeOwner(owner)&&verifyPayee(e.body,e.signature,payeeKey)):[];
   switch(q.op){
+   case 'payeeReview':
+   case 'payeeConsent':{
+    assert(payeeKey&&ctx.payoutSandboxKey&&ctx.balanceSandboxKey);
+    const env=ownReceipts().find(e=>e.body.receipt.id===data.id);
+    assert(env);
+    const {config,quote,balance}=data.bundle;
+    const trust={reader:payeeKey,partner:ctx.payoutSandboxKey,balance:ctx.balanceSandboxKey};
+    const {receipt,q:order,route}=payeeQuote(env,owner,trust,config,quote,balance,now);
+    if(q.op==='payeeReview')download={request:receiptRequest(receipt,order),route,order,digest:payeeOwner(order)};
+    else{
+     assert(data.digest===payeeOwner(order));
+     receiptSignature(receipt,order,data.signature);
+     download={id:receipt.id,quote,config,balance,signature:data.signature};
+    }
+    break;
+   }
+   case 'payeeRestore':{
+    assert(payeeKey);
+    const env=recoverPayee(data.archive,data.passphrase,owner,payeeKey);
+    const current=payeeList.find(e=>e.body.receipt.id===env.body.receipt.id);
+    if(current){
+     assert(payeeOwner(current.body.receipt)===payeeOwner(env.body.receipt));
+     assert(BigInt(env.body.height)>=BigInt(current.body.height));
+     payeeList[payeeList.indexOf(current)]=env;
+    }else{assert(payeeList.length<500);payeeList.push(env)}
+    dirty=true;break;
+   }
+   case 'payeeBackup':{
+    const env=ownReceipts().find(e=>e.body.receipt.id===data.id);
+    assert(env);download=sealPayee(env,data.passphrase);break;
+   }
    case '_mail':download=state.mail.filter(x=>x.packet).slice(0,32);break;
    case '_sent':{
     const item=state.mail.find(x=>x.token===data.token);assert(item);
@@ -299,7 +339,7 @@ export function deskRequest(ctx,q){
   });
   if(dirty)db.prepare('INSERT OR REPLACE INTO desk VALUES(?,?)').run(pin,receiptNote(ctx.key,pin,domain,state));
   db.exec('COMMIT');
-  return {procedure:edition(),exitPolicy,standardPolicy,drafts:state.drafts,rows,active,revision:catalog?.revision||0,expires:catalog?.expires||null,countries,assets,kinds,download,recipient,templates,reasons,
+  return {canReviewPayee:Boolean(payeeKey&&ctx.balanceSandboxKey&&ctx.payoutSandboxKey),payees:ownReceipts().map(e=>e.body.receipt),payeeReady:Boolean(payeeKey),procedure:edition(),exitPolicy,bindingPolicy,standardPolicy,drafts:state.drafts,rows,active,revision:catalog?.revision||0,expires:catalog?.expires||null,countries,assets,kinds,download,recipient,templates,reasons,
    prepared:state.prepared.map(x=>x.body),inbox:ctx.issuer===owner?state.inbox.map(x=>x.body):[],
    registered:active.some(r=>r.agent===owner),manager:!!ctx.issuer&&ctx.issuer===owner};
  }finally{db.close()}

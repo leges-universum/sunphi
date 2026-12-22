@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {hash,sign,verify,exact} from './crypto.mjs';
 import {checkAward,reasons,label,need} from './escrow-terms.mjs';
-import {stagePolicy} from './stage-policy.mjs';
+import {stagePolicy,bindingPolicy} from './stage-policy.mjs';
 import {units} from './routes.mjs';
 const scope='DueByte/stage-record/v1';
 export function deliveryEntry(packet){
@@ -38,7 +38,7 @@ export function stageRecords(packet,m,now){
   const r=views[stage],row=rows[stage];
   assert(Number.isSafeInteger(at)&&at>=Math.max(packet.events[4].body.at,m.timeline.at(-1)?.at??0)&&at<=now+300000&&b.head===r.head);
   if(action==='Report'){
-   assert(actor===m.agent&&!r.decision&&at<=m.dates.review);
+   assert(actor===m.agent&&!r.decision&&(p.stages[stage].exitPolicy===bindingPolicy?at<Math.floor(m.dates.review/1000)*1000:at<=m.dates.review));
    exact(v,['finding','grounds','note','evidence',...(v.finding==='Split'?['award']:[])]);
    assert(Object.hasOwn(reasons,v.finding)&&Array.isArray(v.grounds)&&v.grounds.length&&new Set(v.grounds).size===v.grounds.length&&v.grounds.every(g=>reasons[v.finding].includes(g)));
    need(label(v.evidence,180),'An evidence reference is required.');
@@ -52,8 +52,9 @@ export function stageRecords(packet,m,now){
     const n=left<BigInt(x.amount)?left:BigInt(x.amount);left-=n;
     r.shares.push({address:x.account,amount:format(n,d.route.decimals)});
    }
-   assert(!left);r.decision=b;r.head=hash(e);r.status='Awaiting responses';
+   assert(!left);r.decision=b;r.head=hash(e);r.status=p.stages[stage].exitPolicy===bindingPolicy?'Report signed · delivery and filing required':'Awaiting responses';
   }else{
+   if(p.stages[stage].exitPolicy===bindingPolicy)assert(action!=='Approve assessment','A binding assessment requires no second approval.');
    const prior=r.answers.filter(x=>x.actor===actor);
    assert([p.payer,d.recipient].includes(actor)&&r.decision&&at>=r.decision.at);
    if(prior.length)assert(prior.length===1&&prior[0].action==='Acknowledge'&&action!=='Acknowledge'&&at>=prior[0].at);

@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import {Interface,keccak256} from './ethers-v6.mjs';
-import {commonAnchor} from './route-observe.mjs';
+import {commonAnchor} from './monitor.runtime.mjs';
 import {issue} from './statement-recovery.mjs';
-import {termType} from './standard.mjs';
-const abi=new Interface(['event Funded(bytes32 indexed id,bytes32 commitment)','event Paid(bytes32 indexed id,uint32 round,address beneficiary,uint256 amount)',
+import {bindingType,termType} from './standard.mjs';
+const codec=termType=>new Interface(['event Funded(bytes32 indexed id,bytes32 commitment)','event Paid(bytes32 indexed id,uint32 round,address beneficiary,uint256 amount)',
  'event Transfer(address indexed from,address indexed to,uint256 value)','function decimals() view returns(uint8)','function token() view returns(address)',
  'function owed(bytes32,address) view returns(uint256)','function read(bytes32) view returns(tuple('+termType+' terms,uint8 phase,uint32 round,bytes32 report,uint128 award,uint64 deadline,uint8 votes,bool missed))']);
 const hex=v=>typeof v==='string'&&/^0x[a-f0-9]{64}$/.test(v)&&BigInt(v)>0n;
@@ -32,7 +32,8 @@ export async function witnesses(plan,readers,pin){
  return block;
 }
 export async function observeStandard(plan,funding,transactions,readers,pin,key){
- assert(plan.domain.version==='5'&&hex(funding)&&transactions.every(hex)&&new Set(transactions).size===transactions.length);
+ const binding=plan.domain.version==='6',abi=codec(binding?bindingType:termType);
+ assert((binding||plan.domain.version==='5')&&hex(funding)&&transactions.every(hex)&&new Set(transactions).size===transactions.length);
  const block=await witnesses(plan,readers,pin),h=block.number,contract=pin.escrow,t=plan.schedule.terms;
  const results=await Promise.all(readers.map(async({call})=>{
   async function view(to,name,...args){
@@ -58,28 +59,47 @@ export async function observeStandard(plan,funding,transactions,readers,pin,key)
   const state=await view(contract,'read',plan.id);
   assert(state.terms.commitment===t.commitment&&state.phase>=1n&&state.phase<=4n);
   const cap=BigInt(t.principal),allocated=state.phase===4n;
+  const reviewer=state.terms.reviewer.toLowerCase();
+  const fee=BigInt(t.fee),service=state.missed?0n:binding&&state.votes===2n?fee/2n:fee;
   const receipts=[];
+  let collected=0n;
   let paid=0n,returned=0n,available=0n;
   for(const tx of transactions){
    const logs=await receipt(tx),p=event(logs,contract,'Paid').args,a=event(logs,pin.token,'Transfer');
    const beneficiary=p.beneficiary.toLowerCase();
    assert(allocated&&p.id===plan.id&&p.round===state.round&&p.amount>0n&&a.args.value===p.amount);
    assert(a.args.from.toLowerCase()===contract&&a.args.to.toLowerCase()===beneficiary);
+   if(binding&&beneficiary===reviewer){
+    assert(!collected&&p.amount===service);collected=p.amount;continue;
+   }
    assert([t.payer,t.recipient].includes(beneficiary)&&!receipts.some(x=>x.beneficiary===beneficiary));
    receipts.push({tx,log:a.log,amount:String(p.amount),beneficiary});
   }
   if(allocated)for(const who of [t.payer,t.recipient]){
    const due=await view(contract,'owed',plan.id,who),isPayer=who===t.payer;
    const principal=isPayer?cap-state.award:state.award;
-   const amount=principal+(isPayer&&state.missed?BigInt(t.fee):0n);
+   const amount=principal+(isPayer?fee-service:0n);
    const proof=receipts.find(x=>x.beneficiary===who);
    if(due){assert(due===amount&&!proof);available+=principal}
    if(proof){assert(!due&&BigInt(proof.amount)===amount);if(isPayer)returned+=principal;else paid+=principal}
   }
   assert((await call('eth_getBlockByNumber',[h,false])).hash===block.hash);
-  return {index:0,round:Number(state.round),report:state.report,held:String(allocated?0n:cap),disputed:state.phase===3n,
+  const dueFee=binding&&allocated?await view(contract,'owed',plan.id,reviewer):0n;
+  assert(!binding||!allocated||dueFee+collected<=service);
+  return {...(binding?{phase:Number(state.phase),deadline:Number(state.deadline),missed:state.missed,reviewer,award:String(state.award),
+    service:{entitled:String(allocated?service:0n),collected:String(collected),due:String(dueFee),unknown:String(allocated?service-collected-dueFee:0n)}}:{}),index:0,round:Number(state.round),report:state.report,held:String(allocated?0n:cap),disputed:state.phase===3n,
     paid:String(paid),available:String(available),returned:String(returned),unknown:String(allocated?cap-paid-returned-available:0n),receipts};
  }));
  assert.deepEqual(results[0],results[1]);
  return issue({scope:'DueByte/stage-balances/v1',schedule:plan.id,appointment:plan.appointment,funding,height:String(BigInt(h)),block:block.hash,rows:[results[0]]},key);
+}
+
+import {monitor} from './monitor.runtime.mjs';
+export function monitoredStandard(folder,plan,funding,transactions,readers,pin,key,now=Date.now()){
+ const route={chainId:plan.summary.chainId,token:plan.token,contract:plan.domain.verifyingContract};
+ return monitor(folder,route,readers,now,async()=>{
+  const statement=await observeStandard(plan,funding,transactions,readers,pin,key);
+  for(const row of statement.body.rows)assert(row.unknown==='0'&&(!row.service||row.service.unknown==='0'),'Incomplete transfer evidence');
+  return statement;
+ });
 }

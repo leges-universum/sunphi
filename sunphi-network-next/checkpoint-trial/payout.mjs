@@ -1,3 +1,5 @@
+import {checkBalance,lockBalance} from './recipient.runtime.mjs';
+import {confirmSession,inbox,verifiedNotice} from './partner.runtime.mjs';
 // Offline adapters only. No transport, provider key, wallet secret or payment submission.
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
@@ -31,6 +33,9 @@ export function offer(plan,statement,trust,config,quote,now=Date.now()){
  assert(verify(q,quote.signature,trust.partner)&&q.scope==='DueByte/payout-quote/sandbox/3'&&ref(q.invoice)&&ref(q.fundingId));
  assert(Number.isSafeInteger(q.issued)&&Number.isSafeInteger(q.expires)&&q.issued<=now&&now<q.expires&&q.expires<=q.issued+120000);
  const receipt=receipts(plan,statement,trust.reader).find(r=>r.id===q.receipt);assert(receipt);
+ return quoteFor(receipt,trust,config,q,now);
+}
+function quoteFor(receipt,trust,config,q,now){
  const route=options(receipt,config,trust.partner,now).find(x=>hash(x)===q.corridor);
  assert(route&&q.destinationOwner===receipt.beneficiary&&q.verified===route.verification&&q.funding===route.funding);
  const n=atomic(q.amount);
@@ -41,9 +46,35 @@ export function offer(plan,statement,trust,config,quote,now=Date.now()){
 }
 export function reserve(file,plan,statement,trust,config,quote,signature,now=Date.now()){
  const {route,receipt,q}=offer(plan,statement,trust,config,quote,now);
+ return saveOrder(file,route,receipt,q,signature,now);
+}
+export function reservePayee(file,env,owner,trust,config,quote,signature,balance,now=Date.now()){
+ const {route,receipt,q,proof}=payeeQuote(env,owner,trust,config,quote,balance,now);
+ return saveOrder(file,route,receipt,q,signature,now,proof);
+}
+export function payeeQuote(env,owner,trust,config,quote,balance,now=Date.now()){
+ const r=env.body,q=quote.body;
+ assert(verify(r,env.signature,trust.reader)&&r.scope==='DueByte/payee-receipt/1'&&r.owner===hash(owner));
+ assert(verify(q,quote.signature,trust.partner)&&q.scope==='DueByte/payout-quote/sandbox/4'&&ref(q.invoice)&&ref(q.fundingId));
+ assert(Number.isSafeInteger(q.issued)&&Number.isSafeInteger(q.expires)&&q.issued<=now&&now<q.expires&&q.expires<=q.issued+120000);
+ assert(r.receipt.id===q.receipt&&q.owner===r.owner&&trust.reader!==trust.partner);
+ const {route,receipt}=quoteFor(r.receipt,trust,config,q,now);
+ const proof=checkBalance(balance,receipt,q,trust,now);
+ assert(atomic(proof.height)>=atomic(r.height));
+ return {route,receipt,q,proof};
+}
+export function session(file,data,key,now=Date.now()){
+ return journal(file,db=>confirmSession(db,data,key,now));
+}
+export function webhook(file,provider,raw,signature,key){
+ const notice=verifiedNotice(provider,raw,signature,key);
+ return journal(file,db=>inbox(db,provider,notice));
+}
+function saveOrder(file,route,receipt,q,signature,now,proof){
  const n=atomic(q.amount);
  authorize(receipt,q,signature);
  return journal(file,db=>{
+  if(proof)lockBalance(db,proof,q,route);
   db.prepare('INSERT OR IGNORE INTO credits VALUES(?,?,?)').run(receipt.id,hash(receipt),receipt.amount);
   const credit=db.prepare('SELECT * FROM credits WHERE id=?').get(receipt.id);
   assert(credit.fingerprint===hash(receipt)&&atomic(credit.remaining)>=n);
@@ -84,6 +115,10 @@ export function reconcile(file,envelope,key,now=Date.now()){
  return journal(file,db=>{
   const row=db.prepare('SELECT * FROM orders WHERE invoice=?').get(e.invoice);
   assert(row&&row.provider===e.provider&&row.funding===e.fundingId&&row.amount===e.amount&&(!row.partnerId||row.partnerId===e.partnerId));
+  if(db.prepare("SELECT 1 FROM sqlite_master WHERE name='holds'").get()){
+   const lock=db.prepare('SELECT * FROM holds WHERE invoice=?').get(e.invoice);
+   if(lock)assert(row.partnerId===e.partnerId&&e.quote===lock.quote&&e.currency===lock.currency&&e.net===lock.net);
+  }
   if(db.prepare('SELECT digest FROM notices WHERE digest=?').get(hash(e)))return 'Duplicate';
   if(e.at<=row.updated)return 'Stale';
   assert(allowed[row.status].includes(e.status));

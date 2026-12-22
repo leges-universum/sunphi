@@ -4,7 +4,7 @@ import {offer} from './payout.mjs';
 // Local external signing and authenticated read receipts. No transaction RPC.
 import assert from 'node:assert/strict';
 import {verify,hash,exact} from './crypto.mjs';
-import {settlementPlan as schedulePlan} from './standard.mjs';
+import {settlementPlan as schedulePlan,standardReport} from './standard.mjs';
 import {verifyApproval} from './schedule-plan.mjs';
 import {inspect} from './escrow-terms.mjs';
 const natural=v=>typeof v==='string'&&/^(0|[1-9][0-9]{0,71})$/.test(v);
@@ -43,6 +43,33 @@ function checkProgress(body,last,plan){
   for(const r of row.receipts){
    const id=r.tx+'/'+r.log;
    assert(digest(r.tx)&&natural(r.log)&&natural(r.amount)&&!seen.has(id));seen.add(id);
+  }
+  if(plan.domain.version==='6'){
+   assert([1,2,3,4].includes(row.phase)&&Number.isSafeInteger(row.deadline)&&row.deadline>0&&typeof row.missed==='boolean');
+   assert(natural(row.award)&&BigInt(row.award)<=BigInt(plan.schedule.terms.principal)&&row.disputed===(row.phase===3));
+   assert(/^0x[a-f0-9]{40}$/.test(row.reviewer)&&[1,2].includes(row.round));
+   const s=row.service;
+   const t=plan.schedule.terms,paid=BigInt(row.paid),returned=BigInt(row.returned),award=BigInt(row.award);
+   assert(row.round===1?row.reviewer===t.reviewer:![t.payer,t.recipient,t.reviewer,t.appeal,t.delivery].includes(row.reviewer));
+   assert(row.phase===4?row.held==='0':row.held===t.principal);
+   assert(row.phase===1?!row.missed&&BigInt(row.report)===0n:row.missed=== (BigInt(row.report)===0n));
+   assert(row.phase!==2||!row.missed);
+   if(row.phase===4){
+    assert(paid<=award&&returned<=BigInt(t.principal)-award);
+    if(row.missed)assert(award===BigInt(t.exitAward));
+   }
+   assert(['entitled','collected','due','unknown'].every(k=>natural(s[k])));
+   assert(row.phase!==4||row.missed?s.entitled==='0':[BigInt(t.fee),BigInt(t.fee)/2n].includes(BigInt(s.entitled)));
+   assert(BigInt(s.collected)+BigInt(s.due)+BigInt(s.unknown)===BigInt(s.entitled)&&BigInt(s.entitled)<=BigInt(plan.schedule.terms.fee));
+   if(last){
+    const prev=last.rows[i];
+    assert(prev.round===row.round?row.phase>=prev.phase:prev.phase!==4&&row.round===2);
+    if(prev.round===row.round){
+     assert(prev.reviewer===row.reviewer);
+     if(prev.phase>=2)assert(prev.report===row.report&&prev.missed===row.missed);
+    }else assert(prev.phase===1||prev.missed);
+    if(prev.phase===4)assert(row.award===prev.award&&row.service.entitled===prev.service.entitled&&BigInt(row.service.collected)>=BigInt(prev.service.collected));
+   }
   }
   if(last){
    const prev=last.rows[i];
@@ -86,8 +113,21 @@ export function settlementDesk(packet,ctx,op,data,state,now){
   if(body.scope==='DueByte/stage-balances/v1'){
    checkProgress(body,book.balances?.body,plan);
    receipts(plan,data.envelope,reader);
+   if(plan.domain.version==='6'){
+    const row=body.rows[0];
+    if(BigInt(row.report)!==0n&&v.stageViews[0].decision&&row.round===v.mandate.round){
+     const filed=standardReport(plan,packet,ctx,now);
+     assert(row.report===filed.report,'The filed decision differs from the signed assessment');
+     if(row.phase!==4)assert(row.award===filed.award);
+    }
+    delete book.cost;delete book.quote;delete book.offer;
+   }
    book.balances=data.envelope;
   }else if(body.scope==='DueByte/cost-plan/1'){
+   if(plan.domain.version==='6'){
+    assert(!book.balances&&Object.values(body.totals).every(t=>natural(t.native)&&BigInt(t.native)>=BigInt(t.regular)));
+    assert(body.calls.every(c=>natural(c.cost)&&Object.hasOwn(body.totals,c.who)));
+   }
    assert(body.paymentsEnabled===false&&body.currency===plan.summary.feeCurrency);
    assert(body.issued<=now&&now<body.expires&&body.expires===body.issued+120000&&(!book.cost||book.cost.body.issued<body.issued));
    assert(body.calls.length&&Object.values(body.totals).every(x=>natural(x.regular)&&natural(x.contingent)));
@@ -128,6 +168,7 @@ export function settlementView(packet,state,ctx,now){
  if(book?.balances&&(!reader||!verify(book.balances.body,book.balances.signature,reader)))return {...output,blocked:true};
  if(!file||!file.proofs.every(Boolean))return output;
  const plan=schedulePlan({proposal:packet.proposal,events:packet.events},ctx,file,Math.min(now,packet.proposal.expires-1));
+ output.principal=plan.schedule.terms.principal;
  output.schedule=plan.id;output.chain=plan.domain.chainId;output.contract=plan.domain.verifyingContract;
  if(book)assert(book.schedule===plan.id);
  for(const k of ['quote','balances']){
@@ -146,6 +187,6 @@ export function settlementView(packet,state,ctx,now){
   output.transfers=receipts(plan,book.balances,reader).filter(r=>r.beneficiary===packet.proposal.draft.route.recipient);
  }
  if(!book?.balances&&!packet.stageRecords?.length&&!packet.history?.length&&now<packet.proposal.expires)
-  output.roles=plan.proofs.map(({message},i)=>({address:message.account,name:(plan.domain.version==='5'?['Payer','Beneficiary','Validator']:roleNames)[i]??'Payee '+(i-7),approved:Boolean(book?.approvals[i])}));
+  output.roles=plan.proofs.map(({message},i)=>({address:message.account,name:(['5','6'].includes(plan.domain.version)?['Payer','Beneficiary','Validator']:roleNames)[i]??'Payee '+(i-7),approved:Boolean(book?.approvals[i])}));
  return output;
 }

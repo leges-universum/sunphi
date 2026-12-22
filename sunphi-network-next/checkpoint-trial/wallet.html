@@ -1335,7 +1335,7 @@ html:root #duebyte-wallet .venue-rate-editor button:not(:disabled):is(:hover,:fo
  </details>
  <section class="dbbox"><div class="dbbody">
   <div class="dbbar"><h2>My agreements</h2><button id="db-open">Open signed request</button></div>
-  <div id="db-requests"></div>
+  <div id="db-requests"></div><div id="db-payee-receipts"></div>
   <p>Use a verified delivery address or exchange signed files privately. Invitations expire in seven days. Agreed terms have separate deadlines. No funds are held.</p>
   <div id="db-private-tools"></div>
  </div></section>
@@ -1612,7 +1612,7 @@ html:root #duebyte-wallet .venue-rate-editor button:not(:disabled):is(:hover,:fo
 <div class="actions"><button id="bond-export" hidden>Save request for server signatures</button><button id="bond-sign" class="primary" hidden>Sign bond authorization</button><button id="bond-recover" hidden>Save signed authorization</button><button id="bond-back">Close</button></div></dialog>
 <dialog id="collateral-review-dialog" aria-labelledby="collateral-review-title"><small class="eyebrow">Server collateral</small><h2 id="collateral-review-title">Review your contribution</h2><p id="collateral-review-node" class="address"></p><dl id="collateral-review-values"></dl><p id="collateral-review-expiry" class="hint"></p><p class="hint">Confirming sends this exact request to the server operator. After operator approval, this wallet submits the deposit automatically while unlocked. A deposit is complete only after network confirmation.</p><p id="collateral-error" role="alert"></p><div class="actions"><button id="collateral-confirm" class="primary">Confirm contribution</button><button id="collateral-back">Back</button></div></dialog>
 <dialog id="node-link-dialog" aria-labelledby="node-link-title"><small class="eyebrow">Node connection</small><h2 id="node-link-title">Confirm in two places</h2><p id="node-link-summary" class="address"></p><p class="hint">1. Sign and download this request. 2. Open it with the server approval command and compare the code. 3. Import the server approval here. No private key is shared.</p><p id="node-link-code" class="sunphi-code"></p><p id="node-link-warning" role="status"></p><p id="node-link-error" role="alert"></p><div class="actions"><button id="node-link-confirm" class="primary">Sign &amp; download request</button><button id="node-link-cancel">Back</button></div></dialog>
-</main><footer><span>DueByte · ΦX/ΦD · 0.3.245</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a><span class="pq-signature-label">
+</main><footer><span>DueByte · ΦX/ΦD · 0.3.246</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a><span class="pq-signature-label">
   <svg viewBox="0 0 22 27" aria-hidden="true" focusable="false"><path fill="#eb102a" d="M11 0 22 4.4V11c0 8-5 13-11 16C5 24 0 19 0 11V4.4Z"/><path d="m6.1 13.3 3.6 3.4 6.6-6.9" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
   <span>Post-quantum signatures<br>ML-DSA-44</span>
 </span></footer>
@@ -2202,7 +2202,7 @@ const settlements=(()=>{
  }
  function clear(){
   who='';generation++;state=null;busy=false;pages={};caseSearch={};reviewQueue='All';clearTimeout(alarm);nav.hidden=true;close();
-  for(const id of ['requests','cases','status','validator-status','info','private-tools','mailbox'])el(id).replaceChildren();
+  for(const id of ['requests','payee-receipts','cases','status','validator-status','info','private-tools','mailbox'])el(id).replaceChildren();
   for(const input of document.querySelectorAll('.dbdesk input,.dbdesk select')){input.value='';if(input.tagName==='SELECT')input.dispatchEvent(new Event('input'))}
   el('name').replaceChildren();$('escrow-directory').replaceChildren();$('escrow-directory').hidden=true;
   for(const d of document.querySelectorAll('.dbdesk details,details.dbdesk'))d.open=false;
@@ -2246,7 +2246,67 @@ const settlements=(()=>{
     available.length?'Select a validator to verify the wallet address.':'No eligible validators match these filters.');
   el('save').disabled=!direct&&!r;
  }
+function renderPayees(){
+  const panel=el('payee-receipts');
+  if(!panel)return;
+  panel.replaceChildren();
+  const restore=button('Restore private receipt',()=>{
+   const [label,password]=input('Receipt passphrase','password'),file=node('input','');
+   file.type='file';file.accept='.json,application/json';
+   const generationAtOpen=generation;
+   const submit=button('Verify receipt',async()=>{
+    const doc=file.files[0];if(!doc||doc.size>1100000)return info('Choose one encrypted receipt.');
+    try{
+     const archive=JSON.parse(await doc.text());
+     if(generationAtOpen!==generation||!modal.open)return;
+     const passphrase=password.value;password.value='';
+     await run('payeeRestore',{archive,passphrase},()=>info('Receipt verified. The original payment is unchanged.'));
+    }catch{info('Check the receipt and passphrase.')}
+   });
+   dialog('Restore private receipt',node('p','Only receipts issued for this wallet can be opened. Never select a wallet backup.'),file,label,bar(submit));
+  });
+  if(!state.payeeReady&&!state.payees?.length)return;
+  panel.append(node('h3','My received transfers'),node('p','Keep the tokens in your wallet or review a separate payout. Your receipt records a past transfer.'));
+  if(state.payeeReady)panel.append(bar(restore));
+  for(const r of state.payees??[]){
+   const digits=r.amount.padStart(r.decimals+1,'0'),part=digits.slice(-r.decimals).replace(/0+$/,'');
+   const total=digits.slice(0,-r.decimals)+(part?'.'+part:'')+' '+r.asset;
+   panel.append(bar(button(total+' · '+r.route,()=>{
+    const [label,password]=input('New receipt passphrase','password'),[again,repeat]=input('Repeat passphrase','password');
+    const backup=button('Save encrypted copy',()=>{
+     if(password.value!==repeat.value||password.value.trim().length<16)return info('Enter the same separate passphrase of at least 16 characters twice.');
+     const passphrase=password.value;password.value=repeat.value='';
+     void run('payeeBackup',{id:r.id,passphrase},v=>saveFile(v.download,'DueByte-receipt-'+r.id+'.json'));
+    });
+    const review=button('Review payout quote',()=>{
+     const file=node('input',''),epoch=generation;file.type='file';file.accept='.json,application/json';
+     file.onchange=async()=>{
+      try{
+       const f=file.files[0];if(!f||f.size>262144)throw Error();
+       const bundle=JSON.parse(await f.text());
+       if(epoch!==generation||!modal.open)return;
+       void run('payeeReview',{id:r.id,bundle},v=>{
+        const {request,route,order,digest}=v.download;
+        const amount=(s,n)=>{const a=String(s).padStart(n+1,'0');return a.slice(0,-n)+'.'+a.slice(-n)};
+        const [signatureLabel,signature]=input('External address signature');
+        const approve=button('Verify and save approval',()=>void run('payeeConsent',{id:r.id,bundle,digest,signature:signature.value.trim()},result=>saveFile(result.download,'DueByte-payout-approval.json')));
+        dialog('Review payout',lines([['Provider',route.provider],['Country',route.country],['Method',route.method],['Verification',route.verification],
+         ['From',r.beneficiary],['Amount',amount(order.amount,r.decimals)+' '+r.asset],['Fee',amount(order.feeMinor,2)+' '+route.currency],
+         ['Net proceeds',amount(BigInt(order.fiatMinor)-BigInt(order.feeMinor),2)+' '+route.currency],['Valid until',new Date(Math.min(order.expires,bundle.balance.body.expires)).toUTCString()]]),
+         node('p','Only your own destination is eligible. Saving approval does not send a payment.'),
+         bar(button('Save signature request',()=>saveFile(request,'DueByte-payout-request.json'))),signatureLabel,bar(approve,button('Keep in wallet',close)));
+       });
+      }catch{if(epoch===generation)info('Choose a signed quote for this transfer.')}
+     };file.click();
+    });
+    dialog('Received transfer',lines([['Received',total],['Address',r.beneficiary],['Transfer',r.tx],['Log',r.log]]),
+     state.canReviewPayee?bar(review):node('p','No verified payout method is connected for this receipt.'),label,again,bar(backup,button('Keep in wallet',close)));
+   })));
+  }
+ }
+
  function render(first){
+  renderPayees();
   if(first){
    const countries=state.countries.map(c=>[c,country(c)]).sort((a,b)=>a[1].localeCompare(b[1],'en'));
    for(const id of ['country','region','destination','location'])choices(id,'Choose country',countries);
@@ -2302,7 +2362,8 @@ function rolePanel(r){
    const rows=[['Fingerprint',x.digest],['Valid until',new Date(x.expires).toUTCString()],
     ['Execution chain ID',String(e.chainId)],['Escrow contract',e.contract],['Execution token',e.token]];
    [e.payer,r.draft.route.recipient,e.reviewer].forEach((a,i)=>rows.push([names[i]+(x.index===i?' · You':''),a+(x.verified[i]?' · Confirmed':' · Pending')]));
-   if(e.version!==5)rows.push(['Appeal authority',e.appeal],['Reserve authority',e.substitute],...e.members.map((a,i)=>['Panel member '+(i+1),a]),['Panel policy',e.policy]);
+   if(e.version===6)rows.push(['Independent reviewer',e.appeal],['Report delivery signer',e.delivery]);
+   else if(e.version!==5)rows.push(['Appeal authority',e.appeal],['Reserve authority',e.substitute],...e.members.map((a,i)=>['Panel member '+(i+1),a]),['Panel policy',e.policy]);
    if(e.lastResort)rows.push(['Final independent reviewer',e.lastResort]);
    details.append(lines(rows),bar(button('Save address file',()=>run('roleExport',{id},v=>saveFile(v.download,'DueByte-addresses-'+id+'.json')))));
    if(!x.verified[x.index]&&Date.now()<x.expires){
@@ -2428,8 +2489,8 @@ const rails=[
   items.push(['Network',r.name+' · '+r.chainId],['Token contract',r.token],['Beneficiary',d.route.recipient],
    ['Network fees in',r.gas],['Settlement','Terms only. No funds can move.']);
   if(d.type==='Escrow')items.push(
-   ['Principal','Only the payer and beneficiary can share the principal. The validator fee is separate.'],
-   ['Validator authority','The validator reports a release, refund or split. Both parties must approve the ordinary outcome. Disputes follow the agreed review process.']);
+   ['Principal','Only the addresses in the agreed allocation can receive principal. The validator fee is separate.'],
+   ['Validator authority','The validator reports a release, refund or split. Check the signed decision rules, objection window and final allocation before accepting.']);
  }
 
  const ethRoles=['payer','recipient','reviewer','appeal','substitute','contract'];
@@ -2924,7 +2985,7 @@ function stageEditor(r,before,days){
     used.add(code);
     const exit=row.exit.value.trim();
     if(exit&&number(exit)>cap)throw Error('Final allocation exceeds stage limit.');
-    row.exitPreview.textContent=exit?(simple?'If the dispute remains unresolved 28 days after escalation, ':'If all reviewers are unavailable, ')+format(number(exit))+' goes to the listed addresses in priority order and '+format(cap-number(exit))+' returns to the payer.':'No final allocation agreed. Funding unavailable.';
+    row.exitPreview.textContent=exit?(simple?'Only if review or replacement fails within the agreed 28 days, ':'If all reviewers are unavailable, ')+format(number(exit))+' goes to the listed addresses in priority order and '+format(cap-number(exit))+' returns to the payer.':'No final allocation agreed. Funding unavailable.';
     let amount=row.award.value?number(row.award.value):cap;
     if(amount>cap)throw Error('Preview award exceeds stage limit.');
     const shares=row.payees.map((v,i)=>{
@@ -2936,7 +2997,7 @@ function stageEditor(r,before,days){
    if(simple&&(rows.length!==1||rows[0].payees.length!==1||!rows[0].exit.value.trim()))throw Error('Standard escrow requires one stage, one beneficiary and an explicit final allocation.');
    if(rows.length&&total!==number(d.amount))throw Error('Allocated '+format(total)+' of '+d.amount+' '+d.asset+'. Check stage limits.');
    result.textContent=rows.length?'Stage limits match the principal. Network cost is unverified. Large schedules may exceed transaction limits.':'No schedule attached.';
-   return rows.length?rows.map(s=>({...(s.exit.value.trim()?{exitAward:s.exit.value.trim(),exitPolicy:simple?state.standardPolicy:state.exitPolicy}:{}),condition:s.condition.value.trim(),days:Number(s.due.value),priority:s.payees.map(p=>({account:p.address.value.trim(),amount:p.amount.value.trim()}))})):null;
+   return rows.length?rows.map(s=>({...(s.exit.value.trim()?{exitAward:s.exit.value.trim(),exitPolicy:simple?state.bindingPolicy:state.exitPolicy}:{}),condition:s.condition.value.trim(),days:Number(s.due.value),priority:s.payees.map(p=>({account:p.address.value.trim(),amount:p.amount.value.trim()}))})):null;
   }catch(e){result.textContent=e.message;return false}
  };
  const changed=()=>{
@@ -2962,7 +3023,7 @@ function stageEditor(r,before,days){
    line.append(label,cap,bar(move,button('Remove payee',()=>{row.payees.splice(row.payees.indexOf(pay),1);line.remove();changed()})));
    list.append(line);changed();
   }
-  panel.append(l,date,list,bar(button('Add payee',addPayee),button('Remove stage',()=>{rows.splice(rows.indexOf(row),1);panel.remove();changed()})),awardLabel,row.preview,exitLabel,node('p',(simple?state.standardPolicy:state.exitPolicy+' Leave blank to keep funding disabled.')),row.exitPreview);
+  panel.append(l,date,list,bar(button('Add payee',addPayee),button('Remove stage',()=>{rows.splice(rows.indexOf(row),1);panel.remove();changed()})),awardLabel,row.preview,exitLabel,node('p',(simple?state.bindingPolicy:state.exitPolicy+' Leave blank to keep funding disabled.')),row.exitPreview);
   container.append(panel);addPayee();
   if(simple)for(const b of panel.querySelectorAll('button'))b.hidden=true;
  }
@@ -2999,7 +3060,7 @@ function stageSummary(r){
   if(!v.decision&&r.agent&&r.eligible&&!r.mandate.overdue)section.append(bar(button('Assess stage '+(i+1),()=>stageDialog(r,v,'Report'))));
   if(v.decision&&[r.payer,r.draft.recipient].includes(who)&&own.every(x=>x.action==='Acknowledge')){
    section.append(bar(...(own.length?[]:[button('Acknowledge receipt',()=>stageDialog(r,v,'Acknowledge'))]),
-    ...['Approve assessment','Dispute'].map(a=>button(a,()=>stageDialog(r,v,a)))));
+    ...(r.stages?.[v.stage]?.exitPolicy===state.bindingPolicy?['Dispute']:['Approve assessment','Dispute']).map(a=>button(a,()=>stageDialog(r,v,a)))));
   }
  }
  box.append(section);
@@ -3075,6 +3136,39 @@ function settlementPanel(r){
   };
   file.click();
  });
+if(r.stages?.[0]?.exitPolicy===state.bindingPolicy){
+  const v=r.stageViews?.[0],verified=x.balances?.rows[0];
+  const owner=r.agent?'Validator':r.payer===who?'Payer':'Beneficiary';
+  const title=node('h3',owner+' · Binding decision');
+  const part=node('section','');part.className='dbexecution';
+  let next='Confirm the agreement with the other two signers.';
+  if(v)next=!x.schedule?'Confirm the signed addresses and review authority.':
+   x.roles?.some(a=>!a.approved)?'Complete the three address appointments.':'Await verified funding. Do not send tokens manually.';
+  if(v?.decision)next='Check delivery of the private report. A signed file alone does not start the objection window.';
+  const fields=[['Principal',d.amount+' '+d.asset],['Deadline for performance',v?new Date(v.due).toUTCString():'Pending terms'],
+   ['Objection period',r.schedule.dispute+' days from filing'],['Fallback to recipient',r.stages[0].exitAward+' '+d.asset]];
+  if(v)fields.push(['Service fee',v.fee+' '+d.asset],['Advance and posted bond',v.advance+' '+d.asset+' each'],['Completion fee',v.balance+' '+d.asset]);
+  if(verified){
+   const s=verified,ended=Date.now()>=s.deadline*1000;
+   fields.push(['Verified phase',['','Funded','Report filed','Under review','Allocated'][s.phase]],['Validator',s.reviewer]);
+   if(s.phase!==4)fields.push(['Contract deadline',new Date(s.deadline*1000).toUTCString()]);
+   if(s.phase===1)next=ended?'Request escalation for a missing report.':r.agent?'Review performance and deliver your assessment to both parties.':'Monitor delivery and the assessment deadline.';
+   if(s.phase===2)next=ended?'The award can now be finalized.':'Review the report. Only a filed objection changes the outcome. Signing a local objection alone does not file it.';
+   if(s.phase===3)next=ended?'The agreed fallback can be requested.':s.missed?'Agree on a replacement or wait for the fallback.':'Await the independent ruling.';
+   if(s.phase===4){
+    const award=BigInt(s.award);
+    fields.push(['Recipient award',amount(award)],['Payer principal refund',amount(BigInt(x.principal)-award)],
+     ['Validator entitlement',amount(s.service.entitled)],['Service collected',amount(s.service.collected)],
+     ['Service awaiting proof',amount(s.service.unknown)]);
+    next=BigInt(s.unknown)>0n||BigInt(s.service.unknown)>0n?'Refresh incomplete transfer evidence.':
+     BigInt(s.available)>0n||BigInt(s.service.due)>0n?'Check the amounts still awaiting collection.':'Compare the confirmed transfers with your receipt.';
+   }
+  }
+  if(x.blocked)next='Refresh trusted evidence before relying on this agreement.';
+  part.append(title,node('p',next),lines(fields),node('p','Network fees are separate. '+(x.cost?'Review the current estimate below.':'A fresh estimate is required before any transaction.')));
+  section.append(part);
+ }
+
  section.append(node('h3','Settlement balances'));
 if(x.blocked)section.append(node('p','Evidence verification suspended. A trusted reader and a new signed statement are required.'));
  const [secretLabel,secret]=input('Evidence passphrase','password'),[repeatLabel,repeat]=input('Repeat for export','password');
@@ -3084,9 +3178,12 @@ if(x.blocked)section.append(node('p','Evidence verification suspended. A trusted
   costs.append(node('summary','Estimated network costs by address'),node('p','Quote expires '+new Date(x.cost.expires).toUTCString()+'. Additional costs cover disputes and refunds. Network quotes exclude provider fees.'));
   for(const [account,total] of Object.entries(x.cost.totals)){
    const collateral=x.cost.deposits.find(x=>x.who===account);
-   costs.append(lines([['Account',account],['Regular',amount(total.regular,18,x.cost.currency)],['Additional scenarios',amount(total.contingent,18,x.cost.currency)],['Required tokens',collateral?amount(collateral.amount):'']]));
+   costs.append(lines([['Account',account],...(total.native!=null?[['Network balance at quote',amount(total.native,18,x.cost.currency)]]:[]),['Regular',amount(total.regular,18,x.cost.currency)],['Additional scenarios',amount(total.contingent,18,x.cost.currency)],['Required tokens',collateral?amount(collateral.amount):'']]));
   }
-  section.append(costs);
+  if(r.stages?.[0]?.exitPolicy===state.bindingPolicy){
+    for(const step of x.cost.calls)costs.append(lines([[step.op+(step.optional?' · If needed':''),step.who],['Estimated cost',amount(step.cost,18,x.cost.currency)]]));
+   }
+   section.append(costs);
  }
  if(x.transfers?.length){
   const list=node('details','');

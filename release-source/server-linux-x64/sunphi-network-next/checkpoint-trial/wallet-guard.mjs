@@ -4,7 +4,7 @@ import {atomic,deposits} from './cost-plan.mjs';
 import {signExternal} from './settlement-desk.mjs';
 import {verify} from './crypto.mjs';
 import {witnesses} from './observation.mjs';
-import {termType} from './standard.mjs';
+import {bindingType,termType} from './standard.mjs';
 import {verifyApproval,structure} from './schedule-plan.mjs';
 export const testProfiles=Object.freeze([
  Object.freeze({name:'Base Sepolia',chainId:84532,token:'0x036cbd53842c5426634e7929541ec2318f3dcf7e',asset:'USDC',decimals:6,contract:null,broadcast:false}),
@@ -18,6 +18,7 @@ export function intent(plan,who,op,signatures=[]){
  if(op==='Approve'||op==='Reset')return {from:who,to:plan.token,data:abi.encodeFunctionData('approve',[spender,op==='Reset'?0n:deposit[1]])};
  assert(op==='Fund'&&who===plan.schedule.terms.payer&&signatures.length===plan.proofs.length);
  plan.proofs.forEach((q,i)=>verifyApproval(q,signatures[i]));
+ if(plan.domain.version==='6')return {from:who,to:spender,data:new Interface(['function fund('+bindingType+',bytes[3])']).encodeFunctionData('fund',[plan.schedule.terms,signatures])};
  return {from:who,to:spender,data:plan.domain.version==='5'?abi.encodeFunctionData('fund',[plan.schedule.terms,signatures]):abi.encodeFunctionData('fundSchedule',[plan.schedule,signatures])};
 }
 export async function review(plan,quote,readerKey,readers,pin,tx,op,sigs=[],now=Date.now()){
