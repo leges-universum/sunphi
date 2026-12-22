@@ -1612,7 +1612,7 @@ html:root #duebyte-wallet .venue-rate-editor button:not(:disabled):is(:hover,:fo
 <div class="actions"><button id="bond-export" hidden>Save request for server signatures</button><button id="bond-sign" class="primary" hidden>Sign bond authorization</button><button id="bond-recover" hidden>Save signed authorization</button><button id="bond-back">Close</button></div></dialog>
 <dialog id="collateral-review-dialog" aria-labelledby="collateral-review-title"><small class="eyebrow">Server collateral</small><h2 id="collateral-review-title">Review your contribution</h2><p id="collateral-review-node" class="address"></p><dl id="collateral-review-values"></dl><p id="collateral-review-expiry" class="hint"></p><p class="hint">Confirming sends this exact request to the server operator. After operator approval, this wallet submits the deposit automatically while unlocked. A deposit is complete only after network confirmation.</p><p id="collateral-error" role="alert"></p><div class="actions"><button id="collateral-confirm" class="primary">Confirm contribution</button><button id="collateral-back">Back</button></div></dialog>
 <dialog id="node-link-dialog" aria-labelledby="node-link-title"><small class="eyebrow">Node connection</small><h2 id="node-link-title">Confirm in two places</h2><p id="node-link-summary" class="address"></p><p class="hint">1. Sign and download this request. 2. Open it with the server approval command and compare the code. 3. Import the server approval here. No private key is shared.</p><p id="node-link-code" class="sunphi-code"></p><p id="node-link-warning" role="status"></p><p id="node-link-error" role="alert"></p><div class="actions"><button id="node-link-confirm" class="primary">Sign &amp; download request</button><button id="node-link-cancel">Back</button></div></dialog>
-</main><footer><span>DueByte · ΦX/ΦD · 0.3.247</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a><span class="pq-signature-label">
+</main><footer><span>DueByte · ΦX/ΦD · 0.3.248</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a><span class="pq-signature-label">
   <svg viewBox="0 0 22 27" aria-hidden="true" focusable="false"><path fill="#eb102a" d="M11 0 22 4.4V11c0 8-5 13-11 16C5 24 0 19 0 11V4.4Z"/><path d="m6.1 13.3 3.6 3.4 6.6-6.9" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
   <span>Post-quantum signatures<br>ML-DSA-44</span>
 </span></footer>
@@ -2208,7 +2208,7 @@ const settlements=(()=>{
   for(const d of document.querySelectorAll('.dbdesk details,details.dbdesk'))d.open=false;
   mode(false);companyForms.reset();
  }
- function allowed(){return !!who&&!!state&&state.expires>Date.now()&&(state.registered||state.rows.some(r=>r.agent&&!r.closed&&r.eligible&&(!r.expires||r.expires>Date.now())))}
+ function allowed(){if(who&&state?.appeals?.some(a=>a.event.deadline>Date.now()))return true;return !!who&&!!state&&state.expires>Date.now()&&(state.registered||state.rows.some(r=>r.agent&&!r.closed&&r.eligible&&(!r.expires||r.expires>Date.now())))}
  function observe(s){
   if(s.locked||!s.owner)return;
   if(who===s.owner){companyForms.tick();return}
@@ -2316,11 +2316,16 @@ function renderPayees(){
   filter();nav.hidden=!allowed();
   if(nav.hidden&&nav.hasAttribute('aria-current'))selectTab('international');
   setText('role',state.registered?'Registered validator':'Private appointments');
-  const upcoming=state.rows.filter(x=>!x.closed).map(x=>x.expires).concat(state.active.map(x=>x.until),state.expires).filter(t=>t>Date.now());
+  const upcoming=state.rows.filter(x=>!x.closed).map(x=>x.expires).concat(state.active.map(x=>x.until),state.expires,...(state.appeals||[]).map(a=>a.event.deadline)).filter(t=>t>Date.now());
   clearTimeout(alarm);
-  if(upcoming.length)alarm=setTimeout(()=>{if(busy){alarm=setTimeout(()=>render(false),500);return}close();void run('list',null)},Math.max(20,Math.min(...upcoming)-Date.now()+20));
+  if(upcoming.length)alarm=setTimeout(()=>{if(busy){alarm=setTimeout(()=>render(false),500);return}close();void run('list',null)},Math.min(2147483647,Math.max(20,Math.min(...upcoming)-Date.now()+20)));
   list('requests',[...state.drafts,...state.rows.filter(r=>!r.agent||r.closed||!r.eligible)]);
   list('cases',state.rows.filter(r=>r.agent&&!r.closed&&r.eligible||state.registered&&r.closed&&r.mandate?.agent===who));
+  if(state.appeals?.length){
+   const host=el('cases');
+   if(host.childElementCount===1&&host.firstChild.textContent==='No current appointments.')host.replaceChildren();
+   for(const a of state.appeals)host.append(appealRow(a));
+  }
   companyForms.render(state,first);
  }
  function list(id,rows){
@@ -3173,6 +3178,16 @@ if([state.bindingPolicy,state.protectedPolicy].includes(r.stages?.[0]?.exitPolic
    }
   }
   if(x.blocked)next='Refresh trusted evidence before relying on this agreement.';
+  if(protectedTerms){
+   fields.push(['Rules','V7 · Single stage'],['Network fee','Paid by the account submitting each action'],['Appeal and delivery fees','No separate allowance in this contract']);
+   if(x.addresses){
+    const t=x.addresses;
+    fields.push(['Funding closes',new Date(t.fundBy*1000).toUTCString()],['Payer address',t.payer],['Recipient address',t.recipient],['Initial validator',t.reviewer],['Appeal account',t.appeal],['Delivery signer',t.delivery],['Network ID',String(x.chain)],['Token contract',x.token],['Escrow contract',x.contract]);
+   }
+   fields.push(['If delivery fails','Deadlines continue. Keep the sealed copies and check the contract before the cutoff.']);
+   if(verified?.phase===4)fields.push(['Principal awaiting collection',amount(verified.available)],['Unverified principal',amount(verified.unknown)],['Settlement','Allocation alone does not confirm receipt. Conversion is a separate choice for the recipient.']);
+  }
+
   part.append(title,node('p',next),lines(fields),node('p','Network fees are separate. '+(x.cost?'Review the current estimate below.':'A fresh estimate is required before any transaction.')));
   section.append(part);
  }
@@ -3468,7 +3483,63 @@ if(select.options.length&&x.reviewFloor&&window.ethereum?.request&&x.chain>=3133
    }catch{if(epoch===generation)info('Choose a valid signed JSON file up to 4 MiB.')}
   };file.click();
  }
- el('open').after(button('Verify case copy',verifyCopy));
+ function appealFile(){
+  const epoch=generation,[label,file]=input('Private invitation','file');
+  dialog('Appeal appointment',node('p','Share your public appeal address with the parties before the agreement. Open a signed invitation here if a dispute is filed.'),label,
+   bar(button('Open invitation',async()=>{
+    const f=file.files[0];if(!f||f.size>260000)return info('Choose an invitation up to 260 KB.');
+    try{
+     const doc=JSON.parse(await f.text());
+     if(epoch===generation&&file.isConnected)await run('appealOpen',doc,()=>info('Open Escrow to review the appeal.'));
+    }catch{info('Choose a signed appeal invitation.')}
+   }),button('Save appeal address',()=>run('appealAddress',null,v=>saveFile(v.download,'appeal-address.json')))));
+ }
+ function appealRow(a){
+  const {event:e,terms:t}=a;
+  const value=n=>{const s=String(n).padStart(a.decimals+1,'0');return s.slice(0,-a.decimals)+'.'+s.slice(-a.decimals)+' '+a.asset};
+  const part=node('section','');part.className='dbexecution';
+  part.append(node('h3','Independent appeal · Round '+e.round),lines([['Agreement',e.schedule],['Expires',new Date(e.deadline).toUTCString()],['Principal',value(t.principal)]]));
+  const showAppeal=()=>{
+   const fields=lines([['Agreement',e.schedule],['Contract',e.contract],['Network ID',String(e.chain)],['Payer',t.payer],['Recipient',t.recipient],['Validator',t.reviewer],['Appeal account',t.appeal],['Total principal',value(t.principal)],['Fallback to recipient',value(t.exitAward)],['Ruling due',new Date(e.deadline).toUTCString()],['Dispute transaction',e.tx]]);
+   const summary=node('p','V7 · Review the report and objection. A ruling allocates the principal between the fixed addresses. After the deadline the fallback applies. Delivery interruptions do not extend time. Each caller pays network fees.');
+   const materials=a.materials.map((doc,i)=>{
+    const d=node('details','');const detail=node('details','');
+    detail.append(node('summary','Signed record'),node('pre',JSON.stringify(doc,null,2)));
+    d.append(node('summary',i?'Objection':'Assessment'),node('p',doc.statement||doc.body?.explanation||'Signed evidence'),detail);
+    detail.lastChild.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;max-height:14rem;overflow:auto';return d;
+   });
+   const [secret,pass]=input('Separate archive passphrase','password');
+   const backup=bar(button('Save encrypted receipt',()=>{const passphrase=pass.value;pass.value='';void run('appealExport',{id:a.id,passphrase},v=>saveFile(v.download,'appeal-receipt.json'))}));
+   if(a.decision){
+    dialog('Signed appeal decision',summary,fields,...materials,lines([['Award',value(a.decision.award)],['Reason',a.decision.ground],['Explanation',a.decision.explanation]]),
+     node('p','Signed locally. No on-chain ruling or receipt of funds is confirmed.'),bar(button('Save sealed ruling',()=>run('appealCopy',{id:a.id},v=>saveFile(v.download,'sealed-ruling.json')))),secret,backup);
+    return;
+   }
+   const [lc,consent]=input('I have reviewed the terms and evidence and confirm this action.','checkbox'),[lp,password]=input('Wallet password','password');
+   const [la,award]=input('Amount to recipient in '+a.asset);
+   const reason=node('label','Ground for decision'),choice=node('select','');reason.append(choice);
+   choice.add(new Option('Choose a ground',''));for(const g of a.grounds)choice.add(new Option(g,g));
+   const text=node('label','Explanation'),note=node('textarea','');note.maxLength=2000;text.append(note);
+   const act=op=>{
+    if(!consent.checked||!password.value)return info('Confirm the action and enter your wallet password.');
+    const data={id:a.id,password:password.value,consent:true};
+    if(op==='appealDecide'){
+     const [u,f='']=award.value.split('.');
+     if(!/^(0|[1-9][0-9]{0,38})(\.[0-9]+)?$/.test(award.value)||f.length>a.decimals||!choice.value||note.value.trim().length<8)return info('Check the amount, ground and explanation.');
+     data.award=String(BigInt(u+f.padEnd(a.decimals,'0')));
+     if(BigInt(data.award)>BigInt(t.principal))return info('The award exceeds the principal.');
+     data.ground=choice.value;data.explanation=note.value;
+    }
+    password.value='';
+    void run(op,data,v=>saveFile(v.download,op==='appealDecide'?'sealed-ruling.json':'appeal-consent.json'));
+   };
+   dialog('Review appeal',summary,fields,...materials,...(a.accepted?[la,reason,text,node('p','The remaining principal goes to the payer. Signing does not transfer funds.')]:[]),lc,lp,
+    a.accepted?bar(button('Sign ruling',()=>act('appealDecide'))):bar(button('Accept assignment',()=>act('appealAccept')),button('Decline assignment',()=>act('appealDecline'))),secret,backup);
+  };
+  part.append(bar(button(a.decision?'Review signed ruling':'Review appeal',showAppeal)));return part;
+ }
+ el('open').after(button('Verify case copy',verifyCopy),button('Appeal appointment',appealFile));
+
  el('open').onclick=el('inbox').onclick=()=>pick('import');
  el('directory').onclick=()=>pick('catalog');
  el('list').onclick=()=>mode(false);el('own').onclick=()=>mode(true);

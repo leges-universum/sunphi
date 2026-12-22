@@ -37,7 +37,14 @@ export function halted(folder,route){
 export async function monitor(folder,route,readers,now,inspect){
  try{
   assert(readers.length===2&&readers[0].operator!==readers[1].operator&&readers[0].origin!==readers[1].origin);
-  const block=await commonAnchor(readers.map(r=>r.call));
+  const calls=readers.map(r=>r.call);
+  const block=await commonAnchor(calls);
+  const scope=['block',route];
+  const prior=dbRun(folder,db=>db.prepare('SELECT revision,digest FROM floors WHERE scope=?').get(hash(scope)));
+  if(prior){
+   assert(num(block.number)>=BigInt(prior.revision),'Finalized height regressed');
+   await pinHeight(calls,'0x'+BigInt(prior.revision).toString(16),prior.digest);
+  }
   const age=BigInt(Math.floor(now/1000))-num(block.timestamp);
   assert(age>=0n&&age<=1800n);
   if(route.chainId===8453){
@@ -53,12 +60,38 @@ export async function monitor(folder,route,readers,now,inspect){
   }
   const result=await inspect(block);
   assert(result.body.block===block.hash&&BigInt(result.body.height)===num(block.number));
-  assert.deepEqual(await commonAnchor(readers.map(r=>r.call)),block);
-  retain(folder,['block',route],num(block.number),block.hash);
+  const head=await commonAnchor(calls);
+  assert(num(head.number)>=num(block.number),'Finalized height regressed during inspection');
+  await pinHeight(calls,block.number,block.hash,block.timestamp);
+  if(head.number!==block.number){
+   assert(num(head.number)-num(block.number)<=64n,'Refresh the observation after a long delay');
+   let expected=head.hash;
+   for(let n=num(head.number);n>num(block.number);n--){
+    const parents=await Promise.all(calls.map(async call=>{
+     const height='0x'+n.toString(16),r=await call('eth_getBlockByNumber',[height,false]);
+     assert(r.number===height&&r.hash===expected&&hex(r.parentHash));
+     return r.parentHash;
+    }));
+    assert.equal(parents[0],parents[1]);
+    expected=parents[0];
+   }
+   assert.equal(expected,block.hash,'Selected block is not an ancestor');
+  }else assert.deepEqual(head,block);
+  retain(folder,scope,num(block.number),block.hash);
   dbRun(folder,db=>db.prepare('DELETE FROM paused WHERE route=?').run(hash(route)));
   return result;
  }catch(err){
   dbRun(folder,db=>db.prepare('INSERT OR IGNORE INTO paused VALUES(?)').run(hash(route)));
   throw err;
  }
+}
+
+async function pinHeight(calls,height,digest,timestamp){
+ for(const call of calls){
+  const p=await call('eth_getBlockByNumber',[height,false]);
+  assert(p.number===height&&p.hash===digest&&(!timestamp||p.timestamp===timestamp),'Previously selected block changed');
+ }
+}
+export function cursor(folder,route){
+ return dbRun(folder,db=>db.prepare('SELECT revision,digest FROM floors WHERE scope=?').get(hash(['block',route]))??null);
 }

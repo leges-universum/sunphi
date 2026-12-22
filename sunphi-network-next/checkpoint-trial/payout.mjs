@@ -21,7 +21,7 @@ export function options(receipt,config,key,now){
   (x.provider==='ramp'&&x.method==='hosted'&&x.symbol===codes[r.chainId]+'_'+r.asset&&x.funding==='separate-transfer'||
    x.provider==='paysend'&&x.funding==='prefunded'&&(x.method==='own-account'||x.method==='own-card'&&x.customer==='personal')));
 }
-function journal(file,action){
+export function journal(file,action){
  assert(file.endsWith('.sandbox.sqlite'));
  const db=new DatabaseSync(file);
  try{
@@ -80,10 +80,10 @@ export function webhook(file,provider,raw,signature,key){
  const notice=verifiedNotice(provider,raw,signature,key);
  return journal(file,db=>inbox(db,provider,notice));
 }
-function saveOrder(file,route,receipt,q,signature,now,proof,balanceKey,partnerKey,configExpiry){
+export function saveOrder(file,route,receipt,q,signature,now,proof,balanceKey,partnerKey,configExpiry,active){
  const n=atomic(q.amount);
  authorize(receipt,q,signature);
- return journal(file,db=>{
+ const write=db=>{
   if(proof)expireOrders(db,now);
   if(proof)lockBalance(db,proof,q,route);
   db.prepare('INSERT OR IGNORE INTO credits VALUES(?,?,?)').run(receipt.id,hash(receipt),receipt.amount);
@@ -99,7 +99,8 @@ function saveOrder(file,route,receipt,q,signature,now,proof,balanceKey,partnerKe
    track(db,q,balanceKey,partnerKey,setup,Math.min(proof.expires,q.expires,configExpiry));
   }
   return {invoice:q.invoice,remaining,paymentsEnabled:false};
- });
+ };
+ return active?write(active):journal(file,write);
 }
 export function status(file,invoice){
  return journal(file,db=>{
@@ -137,6 +138,10 @@ export function reconcile(file,envelope,key,now=Date.now()){
   if(db.prepare('SELECT digest FROM notices WHERE digest=?').get(hash(e)))return 'Duplicate';
   if(e.at<=row.updated)return 'Stale';
   assert(allowed[row.status].includes(e.status));
+  if(db.prepare("SELECT 1 FROM sqlite_master WHERE name='shared_orders'").get()){
+   const shared=db.prepare('SELECT * FROM shared_orders WHERE invoice=?').get(e.invoice);
+   if(shared)assert(shared.sent&&shared.returned==='0'&&e.fundingProof===shared.sent,'Reconcile the shared funding proof');
+  }
   checkSettlement(db,row,e,envelope,key);
   if(['Returned','Rejected'].includes(e.status)){
    assert(e.balanceRestored===true,'Reconcile returned funding first');

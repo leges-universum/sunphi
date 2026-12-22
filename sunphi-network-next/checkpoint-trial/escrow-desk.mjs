@@ -1,3 +1,5 @@
+import {appealView,appealDesk} from './appeal.runtime.mjs';
+import {requestHandoff,eligible as validateCorridor} from './coordinator.runtime.mjs';
 import {hash as payeeOwner,verify as verifyPayee} from './crypto.mjs';
 import {payeeQuote} from './payout.mjs';
 import {ownership as receiptRequest,authorize as receiptSignature} from './receipt-book.mjs';
@@ -117,11 +119,16 @@ export function deskRequest(ctx,q){
     const {config,quote,balance}=data.bundle;
     const trust={reader:payeeKey,partner:ctx.payoutSandboxKey,balance:ctx.balanceSandboxKey};
     const {receipt,q:order,route}=payeeQuote(env,owner,trust,config,quote,balance,now);
+    if(ctx.sharedPartner){
+     validateCorridor(route,order,data.bundle.eligibility,ctx.sharedPartner,now);
+     assert(order.available===balance.body.available);
+    }
     if(q.op==='payeeReview')download={request:receiptRequest(receipt,order),route,order,digest:payeeOwner(order)};
     else{
      assert(data.digest===payeeOwner(order));
      receiptSignature(receipt,order,data.signature);
-     download={id:receipt.id,quote,config,balance,signature:data.signature};
+     download=ctx.sharedPartner?requestHandoff(ctx.sharedPartner,ctx.key,{receipt:env,config,quote,balance,signature:data.signature,eligibility:data.bundle.eligibility}):
+      {id:receipt.id,quote,config,balance,signature:data.signature};
     }
     break;
    }
@@ -208,6 +215,9 @@ export function deskRequest(ctx,q){
    case 'prepare':
    case 'receive':download=requestAction(ctx,q,state,now);dirty=true;break;
    case 'list':assert(data===null);break;
+   case 'appealAddress':case 'appealOpen':case 'appealAccept':case 'appealDecline':
+   case 'appealExport':case 'appealCopy':case 'appealDecide':
+    download=appealDesk(ctx,state,q.op,data,now);dirty=true;break;
    case 'catalog':break;
    case 'save':{
     checkDraft(data,owner);
@@ -339,7 +349,7 @@ export function deskRequest(ctx,q){
   });
   if(dirty)db.prepare('INSERT OR REPLACE INTO desk VALUES(?,?)').run(pin,receiptNote(ctx.key,pin,domain,state));
   db.exec('COMMIT');
-  return {canReviewPayee:Boolean(payeeKey&&ctx.balanceSandboxKey&&ctx.payoutSandboxKey),payees:ownReceipts().map(e=>e.body.receipt),payeeReady:Boolean(payeeKey),procedure:edition(),exitPolicy,bindingPolicy,protectedPolicy,standardPolicy,drafts:state.drafts,rows,active,revision:catalog?.revision||0,expires:catalog?.expires||null,countries,assets,kinds,download,recipient,templates,reasons,
+  return {appeals:appealView(ctx,state,now),canReviewPayee:Boolean(payeeKey&&ctx.balanceSandboxKey&&ctx.payoutSandboxKey),payees:ownReceipts().map(e=>e.body.receipt),payeeReady:Boolean(payeeKey),procedure:edition(),exitPolicy,bindingPolicy,protectedPolicy,standardPolicy,drafts:state.drafts,rows,active,revision:catalog?.revision||0,expires:catalog?.expires||null,countries,assets,kinds,download,recipient,templates,reasons,
    prepared:state.prepared.map(x=>x.body),inbox:ctx.issuer===owner?state.inbox.map(x=>x.body):[],
    registered:active.some(r=>r.agent===owner),manager:!!ctx.issuer&&ctx.issuer===owner};
  }finally{db.close()}

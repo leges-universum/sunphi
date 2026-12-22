@@ -168,7 +168,10 @@ export function settlementView(packet,state,ctx,now){
  if(book?.balances&&(!reader||!verify(book.balances.body,book.balances.signature,reader)))return {...output,blocked:true};
  if(!file||!file.proofs.every(Boolean))return output;
  const plan=schedulePlan({proposal:packet.proposal,events:packet.events},ctx,file,Math.min(now,packet.proposal.expires-1));
- if(plan.domain.version==='7')output.reviewFloor=plan.schedule.terms.reviewBy;
+ if(plan.domain.version==='7'){
+   output.reviewFloor=plan.schedule.terms.reviewBy;
+   output.addresses=plan.schedule.terms;output.token=plan.token;
+  }
  output.principal=plan.schedule.terms.principal;
  output.schedule=plan.id;output.chain=plan.domain.chainId;output.contract=plan.domain.verifyingContract;
  if(book)assert(book.schedule===plan.id);

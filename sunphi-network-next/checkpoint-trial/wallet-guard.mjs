@@ -7,10 +7,7 @@ import {verify} from './crypto.mjs';
 import {witnesses} from './observation.mjs';
 import {bindingType,termType} from './standard.mjs';
 import {verifyApproval,structure} from './schedule-plan.mjs';
-export const testProfiles=Object.freeze([
- Object.freeze({name:'Base Sepolia',chainId:84532,token:'0x036cbd53842c5426634e7929541ec2318f3dcf7e',asset:'USDC',decimals:6,contract:null,broadcast:false}),
- Object.freeze({name:'Ethereum Sepolia',chainId:11155111,token:'0x1c7d4b196cb0c7b01d743fbc6116a902379c7238',asset:'USDC',decimals:6,contract:null,broadcast:false})
-]);
+export {testProfiles} from './profiles.runtime.mjs';
 const abi=new Interface(['function approve(address,uint256)','function allowance(address,address) view returns(uint256)','function balanceOf(address) view returns(uint256)',
  'function decimals() view returns(uint8)','function token() view returns(address)','function fund('+termType+',bytes[3])','function fundSchedule('+structure+',bytes[])']);
 export function intent(plan,who,op,signatures=[]){
