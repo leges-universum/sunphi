@@ -1,4 +1,4 @@
-import {exitPolicy} from './stage-policy.mjs';
+import {exitPolicy,standardPolicy} from './stage-policy.mjs';
 import {settlementDesk,settlementView} from './settlement-desk.mjs';
 import {edition,checkAcceptance,consentLog} from './procedure.mjs';
 import {makeArchive,readArchive} from './case-record.mjs';
@@ -213,11 +213,11 @@ export function deskRequest(ctx,q){
     assert(item?.envelope.body.round===plan.appointments.length&&item.envelope.body.checkpoint);
     download=item.envelope;break;
    }
-   case 'stageChallenge':case 'stageApproval':case 'stageProofs':case 'stageEvidence':case 'stageEvidenceExport':{
+   case 'payoutOffer':case 'payoutConsent':case 'payoutProof':case 'stageChallenge':case 'stageApproval':case 'stageProofs':case 'stageEvidence':case 'stageEvidenceExport':{
     const packet=agreement(data.id);
     if(q.op==='stageChallenge'||q.op==='stageApproval')canAct(packet.proposal.draft);
     download=settlementDesk(packet,ctx,q.op,data,state,now);
-    dirty=q.op==='stageApproval'||q.op==='stageEvidence';break;
+    dirty=q.op==='payoutOffer'||q.op==='stageApproval'||q.op==='stageEvidence';break;
    }
    case 'roleDiscard':case 'roleImport':case 'roleChallenge':case 'roleApprove':case 'roleExport':{
     const packet=agreement(data.id);canAct(packet.proposal.draft);
@@ -299,7 +299,7 @@ export function deskRequest(ctx,q){
   });
   if(dirty)db.prepare('INSERT OR REPLACE INTO desk VALUES(?,?)').run(pin,receiptNote(ctx.key,pin,domain,state));
   db.exec('COMMIT');
-  return {procedure:edition(),exitPolicy,drafts:state.drafts,rows,active,revision:catalog?.revision||0,expires:catalog?.expires||null,countries,assets,kinds,download,recipient,templates,reasons,
+  return {procedure:edition(),exitPolicy,standardPolicy,drafts:state.drafts,rows,active,revision:catalog?.revision||0,expires:catalog?.expires||null,countries,assets,kinds,download,recipient,templates,reasons,
    prepared:state.prepared.map(x=>x.body),inbox:ctx.issuer===owner?state.inbox.map(x=>x.body):[],
    registered:active.some(r=>r.agent===owner),manager:!!ctx.issuer&&ctx.issuer===owner};
  }finally{db.close()}

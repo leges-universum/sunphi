@@ -1,3 +1,5 @@
+export const standardPolicy='Standard V5 · One recipient and one validator. A delivery deadline permits a late-delivery finding only after that day. A missed review deadline or withdrawal permits escalation and a jointly approved replacement. The bond covers the missed advance. Both parties must accept the report during the response period. An objection or unanswered report goes to dispute without a panel. A submitted report earns the fee even in dispute. After 28 days from escalation anyone may execute only the signed split. If no report was made the fee returns to the payer. Time alone moves no funds.';
+
 import assert from 'node:assert/strict';
 import {exact,hash} from './crypto.mjs';
 import {checkRoute,units,routes} from './routes.mjs';
@@ -8,7 +10,7 @@ export function stagePolicy(p,fee=null,env=null){
  assert(r&&p.procedure&&Array.isArray(stages)&&stages.length>0&&stages.length<=32);
  const principal=units(d.amount,r),totalFee=fee?units(fee.total,r):0n;
  const accounts=[d.route.recipient],conditions=new Set(),forbidden=new Set(routes.map(x=>x.token));
- if(env)for(const a of [env.contract,env.token,env.payer,env.reviewer,env.appeal,env.substitute,env.lastResort,...env.members])forbidden.add(a);
+ if(env)for(const a of [env.contract,env.token,env.payer,env.reviewer,env.appeal,env.substitute,env.lastResort,...(env.members??[])])forbidden.add(a);
  let cumulative=0n,assigned=0n;
  const rows=stages.map((s,i)=>{
   exact(s,['condition','days','priority',...(Object.hasOwn(s,'exitAward')?['exitAward','exitPolicy']:[])]);
@@ -28,7 +30,8 @@ export function stagePolicy(p,fee=null,env=null){
   assert(seen.has(d.route.recipient));cumulative+=cap;
   const toDate=totalFee*cumulative/principal,charge=toDate-assigned;assigned=toDate;
   if(fee)assert(charge>=2n&&charge<=cap,'Fee must cover both installments on every stage.');
-  if(Object.hasOwn(s,'exitAward'))assert.equal(s.exitPolicy,exitPolicy);
+  if(s.exitPolicy===standardPolicy)assert(stages.length===1&&s.priority.length===1&&Object.hasOwn(s,'exitAward'));
+  else if(Object.hasOwn(s,'exitAward'))assert.equal(s.exitPolicy,exitPolicy);
   const exitAward=Object.hasOwn(s,'exitAward')?units(s.exitAward,r):null;
   assert(exitAward===null||exitAward<=cap,'Final allocation exceeds the stage limit');
   return {index:i,exitAward:exitAward?.toString()??null,condition:'0x'+hash(s.condition),due:Math.floor(p.expires/1000)+s.days*86400,cap:String(cap),fee:String(charge),priority};

@@ -1,7 +1,11 @@
+import {open,seal,observer} from './statement-recovery.mjs';
+import {receipts,ownership,authorize} from './receipt-book.mjs';
+import {offer} from './payout.mjs';
 // Local external signing and authenticated read receipts. No transaction RPC.
 import assert from 'node:assert/strict';
 import {verify,hash,exact} from './crypto.mjs';
-import {schedulePlan,verifyApproval} from './schedule-plan.mjs';
+import {settlementPlan as schedulePlan} from './standard.mjs';
+import {verifyApproval} from './schedule-plan.mjs';
 import {inspect} from './escrow-terms.mjs';
 const natural=v=>typeof v==='string'&&/^(0|[1-9][0-9]{0,71})$/.test(v);
 const digest=v=>typeof v==='string'&&/^0x[a-f0-9]{64}$/.test(v);
@@ -53,19 +57,41 @@ export function settlementDesk(packet,ctx,op,data,state,now){
  assert(v.mandate&&packet.proposal.stages&&[packet.proposal.payer,packet.proposal.draft.recipient,v.mandate.agent].includes(ctx.key.publicKey));
  const files=state.roleFiles?.[id],books=state.settlements??={},old=books[id];
  const importEvidence=op==='stageEvidence';
+ if(importEvidence&&data.archive){
+  const decoded=open(data.archive,data.passphrase);
+  assert(decoded.id===id);data=decoded;
+ }
+ const reader=observer(ctx,now);
  const file=files??(importEvidence?data.roles:old?.roles);
  assert(file);
  const original={proposal:packet.proposal,events:packet.events};
  const plan=schedulePlan(original,ctx,file,Math.min(now,packet.proposal.expires-1));
  const book=old??{schedule:plan.id,roles:file,approvals:{}};
  assert(book.schedule===plan.id);
+ if(['payoutOffer','payoutConsent','payoutProof'].includes(op)){
+  assert(ctx.payoutSandboxKey&&ctx.key.publicKey===packet.proposal.draft.recipient&&book.balances);
+  const {config,quote}=op==='payoutOffer'?data:book.offer;
+  const {receipt,q}=offer(plan,book.balances,{reader,partner:ctx.payoutSandboxKey},config,quote,now);
+  assert(receipt.beneficiary===packet.proposal.draft.route.recipient);
+  if(op==='payoutOffer'){book.offer={config,quote};return null}
+  assert(hash(q)===data.digest);
+  if(op==='payoutConsent')return ownership(receipt,q);
+  authorize(receipt,q,data.signature);
+  return {id,quote,config,signature:data.signature};
+ }
  if(importEvidence){
   const {body,signature}=data.envelope;
-  assert(ctx.escrowReader&&verify(body,signature,ctx.escrowReader),'Untrusted settlement reader');
+  assert(reader&&verify(body,signature,reader),'Untrusted settlement reader');
   assert(body.appointment===plan.appointment&&body.schedule===plan.id&&natural(body.height)&&digest(body.block));
   if(body.scope==='DueByte/stage-balances/v1'){
    checkProgress(body,book.balances?.body,plan);
+   receipts(plan,data.envelope,reader);
    book.balances=data.envelope;
+  }else if(body.scope==='DueByte/cost-plan/1'){
+   assert(body.paymentsEnabled===false&&body.currency===plan.summary.feeCurrency);
+   assert(body.issued<=now&&now<body.expires&&body.expires===body.issued+120000&&(!book.cost||book.cost.body.issued<body.issued));
+   assert(body.calls.length&&Object.values(body.totals).every(x=>natural(x.regular)&&natural(x.contingent)));
+   book.cost=data.envelope;
   }else{
    assert(body.scope==='DueByte/operation-cost/v1'&&body.currency===plan.summary.feeCurrency);
    assert([plan.token,plan.domain.verifyingContract].includes(body.to)&&[body.gas,body.price,body.publication,body.estimate].every(natural));
@@ -76,7 +102,8 @@ export function settlementDesk(packet,ctx,op,data,state,now){
   books[id]=book;return null;
  }
  if(op==='stageEvidenceExport'){
-  assert(book.balances);return {id,roles:book.roles,envelope:book.balances};
+  assert(book.balances&&verify(book.balances.body,book.balances.signature,reader));
+  return seal({id,roles:book.roles,envelope:book.balances},data.passphrase);
  }
  assert(!packet.history?.length&&!packet.stageRecords?.length&&now<packet.proposal.expires&&!book.balances);
  if(op==='stageChallenge')return signRequest(plan,data.index);
@@ -95,16 +122,30 @@ export function settlementDesk(packet,ctx,op,data,state,now){
 export function settlementView(packet,state,ctx,now){
  const id=packet.proposal.id,book=state.settlements?.[id],file=state.roleFiles?.[id]??book?.roles;
  if(!packet.proposal.stages||!packet.proposal.stages.every(s=>s.exitAward!==undefined))return null;
- const output={canRead:Boolean(ctx.escrowReader)};
+ let reader;
+ try{reader=observer(ctx,now)}catch{return {canRead:false,blocked:true}}
+ const output={canRead:Boolean(reader)};
+ if(book?.balances&&(!reader||!verify(book.balances.body,book.balances.signature,reader)))return {...output,blocked:true};
  if(!file||!file.proofs.every(Boolean))return output;
  const plan=schedulePlan({proposal:packet.proposal,events:packet.events},ctx,file,Math.min(now,packet.proposal.expires-1));
  output.schedule=plan.id;output.chain=plan.domain.chainId;output.contract=plan.domain.verifyingContract;
  if(book)assert(book.schedule===plan.id);
  for(const k of ['quote','balances']){
   const e=book?.[k];
-  if(e&&ctx.escrowReader&&verify(e.body,e.signature,ctx.escrowReader)&&e.body.schedule===plan.id&&(k!=='quote'||now<e.body.expires))output[k]=e.body;
+  if(e&&reader&&verify(e.body,e.signature,reader)&&e.body.schedule===plan.id&&(k!=='quote'||now<e.body.expires))output[k]=e.body;
+ }
+ if(book?.cost&&reader&&verify(book.cost.body,book.cost.signature,reader)&&book.cost.body.expires>now)output.cost=book.cost.body;
+ if(output.balances&&ctx.key.publicKey===packet.proposal.draft.recipient){
+  output.canQuote=Boolean(ctx.payoutSandboxKey);
+  if(book.offer&&ctx.payoutSandboxKey){
+   try{
+    const {receipt,q,route}=offer(plan,book.balances,{reader,partner:ctx.payoutSandboxKey},book.offer.config,book.offer.quote,now);
+    if(receipt.beneficiary===packet.proposal.draft.route.recipient)output.offer={digest:hash(q),q,route};
+   }catch{output.offer=null}
+  }
+  output.transfers=receipts(plan,book.balances,reader).filter(r=>r.beneficiary===packet.proposal.draft.route.recipient);
  }
  if(!book?.balances&&!packet.stageRecords?.length&&!packet.history?.length&&now<packet.proposal.expires)
-  output.roles=plan.proofs.map(({message},i)=>({address:message.account,name:roleNames[i]??'Payee '+(i-7),approved:Boolean(book?.approvals[i])}));
+  output.roles=plan.proofs.map(({message},i)=>({address:message.account,name:(plan.domain.version==='5'?['Payer','Beneficiary','Validator']:roleNames)[i]??'Payee '+(i-7),approved:Boolean(book?.approvals[i])}));
  return output;
 }
