@@ -11,7 +11,7 @@ export async function witnesses(plan,readers,pin){
  assert(readers.length===2&&readers[0].call!==readers[1].call);
  for(const k of ['operator','origin'])assert(readers[0][k]&&readers[1][k]&&readers[0][k]!==readers[1][k]);
  const chain=plan.domain.chainId;
- assert(chain>=31338&&chain<=31344&&plan.paymentsEnabled===false&&pin.chain===chain&&pin.escrow===plan.domain.verifyingContract&&pin.token===plan.token);
+ assert(((chain>=31338&&chain<=31344)||testPlans.has(plan))&&plan.paymentsEnabled===false&&pin.chain===chain&&pin.escrow===plan.domain.verifyingContract&&pin.token===plan.token);
  const block=await commonAnchor(readers.map(r=>r.call));
  const checks=await Promise.all(readers.map(async r=>{
   const call=r.call,h=block.number;
@@ -102,4 +102,44 @@ export function monitoredStandard(folder,plan,funding,transactions,readers,pin,k
   for(const row of statement.body.rows)assert(row.unknown==='0'&&(!row.service||row.service.unknown==='0'),'Incomplete transfer evidence');
   return statement;
  });
+}
+
+import {AbiCoder} from './ethers-v6.mjs';
+import {verifyTestDeployment,testProfiles} from './profiles.runtime.mjs';
+import {hash,verify} from './crypto.mjs';
+const testPlans=new WeakSet();
+const profile=testProfiles.find(p=>p.chainId===11155111);
+function testId(contract,terms){
+ return keccak256(AbiCoder.defaultAbiCoder().encode(['uint256','address','address',bindingType],[profile.chainId,contract,profile.token,terms]));
+}
+// A distinct statement scope prevents qualification evidence entering the payout book.
+export async function observeSepolia(host,terms,funding,transactions,reader){
+ assert(host.isolated===true&&host.paymentsEnabled===false);
+ const t=structuredClone(terms),deployment=structuredClone(host.deployment),peers=[...host.peers];
+ const {contract}=await verifyTestDeployment(profile,deployment,host.issuer,peers);
+ const pin={chain:profile.chainId,token:profile.token,escrow:contract,tokenCode:deployment.body.tokenCode,contractCode:deployment.body.code};
+ if(deployment.body.proxy)pin.proxy=deployment.body.proxy;
+ const plan={id:testId(contract,t),domain:{version:'7',chainId:profile.chainId,verifyingContract:contract},
+  schedule:{terms:t},token:profile.token,summary:profile,appointment:t.commitment,paymentsEnabled:false};
+ testPlans.add(plan);
+ const {body:b}=await observeStandard(plan,funding,transactions,peers,pin,reader);
+ await verifyTestDeployment(profile,deployment,host.issuer,peers);
+ return issue({...b,scope:'DueByte/sepolia-evidence/1',testOnly:true,deployment:hash(deployment),chain:pin.chain,
+  token:pin.token,contract,beneficiary:t.recipient},reader);
+}
+export function sepoliaReceipt(terms,record,issuer,statement,reader){
+ const d=record.body,b=statement.body;
+ assert(verify(d,record.signature,issuer)&&d.scope==='DueByte/test-deployment/7'&&d.chain===11155111&&d.token===profile.token&&d.decimals===6);
+ assert(verify(b,statement.signature,reader)&&b.scope==='DueByte/sepolia-evidence/1'&&b.testOnly===true&&b.deployment===hash(record));
+ assert(b.schedule===testId(d.contract,terms)&&b.appointment===terms.commitment&&b.chain===d.chain&&b.contract===d.contract&&b.token===d.token&&b.beneficiary===terms.recipient);
+ assert(hex(b.block)&&hex(b.funding)&&b.rows.length===1&&d.asset==='USDC');
+ const [r]=b.rows;
+ const fields=['paid','held','available','returned','unknown'];
+ assert(fields.every(k=>/^(0|[1-9][0-9]*)$/.test(r[k]))&&fields.reduce((n,k)=>n+BigInt(r[k]),0n)===BigInt(terms.principal));
+ const matches=r.receipts.filter(v=>v.beneficiary===terms.recipient);
+ if(!matches.length){assert(r.paid==='0');return null}
+ const [v]=matches;
+ assert(matches.length===1&&r.phase===4&&r.paid===v.amount&&v.amount===r.award&&BigInt(v.amount)>0n&&hex(v.tx)&&/^[0-9]+$/.test(v.log));
+ return Object.freeze({scope:'DueByte/sepolia-credit/1',chain:b.chain,contract:d.contract,schedule:b.schedule,token:d.token,
+  block:b.block,funding:b.funding,tx:v.tx,log:v.log,amount:v.amount,beneficiary:v.beneficiary,convertible:false});
 }

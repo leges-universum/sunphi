@@ -1206,6 +1206,17 @@ html:root #duebyte-wallet .venue-rate-editor button:not(:disabled):is(:hover,:fo
  #db-dialog .dbpaper p{margin:4pt 0 14pt}
  #db-dialog .dbpaper .edition{break-before:page}
 }
+</style><style>.dbjourney,.dbreceipt{overflow-wrap:anywhere;min-width:0}
+.dbjourney .dbbar,.dbreceipt .dbbar{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin-block:16px}
+.dbreceipt{box-sizing:border-box;width:min(940px,calc(100vw - 32px));padding:clamp(14px,3vw,32px);max-width:940px;background:var(--surface);color:var(--ink);max-height:90vh;overflow:auto}
+.dbreceipt dd{margin:4px 0 14px;font-variant-numeric:tabular-nums}
+.dbreceipt dt{font-weight:bold}
+.dbreceipt::backdrop{background:#0009}
+@media print{
+ body:has(>dialog.dbreceipt[open])>:not(.dbreceipt),dialog.dbreceipt .dbbar{display:none!important}
+ dialog.dbreceipt[open]{position:static!important;max-height:none!important;overflow:visible!important;width:100%!important;color:black!important;background:white!important;border:none!important}
+ dialog.dbreceipt::backdrop{background:transparent!important}
+}
 </style></head><body id="duebyte-wallet"><template id="db-contact-template"><div class="contact-modal-overlay" role="dialog" aria-modal="true" aria-labelledby="contact-modal-title"><div class="contact-modal"><div class="contact-modal-header"><div id="contact-modal-title" class="contact-modal-title"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-mail h-4 w-4"><rect width="20" height="16" x="2" y="4" rx="2"></rect><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path></svg>Contact DueByte</div><button type="button" class="contact-modal-close" aria-label="Close contact options"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-x h-4 w-4"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg></button></div><div class="contact-modal-body"><p class="contact-modal-note">Choose a mail service.</p><div class="contact-destination-list" role="radiogroup" aria-label="Email address"><button type="button" class="contact-destination-button is-selected" role="radio" aria-checked="true"><span class="contact-destination-label">Management company</span><span class="contact-destination-email">partnerships@duebyte.com</span></button></div><div class="contact-options"><button type="button" class="contact-option"><span class="contact-option-label">Gmail</span><span class="contact-option-description">Open Google Mail compose</span></button><button type="button" class="contact-option"><span class="contact-option-label">Outlook</span><span class="contact-option-description">Open Outlook web compose</span></button><button type="button" class="contact-option"><span class="contact-option-label">Yahoo Mail</span><span class="contact-option-description">Open Yahoo compose</span></button><button type="button" class="contact-option"><span class="contact-option-label">Default mail app</span><span class="contact-option-description">Open the mail application configured on this device</span></button></div></div><div class="contact-modal-footer"><button type="button" class="contact-copy-button"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-copy h-4 w-4"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"></rect><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path></svg>Copy email</button><button type="button" class="contact-copy-button">Cancel</button></div></div></div></template>
 <header><span class="duebyte-logo" role="img" aria-label="DueByte ΦX/ΦD"><span class="duebyte-mark"></span></span><div class="wallet-header-actions"><button id="theme" type="button" aria-label="Switch to light theme" title="Switch to light theme"><svg class="theme-sun" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><svg class="theme-moon" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 13.2A8.5 8.5 0 0 1 10.8 3.5 8.5 8.5 0 1 0 20.5 13.2Z"/></svg></button></div></header>
 <main><div id="entry-layout"><div id="entry-intro"><p class="eyebrow">YOUR KEYS. YOUR INSTRUCTIONS.</p><h1>Welcome to DueByte Wallet</h1><p class="lead">Open your wallet, create a new one or restore an encrypted backup.</p><p class="hint">Each wallet has its own address and password. Keep an encrypted backup and its password safe; both are needed for recovery.</p><section class="connection-status"><div id="sync" class="sync" data-health="connecting"><span class="duebyte-coin duebyte-coin-solid" aria-hidden="true"><span class="duebyte-coin-body"><i class="duebyte-coin-rim" style="--facet:0"></i><i class="duebyte-coin-rim" style="--facet:1"></i><i class="duebyte-coin-rim" style="--facet:2"></i><i class="duebyte-coin-rim" style="--facet:3"></i><i class="duebyte-coin-rim" style="--facet:4"></i><i class="duebyte-coin-rim" style="--facet:5"></i><i class="duebyte-coin-rim" style="--facet:6"></i><i class="duebyte-coin-rim" style="--facet:7"></i><i class="duebyte-coin-rim" style="--facet:8"></i><i class="duebyte-coin-rim" style="--facet:9"></i><i class="duebyte-coin-rim" style="--facet:10"></i><i class="duebyte-coin-rim" style="--facet:11"></i><i class="duebyte-coin-rim" style="--facet:12"></i><i class="duebyte-coin-rim" style="--facet:13"></i><i class="duebyte-coin-rim" style="--facet:14"></i><i class="duebyte-coin-rim" style="--facet:15"></i><i class="duebyte-coin-rim" style="--facet:16"></i><i class="duebyte-coin-rim" style="--facet:17"></i><i class="duebyte-coin-rim" style="--facet:18"></i><i class="duebyte-coin-rim" style="--facet:19"></i><i class="duebyte-coin-rim" style="--facet:20"></i><i class="duebyte-coin-rim" style="--facet:21"></i><i class="duebyte-coin-rim" style="--facet:22"></i><i class="duebyte-coin-rim" style="--facet:23"></i><i class="duebyte-coin-rim" style="--facet:24"></i><i class="duebyte-coin-rim" style="--facet:25"></i><i class="duebyte-coin-rim" style="--facet:26"></i><i class="duebyte-coin-rim" style="--facet:27"></i><i class="duebyte-coin-rim" style="--facet:28"></i><i class="duebyte-coin-rim" style="--facet:29"></i><i class="duebyte-coin-rim" style="--facet:30"></i><i class="duebyte-coin-rim" style="--facet:31"></i></span></span><div><strong role="status"><span class="connection-dot" aria-hidden="true"></span><span id="phase">Verifying data</span></strong><small id="connection-help">Please wait for the first verification to finish.</small><small id="explain" hidden>Last successful check: <button id="check-time" type="button" class="check-value" aria-describedby="check-time-local" aria-expanded="false"></button><span id="check-time-local" role="tooltip" hidden></span> · block <span id="check-height" class="check-value"></span></small></div></div><p id="message" role="status"></p></section>
@@ -1612,7 +1623,7 @@ html:root #duebyte-wallet .venue-rate-editor button:not(:disabled):is(:hover,:fo
 <div class="actions"><button id="bond-export" hidden>Save request for server signatures</button><button id="bond-sign" class="primary" hidden>Sign bond authorization</button><button id="bond-recover" hidden>Save signed authorization</button><button id="bond-back">Close</button></div></dialog>
 <dialog id="collateral-review-dialog" aria-labelledby="collateral-review-title"><small class="eyebrow">Server collateral</small><h2 id="collateral-review-title">Review your contribution</h2><p id="collateral-review-node" class="address"></p><dl id="collateral-review-values"></dl><p id="collateral-review-expiry" class="hint"></p><p class="hint">Confirming sends this exact request to the server operator. After operator approval, this wallet submits the deposit automatically while unlocked. A deposit is complete only after network confirmation.</p><p id="collateral-error" role="alert"></p><div class="actions"><button id="collateral-confirm" class="primary">Confirm contribution</button><button id="collateral-back">Back</button></div></dialog>
 <dialog id="node-link-dialog" aria-labelledby="node-link-title"><small class="eyebrow">Node connection</small><h2 id="node-link-title">Confirm in two places</h2><p id="node-link-summary" class="address"></p><p class="hint">1. Sign and download this request. 2. Open it with the server approval command and compare the code. 3. Import the server approval here. No private key is shared.</p><p id="node-link-code" class="sunphi-code"></p><p id="node-link-warning" role="status"></p><p id="node-link-error" role="alert"></p><div class="actions"><button id="node-link-confirm" class="primary">Sign &amp; download request</button><button id="node-link-cancel">Back</button></div></dialog>
-</main><footer><span>DueByte · ΦX/ΦD · 0.3.248</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a><span class="pq-signature-label">
+</main><footer><span>DueByte · ΦX/ΦD · 0.3.249</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a><span class="pq-signature-label">
   <svg viewBox="0 0 22 27" aria-hidden="true" focusable="false"><path fill="#eb102a" d="M11 0 22 4.4V11c0 8-5 13-11 16C5 24 0 19 0 11V4.4Z"/><path d="m6.1 13.3 3.6 3.4 6.6-6.9" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
   <span>Post-quantum signatures<br>ML-DSA-44</span>
 </span></footer>
@@ -2184,7 +2195,9 @@ const settlements=(()=>{
   if(modal.open)(modal.querySelector('.contact-modal [role=alert]')||el('error')).textContent=text;
   else setText(view==='networkManagement'&&el('company-status')?'company-status':view==='overview'?'feedback':view==='escrow'?'validator-status':'status',text);
  }
- function close(){if(modal.open)modal.close();modal.querySelector('.contact-modal-overlay')?.remove();modal.classList.remove('contact');modal.setAttribute('aria-labelledby','db-title');box.replaceChildren();setText('error','')}
+ function close(){
+  for(const receipt of document.querySelectorAll('body>dialog.dbreceipt')){receipt.close();receipt.remove()}
+  if(modal.open)modal.close();modal.querySelector('.contact-modal-overlay')?.remove();modal.classList.remove('contact');modal.setAttribute('aria-labelledby','db-title');box.replaceChildren();setText('error','')}
  modal.oncancel=e=>{e.preventDefault();if(!busy)close()};
  el('close').onclick=()=>{if(!busy)close()};
  function dialog(title,...children){close();setText('title',title);box.append(...children);modal.showModal()}
@@ -2210,7 +2223,7 @@ const settlements=(()=>{
  }
  function allowed(){if(who&&state?.appeals?.some(a=>a.event.deadline>Date.now()))return true;return !!who&&!!state&&state.expires>Date.now()&&(state.registered||state.rows.some(r=>r.agent&&!r.closed&&r.eligible&&(!r.expires||r.expires>Date.now())))}
  function observe(s){
-  if(s.locked||!s.owner)return;
+  if(s.locked||!s.owner){if(who)clear();return}
   if(who===s.owner){companyForms.tick();return}
   if(who)clear();
   who=s.owner;void run('list',null).then(()=>companyForms.tick());
@@ -3193,6 +3206,52 @@ if([state.bindingPolicy,state.protectedPolicy].includes(r.stages?.[0]?.exitPolic
  }
 
  section.append(node('h3','Settlement balances'));
+ if(r.stages?.[0]?.exitPolicy===state.protectedPolicy&&!x.blocked){
+  const rec=x.balances?.rows?.[0],host=node('section','');
+  host.className='dbexecution dbjourney';
+  const done=rec?.phase===4;
+  const paid=done&&BigInt(rec.paid)>0n;
+  const label=!rec?'Awaiting verified funding':rec.phase===1?'Held in escrow':rec.phase===2?'Report filed · Objection period':rec.phase===3?'Under review':
+    BigInt(rec.unknown)>0n?'Transfer evidence incomplete':BigInt(rec.available)>0n?'Allocated · Collection pending':paid?'Tokens received':'Principal returned';
+  host.append(node('h4',label),node('p','The account submitting a transaction pays its network fee. Anyone can submit finalization after the deadline or collect an allocated amount for its fixed beneficiary.'));
+  if(x.addresses?.principal&&x.addresses.exitAward!=null){
+   const t=x.addresses;
+   host.append(lines([['Validator fee',amount(t.fee)],['Validator bond',amount(String(BigInt(t.fee)/2n))],
+    ['Fallback to recipient',amount(t.exitAward)],['Fallback to payer',amount(String(BigInt(t.principal)-BigInt(t.exitAward)))],
+    ['Appeal and delivery','No separate fee in the contract. Agree any outside costs before funding.']]));
+  }
+  if(done)host.append(lines([['Received by recipient',amount(rec.paid)],['Returned to payer',amount(rec.returned)],['Awaiting collection',amount(rec.available)]]));
+  if(paid&&x.transfers?.length){
+   const text=node('p','The tokens are already in your external account. Keeping them requires no action.');
+   const keep=button('Keep tokens',()=>{text.textContent='No conversion requested. No transfer or fee is needed.'});
+   const card=button('Withdraw to card',null),bank=button('Withdraw to bank account',null);
+   host.append(bar(keep,card,bank),text,node('p','Fiat withdrawal is unavailable. It requires a supported destination, a separate quote and your approval.'));
+  }
+  const history=rec?.receipts||[];
+  if(history.length&&done){
+   const table=node('div',''),nav=node('div','');
+   const page=n=>{
+    const item=history[n],payer=item.beneficiary===x.addresses.payer;
+    const fields=[['Agreement',x.schedule],['Network ID',String(x.chain)],['Escrow contract',x.contract],['Token',x.token],
+     ['Transfer',payer?'Payer refund including any returned fee':'Recipient credit'],['Amount',amount(item.amount)],['To',item.beneficiary],
+     ['Transaction',item.tx],['Transfer log',String(item.log)],['Verified through block',String(x.balances.height)],['Block hash',x.balances.block]];
+    const print=button('Print receipt',()=>{
+     const dialog=node('dialog','');dialog.className='dbreceipt';
+     const close=()=>dialog.close();
+     dialog.setAttribute('aria-label','Escrow receipt');
+     dialog.append(node('h2','DueByte · Escrow receipt'),lines(fields),node('p','For reference only. This record does not confirm a fiat payout or current balance.'),bar(button('Print',()=>window.print()),button('Close',close)));
+     dialog.firstElementChild.tabIndex=-1;
+     dialog.firstElementChild.autofocus=true;
+     document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();
+    });
+    table.replaceChildren(lines(fields));
+    nav.replaceChildren(bar(button('Previous',n?()=>page(n-1):null),node('span',(n+1)+' / '+history.length),button('Next',n+1<history.length?()=>page(n+1):null),print));
+   };
+   host.append(node('h4','Transfer history'),table,nav);page(0);
+  }
+  section.append(host);
+ }
+
 if(x.blocked)section.append(node('p','Evidence verification suspended. A trusted reader and a new signed statement are required.'));
  const [secretLabel,secret]=input('Evidence passphrase','password'),[repeatLabel,repeat]=input('Repeat for export','password');
  secret.autocomplete=repeat.autocomplete='new-password';

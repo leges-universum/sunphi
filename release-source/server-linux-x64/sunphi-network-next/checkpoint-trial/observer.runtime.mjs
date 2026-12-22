@@ -38,6 +38,11 @@ export async function derivedBatch(peer,block){
  }else assert(tx.input!=='0x'&&r.inputHash===keccak256(tx.input));
  return hash(batch);
 }
+export function after(previous,e){
+ if(!previous)return true;
+ if(e.height!==previous.height)return e.height>previous.height;
+ return previous.block===e.block&&e.log>previous.log&&(e.index??0)>=(previous.index??0);
+}
 export async function caseEvent(call,block,p,task){
  const receipt=await call('eth_getTransactionReceipt',[task.tx]);
  assert(receipt.status==='0x1'&&receipt.transactionHash===task.tx&&receipt.blockHash===block.hash&&receipt.blockNumber===block.number);
@@ -46,19 +51,30 @@ export async function caseEvent(call,block,p,task){
  const [log]=logs;
  assert(log.address===p.contract&&log.removed===false&&log.blockHash===block.hash&&log.blockNumber===block.number&&log.transactionHash===task.tx);
  const {name,args}=abi.parseLog(log);
+ if(task.block)assert(task.block===block.hash);
+ if(task.index!=null)assert(Number(BigInt(log.transactionIndex))===task.index&&log.transactionIndex===receipt.transactionIndex);
  assert(args.id===p.schedule);
  const raw=await call('eth_call',[{to:p.contract,data:abi.encodeFunctionData('read',[p.schedule])},block.number]);
  const [d]=abi.decodeFunctionResult('read',raw);
  assert(d.round===args.round&&d.terms.commitment===p.terms.commitment&&d.terms.appeal.toLowerCase()===p.appeal);
  const e={scope:'DueByte/observed-case/1',network:p.network,chain:p.chain,contract:p.contract,schedule:p.schedule,
-  round:Number(d.round),tx:task.tx,log:task.log,height:integer(Number(block.number),1),block:block.hash,final:true};
+  round:Number(d.round),index:integer(Number(BigInt(log.transactionIndex??0))),tx:task.tx,log:task.log,height:integer(Number(block.number),1),block:block.hash,final:true};
  if(name==='Allocated'){assert(d.phase===4n&&d.award===args.award);return {...e,phase:'Closed'}}
  e.deadline=integer(Number(d.deadline)*1000);
+ if(name==='Challenged'&&d.phase===4n){
+  // A ruling can follow the challenge within this block. No new appeal rights.
+  assert(!d.missed&&word(d.report)&&word(args.reasons));
+  return {...e,phase:'History',challenge:args.reasons,report:d.report};
+ }
  if(name==='Challenged'){
   assert(d.phase===3n&&!d.missed&&word(d.report)&&word(args.reasons));
   return {...e,phase:'Disputed',challenge:args.reasons,report:d.report};
  }
- assert(name==='Replaced'&&d.phase===1n&&d.round===2n&&args.reviewer===d.terms.reviewer);
+ assert(name==='Replaced'&&d.round===2n&&args.reviewer===d.terms.reviewer);
+ if(d.phase!==1n){
+  assert([2n,3n,4n].includes(d.phase));
+  return {...e,phase:'History',reviewer:args.reviewer.toLowerCase(),mandate:args.mandate};
+ }
  return {...e,phase:'Replaced',previous:p.reviewer,reviewer:args.reviewer.toLowerCase(),mandate:args.mandate};
 }
 export async function observeOnce(host,task){
@@ -67,7 +83,12 @@ export async function observeOnce(host,task){
  assert(signer.publicKey===manifest.body.statementKey&&word(p.schedule));
  const id=hash([route.id,p.contract,p.schedule,task.tx,task.log]),key=hash([route.id,p.contract,p.schedule]);
  const cached=store(folder,db=>db.prepare('SELECT body FROM seen WHERE id=?').get(id));
- if(cached)return JSON.parse(cached.body);
+ if(cached){
+  const saved=JSON.parse(cached.body);
+  assert(!task.block||task.block===saved.body.block);
+  assert(now>=saved.body.at);
+  if(now-saved.body.at<120000&&!task.refresh)return saved;
+ }
  const output=await checkpoint(folder,route,peers,manifest,issuer,now,async head=>{
   if(route.chainId===8453){
    const proof=await Promise.all(peers.map(r=>derivedBatch(r,head)));
@@ -81,6 +102,11 @@ export async function observeOnce(host,task){
    if(anchor.number===head.number)assert(anchor.hash===head.hash);
    const body=await caseEvent(r.call,anchor,p,task);
    assert(keccak256(await r.call('eth_getCode',[p.contract,anchor.number]))===manifest.body.runtime);
+   if(cached&&body.phase!=='Closed'&&body.phase!=='History'){
+    const raw=await r.call('eth_call',[{to:p.contract,data:abi.encodeFunctionData('read',[p.schedule])},head.number]);
+    const [current]=abi.decodeFunctionResult('read',raw);
+    assert(current.round===BigInt(body.round)&&current.phase===(body.phase==='Disputed'?3n:1n)&&Number(current.deadline)*1000===body.deadline,'Case advanced. Synchronize finalized events.');
+   }
    const reread=await r.call('eth_getBlockByNumber',[anchor.number,false]);
    assert(reread.hash===anchor.hash&&reread.number===anchor.number);
    return body;
@@ -93,8 +119,26 @@ export async function observeOnce(host,task){
  return store(folder,db=>{
   const old=db.prepare('SELECT * FROM progress WHERE id=?').get(key);
   const duplicate=db.prepare('SELECT body FROM seen WHERE id=?').get(id);
-  if(duplicate)return JSON.parse(duplicate.body);
-  assert(!old||e.height>old.height,'Out-of-order case event');
+  db.exec('CREATE TABLE IF NOT EXISTS originals(id TEXT PRIMARY KEY,body TEXT NOT NULL)');
+  if(duplicate){
+   const saved=JSON.parse(duplicate.body);
+   const {at,firstAt=at,...original}=saved.body;
+   assert.deepEqual(original,e);
+   assert(old?.digest===hash(e),'Superseded evidence');
+   if(at>=now)return saved;
+   db.prepare('INSERT OR IGNORE INTO originals VALUES(?,?)').run(id,duplicate.body);
+   const fresh=issue({...e,firstAt,at:now},signer);
+   db.prepare('UPDATE seen SET body=? WHERE id=?').run(JSON.stringify(fresh),id);
+   return fresh;
+  }
+  if(old){
+   assert(e.height>=old.height,'Out-of-order case event');
+   if(e.height===old.height){
+    const prior=db.prepare('SELECT body FROM seen WHERE json_extract(body,\'$.body.schedule\')=? AND json_extract(body,\'$.body.height\')=?').all(e.schedule,e.height)
+     .map(row=>JSON.parse(row.body).body).find(({at,firstAt,...v})=>hash(v)===old.digest);
+    assert(prior&&after(prior,e),'Out-of-order case event');
+   }
+  }
   const signed=issue({...e,at:now},signer);
   db.prepare('INSERT INTO seen VALUES(?,?)').run(id,JSON.stringify(signed));
   db.prepare('INSERT OR REPLACE INTO progress VALUES(?,?,?)').run(key,e.height,hash(e));

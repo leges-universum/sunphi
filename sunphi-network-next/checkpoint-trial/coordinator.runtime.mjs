@@ -4,7 +4,7 @@ import {join} from 'node:path';
 import {hash,verify,integer,exact} from './crypto.mjs';
 import {check,wrap} from './request-wire.mjs';
 import {atomic} from './cost-plan.mjs';
-import {journal,payeeQuote,saveOrder,session,reconcile,status,expire,lookup} from './payout.mjs';
+import {journal,payeeQuote,saveOrder,session,reconcile,status,expire,lookup,webhook,missingSession} from './payout.mjs';
 import {markDispatch} from './orders.runtime.mjs';
 const word=x=>typeof x==='string'&&/^[0-9a-f]{64}$/.test(x)&&BigInt('0x'+x)>0n;
 const attest=(env,key,scope)=>{
@@ -30,6 +30,8 @@ export function coordinator(folder,policy,keys,clock=Date.now){
  const service=Object.freeze({country:policy.country,compliance:trust.compliance,configHash:hash(['DueByte/shared-commitment/1',policy,trust])});
  journal(file,db=>db.exec(`
  CREATE TABLE IF NOT EXISTS shared_orders(invoice TEXT PRIMARY KEY,owner TEXT,request TEXT UNIQUE,quote TEXT UNIQUE,eligibility TEXT,source TEXT,sent TEXT UNIQUE,returned TEXT DEFAULT '0',fiat TEXT DEFAULT '0',untilAt INTEGER);
+ CREATE TABLE IF NOT EXISTS statement_lines(invoice TEXT PRIMARY KEY,gross TEXT,fee TEXT,net TEXT,currency TEXT,tokenAmount TEXT,destination TEXT,kind TEXT);
+ CREATE TABLE IF NOT EXISTS adjustments(invoice TEXT PRIMARY KEY,retained TEXT,reason TEXT,evidence TEXT UNIQUE);
  CREATE TABLE IF NOT EXISTS funding_events(ref TEXT PRIMARY KEY, invoice TEXT,digest TEXT UNIQUE);
  CREATE TABLE IF NOT EXISTS return_events(ref TEXT PRIMARY KEY,invoice TEXT,digest TEXT UNIQUE);
  `));
@@ -53,6 +55,7 @@ export function coordinator(folder,policy,keys,clock=Date.now){
    const result=saveOrder(file,r,receipt,q,signature,now,proof,trust.balance,trust.partner,expires,db);
    db.prepare('INSERT INTO shared_orders(invoice,owner,request,quote,eligibility,source,untilAt) VALUES(?,?,?,?,?,?,?)')
     .run(q.invoice,q.owner,digest,ref,hash(e),e.source,expires);
+   db.prepare('INSERT INTO statement_lines VALUES(?,?,?,?,?,?,?,?)').run(q.invoice,q.fiatMinor,q.feeMinor,String(atomic(q.fiatMinor)-atomic(q.feeMinor)),r.currency,q.amount,e.destinationRef,e.method);
    return result;
   });
  }
@@ -83,8 +86,12 @@ export function coordinator(folder,policy,keys,clock=Date.now){
    assert(row.status==='Paid'&&e.at>row.updated&&e.currency==='EUR');
    const fiat=atomic(e.totalMinor),returned=atomic(b.total),delta=returned-atomic(row.returned);
    assert(delta>0n&&returned<=atomic(row.amount)&&fiat>atomic(row.fiat)&&fiat<=atomic(row.net)&&atomic(b.delta)===delta);
-   const full=returned===atomic(row.amount);
-   assert(full===(fiat===atomic(row.net)));
+   const full=fiat===atomic(row.net);
+   const difference=atomic(row.amount)-returned;
+   if(full&&difference>0n){
+    assert(['Fee','FX','Fee and FX'].includes(e.reason)&&b.reason===e.reason&&e.retained===String(difference)&&b.retained===e.retained);
+    db.prepare('INSERT INTO adjustments VALUES(?,?,?,?)').run(e.invoice,e.retained,e.reason,hash([e,b]));
+   }else assert(full===(difference===0n)&&!e.retained&&!b.retained);
    db.prepare('INSERT INTO return_events VALUES(?,?,?)').run(b.reference,e.invoice,hash([e,b]));
    db.prepare('INSERT INTO proofs VALUES(?,?,?,?)').run(b.reference,e.invoice,'Return credit',hash(b));
    db.prepare('UPDATE shared_orders SET returned=?,fiat=? WHERE invoice=?').run(b.total,e.totalMinor,e.invoice);
@@ -95,9 +102,12 @@ export function coordinator(folder,policy,keys,clock=Date.now){
   });
  }
  return Object.freeze({service,hold,prepare,refund,expire:()=>expire(file,clock()),lookup:(invoice,reason)=>lookup(file,invoice,reason,clock()),
+  missing:(notice,proof)=>missingSession(file,notice,proof,clock()),
+  notice:(provider,raw,signature,key)=>webhook(file,provider,raw,signature,key),
+  exceptions:()=>journal(file,db=>db.prepare("SELECT o.invoice,o.provider,o.partnerId,d.sent,d.accepted FROM orders o JOIN dispatch d USING(invoice) WHERE d.sent IS NOT NULL AND o.status IN ('Reserved','Pending','OnHold') ORDER BY d.sent LIMIT 100").all()),
   accept:env=>session(file,env,trust.partner,clock()),settle:env=>reconcile(file,env,trust.partner,clock()),
   inspect:invoice=>{const state=status(file,invoice);
-   const extra=journal(file,db=>db.prepare('SELECT returned,fiat,sent FROM shared_orders WHERE invoice=?').get(invoice));
+   const extra=journal(file,db=>db.prepare('SELECT returned,fiat,sent,gross,fee,net,statement_lines.currency,tokenAmount,destination,kind,retained,reason FROM shared_orders JOIN statement_lines USING(invoice) LEFT JOIN adjustments USING(invoice) WHERE invoice=?').get(invoice));
    return {...state,...extra,status:state.status==='Paid'&&extra.returned!=='0'?'Partially returned':state.status,paymentsEnabled:false};
   }});
 }

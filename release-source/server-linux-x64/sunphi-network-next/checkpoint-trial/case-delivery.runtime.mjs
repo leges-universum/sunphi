@@ -6,6 +6,9 @@ import {hash,verify,integer,hex,exact} from './crypto.mjs';
 import {seal,open,check,wrap,decode,exchange} from './request-wire.mjs';
 import {directory} from './escrow-terms.mjs';
 import {settlementPlan} from './standard.mjs';
+import {bindingType} from './standard.mjs';
+import {keccak256,AbiCoder} from './ethers-v6.mjs';
+import {testProfiles,verifyTestDeployment} from './profiles.runtime.mjs';
 import {deliveryCopies,delivered} from './execution.runtime.mjs';
 import {issue} from './statement-recovery.mjs';
 import {retain} from './monitor.runtime.mjs';
@@ -31,6 +34,39 @@ function authentic(x,key){
 }
 export function qualify(packet,ctx,roles,catalog,approval,consents,now=Date.now()){
  const plan=settlementPlan(packet,ctx,roles,now);
+ return qualifyPlan(plan,packet,ctx,catalog,approval,consents,now);
+}
+// The first qualification permits zero additional service charges only.
+// All five participants sign the same disclosure as part of the service grant.
+export function serviceCosts(t){
+ const amount=v=>{assert(/^(0|[1-9][0-9]*)$/.test(String(v)));return BigInt(v)};
+ const fee=amount(t.fee),principal=amount(t.principal),award=amount(t.exitAward);
+ assert(principal>0n&&award<=principal);
+ return Object.freeze({scope:'DueByte/qualification-costs/1',asset:'USDC',decimals:6,
+  service:String(fee),bond:String(fee/2n),appeal:'0',delivery:'0',other:'0',gas:'Transaction submitter',
+  recipientFallback:String(award),payerFallback:String(principal-award)});
+}
+// A test deployment changes the schedule ID. Never carry over old appointment approvals.
+export async function testSchedule(packet,ctx,roles,host,now=Date.now()){
+ assert(host.isolated===true&&host.paymentsEnabled===false);
+ const record=structuredClone(host.deployment);
+ const p=testProfiles.find(x=>x.chainId===11155111);
+ const verified=await verifyTestDeployment(p,record,host.issuer,host.peers,now);
+ const lab=settlementPlan(packet,ctx,roles,now);
+ assert(lab.summary.asset==='USDC'&&lab.summary.chainId===1&&lab.domain.version==='7');
+ const domain={...lab.domain,chainId:p.chainId,verifyingContract:verified.contract};
+ const t=lab.schedule.terms;
+ for(const a of [t.payer,t.recipient,t.reviewer,t.appeal,t.delivery])assert(a!==verified.contract&&a!==p.token);
+ const id=keccak256(AbiCoder.defaultAbiCoder().encode(['uint256','address','address',bindingType],[p.chainId,verified.contract,p.token,t]));
+ return {id,domain,token:p.token,schedule:{terms:t},costs:serviceCosts(t),deployment:hash(record),paymentsEnabled:false};
+}
+export async function qualifyTest(packet,ctx,roles,catalog,approval,consents,host,now=Date.now()){
+ const plan=await testSchedule(packet,ctx,roles,host,now);
+ assert(approval.body.deployment===plan.deployment);
+ assert.deepEqual(approval.body.costs,plan.costs,'Unapproved service charges');
+ return qualifyPlan(plan,packet,ctx,catalog,approval,consents,now);
+}
+function qualifyPlan(plan,packet,ctx,catalog,approval,consents,now){
  const t=plan.schedule.terms,p=packet.proposal,d=p.draft;
  assert(plan.domain.version==='7'&&plan.paymentsEnabled===false);
  // For a private appointment all five parties attest the same case terms.
@@ -58,7 +94,7 @@ export function qualify(packet,ctx,roles,catalog,approval,consents,now=Date.now(
  });
  assert(grant.boxes.length===3&&new Set(grant.boxes).size===3);
  for(const box of grant.boxes)seal(box,[plan.id,'key-check'],{});
- const policy={configHash:hash(grant),relay:grant.relay,actors,boxes:grant.boxes,schedule:plan.id,round:1,revision:grant.revision,network:ctx.network,country:d.jurisdiction,service:d.service,until:serviceDates(t).through*1000,retainUntil:serviceDates(t).retainUntil,review:t.reviewBy*1000,window:t.window*1000,contract:plan.domain.verifyingContract,chain:plan.domain.chainId,terms:Object.freeze({...t}),asset:d.asset,decimals:d.route.decimals,reviewer:t.reviewer,issuer:ctx.issuer,appeal:t.appeal};
+ const policy={...(plan.deployment?{deployment:plan.deployment}:{}),configHash:hash(grant),relay:grant.relay,actors,boxes:grant.boxes,schedule:plan.id,round:1,revision:grant.revision,network:ctx.network,country:d.jurisdiction,service:d.service,until:serviceDates(t).through*1000,retainUntil:serviceDates(t).retainUntil,review:t.reviewBy*1000,window:t.window*1000,contract:plan.domain.verifyingContract,chain:plan.domain.chainId,terms:Object.freeze({...t}),asset:d.asset,decimals:d.route.decimals,reviewer:t.reviewer,issuer:ctx.issuer,appeal:t.appeal};
  const scope=['case-access',plan.id];
  retain(ctx.folder,scope,integer(grant.revision,1),policy.configHash);
  qualified.set(policy,{id:plan.id,at:now,expires,folder:ctx.folder,scope,revision:grant.revision,hash:policy.configHash,
@@ -101,6 +137,43 @@ export function activate(folder,p,now=Date.now()){
  try{db.exec('BEGIN IMMEDIATE');configure(db,p);db.exec('COMMIT')}finally{db.close()}
 }
 // Reader trust is supplied by Server configuration, never by the case file.
+// Restoring the applied mandate cannot authorize a new appointment.
+export function resumeCase(folder,p){
+ const db=stateDb(folder);
+ try{
+  db.exec('BEGIN');
+  pinGrant(db,p);
+  const row=stored(db,p);
+  assert(row,'Case not activated');
+  if(row.config===p.configHash)return p;
+  assert(row.round===2&&p.round===1&&row.revision>p.revision);
+  const saved=JSON.parse(db.prepare('SELECT result FROM applied WHERE schedule=?').get(p.schedule).result);
+  pinGrant(db,saved);
+  assert(saved.schedule===p.schedule&&saved.network===p.network&&saved.chain===p.chain&&saved.contract===p.contract&&
+   saved.deployment===p.deployment&&row.config===saved.configHash&&row.revision===saved.revision&&row.round===saved.round);
+  for(const name of ['actors','boxes','terms'])Object.freeze(saved[name]);
+  return Object.freeze(saved);
+ }finally{db.close()}
+}
+function identity({at,firstAt,...body}){return hash(body)}
+// Reconcile a lost queue acknowledgement against the committed event only.
+// This path grants no authority and never updates the observation timestamp.
+export function wasApplied(folder,p,e){
+ if(e.schedule!==p.schedule||e.contract!==p.contract||e.chain!==p.chain||e.network!==p.network)return false;
+ const db=stateDb(folder);
+ try{
+  if(!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='applied'").get())return false;
+  const row=db.prepare('SELECT * FROM applied WHERE schedule=?').get(p.schedule);
+  if(row?.identity!==identity(e))return false;
+  pinGrant(db,p);
+  const saved=JSON.parse(row.result);
+  pinGrant(db,saved);
+  return saved.configHash===stored(db,p)?.config&&saved.schedule===p.schedule;
+ }finally{db.close()}
+}
+function matchesObservation(event,{firstAt,...e}){
+ return event===hash(e)||firstAt!==undefined&&integer(firstAt)<=e.at&&event===hash({...e,at:firstAt});
+}
 export function advanceCase(folder,p,statement,reader,now=Date.now(),change){
  const e=authentic(statement,reader);
  assert(e.scope==='DueByte/observed-case/1'&&e.network===p.network&&e.schedule===p.schedule&&e.chain===p.chain&&e.contract===p.contract);
@@ -110,13 +183,26 @@ export function advanceCase(folder,p,statement,reader,now=Date.now(),change){
   db.exec('BEGIN IMMEDIATE');
   pinGrant(db,p);
   const prev=stored(db,p);
-  assert(prev?.config===p.configHash&&integer(e.height,1)>Number(prev.height)&&prev.phase!=='Closed');
+  db.exec('CREATE TABLE IF NOT EXISTS applied(schedule TEXT PRIMARY KEY,identity TEXT,block TEXT,idx INTEGER,log INTEGER,result TEXT)');
+  const cursor=db.prepare('SELECT * FROM applied WHERE schedule=?').get(p.schedule);
+  assert(prev&&integer(e.height,1));
+  if(cursor?.identity===identity(e)){
+   const saved=JSON.parse(cursor.result);
+   assert(prev.config===saved.configHash);
+   pinGrant(db,saved);
+   db.prepare('UPDATE authority SET event=? WHERE schedule=?').run(hash(e),p.schedule);
+   db.exec('COMMIT');
+   return Object.freeze({...saved,actors:Object.freeze(saved.actors)});
+  }
+  assert(prev.config===p.configHash&&prev.phase!=='Closed');
+  assert(e.height>Number(prev.height)||(cursor&&e.height===Number(prev.height)&&cursor.block===e.block&&
+   integer(e.index??0)>=cursor.idx&&e.log>cursor.log),'Out-of-order case observation');
   let next=p;
   if(e.phase==='Replaced'){
    assert(p.round===1&&e.round===2&&e.previous===p.reviewer&&prev.phase==='Held');
    const {grant,signatures,catalog}=change;
    const g=grant.body;
-   assert(g.scope==='DueByte/successor/1'&&g.previous===p.configHash&&g.event===hash(e)&&integer(g.revision)>p.revision&&g.noConflict===true);
+   assert(g.scope==='DueByte/successor/1'&&g.previous===p.configHash&&matchesObservation(g.event,e)&&integer(g.revision)>p.revision&&g.noConflict===true);
    assert(g.mandate===e.mandate&&g.reviewer===e.reviewer&&e.reviewer!==p.reviewer&&/^0x[a-f0-9]{40}$/.test(e.reviewer)&&digest(e.mandate));
    assert(integer(e.deadline)>now&&e.deadline>=p.review&&e.deadline<=p.review+58*day*1000);
    assert(integer(g.until)>=p.until&&integer(g.from)<=now&&g.network===p.network);
@@ -135,13 +221,14 @@ export function advanceCase(folder,p,statement,reader,now=Date.now(),change){
    }
    next=Object.freeze({...p,round:2,review:e.deadline,configHash:hash(g),reviewer:e.reviewer,actors:Object.freeze(actors),revision:g.revision});
   }else{
-   assert(e.round===p.round);
+   assert(e.round===p.round||e.phase==='Closed'&&p.round===1&&e.round===2&&e.index!=null);
    if(e.phase==='Disputed'){
     assert(prev.phase==='Held'&&digest(e.report)&&digest(e.challenge));
     assert(integer(e.deadline)>now&&e.deadline<=Math.min(p.until,p.review+p.window+28*day*1000));
    }else assert(e.phase==='Closed');
   }
   pinGrant(db,next,true);
+  db.prepare('INSERT OR REPLACE INTO applied VALUES(?,?,?,?,?,?)').run(p.schedule,identity(e),e.block,integer(e.index??0),e.log,JSON.stringify(next));
   db.prepare('UPDATE authority SET config=?,revision=?,round=?,phase=?,deadline=?,report=?,challenge=?,height=?,event=? WHERE schedule=?')
    .run(next.configHash,next.revision,next.round,e.phase==='Replaced'?'Held':e.phase,e.deadline??now,e.report??null,e.challenge??null,String(e.height),hash(e),p.schedule);
   db.exec('COMMIT');
