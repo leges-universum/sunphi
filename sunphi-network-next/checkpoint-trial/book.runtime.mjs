@@ -54,7 +54,7 @@ export function roll(s){
   for(const k of Object.keys(s.fills).sort()){
    const {terms:f,result,closed}=s.fills[k];
    if(f.route!==id||result!=='paid'||Math.floor(closed/86400)!==r.epoch)continue;
-   const parties=[f.seller,f.buyer,f.payer,f.recipient];
+   const parties=[f.seller,f.buyer,f.payer,f.recipient,...(s.fills[k].groups??[])];
    if(BigInt(f.quantity)<BigInt(s.policy.observationMinimum??'1000000'))continue;
    if(parties.some(w=>seen.has(w)))continue;
    parties.forEach(w=>seen.add(w));samples.push(units(f.price,scale));
@@ -138,7 +138,8 @@ export function applyBook(s,x,actors){
   for(const id of [f.commitment,f.bid,x.interest.body.order]){assert(!s.consumed[id]);s.consumed[id]=true}
   for(const o of [p,a])o.available=String(BigInt(o.available)-n);
   assert(BigInt(p.feeLeft)>=BigInt(f.fee));p.feeLeft=String(BigInt(p.feeLeft)-BigInt(f.fee));
-  s.fills[hash(f)]={terms:f,result:null,reservedAt:s.height};break;
+  s.fills[hash(f)]={terms:f,result:null,reservedAt:s.height};
+  if(s.controls)s.fills[hash(f)].groups=[s.controls.groups[f.seller],s.controls.groups[f.buyer]];break;
  }
  case 'confirm':{
   exact(x,['kind','id','signature']);

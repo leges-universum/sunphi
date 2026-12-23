@@ -31,7 +31,7 @@ export function snapshot(engine){
 }
 // Replay the signed extension log against externally supplied canonical roots.
 export function replica(path,genesis,anchor){
- assert(genesis.policy.mode==='isolated-254'&&genesis.network===genesis.tip);
+ assert(['isolated-254','isolated-255'].includes(genesis.policy.mode)&&genesis.network===genesis.tip);
  assert.deepEqual(anchor(genesis.height),genesis.frame);
  const db=new DatabaseSync(path);let current=structuredClone(genesis);
  function next(b){
@@ -61,4 +61,8 @@ export function replica(path,genesis,anchor){
   },
   close:()=>db.close()
  };
+}
+export function anchoredView(engine,controls){
+ const view=snapshot(engine);
+ return {...view,frame:{...view.frame,free:view.free,controls:structuredClone(controls)}};
 }

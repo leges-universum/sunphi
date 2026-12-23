@@ -1,3 +1,4 @@
+import {strict,anchor,permit,request} from './scope.runtime.mjs';
 // Isolated stage assessments. No live credential source or transaction transport.
 import assert from 'node:assert/strict';
 import {hash,verify,exact,hex} from './crypto.mjs';
@@ -9,7 +10,11 @@ export function checkPolicy(p){
  assert(p.auditors.length>=3&&keys.every(x=>typeof x==='string'&&x.length>=43)&&new Set(keys).size===keys.length);
  const a=p.partner;
  assert(a.active===true&&Number.isSafeInteger(a.from)&&Number.isSafeInteger(a.until)&&a.until>a.from);
- assert(p.chain===31337&&p.activation===null&&p.mode==='isolated-254');
+ assert(p.chain===31337&&p.activation===null&&(strict(p)||p.mode==='isolated-254'));
+ if(strict(p)){
+  assert(p.duration===1209600&&Number.isInteger(p.pegToleranceBps)&&p.pegToleranceBps>=0&&p.pegToleranceBps<=500);
+  assert(hex(a.licence)&&Number.isSafeInteger(a.epoch)&&Object.keys(p.routes).every(k=>k==='1-USDC'));
+ }
 }
 export function permitted(p,route,areas,stage,now){
  checkPolicy(p);
@@ -50,15 +55,20 @@ export function reviewed(s,x,actors){
  const route=op.kind==='post'?op.packet.body.route:f.route;
  const parties=op.kind==='post'?[op.packet.body.owner]:[f.seller,f.buyer];
  assert(!parties.includes(p.partner.key)&&!actors.includes(p.partner.key));
+ if(strict(p)){
+  const groups=permit(s,op,approval);
+  if(op.kind==='reserve')assert(groups.length===2);
+ }else{
  assert(Number.isSafeInteger(body.issued)&&body.issued<=s.time&&s.time-body.issued<=60);
  permitted(p,route,body.areas,op.kind,body.issued);
  permitted(p,route,body.areas,op.kind,s.time);
  assert.deepEqual(body,receipt(s,op,body.areas,body.issued));
  assert(verify(body,sig,p.partner.key),'Invalid independent check');
+ }
  if(op.kind==='confirm'){
   const item=s.fills[op.id];
   assert(item.reservedAt<s.height&&s.time+60<f.until,'Refresh or wait for reservation');
-  verifyReview(f,s.tip,op.signature);
+  verifyReview(f,anchor(p,f,s.tip),op.signature);
  }
  const key=hash(body);
  assert(!s.used[key]);s.used[key]=true;
@@ -73,7 +83,7 @@ function fundingCall(f){
 }
 export function verifiedCall(s,id,packet,file,password,now,fee){
  const item=s.fills[hex(id)],f=item.terms;
- assert(item.confirmed&&!item.locked&&!item.result&&s.policy.mode==='isolated-254');
+ assert(item.confirmed&&!item.locked&&!item.result&&(strict(s.policy)||s.policy.mode==='isolated-254'));
  const head={network:s.network,height:s.height,tip:s.tip,root:s.frame.root};
  inspectFunding(packet,head,s.policy.validators,f,file,password,now,true);
  assert.equal(s.policy.partner.active,true);
@@ -82,6 +92,10 @@ export function verifiedCall(s,id,packet,file,password,now,fee){
  assert(allowance===f.payment&&Number.isSafeInteger(nonce)&&nonce>=0);
  assert([gasLimit,gasPrice].every(v=>typeof v==='string'&&/^[1-9][0-9]{0,17}$/.test(v)));
  const maxFee=BigInt(gasLimit)*BigInt(gasPrice);
+ if(strict(s.policy)){
+  assert(now>=s.time&&now-s.time<=60&&now+60<f.until&&maxFee<=BigInt(s.policy.maxGasWei));
+  permit(s,{kind:'fund',id,nonce,allowance,gasLimit,gasPrice},fee.approval,now);
+ }
  const transaction={...fundingCall(f),nonce,type:0,gasPrice,gasLimit};
  return {transaction,maxFeeWei:String(maxFee),from:f.payer,broadcast:false};
 }

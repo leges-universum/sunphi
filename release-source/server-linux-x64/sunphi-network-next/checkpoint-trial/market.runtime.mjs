@@ -1,3 +1,4 @@
+import {strict,anchor,request as scopeRequest} from './scope.runtime.mjs';
 import {challenge,verifyReview,reviewed} from './stage-review.runtime.mjs';
 // Indicative signed messages. No spend authorization, custody or network transport.
 import assert from 'node:assert/strict';
@@ -223,12 +224,13 @@ export function market(ctx,q){
   assert(head&&head.tip===q.tip&&head.owner===owner&&head.time<=t&&t-head.time<=60);
   const row=head.recovery.find(x=>x.id===q.id),f=row?.terms;
   assert(f&&hash(f)===q.id&&f.buyer===owner&&row.status==='Reserved'&&t+60<f.until);
-  if(q.op==='reviewTerms')return {typed:challenge(f,head.tip)};
-  verifyReview(f,head.tip,q.signature);
+  if(q.op==='reviewTerms')return {typed:challenge(f,anchor(head.policy,f,head.tip))};
+  verifyReview(f,anchor(head.policy,f,head.tip),q.signature);
   const op={kind:'confirm',id:q.id,signature:q.signature};
-  if(q.op==='checkReview')return {op,network,tip:head.tip,policy:hash(head.policy)};
+  if(q.op==='checkReview')return {op,network,tip:head.tip,policy:hash(head.policy),
+   ...(strict(head.policy)?{scope:scopeRequest({...head,fills:{[q.id]:{terms:f}}},op)}:{})};
   const action={...op,approval:q.approval};
-  reviewed({policy:head.policy,tip:head.tip,network,time:t,height:head.height+1,used:{},
+  reviewed({controls:head.controls,policy:head.policy,tip:head.tip,network,time:t,height:head.height+1,used:{},
    fills:{[q.id]:{terms:f,reservedAt:head.height}}},action,[owner]);
   const key=ctx.unlock(q.password);assert.equal(key.publicKey,owner);
   const msg={domain:'DueByte/PrivateAction/254',network,actor:owner,nonce:nonce(),expires:t+60,action};

@@ -1,3 +1,4 @@
+import {strict,checkFrame,reconcile,economicPositions,eligibility} from './scope.runtime.mjs';
 // Deterministic private chain interpreter. No public activation or transaction transport.
 import assert from 'node:assert/strict';
 import {hash,hex,verify,exact,canonical} from './crypto.mjs';
@@ -19,7 +20,7 @@ function census(frame){
  assert(total<=amount(frame.supply));return weights;
 }
 export function create(policy,frame,balances,height=0,time=0){
- assert(policy.mode==='isolated-254'&&policy.chain===31337&&policy.activation===null);
+ assert((strict(policy)||policy.mode==='isolated-254')&&policy.chain===31337&&policy.activation===null);
  assert(Number.isSafeInteger(height)&&Number.isSafeInteger(time)&&time>0);
  assert(policy.quorumBps===6700&&policy.duration>=2&&Number.isSafeInteger(policy.duration));
  assert(new Set(policy.validators).size===policy.validators.length&&policy.validators.length>=3);
@@ -31,6 +32,12 @@ export function create(policy,frame,balances,height=0,time=0){
  const network=hash(['DueByte/PrivateReplay/254',policy,frame,balances,height,time]);
  const s=structuredClone({network,policy,frame,balances,height,time,council:initial(),adopted:{},operator:null,used:{},decisions:[],tip:network});
  if(frame.spendableHash!==undefined)assert.equal(frame.spendableHash,hash(balances));
+ if(strict(policy)){
+  checkFrame(frame);assert.deepEqual(frame.free,balances);
+  assert(amount(policy.maxGasWei)>0n);
+  s.controls=structuredClone(frame.controls);
+  assert(policy.motions.A===hash(drafts.A)&&policy.motions.B===hash(drafts.B));
+ }
  census(frame);initBook(s);checkSupply(s);return s;
 }
 export function message(s,action,actor,nonce,expires){
@@ -49,7 +56,7 @@ function authorize(s,command){
  }
  return actors;
 }
-const gross=(s,id)=>s.frame.positions.reduce((v,p)=>p.owner===id?v+amount(p.posted):v,0n);
+const gross=(s,id)=>(strict(s.policy)?economicPositions(s):s.frame.positions).reduce((v,p)=>p.owner===id?v+amount(p.posted):v,0n);
 const qualifies=(s,id)=>gross(s,id)>=threshold(amount(s.frame.supply));
 const active=s=>!!s.council.formed&&s.height>s.council.formed;
 const serving=s=>s.council.seats.filter(m=>m.status==='serving'&&qualifies(s,m.id));
@@ -77,7 +84,7 @@ function monitor(s){
 }
 const due=s=>!!s.adopted.Continuity&&s.adopted.Continuity===s.policy.motions.Continuity&&shortage(s)&&s.shortSince!=null&&s.time>=s.shortSince+grace;
 function council(s,event,extra={}){
- s.council=step(s.council,event,{...s.frame,now:s.time,network:s.network,height:s.height,index:s.index,...extra});
+ s.council=step(s.council,event,{...s.frame,...(strict(s.policy)?{positions:economicPositions(s),seconds:true}:{}),now:s.time,network:s.network,height:s.height,index:s.index,...extra});
 }
 function operator(s,x,actors){
  if(x.kind==='propose'){
@@ -101,17 +108,17 @@ function operator(s,x,actors){
   assert.deepEqual(actors,s.council.formed?slate:[s.policy.founder,...slate.filter(k=>k!==s.policy.founder)]);
   assert(slate.every(k=>!acting(s).some(m=>m.id===k)));
   assert(slate.every(k=>!s.council.barred?.includes(k)&&qualifies(s,k)&&(motion==='reelect'||motion==='recover'&&seat===k||!s.council.seats.some(m=>m.id===k))));
-  const weights=census(s.frame),end=s.height+s.policy.duration;
+  const weights=census(s.frame),end=(strict(s.policy)?s.time:s.height)+s.policy.duration;
   const id=hash([s.network,x,weights,s.frame.root,s.height,s.index,end]);
   s.operator={id,shortSince:s.shortSince,weights,end,votes:[],proposal:x,opening:s.frame.root};return;
  }
  const b=s.operator;assert(b&&x.ballot===b.id);
  if(x.kind==='operatorVote'){
-  assert(s.height<b.end&&actors.length===1&&BigInt(b.weights[actors[0]]??0)>0n);
+  assert((strict(s.policy)?s.time:s.height)<b.end&&actors.length===1&&BigInt(b.weights[actors[0]]??0)>0n);
   assert(!b.votes.some(v=>v.actor===actors[0])&&['yes','no'].includes(x.choice));
   b.votes.push({actor:actors[0],choice:x.choice});return;
  }
- assert(x.kind==='decide'&&s.height>=b.end&&!actors.length);
+ assert(x.kind==='decide'&&(strict(s.policy)?s.time:s.height)>=b.end&&!actors.length);
  const sum=v=>b.votes.reduce((a,r)=>r.choice===v?a+amount(b.weights[r.actor]):a,0n);
  const possible=Object.values(b.weights).reduce((a,v)=>a+amount(v),0n);
  const yes=sum('yes'),no=sum('no'),{motion,slate,seat}=b.proposal;
@@ -131,7 +138,10 @@ function govern(s,x,actors){
  assert(active(s)&&!s.operator,'Existing operator procedure applies');
  if(x.kind==='open'){
   const voters=[...serving(s),...acting(s).filter(m=>m.forSeat!==x.subject)];
-  assert(actors.length>=1&&x.end===s.height+s.policy.duration);
+  if(strict(s.policy)){
+   assert(actors.length>=1&&x.durationSeconds===s.policy.duration&&x.end===undefined);
+   x={...x,end:s.time+x.durationSeconds};
+  }else assert(actors.length>=1&&x.end===s.height+s.policy.duration);
   if(x.purpose==='restore')assert(actors[0]===x.subject);
   else assert(voters.some(m=>m.id===actors[0]));
   const excluded=x.recused??[];
@@ -155,8 +165,9 @@ export function applyBlock(before,block){
  assert(Array.isArray(commands)&&commands.length<=128&&header.transactions===hash(commands)&&Buffer.byteLength(canonical(block))<=2097152);
  attest(header,signatures,before.policy.validators);census(frame);
  // Separate offline overlays cannot follow a base spend without a fresh reconciliation.
- assert.equal(frame.spendableHash,before.frame.spendableHash,'Unreconciled base spend');
  const s=structuredClone(before);
+ if(strict(s.policy))reconcile(s,frame);
+ else assert.equal(frame.spendableHash,before.frame.spendableHash,'Unreconciled base spend');
  Object.assign(s,{height:header.height,time:header.time,frame:structuredClone(frame)});
  monitor(s);roll(s);
  for(const [index,c] of structuredClone(commands).entries()){
@@ -177,7 +188,7 @@ export function overview(s,owner,route,quantity,offset=0,limit=5){
  const last=s.council.results.at(-1);
  return {network:s.network,height:s.height,book:offers(s,route,quantity,offset,limit),
   recovery:[...mine.filter(([,v])=>!v.result).reverse(),...mine.filter(([,v])=>v.result).slice(-10).reverse()].map(([id])=>recovery(s,id)),
-  council:{shortSince:s.shortSince??null,graceEnds:shortage(s)?s.shortSince+grace:null,acting:acting(s),canReelect:due(s)&&serving(s).length+acting(s).length<3&&!s.operator&&!b,authority:active(s)?'Council':'Existing procedure',qualified:qualifies(s,owner),
+  council:{...(strict(s.policy)?{eligibility:eligibility(s,owner),clock:'seconds'}:{}),shortSince:s.shortSince??null,graceEnds:shortage(s)?s.shortSince+grace:null,acting:acting(s),canReelect:due(s)&&serving(s).length+acting(s).length<3&&!s.operator&&!b,authority:active(s)?'Council':'Existing procedure',qualified:qualifies(s,owner),
    status:seat?.status??'Not elected',misses:seat?.misses??0,eligible:serving(s).length,
    quorum:b?b.voters.length:0,ballot:b?.id??null,cast:b?.votes.length??0,until:b?.end??null,
    vacant:s.council.seats.filter(m=>m.status==='vacant').length,last:last?.result??null,tie:last?.tie??null,

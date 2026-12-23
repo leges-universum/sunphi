@@ -59,6 +59,8 @@ export function step(before,event,frame){
  const valid=id=>gross(id)>=min;
  const seat=id=>({id,status:'serving',misses:0});
  const {kind,subject}=event;
+ const clock=frame.seconds?frame.now:height;
+ if(frame.seconds)assert(Number.isSafeInteger(clock)&&clock>0);
  if(!s.formed){
   if(kind==='existing')return s;
   assert(kind==='found'&&frame.adopted===true&&frame.electionFinal===true);
@@ -106,7 +108,7 @@ export function step(before,event,frame){
   assert(height>(s.renewed??0));
   const {purpose,textHash,end,recused=[]}=event;
   assert(!s.open&&['admission','nomination','ordinary','restore'].includes(purpose));
-  assert(Number.isSafeInteger(end)&&end>height&&hex(textHash));
+  assert(Number.isSafeInteger(end)&&end>clock&&hex(textHash));
   if(purpose==='restore')assert((member?.status==='suspended'||s.barred?.includes(subject))&&valid(subject)&&frame.requester===subject);
   else assert(subject===undefined);
   const voters=[...s.seats,...(s.acting??[]).filter(x=>x.until>frame.now&&x.forSeat!==subject)].filter(x=>x.status==='serving'&&valid(x.id)&&!recused.includes(x.id))
@@ -118,14 +120,14 @@ export function step(before,event,frame){
  const b=s.open;
  assert(b&&event.ballot===b.id);
  if(kind==='vote'){
-  assert(height<b.end&&frame.signer&&b.voters.some(x=>x.id===frame.signer));
+  assert(clock<b.end&&frame.signer&&b.voters.some(x=>x.id===frame.signer));
   assert(!b.votes.some(x=>x.id===frame.signer)&&['yes','no','abstain'].includes(event.choice));
   b.votes.push({id:frame.signer,choice:event.choice});return s;
  }
  if(kind==='cancel'){
-  assert(frame.cancellationApproved===true&&height<b.end);s.results.push({...b,result:'cancelled'});s.open=null;return s;
+  assert(frame.cancellationApproved===true&&clock<b.end);s.results.push({...b,result:'cancelled'});s.open=null;return s;
  }
- assert(kind==='close'&&height>=b.end);
+ assert(kind==='close'&&clock>=b.end);
  for(const voter of b.voters){
   const m=s.seats.find(x=>x.id===voter.id);
   if(!m)continue; // Acting ballots stay frozen even after the limited mandate ends.
@@ -146,7 +148,8 @@ export function step(before,event,frame){
   const target=s.seats.find(x=>x.id===b.subject);
   if(!target){
    if(result==='yes')s.barred=s.barred.filter(id=>id!==b.subject);
-  }else if(result==='yes')Object.assign(target,seat(target.id));
+  }else if(result==='yes'&&frame.seconds&&!valid(target.id))result='pending';
+  else if(result==='yes')Object.assign(target,seat(target.id));
   else if(result==='no')target.status='vacant';
  }
  s.results.push({...b,result});s.open=null;return s;

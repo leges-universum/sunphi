@@ -298,6 +298,15 @@ if(req.url==='/phi-market'){
     await check();
     active=privateContext(ctx,privateReview(current.client,owner,snap.state.height,snap.certificate.appHash,Math.floor(Date.now()/1000)));
    }
+   if(q.op==='confirmReview'&&q.renew===true){
+    const {renew}=await import('./desk.runtime.mjs');
+    const review=market(active,{op:'checkReview',id:q.id,tip:q.tip,signature:q.signature});
+    q.approval=await renew(current.client,review);
+    await check();
+    const currentHead=privateReview(current.client,owner,snap.state.height,snap.certificate.appHash,Math.floor(Date.now()/1000));
+    assert(currentHead.tip===q.tip,'A new block arrived. Check again.');
+    active=privateContext(ctx,currentHead);
+   }
    const data=market(active,q);
    if(q.op==='list'&&snap?.certificate){
     const {review}=await import('./desk.runtime.mjs');
