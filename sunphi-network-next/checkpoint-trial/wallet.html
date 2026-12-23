@@ -1755,7 +1755,7 @@ html:root #duebyte-wallet .venue-rate-editor button:not(:disabled):is(:hover,:fo
 <div class="actions"><button id="bond-export" hidden>Save request for server signatures</button><button id="bond-sign" class="primary" hidden>Sign bond authorization</button><button id="bond-recover" hidden>Save signed authorization</button><button id="bond-back">Close</button></div></dialog>
 <dialog id="collateral-review-dialog" aria-labelledby="collateral-review-title"><small class="eyebrow">Server collateral</small><h2 id="collateral-review-title">Review your contribution</h2><p id="collateral-review-node" class="address"></p><dl id="collateral-review-values"></dl><p id="collateral-review-expiry" class="hint"></p><p class="hint">Confirming sends this exact request to the server operator. After operator approval, this wallet submits the deposit automatically while unlocked. A deposit is complete only after network confirmation.</p><p id="collateral-error" role="alert"></p><div class="actions"><button id="collateral-confirm" class="primary">Confirm contribution</button><button id="collateral-back">Back</button></div></dialog>
 <dialog id="node-link-dialog" aria-labelledby="node-link-title"><small class="eyebrow">Node connection</small><h2 id="node-link-title">Confirm in two places</h2><p id="node-link-summary" class="address"></p><p class="hint">1. Sign and download this request. 2. Open it with the server approval command and compare the code. 3. Import the server approval here. No private key is shared.</p><p id="node-link-code" class="sunphi-code"></p><p id="node-link-warning" role="status"></p><p id="node-link-error" role="alert"></p><div class="actions"><button id="node-link-confirm" class="primary">Sign &amp; download request</button><button id="node-link-cancel">Back</button></div></dialog>
-</main><footer><span>DueByte · ΦX/ΦD · 0.3.256</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a><span class="pq-signature-label">
+</main><footer><span>DueByte · ΦX/ΦD · 0.3.257</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a><span class="pq-signature-label">
   <svg viewBox="0 0 22 27" aria-hidden="true" focusable="false"><path fill="#eb102a" d="M11 0 22 4.4V11c0 8-5 13-11 16C5 24 0 19 0 11V4.4Z"/><path d="m6.1 13.3 3.6 3.4 6.6-6.9" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
   <span>Post-quantum signatures<br>ML-DSA-44</span>
 </span></footer>
@@ -2632,10 +2632,11 @@ function connectionHealth(health){const verified=health==='verified',text=verifi
 let quotePending=false;
 function renderPaymentReadiness(s){
  const unavailable=s.locked||!!s.error||!s.checkedAt;
- $('send').disabled=submitting||!!s.paymentPending||unavailable;
+ const paymentBlocked=!!s.paymentPending&&!s.paymentReadOnly;
+ $('send').disabled=submitting||paymentBlocked||unavailable;
  $('send').textContent=quotePending?'Checking amount and network fee…':submitting?'Please wait…':'Review and send';
  $('payment-available').textContent=s.balance?'Available to spend: '+moneyText({...s.balance,unitScale:s.unitScale??'1'},'available')+' ΦX. The payment and its network fee must fit within this amount.':'Waiting for a verified available balance.';
- $('payment-readiness').textContent=(quotePending?'Checking the available balance, network fee and payment routes…':feedback)|| (submitting||s.paymentPending?'Preparing your payment operation. Please wait.':unavailable?'Sending is paused until wallet data is verified.':s.working?'Background verification is running. You can request a review; it will continue as soon as verification finishes.':'Review the exact fee and total, then confirm to send.');
+ $('payment-readiness').textContent=(quotePending?'Checking the available balance, network fee and payment routes…':feedback)|| (submitting||paymentBlocked?'Preparing your payment operation. Please wait.':unavailable?'Sending is paused until wallet data is verified.':s.working?'Background verification is running. You can request a review; it will continue as soon as verification finishes.':'Review the exact fee and total, then confirm to send.');
 }
 let corporateReview=null,corporateSubmitted=null;
 function clearCorporateReview(){
@@ -5088,6 +5089,7 @@ async function updateVoteInbox(s){
   $('vote-availability').textContent='Checking for votes…';
  }
  showPreparationFeedback(s);
+ if(nativeReviewOpen())return;
  if(identity&&s.owner&&s.height)void refreshVoteAccess(voteEpoch);
  if(!identity||!s.owner||s.error||s.working||submitting||voteBusy||document.hidden||Date.now()<voteNext)return;
  voteBusy=true;const epoch=voteEpoch;
@@ -5483,6 +5485,7 @@ $('payment').onsubmit=async e=>{
   if(epoch!==$('payment').dataset.epoch)return;
   if(lastStatus?.locked||lastStatus?.activeWallet!==walletId||(lastStatus?.unitScale??'1')!==unitScale)throw Error('Wallet or payment units changed. Review again.');
   review={...request,fee:quote.fee,abortFee:quote.abortFee,...(quote.feeSchedule?{feeSchedule:quote.feeSchedule,partsCount:quote.partsCount}:{})};
+  nativeReviewContext={form:review,walletId,epoch,session:token};
   $('review-recipient').textContent='To: '+recipient;
   $('review-amount').replaceChildren(...[['Amount',quote.display.value],['Network fee',quote.display.fee],['Total debit',quote.display.total]].map(([label,value])=>{const row=element('div');row.append(element('dt',label),element('dd',value+' ΦX','financial-number outgoing-number'));return row;}));
   $('review-protection').textContent=review.delayed?('Execute after a 24-hour cancellation window, starting after network preparation. Cancellation fee: '+quote.display.abortFee+' ΦX. '+(review.protected?'Then lock recipient spending for another 24 hours.':'The recipient can spend the funds after execution.')):review.protected?'The payment settles now and cannot be cancelled. The recipient can spend it 24 hours after settlement.':'The recipient can spend the payment after settlement. A settled payment cannot be cancelled.';
@@ -5492,9 +5495,52 @@ $('payment').onsubmit=async e=>{
 };
 $('keep-payment').onclick=()=>{$('cancel-review').close();cancelReview=null;};
 $('confirm-cancel').onclick=async()=>{if(!cancelReview||submitting)return;submitting=true;$('confirm-cancel').disabled=true;try{const s=await api('/cancel-payment',{pid:cancelReview.pid});feedback='Cancellation requested. Wait for network confirmation in Activity.';$('cancel-review').close();cancelReview=null;paint(s);}catch(e){$('cancel-error').textContent=e.message+' Check Activity before trying again.';}finally{submitting=false;$('confirm-cancel').disabled=false;}};
-$('cancel-payment').onclick=()=>{$('payment-review').close();review=null;};
-$('confirm-payment').onclick=async()=>{if(!review||submitting||$('payment').dataset.asset==='USDRM')return;if((lastStatus.unitScale??'1')!==review.unitScale){$('review-error').textContent='Payment units changed. Close this review and prepare the payment again.';return;}if(lastStatus.error||!lastStatus.checkedAt){$('review-error').textContent='Wait for successful data verification before confirming.';return;}submitting=true;$('confirm-payment').disabled=true;try{const s=await api('/send',review);$('payment-review').close();review=null;$('recipient').value='';$('amount').value='';paint(s);selectTab('activity');delete $('notice').dataset.kind;$('notice').textContent=s.sunphi?.approval.enabled?'Open Sun·Phi messenger to approve this payment. Nothing has been sent to the network yet.':'Payment submitted. Follow this record until its outcome is confirmed.';}catch(e){const busy=e.paymentOutcome==='not_created'&&e.code==='VERIFICATION_BUSY';$('review-error').textContent=e.paymentOutcome==='not_created'?'No payment was created or sent. '+e.message:'The result is uncertain. Check Activity before sending another payment. '+e.message;if(!busy)review=null;}finally{submitting=false;$('confirm-payment').disabled=!review;}};
-$('payment').addEventListener('submit',()=>{if(review)$('confirm-payment').disabled=false;});
+let nativeReviewContext=null;
+const nativeReviewOpen=()=>quotePending||$('payment-review').open||submitting;
+function stillReviewed(){
+ const ctx=nativeReviewContext;
+ return ctx&&ctx.form===review&&ctx.epoch===$('payment').dataset.epoch&&
+  !lastStatus.locked&&ctx.walletId===lastStatus.activeWallet&&
+  ctx.session===token&&(lastStatus.unitScale??'1')===review.unitScale;
+}
+$('payment-review').addEventListener('cancel',event=>{
+ if(submitting)event.preventDefault();
+ else{review=null;nativeReviewContext=null;}
+});
+$('cancel-payment').onclick=()=>{
+ if(submitting)return;
+ $('payment-review').close();review=null;nativeReviewContext=null;
+};
+$('confirm-payment').onclick=async()=>{
+ if(!review||submitting||!$('payment-review').open||$('payment').dataset.asset==='USDRM')return;
+ const message=$('review-error'),button=$('confirm-payment'),back=$('cancel-payment');
+ if(!stillReviewed()){
+  message.textContent='Wallet or payment units changed. Go back and review the payment again.';
+  review=null;button.disabled=true;return;
+ }
+ if(lastStatus.error||!lastStatus.checkedAt){
+  message.textContent='Wait for successful data verification before confirming.';return;
+ }
+ const current=review;
+ submitting=true;button.disabled=true;back.disabled=true;
+ message.textContent='Waiting for the wallet to finish its checks…';
+ try{
+  const s=await api('/send',current);
+  $('payment-review').close();review=null;$('recipient').value='';$('amount').value='';
+  paint(s);selectTab('activity');delete $('notice').dataset.kind;
+  $('notice').textContent=s.sunphi?.approval.enabled?'Open Sun·Phi messenger to approve this payment. Nothing has been sent to the network yet.':'Payment submitted. Follow this record until its outcome is confirmed.';
+ }catch(e){
+  const createdNothing=e.paymentOutcome==='not_created';
+  const retry=createdNothing&&e.code==='VERIFICATION_BUSY'&&review===current&&stillReviewed();
+  message.textContent=createdNothing?'No payment was created or sent. '+e.message:
+   'The result is uncertain. Check Activity before sending another payment. '+e.message;
+  if(!retry)review=null;
+ }finally{
+  if(!review)nativeReviewContext=null;
+  submitting=false;button.disabled=!review;back.disabled=false;
+ }
+};
+
 function renderSunPhi(s){
  const m=s.sunphi,p=m?.pairing,busy=submitting||s.working||s.locked;
  $('sunphi-start').hidden=!!m?.linked;$('sunphi-start').disabled=busy;$('sunphi-start').textContent=p?'Continue connection':'Connect Sun·Phi';
