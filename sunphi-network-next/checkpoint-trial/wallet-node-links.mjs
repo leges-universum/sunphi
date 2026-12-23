@@ -1,3 +1,5 @@
+import {createHash} from 'node:crypto';
+import {rpc} from './client.mjs';
 // This wallet flow prepares two-sided instructions; it never broadcasts them.
 import assert from 'node:assert/strict';
 import {randomBytes} from 'node:crypto';
@@ -30,13 +32,22 @@ export class WalletNodeLinks extends WalletCollateral {
  async options(){const {state}=await this.current();return walletNodeOverview(state,this.wallet.key.publicKey);}
  async review(q){exact(q,['node','operation']);hex(q.node);
   if(q.operation==='receive'||q.operation==='receipt'){
-   if(q.operation==='receive')this.pending.clear();
+   if(q.operation==='receive'){this.pending.clear();this.submittedLink=null;}
    const {state,certificate}=await this.current({rewardIds:[q.node]});
    const body=walletConsent(state.configHash,q.node,this.wallet.key.publicKey);
    const account=state.rewards?.nodes[q.node];
    if(account?.payouts?.length){
     assert(account.payouts.length===1&&account.payouts[0].wallet===body.wallet,'This server already has a different reward recipient.');
     return {confirmed:true,height:state.height,body};
+   }
+   const prior=this.submittedLink;
+   if(q.operation==='receipt'&&prior?.node===q.node&&prior.wallet===body.wallet&&this.wallet.url){
+    try{
+     const tx=await rpc(this.wallet.url,'tx',{hash:Buffer.from(prior.txHash,'hex').toString('base64')});
+     if(Number.isSafeInteger(tx.tx_result?.code)&&tx.tx_result.code!==0&&
+        createHash('sha256').update(Buffer.from(tx.tx,'base64')).digest('hex')===prior.txHash)
+      return {rejected:true,body,height:state.height};
+    }catch{/* The verified reward record remains authoritative when indexing is unavailable. */}
    }
    if(q.operation==='receipt')return {confirmed:false,height:state.height,body};
    if(!account)return {waiting:true,body,height:state.height,reason:'Waiting for the server to register its reward account.'};
@@ -61,8 +72,11 @@ export class WalletNodeLinks extends WalletCollateral {
     const account=state.rewards.nodes[b.node];assert.equal(account.management,fresh.management);assert.equal(account.sequence+1,fresh.sequence);
     assert(currentSession()&&this.now()<p.expires,'Session expired.');
     const action={type:'ACCEPT_SERVER_REWARD_RECIPIENT_V1',node:b.node,sequence:fresh.sequence,consent:sign(b,this.wallet.key.privateKey)};
-    await this.wallet.broadcast(envelope(this.wallet.client.config,action,this.wallet.key));
-    return {submitted:true};
+    const wire=envelope(this.wallet.client.config,action,this.wallet.key);
+    const txHash=createHash('sha256').update(JSON.stringify(wire)).digest('hex');
+    await this.wallet.broadcast(wire);
+    this.submittedLink={node:b.node,wallet:b.wallet,txHash};
+    return {submitted:true,txHash};
   }
   assert(state.money.time>=b.issuedAt&&state.money.time<b.expires,'Node link review expired.');const fresh=prepareNodeLink(state,b.node,b.wallet,b.operation,b.nonce);
   assert.equal(hash({...fresh,issuedAt:b.issuedAt,expires:b.expires}),hash(b),'Node link changed. Review again.');

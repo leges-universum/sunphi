@@ -3,8 +3,8 @@
 set -euo pipefail
 umask 022
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
-version=0.3.250
-archive_sha256=510a74ac47bc7a70ba036ac2fbe4ebda66887cb56d5bb728f7250623c383b98c
+version=0.3.251
+archive_sha256=19939952267c1109fd6c0e89d6f083c8b61c8c3314a4ce748ffeb30241c9c8f1
 package="DueByte-Server-$version-Linux-x64"
 prefix=/opt/duebyte-server
 current="$prefix/current"
@@ -16,7 +16,7 @@ fail() { printf '%s\n' "$*" >&2; exit 1; }
 [[ $# == 0 || ( $# == 2 && $1 == --wallet ) ]] || fail 'Usage: sudo bash install-linux-node.sh [--wallet HOME_RECEIVING_ADDRESS]'
 wallet=${2:-}
 if [[ $# == 2 ]]; then
-  [[ $wallet =~ ^[A-Za-z0-9_-]{43}$ ]] || fail 'Copy your DueByte receiving address from Home.'
+  [[ $wallet =~ ^(dbq1_)?[A-Za-z0-9_-]{43}$ ]] || fail 'Copy your DueByte receiving address from Home.'
 fi
 [[ $EUID == 0 ]] || fail 'Run sudo bash install-linux-node.sh.'
 [[ $(uname -sm) == 'Linux x86_64' && -d /run/systemd/system ]] ||
@@ -47,7 +47,7 @@ if [[ ! -e $current ]]; then
   echo "Installing DueByte Server $version…"
   curl --fail --location --silent --show-error --retry 3 --connect-timeout 15 \
     --proto '=https' --proto-redir '=https' \
-    "https://github.com/leges-universum/sunphi/releases/download/duebyte-v0.3.256/$archive" -o "$temp/$archive"
+    "https://github.com/leges-universum/sunphi/releases/download/duebyte-v0.3.258/$archive" -o "$temp/$archive"
   (cd "$temp" && printf '%s  %s\n' "$archive_sha256" "$archive" | sha256sum --check --status) ||
     fail 'The release download failed verification.'
   tar -xzf "$temp/$archive" -C "$temp"

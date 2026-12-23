@@ -1318,7 +1318,7 @@ html:root #duebyte-wallet .venue-rate-editor button:not(:disabled):is(:hover,:fo
 <details><summary>Forgot your password?</summary><p>Your password protects your private key. DueByte cannot reset it. An encrypted backup also requires its original password.</p></details>
 </section></div><div id="workspace-connection" hidden></div>
 <div id="funds" hidden><div id="workspace-tools"><span id="workspace-wallet"></span><div class="actions"><button id="quick-backup">Save encrypted backup</button><button id="switch-wallet">Switch wallet</button></div></div>
-<nav aria-label="Wallet sections"><button data-tab="overview" aria-current="page">Overview</button><button data-tab="send">Send</button><button data-tab="receive">Receive</button><button data-tab="activity">Activity</button><button data-tab="exchange">Exchange</button><button data-tab="international">International payments</button><button data-tab="escrow" hidden>Escrow</button><button data-tab="networkManagement" hidden>Network management</button><button data-tab="financialOperations" hidden>Operator desk</button><button data-tab="security">Security</button></nav>
+<nav aria-label="Wallet sections"><button data-tab="overview" aria-current="page">Overview</button><button data-tab="send">Send</button><button data-tab="receive">Receive</button><button data-tab="activity">Activity</button><button data-tab="exchange">Exchange</button><button data-tab="international">International payments</button><button data-tab="escrow" hidden>Conditional Settlement</button><button data-tab="networkManagement" hidden>Network management</button><button data-tab="financialOperations" hidden>Operator desk</button><button data-tab="security">Security</button></nav>
 <div class="workspace-head"><h1 id="screen-title">Wallet overview</h1><p id="screen-help">Check your available balance, then send or receive a payment.</p></div><p id="notice" role="status" aria-live="polite"></p>
 <div class="screen screen-grid" data-screen="overview"><section><small class="eyebrow">Available balance · <svg class="phi-sign" viewBox="0 0 100 100" width="1em" height="1em" fill="currentColor" aria-hidden="true" focusable="false"><ellipse cx="50" cy="50" rx="36" ry="28" fill="none" stroke="currentColor" stroke-width="8.5"/><path d="M37 2H45V98H37ZM55 2H63V98H55Z"/></svg> ΦX</small><div class="value" id="available">—</div><p id="held"></p><div class="actions"><button data-go="send" class="primary">Send payment</button><button data-go="receive">Receive</button><button data-go="activity">View activity</button></div><p class="section-help">Only verified balances are shown. Reserved and recipient-locked amounts cannot be spent.</p></section><section><h2>Your wallet</h2><p class="eyebrow">Public address</p><p id="owner"></p><p class="hint">This address receives payments on the DueByte network. Your private key stays encrypted on this computer.</p><button data-go="security">Backup &amp; security</button></section><details id="wallet-rewards"><summary>Rewards</summary><dl aria-label="Rewards in ΦX"><div><dt>Accrued · ΦX</dt><dd aria-label="Accrued amount unavailable">—</dd></div><div><dt>Awaiting payment</dt><dd aria-label="Pending amount unavailable">—</dd></div><div><dt>Paid · ΦX</dt><dd aria-label="Paid amount unavailable">—</dd></div></dl><p class="hint">No confirmed reward statement is available for this wallet yet. Amounts are unavailable, not zero.</p></details><details class="dbdesk dbbox" id="db-company" style="grid-column:1/-1;min-width:0">
  <summary>Requests to the management company</summary>
@@ -1397,33 +1397,33 @@ html:root #duebyte-wallet .venue-rate-editor button:not(:disabled):is(:hover,:fo
    <p>Saving or signing terms does not move funds. The recipient chooses how to withdraw after release.</p>
   </div>
  </details>
- <details class="dbbox" id="db-escrow"><summary>Escrow</summary>
+ <details class="dbbox" id="db-escrow"><summary>Conditional Settlement</summary>
   <div class="dbbody">
-   <div class="dbbar" id="db-modes"><button aria-pressed="true" id="db-list">Registered validator</button><button aria-pressed="false" id="db-own">By wallet address</button></div>
+   <div class="dbbar" id="db-modes"><button aria-pressed="true" id="db-list">Registered Settlement Verifier</button><button aria-pressed="false" id="db-own">By wallet address</button></div>
    <div class="dbgrid">
     <label>Type of agreement<select id="db-service" aria-label="Type of agreement"></select></label>
     <label>Country of authority<select id="db-country" data-always-search aria-label="Country"></select></label>
-    <label id="db-byname">Validator or organisation<select id="db-name" data-always-search aria-label="Name or organisation"></select></label>
-    <label id="db-byaddress" hidden>Validator wallet<input id="db-agent" maxlength="48" autocomplete="off" placeholder="DueByte wallet address"></label>
+    <label id="db-byname">Settlement Verifier or organisation<select id="db-name" data-always-search aria-label="Name or organisation"></select></label>
+    <label id="db-byaddress" hidden>Settlement Verifier wallet<input id="db-agent" maxlength="48" autocomplete="off" placeholder="DueByte wallet address"></label>
    </div>
    <p id="db-info"></p>
-   <div class="dbband"><b>Appointment</b><span>Both parties confirm the same wallet. The validator accepts and quotes a fee. Both parties review the terms before funding.</span></div>
+   <div class="dbband"><b>Appointment</b><span>Both parties confirm the same wallet. The Settlement Verifier accepts and quotes a fee. Both parties review the terms before funding.</span></div>
    <details id="db-ethereum" class="dbbox" hidden>
  <summary>Ethereum · USDC</summary>
  <p>Sepolia only · No real funds. Use addresses from an independently verified test deployment. Leave the fields empty to agree terms without Ethereum.</p>
  <div class="dbgrid">
   <label>Payer<input id="db-eth-payer" spellcheck="false" autocomplete="off" placeholder="0x…" maxlength="42"></label>
   <label>Recipient<input id="db-eth-recipient" spellcheck="false" autocomplete="off" placeholder="0x…" maxlength="42"></label>
-  <label>Validator<input id="db-eth-reviewer" spellcheck="false" autocomplete="off" placeholder="0x…" maxlength="42"></label>
+  <label>Settlement Verifier<input id="db-eth-reviewer" spellcheck="false" autocomplete="off" placeholder="0x…" maxlength="42"></label>
   <label>Appeal authority<input id="db-eth-appeal" spellcheck="false" autocomplete="off" placeholder="0x…" maxlength="42"></label>
   <label>Reserve authority<input id="db-eth-substitute" spellcheck="false" autocomplete="off" placeholder="0x…" maxlength="42"></label>
-  <label>Escrow contract<input id="db-eth-contract" spellcheck="false" autocomplete="off" placeholder="0x…" maxlength="42"></label>
+  <label>Settlement contract<input id="db-eth-contract" spellcheck="false" autocomplete="off" placeholder="0x…" maxlength="42"></label>
  </div>
  <p>Each address must be different. Both authorities must agree before funding. Each has seven days in sequence after escalation. Silence never releases funds. If both are unavailable the funds remain held for a joint replacement.</p>
  <p>Use a separate test wallet. Never enter its recovery phrase or private key here.</p>
 </details>
 
-   <div class="dbbar"><button id="db-save" class="primary">Save escrow draft</button><button id="db-reset-filter">Clear filters</button><button id="db-directory">Import signed directory</button></div>
+   <div class="dbbar"><button id="db-save" class="primary">Save settlement draft</button><button id="db-reset-filter">Clear filters</button><button id="db-directory">Import signed directory</button></div>
   </div>
  </details>
  <section class="dbbox"><div class="dbbody">
@@ -1432,7 +1432,7 @@ html:root #duebyte-wallet .venue-rate-editor button:not(:disabled):is(:hover,:fo
   <p>Use a verified delivery address or exchange signed files privately. Invitations expire in seven days. Agreed terms have separate deadlines. No funds are held.</p>
   <div id="db-private-tools"></div>
  </div></section>
- <details class="dbbox" id="db-apply"><summary>Apply to provide escrow services</summary>
+ <details class="dbbox" id="db-apply"><summary>Apply to be a Settlement Verifier</summary>
   <div class="dbbody">
    <div class="dbgrid">
     <label>Public name or organisation<input id="db-applicant" maxlength="100" autocomplete="off"></label>
@@ -1755,7 +1755,7 @@ html:root #duebyte-wallet .venue-rate-editor button:not(:disabled):is(:hover,:fo
 <div class="actions"><button id="bond-export" hidden>Save request for server signatures</button><button id="bond-sign" class="primary" hidden>Sign bond authorization</button><button id="bond-recover" hidden>Save signed authorization</button><button id="bond-back">Close</button></div></dialog>
 <dialog id="collateral-review-dialog" aria-labelledby="collateral-review-title"><small class="eyebrow">Server collateral</small><h2 id="collateral-review-title">Review your contribution</h2><p id="collateral-review-node" class="address"></p><dl id="collateral-review-values"></dl><p id="collateral-review-expiry" class="hint"></p><p class="hint">Confirming sends this exact request to the server operator. After operator approval, this wallet submits the deposit automatically while unlocked. A deposit is complete only after network confirmation.</p><p id="collateral-error" role="alert"></p><div class="actions"><button id="collateral-confirm" class="primary">Confirm contribution</button><button id="collateral-back">Back</button></div></dialog>
 <dialog id="node-link-dialog" aria-labelledby="node-link-title"><small class="eyebrow">Node connection</small><h2 id="node-link-title">Confirm in two places</h2><p id="node-link-summary" class="address"></p><p class="hint">1. Sign and download this request. 2. Open it with the server approval command and compare the code. 3. Import the server approval here. No private key is shared.</p><p id="node-link-code" class="sunphi-code"></p><p id="node-link-warning" role="status"></p><p id="node-link-error" role="alert"></p><div class="actions"><button id="node-link-confirm" class="primary">Sign &amp; download request</button><button id="node-link-cancel">Back</button></div></dialog>
-</main><footer><span>DueByte · ΦX/ΦD · 0.3.257</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a><span class="pq-signature-label">
+</main><footer><span>DueByte · ΦX/ΦD · 0.3.258</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a><span class="pq-signature-label">
   <svg viewBox="0 0 22 27" aria-hidden="true" focusable="false"><path fill="#eb102a" d="M11 0 22 4.4V11c0 8-5 13-11 16C5 24 0 19 0 11V4.4Z"/><path d="m6.1 13.3 3.6 3.4 6.6-6.9" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
   <span>Post-quantum signatures<br>ML-DSA-44</span>
 </span></footer>
@@ -2787,7 +2787,7 @@ $('login').onsubmit=e=>{e.preventDefault();void credentials();};$('create').oncl
 for(const id of ['password','confirm-password','restore-password']){const input=$(id),wrap=document.createElement('div'),button=document.createElement('button');wrap.className='password-control';input.before(wrap);wrap.append(input,button);button.className='password-toggle';button.type='button';button.setAttribute('aria-controls',id);button.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>';const hidden=()=>{input.type='password';button.setAttribute('aria-label','Show password');button.title='Show password';button.setAttribute('aria-pressed','false');};hidden();button.onclick=()=>{const visible=input.type==='password';input.type=visible?'text':'password';button.setAttribute('aria-label',visible?'Hide password':'Show password');button.title=visible?'Hide password':'Show password';button.setAttribute('aria-pressed',String(visible));};document.addEventListener('visibilitychange',()=>{if(document.hidden)hidden();});input.addEventListener('blur',()=>{if(!input.value)hidden();});}
 for(const id of ['password','confirm-password'])$(id).oninput=()=>{$(id).removeAttribute('aria-invalid');$('form-message').textContent='';};
 $('switch-wallet').title='Lock this wallet and choose another saved wallet';$('lock').onclick=()=>action('/lock',{});$('switch-wallet').onclick=async()=>{if(await action('/lock',{}))setEntryMode('open');};
-const screens={escrow:['Escrow','Review invitations and manage your appointments.'],international:['International payments','Prepare a transfer, agree on an escrow validator and track your requests.'],
+const screens={escrow:['Conditional Settlement','Review invitations and manage your appointments.'],international:['International payments','Prepare a transfer, agree on a Settlement Verifier and track your requests.'],
 financialOperations:['Operator desk','Review fiat payouts, deposits and approved exchange directions.'],networkManagement:['Network management','Manage operator admissions and the company reserve.'],overview:['Wallet overview','Check your available balance, then send or receive a payment.'],send:['Send payment','Enter the recipient and amount, review the total, then confirm.'],receive:['Receive','Share your public address. Your password and private key stay private.'],activity:['Wallet activity','Find an operation and open its receipt.'],exchange:['Exchange','Exchange ΦX and ΦD. For fiat payments, choose a licensed operator that supports your currency and payout method.'],security:['Security','Protect access to your wallet and understand each payment option.']};
 screens.collateral=['My nodes','See your nodes, deposited collateral and rewards.'];
 const collateralTab=document.createElement('button');collateralTab.dataset.tab='collateral';collateralTab.textContent='My nodes';document.querySelector('[data-tab=security]').before(collateralTab);
@@ -2864,6 +2864,7 @@ function syncRoleTabs(){
   }
 }
 const settlements=(()=>{
+ const serviceLabel=value=>value==='Escrow'?'Conditional Settlement':value==='Escrow validator application'?'Settlement Verifier application':value;
  const el=id=>$('db-'+id),nav=document.querySelector('[data-tab=escrow]'),modal=el('dialog'),box=el('content');
  let who='',generation=0,state=null,busy=false,direct=false,alarm,view='',pages={},catalogUntil=0;
  const names=new Intl.DisplayNames('en',{type:'region'});
@@ -2873,7 +2874,7 @@ const settlements=(()=>{
  const node=(tag,text)=>{const e=document.createElement(tag);e.textContent=text;return e};
  const button=(text,action)=>{const b=node('button',text);b.type='button';b.onclick=action;b.disabled=!action;return b};
  const bar=(...items)=>{const b=node('div','');b.className='dbbar';b.append(...items);return b};
- const choices=(id,title,items)=>{const f=el(id);const old=f.value;f.replaceChildren(new Option(title,''),...items.map(([k,s])=>new Option(s,k)));f.value=items.some(([v])=>v===old)?old:''};
+ const choices=(id,title,items)=>{const f=el(id);const old=f.value;f.replaceChildren(new Option(title,''),...items.map(([k,s])=>new Option(id==='type'?serviceLabel(s):s,k)));f.value=items.some(([v])=>v===old)?old:''};
  const show=(id,visible)=>el(id).hidden=!visible;
  const setText=(id,text)=>el(id).textContent=text;
  function info(text){
@@ -2938,10 +2939,10 @@ const settlements=(()=>{
   const available=state.active.filter(r=>r.agent!==who&&(!c||r.country===c)&&(!s||r.services.includes(s)));
   choices('name','Search by name',available.map(r=>[r.agent,r.name+' · '+country(r.country)+' · '+r.profession]));
   const r=available.find(x=>x.agent===field('name'));
-  setText('info',direct&&!(state.expires>Date.now())?'Save a private draft now. Both parties need a current signed directory to confirm eligibility.':direct?'Private appointment for this agreement only. No professional status is verified. Check the validator’s authority independently.':
+  setText('info',direct&&!(state.expires>Date.now())?'Save a private draft now. Both parties need a current signed directory to confirm eligibility.':direct?'Private appointment for this agreement only. No professional status is verified. Check the Settlement Verifier’s authority independently.':
     r?r.name+' · '+r.profession+' · '+r.agent+' · Valid until '+new Date(r.until).toLocaleDateString('en-GB'):
     !state.expires?'No signed directory has been imported.':state.expires<=Date.now()?'Directory expired. Import a current copy.':
-    available.length?'Select a validator to verify the wallet address.':'No eligible validators match these filters.');
+    available.length?'Select a Settlement Verifier to verify the wallet address.':'No eligible Settlement Verifiers match these filters.');
   el('save').disabled=!direct&&!r;
  }
 function renderPayees(){
@@ -3013,7 +3014,7 @@ function renderPayees(){
   }
   filter();nav.hidden=!allowed();
   if(nav.hidden&&nav.hasAttribute('aria-current'))selectTab('international');
-  setText('role',state.registered?'Registered validator':'Private appointments');
+  setText('role',state.registered?'Registered Settlement Verifier':'Private appointments');
   const upcoming=state.rows.filter(x=>!x.closed).map(x=>x.expires).concat(state.active.map(x=>x.until),state.expires,...(state.appeals||[]).map(a=>a.event.deadline)).filter(t=>t>Date.now());
   clearTimeout(alarm);
   if(upcoming.length)alarm=setTimeout(()=>{if(busy){alarm=setTimeout(()=>render(false),500);return}close();void run('list',null)},Math.min(2147483647,Math.max(20,Math.min(...upcoming)-Date.now()+20)));
@@ -3034,7 +3035,7 @@ function renderPayees(){
   const limit=5,n=Math.ceil(rows.length/limit),page=pages[id]=Math.min(pages[id]||0,n-1);
   for(const row of rows.slice(page*limit,page*limit+limit)){
    const d=row.draft,line=node('div',''),item=node('div','');line.className='dbrow';
-   item.append(node('b',d.name||d.reference+' · '+d.amount+' '+d.asset+(d.route?' · '+rails.find(x=>x.id===d.route.id).name:'')),node('small',d.type+' · '+(row.mandate?.objectionPending?'Objection received':row.status||'Saved draft')+' · '+country(d.country)));
+   item.append(node('b',d.name||d.reference+' · '+d.amount+' '+d.asset+(d.route?' · '+rails.find(x=>x.id===d.route.id).name:'')),node('small',serviceLabel(d.type)+' · '+(row.mandate?.objectionPending?'Objection received':row.status||'Saved draft')+' · '+country(d.country)));
    line.append(item,button('Review',()=>review(row)));host.append(line);
   }
   if(n>1){
@@ -3046,7 +3047,7 @@ function rolePanel(r){
   if(!r.consents?.approved||r.stageViews?.some(v=>v.decision)||!r.draft.route||r.status!=='Terms agreed'||!r.eligible||r.mandate?.round!==1||r.mandate?.candidate)return;
   const details=node('details',''),id=r.id,x=r.roleView;
   details.className='dbexecution dbaddresses';
-  details.append(node('summary','Confirm external addresses'),node('p','Compare the agreement fingerprint with both parties and the validator. This confirmation cannot move funds.'));
+  details.append(node('summary','Confirm external addresses'),node('p','Compare the agreement fingerprint with both parties and the Settlement Verifier. This confirmation cannot move funds.'));
   const reopen=v=>{review(v.rows.find(row=>row.id===id));const panel=box.querySelector('details.dbaddresses');if(panel){panel.open=true;panel.scrollIntoView({block:'nearest'})}};
   const read=button('Import address file',()=>{
    const epoch=generation,file=node('input','');file.type='file';file.accept='.json,application/json';
@@ -3061,9 +3062,9 @@ function rolePanel(r){
   details.append(bar(read));
   if(!x)details.append(node('p','Import the address file prepared for this agreement. After confirmation, save the updated file and share it privately with the other signers.'));
   if(x&&x.index>=0){
-   const e=x.env,names=['Payer','Beneficiary','Validator'];
+   const e=x.env,names=['Payer','Beneficiary','Settlement Verifier'];
    const rows=[['Fingerprint',x.digest],['Valid until',new Date(x.expires).toUTCString()],
-    ['Execution chain ID',String(e.chainId)],['Escrow contract',e.contract],['Execution token',e.token]];
+    ['Execution chain ID',String(e.chainId)],['Settlement contract',e.contract],['Execution token',e.token]];
    [e.payer,r.draft.route.recipient,e.reviewer].forEach((a,i)=>rows.push([names[i]+(x.index===i?' · You':''),a+(x.verified[i]?' · Confirmed':' · Pending')]));
    if([6,7].includes(e.version))rows.push(['Independent reviewer',e.appeal],['Report delivery signer',e.delivery]);
    else if(e.version!==5)rows.push(['Appeal authority',e.appeal],['Reserve authority',e.substitute],...e.members.map((a,i)=>['Panel member '+(i+1),a]),['Panel policy',e.policy]);
@@ -3192,8 +3193,8 @@ const rails=[
   items.push(['Network',r.name+' · '+r.chainId],['Token contract',r.token],['Beneficiary',d.route.recipient],
    ['Network fees in',r.gas],['Settlement','Terms only. No funds can move.']);
   if(d.type==='Escrow')items.push(
-   ['Principal','Only the addresses in the agreed allocation can receive principal. The validator fee is separate.'],
-   ['Validator authority','The validator reports a release, refund or split. Check the signed decision rules, objection window and final allocation before accepting.']);
+   ['Principal','Only the addresses in the agreed allocation can receive principal. The Settlement Verifier fee is separate.'],
+   ['Settlement Verifier authority','The Settlement Verifier reports a release, refund or split. Check the signed decision rules, objection window and final allocation before accepting.']);
  }
 
  const ethRoles=['payer','recipient','reviewer','appeal','substitute','contract'];
@@ -3221,7 +3222,7 @@ const rails=[
    preview.replaceChildren(rows.length?lines(rows):node('p','Enter more than zero and less than '+r.draft.amount+' '+r.draft.asset+', with up to '+(r.draft.route?.decimals||6)+' decimal places.'));
   }
   field.oninput=render;
-  wrap.append(label,preview,node('p','The validator fee is separate. Signing this report does not transfer funds.'));
+  wrap.append(label,preview,node('p','The Settlement Verifier fee is separate. Signing this report does not transfer funds.'));
   return {wrap,values,select(name){wrap.hidden=name!=='Split';if(!wrap.hidden)render()}};
  }
  function refreshEthereum(){
@@ -3250,9 +3251,9 @@ const rails=[
   const e=r.draft.ethereum,h=r.ethereumPlan,x=r.executionView;
   if(!e)return;
   items.push(['Network',e.chainId===11155111?'Ethereum Sepolia · test USDC':e.chainId===31337?'Isolated Ethereum':'Ethereum · legacy terms only'],
-   ['USDC contract',e.token],['Escrow contract',e.contract],['Ethereum payer',e.payer],['Ethereum recipient',e.recipient],
-   ['Original validator',e.reviewer],['Current validator address',x?.reviewer],['Appeal authority',e.appeal],['Reserve authority',e.substitute],
-   ['Validator bond',r.fee?.advance&&r.fee.advance+' USDC'],['Execution agreement',x?.id],
+   ['USDC contract',e.token],['Settlement contract',e.contract],['Ethereum payer',e.payer],['Ethereum recipient',e.recipient],
+   ['Original Settlement Verifier',e.reviewer],['Current Settlement Verifier address',x?.reviewer],['Appeal authority',e.appeal],['Reserve authority',e.substitute],
+   ['Settlement Verifier bond',r.fee?.advance&&r.fee.advance+' USDC'],['Execution agreement',x?.id],
    ['Funding deadline',h&&new Date(h.terms.fundBy*1000).toUTCString()],
    ['Funding',x?.progress?.checkpoint&&x.progress.status!=='unfunded'?'Recorded on test network':'No verified deposit · Funding disabled'],['Settlement',x?.progress?.status||'Awaiting network confirmation'],['Review rule',e.version===2?'A missing report returns both fee portions to the payer on a final ruling. The original bond covers the advance.':null]);
  }
@@ -3262,7 +3263,7 @@ const rails=[
   const wrap=node('details','');wrap.className='dbbox dbexecution';
   wrap.append(node('summary','Ethereum account verification · Round '+x.round),
     node('p','Confirm account control with an external wallet. Receipt of a report is separate from approval and settlement. Never share wallet keys.'));
-  const labels=['Payer','Recipient','Validator','Appeal authority','Reserve authority'];
+  const labels=['Payer','Recipient','Settlement Verifier','Appeal authority','Reserve authority'];
   if(x.canPrepare){
    const controls=bar(),[label,sig]=input('External signature · 0x…');
    sig.autocomplete='off';sig.spellcheck=false;
@@ -3299,7 +3300,7 @@ const rails=[
   const gas=node('details','');gas.className='dbbox dbexecution';
   const [l,units]=input('Total estimated gas units'),[k,price]=input('Maximum fee per gas · Gwei'),out=node('p','');
   function calculate(){
-   out.textContent='Enter estimates from your Ethereum wallet. Gas is separate from the validator fee.';
+   out.textContent='Enter estimates from your Ethereum wallet. Gas is separate from the Settlement Verifier fee.';
    if(!/^[1-9][0-9]{0,8}$/.test(units.value)||!/^\d{1,8}(\.\d{1,9})?$/.test(price.value))return;
    const [a,b='']=price.value.split('.'),n=BigInt(units.value)*BigInt(a+b.padEnd(9,'0'));
    const fraction=String(n%10n**18n).padStart(18,'0').replace(/0+$/,'');
@@ -3341,12 +3342,12 @@ const rails=[
   const e=r.draft.ethereum,p=x.progress,details=node('details','');
   details.className='dbbox dbexecution';
   details.style.overflowWrap='anywhere';
-  const names=['Payer','Recipient','Validator','Appeal authority','Reserve authority'];
+  const names=['Payer','Recipient','Settlement Verifier','Appeal authority','Reserve authority'];
   const amounts=v=>{const n=BigInt(v);return String(n/1000000n)+'.'+String(n%1000000n).padStart(6,'0')+' USDC'};
   const dates=p?.deadlines||{},now=Math.floor(Date.now()/1000);
   const deadline=dates.vote||dates.receipt;
   const next={
-   held:['Validator · Submit a signed decision',x.round===1?r.ethereumPlan.terms.reviewBy:x.expires],
+   held:['Settlement Verifier · Submit a signed decision',x.round===1?r.ethereumPlan.terms.reviewBy:x.expires],
    reported:[dates.vote?'Parties · Approve or object':'Parties · Confirm receipt or object',deadline],
    challenged:now<dates.appeal?['Appeal authority · Review evidence',dates.appeal]:
     now<dates.appeal+604800?['Reserve authority · Review evidence',dates.appeal+604800]:
@@ -3425,7 +3426,7 @@ const rails=[
   if(!attachRoute(d))return;
   if(escrow){
    const r=state?.active.find(x=>x.agent===field('name'));
-   if(!field('country')||!field('service')||!(direct?field('agent'):r)){info('Choose the service, jurisdiction and validator.');return}
+   if(!field('country')||!field('service')||!(direct?field('agent'):r)){info('Choose the service, jurisdiction and Settlement Verifier.');return}
    Object.assign(d,{type:'Escrow',agent:direct?field('agent'):r.agent,registration:direct?null:r.registration,service:field('service'),jurisdiction:field('country')});
    bindEthereum(d);
   }
@@ -3526,11 +3527,11 @@ function caseFilters(id,host,rows){
  });
 }
 function procedureText(doc){
- return ['DueByte escrow rules',doc.version+' · '+doc.language,...doc.sections.map(([title,text])=>title+'\n'+text),doc.statement,'Edition fingerprint · '+doc.digest].join('\n\n');
+ return ['DueByte conditional settlement rules',doc.version+' · '+doc.language,...doc.sections.map(([title,text])=>title+'\n'+text),doc.statement,'Edition fingerprint · '+doc.digest].join('\n\n');
 }
 function readRules(doc,expanded){
  const details=node('details','');details.className='dbexecution';details.open=expanded;
- details.append(node('summary','Escrow rules · '+doc.version));
+ details.append(node('summary','Conditional settlement rules · '+doc.version));
  for(const [title,text] of doc.sections)details.append(node('strong',title),node('p',text));
  const code=node('code',doc.digest);code.style.overflowWrap='anywhere';
  details.append(node('p','Edition fingerprint'),code,bar(button('Save rules',()=>saveFile(new Blob([procedureText(doc)],{type:'text/plain;charset=utf-8'}),'DueByte-'+doc.version+'.txt'))));
@@ -3588,12 +3589,12 @@ function printable(packet,balances){
  const p=packet.proposal,d=p.draft;
  const paper=node('article','');paper.className='dbpaper';
  const image=node('img','');image.alt='DueByte';image.src='data:image/png;base64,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';
- const heading=node('h2','Escrow case record');
+ const heading=node('h2','Conditional settlement case record');
  paper.append(image,heading,node('strong',d.reference+' · '+d.amount+' '+d.asset),node('p',p.id));
  function entry(name,content){
   const e=node('section','');e.append(node('b',name),node('div',String(content)));paper.append(e);
  }
- const role=who=>who===p.payer?'Payer':who===d.recipient?'Recipient':who===d.agent?'Initial validator':'Participant';
+ const role=who=>who===p.payer?'Payer':who===d.recipient?'Recipient':who===d.agent?'Initial Settlement Verifier':'Participant';
  entry('Record scope','Private signed history. Network payments and identity are not certified. Times are device times in UTC. The original signed package is needed to verify signatures.');
  for(const actor of [p.payer,d.recipient,d.agent])entry(role(actor),actor);
  entry('Terms',[d.service,d.jurisdiction,d.registration||'Private appointment',d.route?.id,d.route?.recipient].filter(Boolean).join(' · '));
@@ -3619,7 +3620,7 @@ function printable(packet,balances){
  }
  const rules=p.procedure;
  if(rules){
-  const h=node('h3','Escrow rules · '+rules.version);h.className='edition';paper.append(h);
+  const h=node('h3','Conditional settlement rules · '+rules.version);h.className='edition';paper.append(h);
   entry('Edition fingerprint',rules.digest);entry('Statement of acceptance',rules.statement);
   for(const [title,text] of rules.sections)entry(title,text);
  }else entry('Earlier agreement','No separate consent record.');
@@ -3630,7 +3631,7 @@ function archiveForm(r){
  dialog('Encrypted case copy',node('p','Share only with an authorized participant. This includes signed terms, reasons, wallet addresses and evidence references. It excludes original documents, local keys and transfer verification. Share the passphrase separately.'));
  const dest=node('select',''),target=node('label','Destination wallet');
  dest.append(new Option('Choose a wallet',''));
- for(const [role,address] of [['Payer',r.payer],['Recipient',d.recipient],['Validator',m?m.agent:r.steps[2]==='Accept'?d.agent:null]])if(address)dest.append(new Option(role+' · '+address,address));
+ for(const [role,address] of [['Payer',r.payer],['Recipient',d.recipient],['Settlement Verifier',m?m.agent:r.steps[2]==='Accept'?d.agent:null]])if(address)dest.append(new Option(role+' · '+address,address));
  target.append(dest);
  const [a,p]=input('Separate archive passphrase · 16 characters minimum','password'),[b,q]=input('Repeat archive passphrase','password'),[l,w]=input('Wallet password to sign the copy','password');
  const msg=node('p','');msg.setAttribute('role','alert');
@@ -3697,7 +3698,7 @@ function stageEditor(r,before,days){
     });
     row.preview.textContent='Full '+format(cap)+' · '+shares.join(' / ')+' · Return '+format(row.award.value?cap-number(row.award.value):0n)+' '+d.asset;
    }
-   if(simple&&(rows.length!==1||rows[0].payees.length!==1||!rows[0].exit.value.trim()))throw Error('Standard escrow requires one stage, one beneficiary and an explicit final allocation.');
+   if(simple&&(rows.length!==1||rows[0].payees.length!==1||!rows[0].exit.value.trim()))throw Error('Standard conditional settlement requires one stage, one beneficiary and an explicit final allocation.');
    if(rows.length&&total!==number(d.amount))throw Error('Allocated '+format(total)+' of '+d.amount+' '+d.asset+'. Check stage limits.');
    result.textContent=rows.length?'Stage limits match the principal. Network cost is unverified. Large schedules may exceed transaction limits.':'No schedule attached.';
    return rows.length?rows.map(s=>({...(s.exit.value.trim()?{exitAward:s.exit.value.trim(),exitPolicy:simple?state.protectedPolicy:state.exitPolicy}:{}),condition:s.condition.value.trim(),days:Number(s.due.value),priority:s.payees.map(p=>({account:p.address.value.trim(),amount:p.amount.value.trim()}))})):null;
@@ -3735,7 +3736,7 @@ function stageEditor(r,before,days){
  const removeStandard=button('Remove standard terms',()=>{simple=false;rows.length=0;container.replaceChildren();changed()});
  removeStandard.hidden=true;
  root.append(node('summary','Stages and payment priority · optional'),
-  node('p','Standard covers one beneficiary and one validator. Extended supports stages, multiple payees and an appeal panel. Remove existing stages before switching.'),
+  node('p','Standard covers one beneficiary and one Settlement Verifier. Extended supports stages, multiple payees and an appeal panel. Remove existing stages before switching.'),
   bar(standard,extended,removeStandard),container,result);
   before.before(root);root.addEventListener('input',changed);days.performance.addEventListener('input',update);
  return ()=>{const out=update();if(out===false){root.open=true;result.scrollIntoView({block:'center'})}return out};
@@ -3751,7 +3752,7 @@ function stageSummary(r){
   section.append(node('p',s.exitAward===undefined?'No final allocation agreed. Funding unavailable.':'Agreed final allocation · '+s.exitAward+' '+r.draft.asset+' for the priority list and the remainder back to the payer. No automatic transfer.'));
   const v=r.stageViews?.[i];
   if(!v)continue;
-  if(v.previous)section.append(lines([['Earlier assessment',v.previous.status],['Earlier validator',v.previous.decision.actor],['Earlier finding',v.previous.decision.value.finding]]));
+  if(v.previous)section.append(lines([['Earlier assessment',v.previous.status],['Earlier Settlement Verifier',v.previous.decision.actor],['Earlier finding',v.previous.decision.value.finding]]));
   section.append(lines([['Assessment',v.status],['Due',new Date(v.due).toUTCString()],['Stage principal',v.cap],['Advance and bond each',v.advance],['Completion fee',v.balance]]));
   if(v.decision){
    const q=v.decision.value;
@@ -3841,7 +3842,7 @@ function settlementPanel(r){
  });
 if([state.bindingPolicy,state.protectedPolicy].includes(r.stages?.[0]?.exitPolicy)){
   const v=r.stageViews?.[0],verified=x.balances?.rows[0];
-  const owner=r.agent?'Validator':r.payer===who?'Payer':'Beneficiary';
+  const owner=r.agent?'Settlement Verifier':r.payer===who?'Payer':'Beneficiary';
   const title=node('h3',owner+' · Binding decision');
   const part=node('section','');part.className='dbexecution';
   let next='Confirm the agreement with the other two signers.';
@@ -3861,7 +3862,7 @@ if([state.bindingPolicy,state.protectedPolicy].includes(r.stages?.[0]?.exitPolic
   if(verified){
    const s=verified,ended=Date.now()>=Math.max(s.deadline,s.missed?floor:0)*1000;
 
-   fields.push(['Verified phase',['','Funded','Report filed','Under review','Allocated'][s.phase]],['Validator',s.reviewer]);
+   fields.push(['Verified phase',['','Funded','Report filed','Under review','Allocated'][s.phase]],['Settlement Verifier',s.reviewer]);
    if(s.phase!==4)fields.push(['Contract deadline',new Date(s.deadline*1000).toUTCString()]);
    if(s.phase===1)next=ended?'Request escalation for a missing report.':r.agent?'Review performance and deliver your assessment to both parties.':'Monitor delivery and the assessment deadline.';
    if(s.phase===2)next=ended?'The award can now be finalized.':'Review the report. Only a filed objection changes the outcome. Signing a local objection alone does not file it.';
@@ -3869,7 +3870,7 @@ if([state.bindingPolicy,state.protectedPolicy].includes(r.stages?.[0]?.exitPolic
    if(s.phase===4){
     const award=BigInt(s.award);
     fields.push(['Recipient award',amount(award)],['Payer principal refund',amount(BigInt(x.principal)-award)],
-     ['Validator entitlement',amount(s.service.entitled)],['Service collected',amount(s.service.collected)],
+     ['Settlement Verifier entitlement',amount(s.service.entitled)],['Service collected',amount(s.service.collected)],
      ['Service awaiting proof',amount(s.service.unknown)]);
     next=BigInt(s.unknown)>0n||BigInt(s.service.unknown)>0n?'Refresh incomplete transfer evidence.':
      BigInt(s.available)>0n||BigInt(s.service.due)>0n?'Check the amounts still awaiting collection.':'Compare the confirmed transfers with your receipt.';
@@ -3880,7 +3881,7 @@ if([state.bindingPolicy,state.protectedPolicy].includes(r.stages?.[0]?.exitPolic
    fields.push(['Rules','V7 · Single stage'],['Network fee','Paid by the account submitting each action'],['Appeal and delivery fees','No separate allowance in this contract']);
    if(x.addresses){
     const t=x.addresses;
-    fields.push(['Funding closes',new Date(t.fundBy*1000).toUTCString()],['Payer address',t.payer],['Recipient address',t.recipient],['Initial validator',t.reviewer],['Appeal account',t.appeal],['Delivery signer',t.delivery],['Network ID',String(x.chain)],['Token contract',x.token],['Escrow contract',x.contract]);
+    fields.push(['Funding closes',new Date(t.fundBy*1000).toUTCString()],['Payer address',t.payer],['Recipient address',t.recipient],['Initial Settlement Verifier',t.reviewer],['Appeal account',t.appeal],['Delivery signer',t.delivery],['Network ID',String(x.chain)],['Token contract',x.token],['Settlement contract',x.contract]);
    }
    fields.push(['If delivery fails','Deadlines continue. Keep the sealed copies and check the contract before the cutoff.']);
    if(verified?.phase===4)fields.push(['Principal awaiting collection',amount(verified.available)],['Unverified principal',amount(verified.unknown)],['Settlement','Allocation alone does not confirm receipt. Conversion is a separate choice for the recipient.']);
@@ -3895,13 +3896,13 @@ if([state.bindingPolicy,state.protectedPolicy].includes(r.stages?.[0]?.exitPolic
   const event=x.caseStatus;
   const panel=node('section','');
   panel.className='dbexecution dbjourney';
-  const actions={Missed:'The validator withdrew or missed the deadline. Both parties can nominate a replacement during the first round if the window is still open.',Reported:'Read the report before the objection deadline.',Disputed:'An objection was filed. Review the appeal deadline.',Closed:'Allocation recorded. Check the transfer receipt before treating tokens as received.',Held:'Awaiting the validator’s report.',Paused:'Processing paused. Refresh signed evidence before continuing.'};
-  if(event.phase==='Missed'&&event.round===2)actions.Missed='The replacement validator is unavailable. Check the agreed fallback and deadline.';
+  const actions={Missed:'The Settlement Verifier withdrew or missed the deadline. Both parties can nominate a replacement during the first round if the window is still open.',Reported:'Read the report before the objection deadline.',Disputed:'An objection was filed. Review the appeal deadline.',Closed:'Allocation recorded. Check the transfer receipt before treating tokens as received.',Held:'Awaiting the Settlement Verifier’s report.',Paused:'Processing paused. Refresh signed evidence before continuing.'};
+  if(event.phase==='Missed'&&event.round===2)actions.Missed='The replacement Settlement Verifier is unavailable. Check the agreed fallback and deadline.';
   const note=node('p',actions[event.phase]);
   const stamp=node('h4','');
   const refresh=()=>{
    const expired=event.stale||Date.now()>=event.until;
-   stamp.textContent=expired?'Status update required':event.phase==='Missed'?'Validator unavailable':event.phase;
+   stamp.textContent=expired?'Status update required':event.phase==='Missed'?'Settlement Verifier unavailable':event.phase;
    if(expired)note.textContent='Import a fresh signed update to verify the current position.';
   };
   refresh();
@@ -3943,14 +3944,14 @@ if([state.bindingPolicy,state.protectedPolicy].includes(r.stages?.[0]?.exitPolic
    const table=node('div',''),nav=node('div','');
    const page=n=>{
     const item=history[n],payer=item.beneficiary===x.addresses.payer;
-    const fields=[['Agreement',x.schedule],['Network ID',String(x.chain)],['Escrow contract',x.contract],['Token',x.token],
+    const fields=[['Agreement',x.schedule],['Network ID',String(x.chain)],['Settlement contract',x.contract],['Token',x.token],
      ['Transfer',payer?'Payer refund including any returned fee':'Recipient credit'],['Amount',amount(item.amount)],['To',item.beneficiary],
      ['Transaction',item.tx],['Transfer log',String(item.log)],['Verified through block',String(x.balances.height)],['Block hash',x.balances.block]];
     const print=button('Print receipt',()=>{
      const dialog=node('dialog','');dialog.className='dbreceipt';
      const close=()=>dialog.close();
-     dialog.setAttribute('aria-label','Escrow receipt');
-     dialog.append(node('h2','DueByte · Escrow receipt'),lines(fields),node('p',x.qualification?'Ethereum Sepolia · Test evidence only. No monetary value.':'For reference only. This record does not confirm a fiat payout or current balance.'),bar(button('Print',()=>window.print()),button('Close',close)));
+     dialog.setAttribute('aria-label','Conditional settlement receipt');
+     dialog.append(node('h2','DueByte · Conditional settlement receipt'),lines(fields),node('p',x.qualification?'Ethereum Sepolia · Test evidence only. No monetary value.':'For reference only. This record does not confirm a fiat payout or current balance.'),bar(button('Print',()=>window.print()),button('Close',close)));
      dialog.firstElementChild.tabIndex=-1;
      dialog.firstElementChild.autofocus=true;
      document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();
@@ -4096,7 +4097,7 @@ if(select.options.length&&x.reviewFloor&&window.ethereum?.request&&((x.chain>=31
   const stage=r.agent&&!r.eligible?[]:(m.actions[who]||[]).filter(x=>!m.reconcile||['Dispute','Late objection','Recuse'].includes(x));
   if(m.audit){
    const code=node('code',m.audit);code.style.overflowWrap='anywhere';
-   const summary=node('details','');summary.append(node('summary','Compare signed records'),node('p','Compare this reference with both parties and the validator after refreshing. If it differs, reconcile the signed records before acting.'),code);
+   const summary=node('details','');summary.append(node('summary','Compare signed records'),node('p','Compare this reference with both parties and the Settlement Verifier after refreshing. If it differs, reconcile the signed records before acting.'),code);
    const [field,ref]=input('Reference from another participant','text');
    ref.maxLength=64;ref.autocomplete='off';
    summary.append(field,bar(button('Compare records',()=>{
@@ -4116,12 +4117,12 @@ if(select.options.length&&x.reviewFloor&&window.ethereum?.request&&((x.chain>=31
    notice.style.color='inherit';notice.style.fontWeight='600';notice.setAttribute('role','alert');box.append(notice);
   }
   for(const job of r.delivery||[]){
-   const role=job.to===r.payer?'Payer':job.to===r.draft.recipient?'Recipient':m.retired.includes(job.to)?'Former validator':'Validator';
+   const role=job.to===r.payer?'Payer':job.to===r.draft.recipient?'Recipient':m.retired.includes(job.to)?'Former Settlement Verifier':'Settlement Verifier';
    box.append(lines([[role+' · update '+job.head.slice(0,8),job.accepted?'Accepted by relay · '+new Date(job.accepted).toUTCString():'Queued · check address and refresh']]));
   }
   if(r.timePending||r.clockChanged)box.append(node('p',m.access?.start?'Time service changed. The original response deadline remains in effect.':'Original time confirmation pending. Refresh to retry. If overdue, both parties may propose a replacement.'));
-  if(m.access)box.append(node('p',m.access.count+' of 2 wallet imports confirmed. '+(m.access.start?'Response period starts '+new Date(m.access.start).toUTCString()+'.':Date.now()>m.dates.delivery?'Delivery overdue. Retry delivery or jointly replace the validator.':'The response period starts after both wallets import this report.')));
-  box.append(lines([['Mandate',m.round],['Current validator',m.agent||'None'],['Proposed validator',m.candidate],['Registration',m.proposedRegistration??m.registration],
+  if(m.access)box.append(node('p',m.access.count+' of 2 wallet imports confirmed. '+(m.access.start?'Response period starts '+new Date(m.access.start).toUTCString()+'.':Date.now()>m.dates.delivery?'Delivery overdue. Retry delivery or jointly replace the Settlement Verifier.':'The response period starts after both wallets import this report.')));
+  box.append(lines([['Mandate',m.round],['Current Settlement Verifier',m.agent||'None'],['Proposed Settlement Verifier',m.candidate],['Registration',m.proposedRegistration??m.registration],
    ['Total fee · calculation only',m.fee.total],['First half covered by bond',r.stages?'See each stage':m.fee.advance],['On completion',r.stages?'See each stage':m.fee.balance],['Bond restoration if replaced',r.stages?null:m.bondRestored],
    ['Replacement fee',m.quoted?.total],...Object.entries(m.dates).map(([k,v])=>[k[0].toUpperCase()+k.slice(1)+' deadline',new Date(v).toUTCString()])]));
   if(m.overdue)box.append(node('p','Review overdue. Both parties can appoint a replacement. No automatic award.'));
@@ -4141,19 +4142,19 @@ if(select.options.length&&x.reviewFloor&&window.ethereum?.request&&((x.chain>=31
    if(action==='Report')continue;
    controls.append(button(action,()=>{
     const [auth,pw]=input('Wallet password','password');
-    dialog(action,lines([['Agreement',r.draft.reference],['Current validator',m.agent],...allocation(r.draft,m.report),['Proposed validator',m.candidate],['Quoted fee',m.quoted?.total]]));
-    const title={'Propose replacement':'New private validator wallet','Accept replacement':'Fixed fee · '+r.draft.asset,'Late objection':'Reason for late objection',Dispute:'Reason for dispute'}[action];
+    dialog(action,lines([['Agreement',r.draft.reference],['Current Settlement Verifier',m.agent],...allocation(r.draft,m.report),['Proposed Settlement Verifier',m.candidate],['Quoted fee',m.quoted?.total]]));
+    const title={'Propose replacement':'New private Settlement Verifier wallet','Accept replacement':'Fixed fee · '+r.draft.asset,'Late objection':'Reason for late objection',Dispute:'Reason for dispute'}[action];
     const [l,v]=input(title||'');
-    const [nextLabel,nextAddress]=input('New validator Ethereum address');
+    const [nextLabel,nextAddress]=input('New Settlement Verifier Ethereum address');
     if(action==='Accept replacement'&&(r.draft.ethereum?.version===2||r.stages?.every(s=>s.exitAward!==undefined))){
      box.append(nextLabel);v.value=m.fee.total;v.readOnly=true;
     }
     let nominee;
     if(action==='Propose replacement'&&m.independent){
-     const [place,c]=input('Country or country code'),[search,f]=input('Validator name');
-     const results=bar(),selected=node('p','Enter a private address or choose a registered validator.');
+     const [place,c]=input('Country or country code'),[search,f]=input('Settlement Verifier name');
+     const results=bar(),selected=node('p','Enter a private address or choose a registered Settlement Verifier.');
      function choose(){
-      nominee=null;selected.textContent='Select a validator or enter a private address.';
+      nominee=null;selected.textContent='Select a Settlement Verifier or enter a private address.';
       const list=state.active.filter(x=>x.country===r.draft.jurisdiction&&x.services.includes(r.draft.service)&&[r.payer,r.draft.recipient,m.agent,...m.retired].indexOf(x.agent)<0&&(x.country+' '+country(x.country)).toLowerCase().includes(c.value.trim().toLowerCase())&&x.name.toLowerCase().includes(f.value.trim().toLowerCase()));
       results.replaceChildren(...list.slice(0,12).map(x=>button(x.name+' · '+country(x.country)+' · '+x.registration,()=>{
        nominee={agent:x.agent,registration:x.registration,jurisdiction:x.country,service:r.draft.service};v.value='';
@@ -4177,14 +4178,14 @@ if(select.options.length&&x.reviewFloor&&window.ethereum?.request&&((x.chain>=31
   const d=r.draft,controls=bar(),lineset=[
    ['Status',d.ethereum?.version===2&&r.status==='Closed'?'Report received by both parties':r.status||'Saved on this device'],['Reference',d.reference],['Payer',d.recipient?r.payer||who:null],['Recipient',d.recipient],
    ['Name',d.name],['Profession',d.profession],['Country',country(d.country)],['Amount',d.amount?d.amount+' '+d.asset:null],
-   ['Service',d.service],['Jurisdiction',d.jurisdiction&&country(d.jurisdiction)],['Validator',d.agent],
+   ['Service',d.service],['Jurisdiction',d.jurisdiction&&country(d.jurisdiction)],['Settlement Verifier',d.agent],
    ['Registration',d.agent?d.registration||'Private appointment · unverified':null],['Request ID',r.id],
    ['Expires',r.expires&&new Date(r.expires).toUTCString()],['Fee',r.fee&&r.fee.total+' '+d.asset],
    ['At start',r.stages?'See each stage':r.fee?.advance],['On completion',r.stages?'See each stage':r.fee?.balance],['Joint selection',r.steps?.[1]==='Confirm'?'Confirmed by both parties':null],
-   ['Validator consent',r.steps?.[2]==='Accept'?'Accepted':null],['Fee approvals',r.fee?r.steps.filter(s=>s==='Approve').length+' / 2':null]];
+   ['Settlement Verifier consent',r.steps?.[2]==='Accept'?'Accepted':null],['Fee approvals',r.fee?r.steps.filter(s=>s==='Approve').length+' / 2':null]];
   showEthereum(r,lineset);
-  if(r.stages)for(const line of lineset)if(line[0]==='Principal')line[1]='Allocation follows the signed stage limits and priority. The validator fee is separate.';
-  dialog(d.type+' · '+(d.reference||d.name),lines(lineset));
+  if(r.stages)for(const line of lineset)if(line[0]==='Principal')line[1]='Allocation follows the signed stage limits and priority. The Settlement Verifier fee is separate.';
+  dialog(serviceLabel(d.type)+' · '+(d.reference||d.name),lines(lineset));
   caseOverview(r);
   executionPanel(r);rolePanel(r);
   if(r.invitation)box.append(node('p','Invitation only. You have no decision authority. Accept and quote a fee for both parties to approve, or decline.'));
@@ -4221,12 +4222,12 @@ if(select.options.length&&x.reviewFloor&&window.ethereum?.request&&((x.chain>=31
    }));
   };
   if(!r.status){
-   if(d.agent)permit('Nominate','Confirm validator');
+   if(d.agent)permit('Nominate','Confirm Settlement Verifier');
    if(d.type==='Application')controls.append(button('Prepare company request',()=>{close();companyForms.apply(d)}));
    controls.append(button('Use as template',()=>{close();fill(d)}),button('Remove draft',()=>{if(confirm('Remove this saved draft?'))void run('remove',r.id)}));
   }else{
    if(!r.eligible)box.append(node('p','The selected registration cannot be verified. Further approval is blocked.'));
-   else if(r.next===who)permit(r.action,({Confirm:'Confirm validator',Accept:'Accept and quote fee',Approve:'Approve fee'})[r.action]);
+   else if(r.next===who)permit(r.action,({Confirm:'Confirm Settlement Verifier',Accept:'Accept and quote fee',Approve:'Approve fee'})[r.action]);
    if(r.next&&r.next!==who)box.append(node('p','Share the latest signed request with '+r.next+'.'));
    controls.append(button('Save signed request',()=>run('export',r.id,v=>saveFile(v.download,'DueByte-appointment-'+r.id+'.json'))));
    if(state.messages.includes(r.id))controls.append(button('Mark reviewed',()=>run('seen',{id:r.id})));
@@ -4238,12 +4239,12 @@ if(select.options.length&&x.reviewFloor&&window.ethereum?.request&&((x.chain>=31
     if(m?.candidate&&m.stage!=='Replacement proposed')targets.set(m.candidate,'replacement');
     const actor=r.stageSigner??m?.timeline.at(-1)?.actor??[r.payer,d.recipient,d.agent,r.payer,d.recipient][r.steps.length-1];
     if(m?.independent&&m.stage==='Report issued'&&m.agent===who&&m.reportHead===m.head)controls.append(button('Send report to both parties',()=>run('reportBoth',{id:r.id,head:r.head},()=>info('Report delivery queued for both parties.'))));
-    if(m?.retiredNow&&actor===who)controls.append(button('Notify former validator',()=>run('retiredNotice',{id:r.id,head:r.head},()=>info('Retirement notice queued.'))));
+    if(m?.retiredNow&&actor===who)controls.append(button('Notify former Settlement Verifier',()=>run('retiredNotice',{id:r.id,head:r.head},()=>info('Retirement notice queued.'))));
     if(actor===who)for(const [to,name] of targets)if(to&&to!==who)controls.append(button('Send to '+name,()=>run('share',{id:r.id,to},()=>info('Encrypted agreement accepted for delivery.'))));
    }
    if(r.status==='Terms agreed'&&r.eligible){
     box.append(node('p','Funding is unavailable. No assets are held. Release and refund require a funded agreement.'));
-    if(!r.stages&&r.agent)controls.append(button('Decision report',()=>report(r)));else if(who===r.payer)controls.append(button('Fund escrow',null));
+    if(!r.stages&&r.agent)controls.append(button('Decision report',()=>report(r)));else if(who===r.payer)controls.append(button('Fund settlement',null));
    }
   }
   box.append(controls);
@@ -4266,7 +4267,7 @@ if(select.options.length&&x.reviewFloor&&window.ethereum?.request&&((x.chain>=31
     const f=file.files[0];if(!f||f.size>260000)return info('Choose an invitation up to 260 KB.');
     try{
      const doc=JSON.parse(await f.text());
-     if(epoch===generation&&file.isConnected)await run('appealOpen',doc,()=>info('Open Escrow to review the appeal.'));
+     if(epoch===generation&&file.isConnected)await run('appealOpen',doc,()=>info('Open Conditional Settlement to review the appeal.'));
     }catch{info('Choose a signed appeal invitation.')}
    }),button('Save appeal address',()=>run('appealAddress',null,v=>saveFile(v.download,'appeal-address.json')))));
  }
@@ -4276,7 +4277,7 @@ if(select.options.length&&x.reviewFloor&&window.ethereum?.request&&((x.chain>=31
   const part=node('section','');part.className='dbexecution';
   part.append(node('h3','Independent appeal · Round '+e.round),lines([['Agreement',e.schedule],['Expires',new Date(e.deadline).toUTCString()],['Principal',value(t.principal)]]));
   const showAppeal=()=>{
-   const fields=lines([['Agreement',e.schedule],['Contract',e.contract],['Network ID',String(e.chain)],['Payer',t.payer],['Recipient',t.recipient],['Validator',t.reviewer],['Appeal account',t.appeal],['Total principal',value(t.principal)],['Fallback to recipient',value(t.exitAward)],['Ruling due',new Date(e.deadline).toUTCString()],['Dispute transaction',e.tx]]);
+   const fields=lines([['Agreement',e.schedule],['Contract',e.contract],['Network ID',String(e.chain)],['Payer',t.payer],['Recipient',t.recipient],['Settlement Verifier',t.reviewer],['Appeal account',t.appeal],['Total principal',value(t.principal)],['Fallback to recipient',value(t.exitAward)],['Ruling due',new Date(e.deadline).toUTCString()],['Dispute transaction',e.tx]]);
    const summary=node('p','V7 · Review the report and objection. A ruling allocates the principal between the fixed addresses. After the deadline the fallback applies. Delivery interruptions do not extend time. Each caller pays network fees.');
    const materials=a.materials.map((doc,i)=>{
     const d=node('details','');const detail=node('details','');
@@ -4399,10 +4400,10 @@ if(select.options.length&&x.reviewFloor&&window.ethereum?.request&&((x.chain>=31
   for(const b of records.slice(5*page,5*page+5)){
    const row=node('div',''),title=node('div','');row.className='dbrow';
    const d=b.delivery;
-   title.append(node('b',b.type),node('small',(d?.status||(received?'Verified email import':'Prepared'))+' · '+new Date(b.at).toLocaleString('en-GB')),node('small',b.owner));
+   title.append(node('b',serviceLabel(b.type)),node('small',(d?.status||(received?'Verified email import':'Prepared'))+' · '+new Date(b.at).toLocaleString('en-GB')),node('small',b.owner));
    if(d)title.append(node('small',d.archived?'Archived':d.unread?'New update':'Private correspondence'));
    row.append(title,button('Details',()=>{
-    dialog(b.type,summary(b));
+    dialog(serviceLabel(b.type),summary(b));
     if(d){
      box.append(lines([['Status',d.status],['Relay acceptance',d.accepted?new Date(d.accepted).toLocaleString('en-GB'):null],['Check delivery by',d.status==='Submitted'&&d.deadline?new Date(d.deadline).toUTCString():null]]));
      if(d.status==='Delivery pending')box.append(node('p','Queued on this device. Retry this request to avoid duplicates.'));
@@ -4604,7 +4605,7 @@ if(select.options.length&&x.reviewFloor&&window.ethereum?.request&&((x.chain>=31
    if(!err.hold&&Date.now()-err.at>=30*86400000)actions.append(button('Remove unreadable message · '+date,()=>secure('discardQuarantine','Permanently remove unreadable message · '+date,{token:err.token})));
   }
   const body=node('div','');body.className='dbbody';
-  body.append(node('p','Exchange signed public delivery addresses with your contacts. Keep your private backup safe. The company does not receive your escrow messages.'),actions);
+  body.append(node('p','Exchange signed public delivery addresses with your contacts. Keep your private backup safe. The company does not receive your conditional settlement messages.'),actions);
   options.open=!!target.querySelector('details[open]');options.append(head,body);
   if(s.connected||s.lastSync)actions.append(node('p','Last successful sync · '+(s.lastSync?new Date(s.lastSync).toUTCString():'Pending')+' · Receipts waiting · '+s.waiting));
   if(s.manager&&s.monitor){
@@ -5393,7 +5394,7 @@ function renderReserveStatement(statement,analytics,stale){
   ['Unallocated loss capital',statement.credit?.capitalAvailable]].filter(([,value])=>value!=null);
  if(commitments.length)table(details('Reserve commitments'),'Commitments and targets',['Item','ΦX'],commitments);
  const flows=[['Historical issuance credited to fund',statement.issuedMicro,null],['Validator work credited',null,statement.operatorCreditsMicro]];
- if(statement.marketInMicro!=null||statement.marketOutMicro!=null)flows.push(['Exchange settlements and escrow',statement.marketInMicro,statement.marketOutMicro]);
+ if(statement.marketInMicro!=null||statement.marketOutMicro!=null)flows.push(['Exchange and conditional settlements',statement.marketInMicro,statement.marketOutMicro]);
  if(statement.credit)flows.push(['Loan repayments and disbursements',statement.credit.repaid,statement.credit.drawn]);
  table(details('Fund movements'),'Cumulative fund movements',['Item','In (ΦX)','Out (ΦX)'],flows);
  if(statement.credit){
@@ -5958,20 +5959,31 @@ async function checkServerReceipt(receipt,attempt=0){
  const current=()=>serverReceipt===receipt&&!lastStatus?.locked&&lastStatus?.owner===receipt.wallet&&serverId.value===receipt.node;
  if(!current()||receipt.checking)return;
  receipt.checking=true;
+ const status=$('server-receive-status'),check=$('server-receive-check');
+ const reference=' Transaction ID: '+receipt.txHash;
  try{
   const result=await api('/nodes/review',{node:receipt.node,operation:'receipt'});
   if(!current())return;
-  if(result.confirmed&&result.body.wallet===receipt.wallet){
-   $('server-receive-status').textContent='Connected at block '+result.height+'. Future rewards go to '+receipt.wallet+'.';
-   $('server-receive-check').textContent='Check connection';void loadNodeConnections();return;
+  if(result.confirmed&&result.body.wallet===receipt.wallet&&result.body.node===receipt.node){
+   status.textContent='Connected at block '+result.height+'. Future rewards go to '+receipt.wallet+'.';
+   check.textContent='Check connection';void loadNodeConnections();return;
   }
-  $('server-receive-status').textContent='Signature submitted. Waiting for confirmation in a block.';
- }catch(e){if(current())$('server-receive-status').textContent='Signature submitted. '+e.message;}
- finally{receipt.checking=false;}
- if(!current())return;
- if(attempt<4)serverReceiptTimer=setTimeout(()=>void checkServerReceipt(receipt,attempt+1),5000);
- else $('server-receive-status').textContent='Confirmation is still pending. Select Check connection to verify again.';
+  if(result.rejected){
+   status.textContent='The network rejected this request. Check the invitation before signing again.'+reference;
+   serverReceipt=null;check.textContent='Check invitation';return;
+  }
+  status.textContent='Connection unconfirmed at block '+result.height+'. Checking again…'+reference;
+  if(attempt>=11){
+   status.textContent='No connection confirmed at block '+result.height+'. Check the invitation again to review the current status. Nothing is resent automatically.'+reference;
+   serverReceipt=null;check.textContent='Check invitation';return;
+  }
+ }catch(e){
+  if(current())status.textContent='Unable to verify the connection. '+e.message+' Select Check connection to retry.'+reference;
+ }finally{receipt.checking=false;}
+ if(current()&&attempt<11)serverReceiptTimer=setTimeout(()=>void checkServerReceipt(receipt,attempt+1),attempt<4?5000:10000);
 }
+
+
 $('server-receive-form').onsubmit=async event=>{
  event.preventDefault();
  if(serverReceipt&&serverReceipt.wallet===lastStatus?.owner){void checkServerReceipt(serverReceipt);return;}
@@ -6007,9 +6019,9 @@ $('server-receive-sign').onclick=async()=>{
   const result=await api('/nodes/confirm',{id:review.id});
   if(lastStatus.locked||review.body.wallet!==lastStatus.owner||review!==serverConsentReview)throw Error('Wallet changed. Review again.');
   if(result.submitted){
-   serverReceipt={node:review.body.node,wallet:review.body.wallet};
+   serverReceipt={node:review.body.node,wallet:review.body.wallet,txHash:result.txHash};
    $('server-receive-check').textContent='Check connection';
-   $('server-receive-status').textContent='Signature submitted. Checking the blockchain…';
+   $('server-receive-status').textContent='Checking the network for a confirmed connection…';
    const receipt=serverReceipt;
    serverReceiptTimer=setTimeout(()=>void checkServerReceipt(receipt),1000);
   }
