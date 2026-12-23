@@ -1755,7 +1755,7 @@ html:root #duebyte-wallet .venue-rate-editor button:not(:disabled):is(:hover,:fo
 <div class="actions"><button id="bond-export" hidden>Save request for server signatures</button><button id="bond-sign" class="primary" hidden>Sign bond authorization</button><button id="bond-recover" hidden>Save signed authorization</button><button id="bond-back">Close</button></div></dialog>
 <dialog id="collateral-review-dialog" aria-labelledby="collateral-review-title"><small class="eyebrow">Server collateral</small><h2 id="collateral-review-title">Review your contribution</h2><p id="collateral-review-node" class="address"></p><dl id="collateral-review-values"></dl><p id="collateral-review-expiry" class="hint"></p><p class="hint">Confirming sends this exact request to the server operator. After operator approval, this wallet submits the deposit automatically while unlocked. A deposit is complete only after network confirmation.</p><p id="collateral-error" role="alert"></p><div class="actions"><button id="collateral-confirm" class="primary">Confirm contribution</button><button id="collateral-back">Back</button></div></dialog>
 <dialog id="node-link-dialog" aria-labelledby="node-link-title"><small class="eyebrow">Node connection</small><h2 id="node-link-title">Confirm in two places</h2><p id="node-link-summary" class="address"></p><p class="hint">1. Sign and download this request. 2. Open it with the server approval command and compare the code. 3. Import the server approval here. No private key is shared.</p><p id="node-link-code" class="sunphi-code"></p><p id="node-link-warning" role="status"></p><p id="node-link-error" role="alert"></p><div class="actions"><button id="node-link-confirm" class="primary">Sign &amp; download request</button><button id="node-link-cancel">Back</button></div></dialog>
-</main><footer><span>DueByte · ΦX/ΦD · 0.3.255</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a><span class="pq-signature-label">
+</main><footer><span>DueByte · ΦX/ΦD · 0.3.256</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a><span class="pq-signature-label">
   <svg viewBox="0 0 22 27" aria-hidden="true" focusable="false"><path fill="#eb102a" d="M11 0 22 4.4V11c0 8-5 13-11 16C5 24 0 19 0 11V4.4Z"/><path d="m6.1 13.3 3.6 3.4 6.6-6.9" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
   <span>Post-quantum signatures<br>ML-DSA-44</span>
 </span></footer>
@@ -2411,6 +2411,14 @@ const phiDesk=(()=>{
   const c=data.council;
   if(c.clock==='seconds'&&c.eligibility){
    const e=c.eligibility;
+   if(e.inventory){
+    const v=e.inventory;
+    line(panel,'Verified block '+e.height+' · '+e.root.slice(0,12)+'…');
+    line(panel,'Free '+money(v.free)+' ΦX · On hold '+money(v.held)+' ΦX · Fee reserve '+money(v.fees)+' ΦX');
+    line(panel,'Bonded '+money(v.bonded)+' ΦX · Restricted '+(v.restricted===null?'unavailable':money(v.restricted)+' ΦX'));
+    line(panel,'Operator voting stake '+money(v.operator)+' ΦX · Council eligibility includes warmup.');
+    line(panel,'Private rehearsal only. The existing voting procedure remains in force.');
+   }
    line(panel,'Verified at '+time(e.at*1000)+' · Supply '+money(e.supply)+' ΦX');
    line(panel,'Posted '+money(e.posted)+' ΦX · Required '+money(e.minimum)+' ΦX · Shortfall '+money(e.gap)+' ΦX');
    if(c.ballot)line(panel,'Voting closes '+time(c.until*1000)+' · Opening voters and collateral are fixed.');
@@ -3909,14 +3917,18 @@ if([state.bindingPolicy,state.protectedPolicy].includes(r.stages?.[0]?.exitPolic
   host.className='dbexecution dbjourney';
   const done=rec?.phase===4;
   const paid=done&&BigInt(rec.paid)>0n;
-  const label=!rec?'Awaiting verified funding':rec.phase===1?'Held in escrow':rec.phase===2?'Report filed · Objection period':rec.phase===3?'Under review':
+  const label=!rec?'Awaiting verified funding':rec.phase===1?'Locked by the contract':rec.phase===2?'Report filed · Objection period':rec.phase===3?'Under review':
     BigInt(rec.unknown)>0n?'Transfer evidence incomplete':BigInt(rec.available)>0n?'Allocated · Collection pending':paid?'Tokens received':'Principal returned';
   host.append(node('h4',label),node('p','The account submitting a transaction pays its network fee. Anyone can submit finalization after the deadline or collect an allocated amount for its fixed beneficiary.'));
   if(x.addresses?.principal&&x.addresses.exitAward!=null){
    const t=x.addresses;
-   host.append(lines([['Validator fee',amount(t.fee)],['Validator bond',amount(String(BigInt(t.fee)/2n))],
+   host.append(lines([['Agreed verifier fee',amount(t.fee)],['Verifier bond',amount(String(BigInt(t.fee)/2n))],
     ['Fallback to recipient',amount(t.exitAward)],['Fallback to payer',amount(String(BigInt(t.principal)-BigInt(t.exitAward)))],
     ['Appeal and delivery','No separate fee in the contract. Agree any outside costs before funding.']]));
+  }
+  if(rec&&x.addresses?.principal&&[1,2,3].includes(rec.phase)){
+   host.append(lines([['Supplier · Locked by contract',amount(x.addresses.principal)],['Available to spend',amount('0')]]));
+   host.append(node('p','The supplier sees the locked principal after funding. The Settlement Verifier checks the evidence and signs a finding. The contract keeps the principal locked during review.'));
   }
   if(done)host.append(lines([['Received by recipient',amount(rec.paid)],['Returned to payer',amount(rec.returned)],['Awaiting collection',amount(rec.available)]]));
   if(paid&&!x.qualification&&x.transfers?.length){

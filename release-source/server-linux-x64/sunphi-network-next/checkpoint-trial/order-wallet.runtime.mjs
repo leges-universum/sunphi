@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {Interface,keccak256,getAddress} from './ethers-v6.mjs';
 import {hash} from './crypto.mjs';
-import {strict,request} from './scope.runtime.mjs';
+import {current,routeAllowed,strict,request} from './scope.runtime.mjs';
 import {verifiedCall,verifyDetached} from './stage-review.runtime.mjs';
 import {outcome} from './evidence.runtime.mjs';
 
-const token=new Interface(['function allowance(address,address) view returns(uint256)']);
+const token=new Interface(['function decimals() view returns(uint8)','function allowance(address,address) view returns(uint256)']);
 const read=(p,method,...params)=>p.request({method,params});
 async function pair(sources,fn){
  assert(sources.length===2&&sources[0]!==sources[1]);
@@ -21,7 +21,7 @@ async function pair(sources,fn){
 }
 export async function quote(s,id,sources,gasLimit){
  const f=s.fills[id].terms,r=s.policy.routes[f.route];
- assert(strict(s.policy)&&f.chain===31337&&f.route==='1-USDC'&&f.until>s.time+60);
+ assert(strict(s.policy)&&f.chain===31337&&routeAllowed(s.policy,f.route)&&f.until>s.time+60);
  assert(!s.controls.paused&&!s.controls.revoked&&s.controls.epoch===s.policy.partner.epoch);
  assert(r.token===f.token&&r.contract===f.contract&&r.code===f.code);
  const state=await pair(sources,async p=>{
@@ -30,7 +30,11 @@ export async function quote(s,id,sources,gasLimit){
   assert(Math.abs(Number(h.timestamp)-s.time)<=60);
   const code=async a=>{const c=await read(p,'eth_getCode',a,h.number);assert(c!=='0x');return keccak256(c)};
   assert.equal(await code(f.token),r.tokenCode);assert.equal(await code(f.contract),f.code);
-  const data=token.encodeFunctionData('allowance',[f.payer,f.contract]);
+  if(current(s.policy)){
+    const q={to:f.token,data:token.encodeFunctionData('decimals')};
+    assert.equal(BigInt(await read(p,'eth_call',q,h.number)),BigInt(r.scale),'Unexpected decimals');
+   }
+   const data=token.encodeFunctionData('allowance',[f.payer,f.contract]);
   const allowance=String(BigInt(await read(p,'eth_call',{to:f.token,data},h.number)));
   assert.equal(allowance,f.payment);
   const nonce=Number(await read(p,'eth_getTransactionCount',f.payer,'pending'));

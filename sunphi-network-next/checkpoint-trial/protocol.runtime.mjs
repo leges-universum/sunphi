@@ -163,7 +163,19 @@ export function applyBlock(before,block){
  assert(header.network===before.network&&header.height===before.height+1&&header.previous===before.tip);
  assert(Number.isSafeInteger(header.time)&&header.time>=before.time&&header.state===hash(frame));
  assert(Array.isArray(commands)&&commands.length<=128&&header.transactions===hash(commands)&&Buffer.byteLength(canonical(block))<=2097152);
- attest(header,signatures,before.policy.validators);census(frame);
+ attest(header,signatures,before.policy.validators);
+ return execute(before,header,commands,frame);
+}
+// Admission returns only a projection. A signed commit independently repeats the transition.
+export function admit(before,commands,frame,time){
+ assert(before.policy.mode==='isolated-256'&&Number.isSafeInteger(time)&&time>=before.time);
+ assert(Array.isArray(commands)&&commands.length<=128);
+ const header={network:before.network,height:before.height+1,time,previous:before.tip,transactions:hash(commands),state:hash(frame)};
+ assert(Buffer.byteLength(canonical({header,commands,frame}))<=2097152-4096);
+ return execute(before,header,commands,frame);
+}
+function execute(before,header,commands,frame){
+ census(frame);
  // Separate offline overlays cannot follow a base spend without a fresh reconciliation.
  const s=structuredClone(before);
  if(strict(s.policy))reconcile(s,frame);

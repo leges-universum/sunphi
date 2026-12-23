@@ -7,7 +7,7 @@ import {message,overview} from './protocol.runtime.mjs';
 // Heads and committees are host-supplied. A web request cannot set either.
 const hosts=new WeakMap();
 export function connectPrivate(client,genesis,read,readPage=null,issue=null){
- assert(['isolated-254','isolated-255'].includes(genesis.policy.mode)&&genesis.policy.activation===null&&genesis.policy.chain===31337);
+ assert(['isolated-254','isolated-255','isolated-256'].includes(genesis.policy.mode)&&genesis.policy.activation===null&&genesis.policy.chain===31337);
  assert(genesis.network===genesis.tip&&typeof read==='function'&&!hosts.has(client));
  hosts.set(client,{read,issue,readPage,network:genesis.network,committee:[...genesis.policy.validators]});
 }
@@ -34,7 +34,7 @@ export function review(client,owner,height,root,now){
  assert(body.root===root&&body.height===height&&body.time<=now&&body.time+60>=now);
  attest(body,signatures,host.committee);
  const result=structuredClone(body);
- if(body.policy.mode==='isolated-255'&&typeof host.issue==='function')result.renew=true;
+ if(['isolated-255','isolated-256'].includes(body.policy.mode)&&typeof host.issue==='function')result.renew=true;
  for(const [route,market] of Object.entries(result.markets)){
   if(!market.paged)continue;
   assert(host.readPage&&Number.isSafeInteger(market.total)&&market.total>=0&&market.total<=10000);

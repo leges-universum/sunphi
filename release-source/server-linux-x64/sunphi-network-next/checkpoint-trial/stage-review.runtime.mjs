@@ -1,4 +1,4 @@
-import {strict,anchor,permit,request} from './scope.runtime.mjs';
+import {routeAllowed,checkMandate,strict,anchor,permit,request} from './scope.runtime.mjs';
 // Isolated stage assessments. No live credential source or transaction transport.
 import assert from 'node:assert/strict';
 import {hash,verify,exact,hex} from './crypto.mjs';
@@ -13,7 +13,8 @@ export function checkPolicy(p){
  assert(p.chain===31337&&p.activation===null&&(strict(p)||p.mode==='isolated-254'));
  if(strict(p)){
   assert(p.duration===1209600&&Number.isInteger(p.pegToleranceBps)&&p.pegToleranceBps>=0&&p.pegToleranceBps<=500);
-  assert(hex(a.licence)&&Number.isSafeInteger(a.epoch)&&Object.keys(p.routes).every(k=>k==='1-USDC'));
+  assert(hex(a.licence)&&Number.isSafeInteger(a.epoch)&&Object.keys(p.routes).every(k=>routeAllowed(p,k)));
+  checkMandate(p);
  }
 }
 export function permitted(p,route,areas,stage,now){
