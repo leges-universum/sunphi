@@ -39,17 +39,24 @@ export function attest(message,signatures,committee){
  }
  assert(seen.size*3>=committee.length*2,'No checkpoint quorum');
 }
-export function terminal(f,proof,policy){
+export function outcome(f,proof,policy){
  const {header:h,signatures,account,storage}=proof;
  exact(h,['domain','network','chain','height','block','root','time','epoch']);
- assert(h.domain==='DueByte/LocalFinality/253'&&h.network===f.network&&h.epoch===policy.epoch&&h.chain===31337&&f.chain===h.chain);
+ assert(h.domain==='DueByte/LocalFinality/254'&&h.network===f.network&&h.epoch===policy.epoch&&h.chain===31337&&f.chain===h.chain);
  assert([h.block,h.root].every(x=>/^0x[a-f0-9]{64}$/.test(x)));
  assert(Number.isSafeInteger(h.height)&&h.height>f.floor&&Number.isSafeInteger(h.time)&&h.time>=f.start);
  attest(h,signatures,policy.readers);
+ attest(h,proof.crosscheck,policy.auditors);
  const [, ,state,code]=inclusion(h.root,f.contract,account);
  assert(code===f.code,'Unrecognized settlement bytecode');
  const result=inclusion(state,storageKey(f),storage);
+ if(result==='0x01')return 'locked';
  assert(['0x02','0x03','0x04'].includes(result),'A final payment, refund or expiry proof is required');
  if(result!=='0x02')assert(h.time>=f.until);
  return ['','','paid','refunded','unfunded'][Number(result)];
+}
+export function terminal(f,proof,policy){
+ const value=outcome(f,proof,policy);
+ assert(value!=='locked','Locked funds are not a terminal outcome');
+ return value;
 }

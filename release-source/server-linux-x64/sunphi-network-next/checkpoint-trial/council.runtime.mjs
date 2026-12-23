@@ -67,10 +67,26 @@ export function step(before,event,frame){
   s.seats=slate.map(seat);s.formed=height;return s;
  }
  assert(height>s.formed);const member=s.seats.find(x=>x.id===subject);
+ if(kind==='deputise'){
+  assert(!s.open&&frame.adopted===true&&frame.electionFinal===true&&frame.continuity===true);
+  const current=s.seats.filter(m=>m.status==='serving'&&valid(m.id));
+  const prior=s.acting??[],slate=frame.elected;
+  assert(Number.isSafeInteger(frame.now)&&slate.length>0&&slate.length+current.length+prior.length===3);
+  assert(new Set(slate).size===slate.length&&slate.every(id=>valid(id)&&frame.consents.includes(id)&&
+   ![...s.seats,...prior].some(m=>m.id===id)));
+  const gaps=s.seats.filter(m=>!current.includes(m)&&!prior.some(a=>a.forSeat===m.id));
+  s.acting=[...prior,...slate.map((id,i)=>({...seat(id),forSeat:gaps[i].id,until:frame.now+14*86400}))];
+  return s;
+ }
  if(kind==='reelect'){
   const slate=frame.elected;
   assert(!s.open&&frame.adopted===true&&frame.electionFinal===true&&frame.continuity===true);
-  assert(s.seats.every(m=>m.status==='serving')&&s.seats.filter(m=>valid(m.id)).length<3);
+  const keep=s.seats.filter(m=>m.status==='serving'&&valid(m.id));
+  assert(keep.length<3&&keep.every(m=>slate.includes(m.id)));
+  s.barred??=[];
+  for(const m of s.seats)if(m.status==='suspended')s.barred.push(m.id);
+  assert(slate.every(id=>!s.barred.includes(id)&&!s.seats.some(m=>m.id===id&&m.status==='vacant')));
+  (s.priorTerms??=[]).push({height,seats:structuredClone(s.seats)});
   assert(slate.length===5&&new Set(slate).size===5&&slate.every(id=>valid(id)&&frame.consents.includes(id)));
   s.seats=slate.map(id=>s.seats.find(m=>m.id===id)??seat(id));
   s.renewed=height;return s;
@@ -83,7 +99,7 @@ export function step(before,event,frame){
  if(kind==='replace'){
   assert(!s.open&&member?.status==='vacant'&&frame.electionFinal===true&&frame.elected.length===1);
   const id=frame.elected[0];
-  assert(valid(id)&&!s.seats.some(x=>x.id===id)&&frame.consents.includes(id));
+  assert(!s.barred?.includes(id)&&valid(id)&&!s.seats.some(x=>x.id===id)&&frame.consents.includes(id));
   s.seats[s.seats.indexOf(member)]=seat(id);return s;
  }
  if(kind==='open'){
@@ -91,9 +107,9 @@ export function step(before,event,frame){
   const {purpose,textHash,end,recused=[]}=event;
   assert(!s.open&&['admission','nomination','ordinary','restore'].includes(purpose));
   assert(Number.isSafeInteger(end)&&end>height&&hex(textHash));
-  if(purpose==='restore')assert(member?.status==='suspended'&&valid(subject)&&frame.requester===subject);
+  if(purpose==='restore')assert((member?.status==='suspended'||s.barred?.includes(subject))&&valid(subject)&&frame.requester===subject);
   else assert(subject===undefined);
-  const voters=s.seats.filter(x=>x.status==='serving'&&valid(x.id)&&!recused.includes(x.id))
+  const voters=[...s.seats,...(s.acting??[]).filter(x=>x.until>frame.now&&x.forSeat!==subject)].filter(x=>x.status==='serving'&&valid(x.id)&&!recused.includes(x.id))
    .map(x=>({id:x.id,bond:String(gross(x.id))}));
   assert(voters.length>=3,'Operator procedure needed to restore capacity');
   const body={network,height,index:s.index,purpose,textHash,end,supply,subject:subject??null,recused,voters};
@@ -112,6 +128,7 @@ export function step(before,event,frame){
  assert(kind==='close'&&height>=b.end);
  for(const voter of b.voters){
   const m=s.seats.find(x=>x.id===voter.id);
+  if(!m)continue; // Acting ballots stay frozen even after the limited mandate ends.
   m.misses=b.votes.some(x=>x.id===voter.id)?0:m.misses+1;
   if(m.misses===3)m.status='suspended';
  }
@@ -127,8 +144,10 @@ export function step(before,event,frame){
    result=yes>no?'yes':no>yes?'no':'pending';
   }
   const target=s.seats.find(x=>x.id===b.subject);
-  if(result==='yes')Object.assign(target,seat(target.id));
-  if(result==='no')target.status='vacant';
+  if(!target){
+   if(result==='yes')s.barred=s.barred.filter(id=>id!==b.subject);
+  }else if(result==='yes')Object.assign(target,seat(target.id));
+  else if(result==='no')target.status='vacant';
  }
  s.results.push({...b,result});s.open=null;return s;
 }

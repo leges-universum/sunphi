@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {hash,hex,verify,exact,canonical} from './crypto.mjs';
 import {initial,step,threshold} from './council.runtime.mjs';
 import {initBook,applyBook,checkSupply,roll,offers,recovery} from './book.runtime.mjs';
+import {checkPolicy,reviewed} from './stage-review.runtime.mjs';
+import {drafts} from './decisions.runtime.mjs';
 import {attest} from './evidence.runtime.mjs';
 export const live=Object.freeze({activation:null,broadcast:false,exchange:false,payments:false});
 const amount=n=>{assert(typeof n==='string'&&/^(0|[1-9]\d{0,21})$/.test(n));return BigInt(n)};
@@ -17,19 +19,22 @@ function census(frame){
  assert(total<=amount(frame.supply));return weights;
 }
 export function create(policy,frame,balances,height=0,time=0){
- assert(policy.mode==='isolated-253'&&policy.chain===31337&&policy.activation===null);
+ assert(policy.mode==='isolated-254'&&policy.chain===31337&&policy.activation===null);
  assert(Number.isSafeInteger(height)&&Number.isSafeInteger(time)&&time>0);
  assert(policy.quorumBps===6700&&policy.duration>=2&&Number.isSafeInteger(policy.duration));
  assert(new Set(policy.validators).size===policy.validators.length&&policy.validators.length>=3);
  assert(policy.readers.length>=3&&new Set(policy.readers).size===policy.readers.length&&policy.readers.every(k=>!policy.validators.includes(k)));
  assert(Number.isSafeInteger(policy.epoch)&&policy.epoch>0&&amount(policy.feeCap)>0n);
- const network=hash(['DueByte/PrivateReplay/253',policy,frame,balances,height,time]);
+ checkPolicy(policy);
+ assert(['temporary','full'].includes(policy.continuityMode));
+ assert.equal(policy.motions.Continuity,hash(policy.continuityMode==='temporary'?drafts.Continuity:drafts.Full));
+ const network=hash(['DueByte/PrivateReplay/254',policy,frame,balances,height,time]);
  const s=structuredClone({network,policy,frame,balances,height,time,council:initial(),adopted:{},operator:null,used:{},decisions:[],tip:network});
  if(frame.spendableHash!==undefined)assert.equal(frame.spendableHash,hash(balances));
  census(frame);initBook(s);checkSupply(s);return s;
 }
 export function message(s,action,actor,nonce,expires){
- return {domain:'DueByte/PrivateAction/253',network:s.network,actor,nonce,expires,action};
+ return {domain:'DueByte/PrivateAction/254',network:s.network,actor,nonce,expires,action};
 }
 function authorize(s,command){
  const {action,proofs}=command;exact(command,['action','proofs']);
@@ -50,15 +55,29 @@ const active=s=>!!s.council.formed&&s.height>s.council.formed;
 const serving=s=>s.council.seats.filter(m=>m.status==='serving'&&qualifies(s,m.id));
 const grace=14*86400;
 function shortage(s){
- return active(s)&&s.council.seats.every(m=>m.status==='serving')&&serving(s).length<3;
+ return active(s)&&serving(s).length<3;
+}
+function acting(s){
+ return (s.council.acting??[]).filter(m=>m.until>s.time&&qualifies(s,m.id));
+}
+function continuitySlate(s,slate){
+ if(s.policy.continuityMode==='temporary'){
+  return slate.length===3-serving(s).length-acting(s).length&&slate.length>0&&
+   slate.every(k=>!s.council.seats.some(m=>m.id===k)&&!acting(s).some(m=>m.id===k));
+ }
+ return slate.length===5&&serving(s).every(m=>slate.includes(m.id))&&slate.every(k=>!s.council.barred?.includes(k)&&!s.council.seats.some(m=>m.id===k&&m.status!=='serving'));
 }
 function monitor(s){
+ if(s.council.acting){
+  const available=s.council.seats.filter(m=>m.status!=='serving'||!qualifies(s,m.id));
+  s.council.acting=acting(s).filter(m=>available.some(v=>v.id===m.forSeat)).slice(0,Math.max(0,3-serving(s).length));
+ }
  if(!shortage(s))s.shortSince=null;
  else s.shortSince??=s.time;
 }
 const due=s=>!!s.adopted.Continuity&&s.adopted.Continuity===s.policy.motions.Continuity&&shortage(s)&&s.shortSince!=null&&s.time>=s.shortSince+grace;
 function council(s,event,extra={}){
- s.council=step(s.council,event,{...s.frame,network:s.network,height:s.height,index:s.index,...extra});
+ s.council=step(s.council,event,{...s.frame,now:s.time,network:s.network,height:s.height,index:s.index,...extra});
 }
 function operator(s,x,actors){
  if(x.kind==='propose'){
@@ -71,7 +90,7 @@ function operator(s,x,actors){
    if(motion==='found')assert(s.adopted.A&&s.adopted.B&&s.adopted.Continuity&&slate.length===5);
    else assert(['A','B','Continuity'].includes(motion)&&!s.adopted[motion]&&slate.length===0&&s.policy.motions[motion]===x.textHash);
   }else if(motion==='reelect'){
-   assert(due(s)&&seat===null&&slate.length===5&&x.textHash===s.policy.motions.Continuity);
+   assert(due(s)&&continuitySlate(s,slate)&&seat===null&&x.textHash===s.policy.motions.Continuity);
   }else{
    const prior=s.council.seats.find(m=>m.id===seat);
    assert(active(s)&&slate.length===1&&(prior?.status==='vacant'||(motion==='recover'&&prior?.status==='suspended'&&slate[0]===seat)));
@@ -80,7 +99,8 @@ function operator(s,x,actors){
    }else assert(motion==='recover'&&serving(s).length<3);
   }
   assert.deepEqual(actors,s.council.formed?slate:[s.policy.founder,...slate.filter(k=>k!==s.policy.founder)]);
-  assert(slate.every(k=>qualifies(s,k)&&(motion==='reelect'||motion==='recover'&&seat===k||!s.council.seats.some(m=>m.id===k))));
+  assert(slate.every(k=>!acting(s).some(m=>m.id===k)));
+  assert(slate.every(k=>!s.council.barred?.includes(k)&&qualifies(s,k)&&(motion==='reelect'||motion==='recover'&&seat===k||!s.council.seats.some(m=>m.id===k))));
   const weights=census(s.frame),end=s.height+s.policy.duration;
   const id=hash([s.network,x,weights,s.frame.root,s.height,s.index,end]);
   s.operator={id,shortSince:s.shortSince,weights,end,votes:[],proposal:x,opening:s.frame.root};return;
@@ -95,11 +115,11 @@ function operator(s,x,actors){
  const sum=v=>b.votes.reduce((a,r)=>r.choice===v?a+amount(b.weights[r.actor]):a,0n);
  const possible=Object.values(b.weights).reduce((a,v)=>a+amount(v),0n);
  const yes=sum('yes'),no=sum('no'),{motion,slate,seat}=b.proposal;
- const continuity=motion!=='reelect'||(due(s)&&b.shortSince===s.shortSince);
- const passed=continuity&&yes>no&&(yes+no)*10000n>=possible*BigInt(s.policy.quorumBps)&&slate.every(k=>qualifies(s,k))&&(motion!=='recover'||serving(s).length<3);
+ const continuity=motion!=='reelect'||(due(s)&&continuitySlate(s,slate)&&b.shortSince===s.shortSince);
+ const passed=continuity&&yes>no&&(yes+no)*10000n>=possible*BigInt(s.policy.quorumBps)&&slate.every(k=>qualifies(s,k)&&!acting(s).some(m=>m.id===k))&&(motion!=='recover'||serving(s).length<3);
  if(passed){
   if(motion==='reelect'){
-   council(s,{kind:'reelect'},{elected:slate,consents:slate,adopted:true,electionFinal:true,continuity:due(s)});
+   council(s,{kind:s.policy.continuityMode==='temporary'?'deputise':'reelect'},{elected:slate,consents:slate,adopted:true,electionFinal:true,continuity:due(s)});
   }else if(motion==='found'||seat!==null){
    council(s,seat===null?{kind:'found'}:{kind:motion==='recover'&&slate[0]===seat?'restoreCapacity':'replace',subject:seat},{adopted:true,electionFinal:true,elected:slate,consents:slate});
   }else s.adopted[motion]=b.proposal.textHash;
@@ -110,11 +130,12 @@ function govern(s,x,actors){
  if(['propose','operatorVote','decide'].includes(x.kind))return operator(s,x,actors);
  assert(active(s)&&!s.operator,'Existing operator procedure applies');
  if(x.kind==='open'){
+  const voters=[...serving(s),...acting(s).filter(m=>m.forSeat!==x.subject)];
   assert(actors.length>=1&&x.end===s.height+s.policy.duration);
   if(x.purpose==='restore')assert(actors[0]===x.subject);
-  else assert(serving(s).some(m=>m.id===actors[0]));
+  else assert(voters.some(m=>m.id===actors[0]));
   const excluded=x.recused??[];
-  assert(Array.isArray(excluded)&&new Set(excluded).size===excluded.length&&excluded.every(id=>serving(s).some(m=>m.id===id)));
+  assert(Array.isArray(excluded)&&new Set(excluded).size===excluded.length&&excluded.every(id=>voters.some(m=>m.id===id)));
   assert.deepEqual(actors.slice(1),excluded,'All recusals require the member signature');
   council(s,x,{requester:actors[0]});
  }else if(x.kind==='vote'){
@@ -141,7 +162,10 @@ export function applyBlock(before,block){
  for(const [index,c] of structuredClone(commands).entries()){
   s.index=index;
   const actors=authorize(s,c),x=c.action;
-  if(['transfer','bond','post','cancel','reserve','finish'].includes(x.kind))applyBook(s,x,actors);
+  if(['transfer','bond','post','cancel','reserve','confirm','observe','finish'].includes(x.kind)){
+   const op=reviewed(s,x,actors);
+   applyBook(s,op,actors);
+  }
   else govern(s,x,actors);
   monitor(s);
  }
@@ -153,9 +177,9 @@ export function overview(s,owner,route,quantity,offset=0,limit=5){
  const last=s.council.results.at(-1);
  return {network:s.network,height:s.height,book:offers(s,route,quantity,offset,limit),
   recovery:[...mine.filter(([,v])=>!v.result).reverse(),...mine.filter(([,v])=>v.result).slice(-10).reverse()].map(([id])=>recovery(s,id)),
-  council:{shortSince:s.shortSince??null,graceEnds:shortage(s)?s.shortSince+grace:null,canReelect:due(s)&&!s.operator&&!b,authority:active(s)?'Council':'Existing procedure',qualified:qualifies(s,owner),
+  council:{shortSince:s.shortSince??null,graceEnds:shortage(s)?s.shortSince+grace:null,acting:acting(s),canReelect:due(s)&&serving(s).length+acting(s).length<3&&!s.operator&&!b,authority:active(s)?'Council':'Existing procedure',qualified:qualifies(s,owner),
    status:seat?.status??'Not elected',misses:seat?.misses??0,eligible:serving(s).length,
    quorum:b?b.voters.length:0,ballot:b?.id??null,cast:b?.votes.length??0,until:b?.end??null,
    vacant:s.council.seats.filter(m=>m.status==='vacant').length,last:last?.result??null,tie:last?.tie??null,
-   canResume:active(s)&&!b&&!s.operator&&seat?.status==='suspended'&&qualifies(s,owner)&&serving(s).length>=3}};
+   canResume:active(s)&&!b&&!s.operator&&(seat?.status==='suspended'||!!s.council.barred?.includes(owner))&&qualifies(s,owner)&&serving(s).length+acting(s).filter(m=>m.forSeat!==owner).length>=3}};
 }

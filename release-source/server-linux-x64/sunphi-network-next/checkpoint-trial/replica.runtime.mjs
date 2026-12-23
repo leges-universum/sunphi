@@ -31,7 +31,7 @@ export function snapshot(engine){
 }
 // Replay the signed extension log against externally supplied canonical roots.
 export function replica(path,genesis,anchor){
- assert(genesis.policy.mode==='isolated-253'&&genesis.network===genesis.tip);
+ assert(genesis.policy.mode==='isolated-254'&&genesis.network===genesis.tip);
  assert.deepEqual(anchor(genesis.height),genesis.frame);
  const db=new DatabaseSync(path);let current=structuredClone(genesis);
  function next(b){

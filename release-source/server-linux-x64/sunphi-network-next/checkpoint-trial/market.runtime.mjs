@@ -1,3 +1,4 @@
+import {challenge,verifyReview,reviewed} from './stage-review.runtime.mjs';
 // Indicative signed messages. No spend authorization, custody or network transport.
 import assert from 'node:assert/strict';
 import {randomBytes} from 'node:crypto';
@@ -217,21 +218,21 @@ export function market(ctx,q){
   const ask=offers.find(p=>hash(p)===q.id)?.body;assert(ask);
   fit(q.id,q.size);return {total:quote(ask,q.size)};
  }
- if(q.op==='mandate'){
-  assert(head&&head.tip===q.tip&&head.owner===owner,'Verified session required.');
-  const packet=all.find(x=>hash(x)===q.id&&x.body.owner===owner&&x.body.action==='sell');
-  assert(packet&&!cancelled.has(packet.body.order)&&!locked.has(q.id));
-  const b=verifyPacket(packet,network,now);
-  assert(admissible(b,network,now,ctx.oracle)&&enough(ctx,b.size));
-  const {contract,token,code}=head.markets[b.route],n=units(b.size);
-  const budget=String(n/100n<BigInt(head.feeCap)?n/100n:BigInt(head.feeCap));
-  assert(q.budget===budget&&q.seconds===900);
-  const standing={seconds:900,budget,contract,token,code};
-  const action={kind:'post',packet,pool:hash([network,owner,b.order]),revision:1,total:String(n),standing};
+ if(['reviewTerms','checkReview','confirmReview'].includes(q.op)){
+  const t=Math.floor(now/1000);
+  assert(head&&head.tip===q.tip&&head.owner===owner&&head.time<=t&&t-head.time<=60);
+  const row=head.recovery.find(x=>x.id===q.id),f=row?.terms;
+  assert(f&&hash(f)===q.id&&f.buyer===owner&&row.status==='Reserved'&&t+60<f.until);
+  if(q.op==='reviewTerms')return {typed:challenge(f,head.tip)};
+  verifyReview(f,head.tip,q.signature);
+  const op={kind:'confirm',id:q.id,signature:q.signature};
+  if(q.op==='checkReview')return {op,network,tip:head.tip,policy:hash(head.policy)};
+  const action={...op,approval:q.approval};
+  reviewed({policy:head.policy,tip:head.tip,network,time:t,height:head.height+1,used:{},
+   fills:{[q.id]:{terms:f,reservedAt:head.height}}},action,[owner]);
   const key=ctx.unlock(q.password);assert.equal(key.publicKey,owner);
-  const actor=owner,expires=Math.min(Math.floor(b.expiry/1000),head.time+60),salt=nonce();
-  const msg={domain:'DueByte/PrivateAction/253',network,actor,nonce:salt,expires,action};
-  return {action,proofs:[{actor,nonce:salt,expires,sig:sign(msg,key.privateKey)}]};
+  const msg={domain:'DueByte/PrivateAction/254',network,actor:owner,nonce:nonce(),expires:t+60,action};
+  return {action,proofs:[{actor:owner,nonce:msg.nonce,expires:msg.expires,sig:sign(msg,key.privateKey)}]};
  }
  if(q.op==='export'){
   const p=all.find(x=>hash(x)===q.id&&x.body.owner===owner);assert(p);

@@ -1750,7 +1750,7 @@ html:root #duebyte-wallet .venue-rate-editor button:not(:disabled):is(:hover,:fo
 <div class="actions"><button id="bond-export" hidden>Save request for server signatures</button><button id="bond-sign" class="primary" hidden>Sign bond authorization</button><button id="bond-recover" hidden>Save signed authorization</button><button id="bond-back">Close</button></div></dialog>
 <dialog id="collateral-review-dialog" aria-labelledby="collateral-review-title"><small class="eyebrow">Server collateral</small><h2 id="collateral-review-title">Review your contribution</h2><p id="collateral-review-node" class="address"></p><dl id="collateral-review-values"></dl><p id="collateral-review-expiry" class="hint"></p><p class="hint">Confirming sends this exact request to the server operator. After operator approval, this wallet submits the deposit automatically while unlocked. A deposit is complete only after network confirmation.</p><p id="collateral-error" role="alert"></p><div class="actions"><button id="collateral-confirm" class="primary">Confirm contribution</button><button id="collateral-back">Back</button></div></dialog>
 <dialog id="node-link-dialog" aria-labelledby="node-link-title"><small class="eyebrow">Node connection</small><h2 id="node-link-title">Confirm in two places</h2><p id="node-link-summary" class="address"></p><p class="hint">1. Sign and download this request. 2. Open it with the server approval command and compare the code. 3. Import the server approval here. No private key is shared.</p><p id="node-link-code" class="sunphi-code"></p><p id="node-link-warning" role="status"></p><p id="node-link-error" role="alert"></p><div class="actions"><button id="node-link-confirm" class="primary">Sign &amp; download request</button><button id="node-link-cancel">Back</button></div></dialog>
-</main><footer><span>DueByte · ΦX/ΦD · 0.3.253</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a><span class="pq-signature-label">
+</main><footer><span>DueByte · ΦX/ΦD · 0.3.254</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a><span class="pq-signature-label">
   <svg viewBox="0 0 22 27" aria-hidden="true" focusable="false"><path fill="#eb102a" d="M11 0 22 4.4V11c0 8-5 13-11 16C5 24 0 19 0 11V4.4Z"/><path d="m6.1 13.3 3.6 3.4 6.6-6.9" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
   <span>Post-quantum signatures<br>ML-DSA-44</span>
 </span></footer>
@@ -2305,23 +2305,6 @@ const phiDesk=(()=>{
    }
    if(!x.mine){box.append(card);continue}
    const group=make('div',null,'ph-row');card.append(group);
-   if(x.action==='sell'&&!x.active&&!x.cancelled&&x.expiry>Date.now()&&list.desk?.tip&&list.feeCap){
-    const parts=x.size.split('.'),n=BigInt(parts[0])*1000000n+BigInt((parts[1]||'').padEnd(6,'0'));
-    const cap=BigInt(list.feeCap),budget=n/100n<cap?n/100n:cap;
-    const pane=make('details',null,'ph-data');
-    pane.append(make('summary','Authorize a standing order'));
-    line(pane,'Allow partial purchases from '+x.minimum+' up to '+x.size+' ΦX in total at '+x.price+' '+asset.asset+' per ΦX. Each buyer has 15 minutes to settle.');
-    line(pane,'Maximum seller fee '+money(budget)+' ΦX · Offer expires '+time(x.expiry));
-    line(pane,'Signing saves an instruction for local use. It does not publish the offer.');
-    const pw=make('input'),row=make('div',null,'ph-row');
-    pw.type='password';pw.placeholder='Wallet password';pw.autocomplete='off';pw.setAttribute('aria-label',pw.placeholder);
-    row.append(pw);pane.append(row);card.append(pane);
-    action(row,'Sign standing order',async()=>{
-     const password=pw.value;pw.value='';
-     const result=await call('mandate',{tip:list.desk.tip,id:x.id,password,budget:String(budget),seconds:900});
-     save(result,'standing-'+x.id);
-    });
-   }
    action(group,'Export signed file',async()=>save((await call('export',{id:x.id})).packet,x.id));
    if(x.action==='sell'&&!x.cancelled&&x.expiry>Date.now())action(group,'Cancel offer',()=>{
     drop();cancel=x;el('signing').hidden=false;el('sign').textContent='Sign cancellation';
@@ -2372,7 +2355,8 @@ const phiDesk=(()=>{
    line(n,'You receive '+t.asset+' on '+t.name+' · '+b.address);
    line(n,'You send ΦX · '+owner);line(n,'Minimum fill · '+b.minimum+' ΦX');
   }
-  if(ask)line(n,ask.standing?'Standing order · Reservation window '+ask.standing.seconds+' seconds':'Seller confirmation required before reservation.');
+  line(n,'This signature records interest or an offer only. A separate check is required before listing, reservation and external signing.');
+  if(ask)line(n,'Both parties must sign the same reservation. Review the final terms under My orders.');
   if(ask)line(n,'Net collateral if settled · '+b.size+' ΦX · Seller covers the native fee under the proposed rules.');
   line(n,'Gas estimate unavailable · Expires '+time(b.expiry));
   el('sign').textContent='Sign and save';el('preview').hidden=el('signing').hidden=false;
@@ -2420,9 +2404,10 @@ const phiDesk=(()=>{
    return;
   }
   const c=data.council;
+  for(const m of c.acting??[])line(panel,'Acting member · '+m.id+' · Until '+time(m.until*1000));
   if(c.graceEnds){
-   line(panel,'Council below quorum · Collateral review ends '+time(c.graceEnds*1000));
-   line(panel,c.canReelect?'Operators may vote on a complete five-seat election.':'Existing seats are retained. Restore collateral to regain eligibility.');
+   line(panel,'Council continuity review · Earliest vote '+time(c.graceEnds*1000));
+   line(panel,c.canReelect?'Operators may vote on the minimum temporary cover for three seats.':'Existing seats are retained. Temporary service requires a separate vote.');
   }
   line(panel,c.authority+' · '+c.status+(c.qualified?'':' · Below 2% threshold'));
   line(panel,c.eligible+' eligible · '+c.vacant+' vacant · '+c.misses+' consecutive misses');
@@ -2451,7 +2436,7 @@ const phiDesk=(()=>{
  function settlements(box,data){
   if(!data?.recovery?.length)return;
   const card=make('details',null,'ph-card');
-  card.append(make('summary','Settlement recovery · '+data.recovery.filter(r=>['Reserved','Evidence required'].includes(r.status)).length+' open'));
+  card.append(make('summary','Settlement recovery · '+data.recovery.filter(r=>!['paid','refunded','unfunded'].includes(r.status)).length+' open'));
   let current=0;
   const group=make('div'),nav=make('div',null,'ph-row');
   const prev=action(nav,'Previous',()=>{current--;paint()}),count=make('span');
@@ -2470,6 +2455,71 @@ const phiDesk=(()=>{
    line(card,'Seller fee · '+money(f.fee)+' ΦX · Deadline '+time(f.until*1000));
    line(card,f.payer+' → '+f.recipient);
    if(item.status==='Evidence required')line(card,'The deadline alone cannot release funds. A final contract result is required.');
+   const detail=make('details',null,'ph-card');
+   detail.append(make('summary','Review settlement steps'));
+   card.append(detail);
+   detail.append(make('strong','1 · Check the reservation'));
+   line(detail,item.id);
+   line(detail,money(f.quantity)+' ΦX · Seller fee '+money(f.fee)+' ΦX · '+time(f.until*1000));
+   line(detail,'Payment from '+f.payer+' to '+f.recipient);
+   line(detail,'Buyer · '+f.buyer+' · Seller · '+f.seller);
+   line(detail,'Price per ΦX · '+f.price+' · Payment · '+money(f.payment,f.route==='1-DAI'?18:6)+' '+f.route.split('-')[1]);
+   line(detail,'Chain '+f.chain+' · Token '+f.token+' · Contract '+f.contract);
+   detail.append(make('strong','2 · External wallet'));
+   line(detail,item.confirmed?'Review recorded':item.status==='Reserved'?'Separate confirmation required':'No review on record');
+   if(item.status==='Reserved'&&owner===f.buyer){
+    const options=make('div',null,'ph-row'),note=make('div',null,'ph-data');
+    note.setAttribute('role','status');
+    const agree=make('input'),label=make('label','I checked both addresses, the asset, amount, fee and deadline. ');
+    agree.type='checkbox';label.append(agree);
+    detail.append(label,options,note);
+    const request=action(options,'Save wallet review',async()=>{
+     const {typed}=await call('reviewTerms',{tip:data.tip,id:item.id});
+     save(typed,'review-'+item.id);
+     note.textContent='Sign this review in your external wallet. It grants no spending permission. Paste the review signature below.';
+    });
+    request.disabled=true;
+    const sig=make('input'),permit=make('input'),pw=make('input');
+    sig.placeholder='External review signature';permit.type='file';permit.accept='.json';
+    pw.type='password';pw.autocomplete='off';pw.placeholder='Home password';
+    const field=(title,input)=>{const label=make('label',title);label.append(input);detail.append(label)};
+    field('External wallet signature',sig);
+    const checking=make('div',null,'ph-row');detail.append(checking);
+    const check=action(checking,'Verify signature and save partner request',async()=>{
+     const result=await call('checkReview',{id:item.id,tip:data.tip,signature:sig.value.trim()});
+     save(result,'partner-review-'+item.id);
+     note.textContent='Select the signed clearance for this exact request. A changed reservation requires a new review.';
+    });
+    const select=make('div',null,'ph-row'),filename=make('span','No file selected','ph-data');
+    action(select,'Choose signed partner clearance',()=>permit.click());
+    permit.hidden=true;permit.onchange=()=>{filename.textContent=permit.files[0]?.name||'No file selected';update()};
+    select.append(filename);detail.append(select,permit);field('Sign in Home',pw);
+    const signing=make('div',null,'ph-row');detail.append(signing);
+    const confirm=action(signing,'Sign and save confirmation',async()=>{
+     const file=permit.files[0],password=pw.value;pw.value='';
+     if(!file||file.size>16384)throw Error('Choose a signed clearance file.');
+     const approval=JSON.parse(await file.text());
+     const result=await call('confirmReview',{tip:data.tip,id:item.id,signature:sig.value.trim(),approval,password});
+     save(result,'confirmation-'+item.id);
+     note.textContent='Confirmation saved locally. No payment has been sent.';
+    });
+    const update=()=>{
+     request.disabled=!agree.checked;
+     check.disabled=request.disabled||!sig.value.trim();
+     confirm.disabled=check.disabled||!permit.files.length||!pw.value;
+    };
+    for(const input of [agree,sig,permit,pw])input.oninput=update;
+    update();
+   }
+   detail.append(make('strong','3 · Settlement · '+item.status));
+   line(detail,item.locked?'Lock verified at block '+item.locked.height:'No lock evidence recorded');
+   line(detail,item.proof?'Final evidence · '+item.proof:'Only a verified final result releases the reservation. Do not send twice.');
+   if(!item.proof){
+    line(detail,'Payment signing is unavailable. Keep your recovery copy until the final result is verified.');
+    const buttons=make('div',null,'ph-row');detail.append(buttons);
+    action(buttons,'Sign external payment',()=>{}).disabled=true;
+    action(buttons,'Refresh evidence',load);
+   }
    action(card,'Save recovery details',async()=>save(item,'reservation-'+item.id));
   }
   }

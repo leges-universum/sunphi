@@ -7,7 +7,7 @@ import {message,overview} from './protocol.runtime.mjs';
 // Heads and committees are host-supplied. A web request cannot set either.
 const hosts=new WeakMap();
 export function connectPrivate(client,genesis,read,readPage=null){
- assert(genesis.policy.mode==='isolated-253'&&genesis.policy.activation===null&&genesis.policy.chain===31337);
+ assert(genesis.policy.mode==='isolated-254'&&genesis.policy.activation===null&&genesis.policy.chain===31337);
  assert(genesis.network===genesis.tip&&typeof read==='function'&&!hosts.has(client));
  hosts.set(client,{read,readPage,network:genesis.network,committee:[...genesis.policy.validators]});
 }
@@ -22,7 +22,7 @@ export function project(s,owner){
  }
  const b=s.council.open??s.council.results.at(-1);
  const tally=Object.fromEntries(['yes','no','abstain'].map(k=>[k,b?.votes.filter(v=>v.choice===k).length??0]));
- return structuredClone({domain:'DueByte/PrivateDesk/253',owner,network:s.network,height:s.height,root:s.frame.root,tip:s.tip,time:s.time,markets,feeCap:s.policy.feeCap,free:s.balances[owner]??'0',
+ return structuredClone({domain:'DueByte/PrivateDesk/254',policy:s.policy,owner,network:s.network,height:s.height,root:s.frame.root,tip:s.tip,time:s.time,markets,feeCap:s.policy.feeCap,free:s.balances[owner]??'0',
   council:{...council,tally,required:b?Math.max(['admission','nomination'].includes(b.purpose)?3:0,Math.floor(b.voters.length/2)+1):0,
    purpose:b?.purpose??null,deadline:s.height+1+s.policy.duration},recovery});
 }
@@ -30,7 +30,7 @@ export function review(client,owner,height,root,now){
  const host=hosts.get(client);
  if(!host)return null;
  const {body,signatures}=host.read(owner);
- assert(body.domain==='DueByte/PrivateDesk/253'&&body.owner===owner&&body.network===host.network);
+ assert(body.domain==='DueByte/PrivateDesk/254'&&body.owner===owner&&body.network===host.network);
  assert(body.root===root&&body.height===height&&body.time<=now&&body.time+60>=now);
  attest(body,signatures,host.committee);
  const result=structuredClone(body);
@@ -77,14 +77,14 @@ export function pageSource(state,signPage){
    cache.set(key,ranked(state,route,quantity));
   }
   const {rows,total,reference,available}=cache.get(key);
-  const body={domain:'DueByte/DirectoryPage/253',network:state.network,owner,height,tip,root:state.frame.root,
+  const body={domain:'DueByte/DirectoryPage/254',network:state.network,owner,height,tip,root:state.frame.root,
    time:state.time,route,quantity,offset,total,available,reference,rows:structuredClone(rows.slice(offset,offset+5))};
   return {body,signatures:signPage(body)};
  };
 }
 export function verifyPage(head,request,packet,committee){
  const {body:b,signatures}=packet;
- assert(b.domain==='DueByte/DirectoryPage/253');
+ assert(b.domain==='DueByte/DirectoryPage/254');
  for(const k of ['owner','network','height','tip','time','root'])assert.equal(b[k],head[k]);
  for(const k of ['route','quantity','offset'])assert.equal(b[k],request[k]);
  assert(Number.isSafeInteger(b.total)&&b.total>=0&&b.offset%5===0&&b.offset>=0&&b.offset<=b.total);

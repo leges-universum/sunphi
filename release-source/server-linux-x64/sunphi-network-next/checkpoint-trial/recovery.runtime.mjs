@@ -53,14 +53,15 @@ export function restore(file,terms,password){
  }finally{key.fill(0)}
 }
 // Bind funding preparation to an actual, fresh reservation and a restored backup.
-export function inspectFunding(packet,head,committee,terms,file,password,now){
+export function inspectFunding(packet,head,committee,terms,file,password,now,confirmed=false){
  const {body,signatures}=packet;
- assert(body.domain==='DueByte/PrivateDesk/253'&&terms.network===body.network&&body.owner===terms.buyer);
+ assert(body.domain==='DueByte/PrivateDesk/254'&&terms.network===body.network&&body.owner===terms.buyer);
  for(const k of ['tip','root','height','network'])assert.equal(body[k],head[k]);
  assert(Number.isSafeInteger(now)&&now>=body.time&&now-body.time<=60&&now+60<terms.until);
  attest(body,signatures,committee);
  const record=body.recovery.find(x=>x.id===hash(terms));
- assert(record?.status==='Reserved');assert.deepEqual(record.terms,terms);
+ assert(record?.status===(confirmed?'Awaiting evidence':'Reserved'));
+ if(confirmed)assert(record.confirmed&&record.confirmed.at<=now&&now-record.confirmed.at<=60&&!record.locked);assert.deepEqual(record.terms,terms);
  restore(file,terms,password);
  return {id:record.id,amount:terms.payment,asset:terms.token,payer:terms.payer,to:terms.recipient,contract:terms.contract,
   deadline:terms.until,chain:31337,broadcast:false};
