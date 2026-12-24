@@ -1,3 +1,4 @@
+import {ensureLegacyHelper} from './server-programs.mjs';
 import {ensureWorker} from './identity.mjs';
 import {recipientRequest,updateServerInvitation} from './server-wallet-invitation.mjs';
 import {prepareApplicantSigner,checkArchiveVotingStatus} from '../research/pq-migration/server-voting-credential.mjs';
@@ -22,6 +23,7 @@ import {rpc} from './client.mjs';
 
 export async function runServerNode(root,state){
  root=resolve(root);state=resolve(state);assert.equal(loadRelease(root).edition,'server');
+ ensureLegacyHelper(root);
  fs.mkdirSync(state,{recursive:true,mode:0o700});const unlock=acquireStateAccess(state),children=new Set();let stopping=false,node=null;
  const report=(phase,extra={})=>writeJSON(join(state,'server-progress.json'),{phase,updatedAt:Date.now(),...extra});
  const delay=ms=>new Promise(r=>setTimeout(r,ms));
