@@ -249,7 +249,7 @@ const server=createServer(async(req,res)=>{let beforeSend=req.url==='/send';try{
  const receiptRead=req.url==='/nodes/review'&&q.operation==='receipt';
  const connectionRequest=req.url==='/nodes/review'&&q.operation==='receive'||
   (req.url==='/authorize-action'?q.path:req.url)==='/nodes/confirm';
- const proposalRead=receiptRead||['/nodes/invitations','/nodes/rule-review','/nodes/vote-access','/nodes/vote-notices','/voting/list','/nodes/server-versions','/activity','/invoice/receipt'].includes(req.url);
+ const proposalRead=receiptRead||['/collateral/options','/nodes/invitations','/nodes/rule-review','/nodes/vote-access','/nodes/vote-notices','/voting/list','/nodes/server-versions','/activity','/invoice/receipt'].includes(req.url);
  const voteSubmission=['/nodes/rule-confirm','/voting/submit'].includes(req.url==='/authorize-action'?q?.path:req.url);
  const portfolioAction=!!config.exchangeLab?.policy.reserve?.portfolio&&/^\/exchange\/(seriesStatus|loanStatus|(?:review|confirm|retry)(?:Loan|Series))$/.test(req.url==='/authorize-action'?q?.path:req.url);
  const corporateRequest=(req.url==='/authorize-action'?q?.path:req.url)==='/company/account';
@@ -780,9 +780,17 @@ if(req.url==='/nodes/invitations'){
   }finally{if(inboxReads.get(active)===task)inboxReads.delete(active);}
  }
  if(req.url==='/nodes/options'||req.url==='/collateral/options'){
-  assert.deepEqual(q,{});assert(wallet&&view&&checkedAt,'Waiting for verified wallet data.');
+  const selected=req.url==='/collateral/options'&&Object.hasOwn(q,'node');
+  assert.deepEqual(q,selected?{node:q.node}:{});
+  assert(wallet&&view&&checkedAt,'Waiting for verified wallet data.');
   let result;if(req.url==='/nodes/options')result=walletNodeOverview(view.state,owner);
-  else{if(collateral?.wallet!==wallet){collateral?.clear();collateral=new WalletFunding(wallet);}result=collateral.options(view.state);}
+  else{
+   assert(!error,'Waiting for a verified balance. Refresh when the node reconnects.');
+   const active=wallet;
+   if(collateral?.wallet!==active){collateral?.clear();collateral=new WalletFunding(active);}
+   result=await collateral.checkedOptions(view.state,selected?q.node:null);
+   assert(active===wallet&&admittedEpoch===sessionEpoch&&!sessionDrain.pending&&!res.destroyed,'Wallet session changed.');
+  }
   res.setHeader('Content-Type','application/json');res.end(JSON.stringify(result));return;
  }
  if(['/bond/overview','/bond/review','/bond/confirm','/bond/saved'].includes(req.url)){

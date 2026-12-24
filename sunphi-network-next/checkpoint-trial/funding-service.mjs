@@ -8,7 +8,7 @@ export function fundingState(handler,node,body){
  const inputs=body.inputs??[];assert(Array.isArray(inputs)&&inputs.length<=8);inputs.forEach(hex);assert.equal(body.node,node);
  const root=handler.root,read=(type,id)=>queryBounded(handler,{type,id},root).result.data,meta=read('wallet-meta',null);
  const rewards=meta.network.rewards?{...meta.network.rewards,nodes:{[node]:read('reward-account',node)}}:null;
- return {...meta.network,collateralSigner:read('wallet-signer',body.owner),rewards,money:{...meta.money,requests:{},nodes:{[node]:read('node',node)},outputs:Object.fromEntries(inputs.map(id=>[id,read('output',id)]).filter(([,o])=>o))}};
+ return {...meta.network,collateralSigner:body.owner===undefined?null:read('wallet-signer',body.owner),rewards,money:{...meta.money,requests:{},nodes:{[node]:read('node',node)},outputs:Object.fromEntries(inputs.map(id=>[id,read('output',id)]).filter(([,o])=>o))}};
 }
 import {formatToken} from './token-units.mjs';import {FUND_WORKER,QUEUE_RELEASE} from './worker-collateral.mjs';
 export const FUNDING_REQUEST='DUEBYTE_COLLATERAL_REQUEST_V1',FUNDING_REPLY='DUEBYTE_COLLATERAL_REPLY_V1';
@@ -50,4 +50,63 @@ export class FundingQueue{
   this.db.prepare('UPDATE requests SET decision=?,action=? WHERE id=? AND decision=?').run(decision==='approve'?'approved':'rejected',action?JSON.stringify(action):null,id,'pending');return {id,status:decision==='approve'?'approved':'rejected'};
  }
  close(){this.db.close();}
+}
+
+// The /work bridge accepts at most 4096 bytes. A signed ML-DSA reservation
+// can exceed that bound. Keep the routing fields on every frame. Only the
+// original, complete request is eligible for the usual signature checks.
+const frameSize=2700,maxFrames=6,fragment='DUEBYTE_COLLATERAL_FRAGMENT_V1';
+function addressFor(q,enroll){
+ const node=enroll?q.node:q.consent?.body?.node;
+ hex(node);
+ return enroll?{node}:{consent:{body:{node}}};
+}
+export async function sendCollateralRequest(q,post,valid=()=>true){
+ const bytes=Buffer.from(JSON.stringify(q));
+ if(bytes.length<=4096){assert(valid(),'Wallet session changed.');return post(q);}
+ const count=Math.ceil(bytes.length/frameSize),digest=hash(bytes.toString('base64'));
+ assert(count<=maxFrames,'Collateral request exceeds transport capacity.');
+ const route=addressFor(q,q.operation!==FUNDING_REQUEST);
+ for(let index=0;index<count;index++){
+  const data=bytes.subarray(index*frameSize,(index+1)*frameSize).toString('base64');
+  const piece={operation:q.operation,...route,fragment,digest,index,count,data};
+  assert(Buffer.byteLength(JSON.stringify(piece))<=4096);
+  assert(valid(),'Wallet session changed.');
+  const response=await post(piece);
+  if(index===count-1)return response;
+  assert.deepEqual(response,{fragment,digest,index},'Incomplete collateral delivery. Check the saved request.');
+ }
+}
+export function collateralFrames(now=Date.now){
+ const pending=new Map();
+ return (q,node,enroll,process)=>{
+  if(!Object.hasOwn(q,'fragment'))return process(q);
+  const {operation,digest,index,count,data}=q;
+  assert.equal(q.fragment,fragment);hex(digest);
+  const route=addressFor(q,enroll);
+  assert.equal(enroll?route.node:route.consent.body.node,node);
+  assert.deepEqual(q,{operation,...route,fragment,digest,index,count,data});
+  assert(Number.isInteger(count)&&count>=2&&count<=maxFrames);
+  assert(Number.isInteger(index)&&index>=0&&index<count);
+  assert(typeof data==='string'&&data.length>0&&data.length<=3600);
+  const buf=Buffer.from(data,'base64');
+  assert(buf.toString('base64')===data&&buf.length<=frameSize&&(index===count-1||buf.length===frameSize));
+  const time=now();
+  for(const [id,row] of pending)if(row.until<=time)pending.delete(id);
+  if(index===0){
+   assert(pending.has(digest)||pending.size<12,'Server request queue full.');
+   pending.set(digest,{operation,node,count,parts:[],until:time+30000});
+  }
+  const row=pending.get(digest);
+  assert(row&&row.count===count&&row.node===node&&row.operation===operation&&row.parts.length===index,'Incomplete collateral request.');
+  row.parts.push(buf);
+  if(index<count-1)return {fragment,digest,index};
+  pending.delete(digest);
+  const bytes=Buffer.concat(row.parts);
+  assert.equal(hash(bytes.toString('base64')),digest);
+  const message=JSON.parse(bytes.toString('utf8'));
+  assert(message.operation===operation&&!Object.hasOwn(message,'fragment'));
+  assert.deepEqual(addressFor(message,enroll),route);
+  return process(message);
+ };
 }

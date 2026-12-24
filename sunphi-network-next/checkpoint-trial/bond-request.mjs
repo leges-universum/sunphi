@@ -1,3 +1,4 @@
+import {walletAddress} from './indexed-wallet-payment.mjs';
 import assert from 'node:assert/strict';
 import {exact, hash, hex, integer, publicKey, verify} from './crypto.mjs';
 import {COMET_EVIDENCE_LIMITS} from './consensus-context.mjs';
@@ -14,7 +15,7 @@ export function validateBondTemplate(t) {
  exact(t, ['network','configHash','node','validator','workerKey','owner','bond','policyHash']);
  assert(typeof t.network === 'string' && t.network.length > 0 && t.network.length <= 128);
  hex(t.configHash); hex(t.node);
- for(const key of [t.validator,t.workerKey,t.owner]) publicKey(key);
+ publicKey(t.validator);publicKey(t.workerKey);walletAddress(t.owner);
  assert(typeof t.bond === 'string' && /^[1-9][0-9]{0,19}$/.test(t.bond) && BigInt(t.bond)<(1n<<64n),'Invalid bond amount.');
  const policy=bondPolicyForHash(t.policyHash);
  if(policy===bondedAdmissionPolicy)assert(BigInt(t.bond)>=100000000n,'Bond below the initial 100 DUBYT minimum.');

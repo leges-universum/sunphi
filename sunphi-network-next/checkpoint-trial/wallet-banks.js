@@ -114,6 +114,12 @@
     return r.headers.get('content-type')?.includes('application/pdf')?r.blob():r.json();
   }
   const bank=document.createDocumentFragment();
+  function showDollarBalance(row,amount=null){
+    const cell=row.querySelector('.asset-amount');
+    const value=el('span',amount??'0.000000','asset-value');
+    if(amount===null)value.setAttribute('aria-busy','true');
+    cell.replaceChildren(value);
+  }
   const drawCompany=(()=>{
   const companyPanel=el('section',null,'wallet-bank-controls'),companyAddress='dbq1_HxoKwFy3xcjo5AMx3miEC75vWBLFdvcTb4HPSeTu-es';
   companyPanel.classList.add('company-issue');
@@ -166,7 +172,7 @@
     if(!row||!owner||lastStatus.network!=='duebyte-trial-fresh-20261109-v45')return;
     const cents=owner===companyAddress?companyView?.balanceCents:userBalanceOwner===owner?userBalanceCents:null;
     const verified=!lastStatus.error&&Number.isSafeInteger(cents)&&cents>=0;
-    row.querySelector('.asset-amount').textContent=verified?cash(cents):'—';
+    showDollarBalance(row,verified?cash(cents):null);
     row.querySelector('.asset-status').textContent=verified?'Verified by DueByte':'Awaiting verified balance';
     quote.textContent=verified?'Available balance · '+cash(cents)+' ΦD':'Checking available ΦD.';
   }
@@ -1735,7 +1741,7 @@ return drawCompany;
       wrap.append(el('p',null,'address'),copy);cell.append(wrap);row.append(name,el('td',null,'asset-amount'),el('td','Awaiting verified balance','asset-status'),cell);native.after(row);
     }
     receiveCopy.hidden=!current();
-    if(row){row.children[1].textContent='—';row.querySelector('.asset-status').textContent='Awaiting verified balance';row.querySelector('.address').textContent=current()||'—';row.querySelector('.asset-copy').hidden=!current();}
+    if(row){showDollarBalance(row);row.querySelector('.asset-status').textContent='Awaiting verified balance';row.querySelector('.address').textContent=current()||'—';row.querySelector('.asset-copy').hidden=!current();}
     drawCompany();
     lastDirectPayment.hidden=lastStatus?.network!=='duebyte-trial-fresh-20261109-v45';
     quote.textContent=lastDirectPayment.hidden?'No issuing bank is connected.':row?.querySelector('.asset-status')?.textContent==='Verified by DueByte'?'Available balance · '+row.querySelector('.asset-amount').textContent+' ΦD':'Checking available ΦD.';

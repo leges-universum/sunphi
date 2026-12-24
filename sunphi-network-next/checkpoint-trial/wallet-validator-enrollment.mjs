@@ -1,3 +1,4 @@
+import {sendCollateralRequest} from './funding-service.mjs';
 import assert from 'node:assert/strict';
 import {hash,sign,verify} from './crypto.mjs';
 import {rpc} from './client.mjs';
@@ -9,11 +10,11 @@ import {spendPolicy} from './spend-protection.mjs';
 export class WalletEnrollment {
  constructor(wallet,request){
   this.wallet=wallet;
-  this.request=request??(async q=>{
+  this.request=request??((message,valid)=>sendCollateralRequest(message,async q=>{
    const r=await rpc(wallet.routes[q.node]??wallet.url,'abci_query',{path:'/work',data:Buffer.from(JSON.stringify(q)).toString('hex')});
    assert(!r.response.code && r.response.value,'Validator service unavailable.');
    return JSON.parse(Buffer.from(r.response.value,'base64'));
-  });
+  },valid));
   wallet.db.exec('CREATE TABLE IF NOT EXISTS validator_enrollment(id TEXT PRIMARY KEY,owner TEXT NOT NULL,record TEXT NOT NULL)');
  }
  records(){return this.wallet.db.prepare('SELECT record FROM validator_enrollment WHERE owner=? ORDER BY rowid DESC').all(this.wallet.key.publicKey).map(r=>JSON.parse(r.record));}
@@ -48,7 +49,7 @@ export class WalletEnrollment {
   assert(valid(),'Wallet session changed.');
   if(!r.packet){r.packet=signEnrollment(t,state.money.time,this.wallet.key);this.save(r);}
   const q={operation:enrollmentRoute,phase:'reserve',node:t.node,owner:t.owner,packet:r.packet,funding:funding.consent};
-  const reply=await this.request(q);
+  const reply=await this.request(q,valid);
   assert.deepEqual(reply.body,{operation:enrollmentRoute,request:hash(q),status:'scheduled'});
   assert(verify(reply.body,reply.signature,t.workerKey),'Invalid validator scheduling receipt.');
   r.status='scheduled';r.message='Server will submit the validator bond when this deposit is confirmed.';this.save(r);
@@ -105,7 +106,7 @@ export class WalletEnrollment {
   }
   // Retry the identical authorization after a lost reply, including after
   // expiry. The server can acknowledge an already accepted packet by digest.
-  const packet=await this.request({operation:enrollmentRoute,phase:'bind',node:t.node,owner,packet:r.packet});
+  const packet=await this.request({operation:enrollmentRoute,phase:'bind',node:t.node,owner,packet:r.packet},valid);
   assert.deepEqual(packet.body,r.packet.body);assert.deepEqual(packet.template,t);
   checkBondRequest(packet,r.packet.body.notBefore,['owner','worker','validator']);
   r.status='accepted';r.message='Server received the validator authorization. Waiting for network confirmation.';this.save(r);
