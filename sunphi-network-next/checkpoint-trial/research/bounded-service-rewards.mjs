@@ -38,6 +38,15 @@ const nextDay=(h,d)=>h.main&&d+DAY===h.plan.to?START:d+DAY;
 const dayPool=(h,s,day,record)=>isReserveDay(s,day)?record.totalUnits:day<START?h.plan.dailyMicro:calendarDayPool(s,day);
 export function operatorPayroll(get,s,node){
  const head=checkedHead(get),day=head?.nextDay-DAY;
+ const p=s.centuryFunds?.mainProgramme;
+ if(p?.revision3&&p.activation){
+  const rotation=s.configHash==='ea6aaa12fdec2839d93950c9b497fe57a84c428d7db2442f5824e78235e024d3';
+  const posting=rotation?get('issuance-v3/latest/'+hex(node)):null;
+  const at=rotation?posting?.day:s.rewards.calendarService.nextMintDay-DAY;
+  if(at===undefined||at<START)return null;
+  const row=get('issuance-v3/node/'+integer(at,START)+'/'+hex(node));if(!row?.credit)return null;
+  return {day:at,intervals:row.intervals.length,jobs:0,readinessMicro:posting?posting.totalMicro:row.credit.value,jobMicro:'0',totalMicro:posting?posting.totalMicro:row.credit.value,factor:row.factor,base:row.base,adjusted:row.credit.adjusted};
+ }
  if(!isReserveDay(s,day))return null;
  const period=get(dayKey(day));
  if(period?.phase!=='COMPLETE'||period.cleanup)return null;

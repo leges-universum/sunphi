@@ -1,3 +1,4 @@
+import {trial} from './rotation.mjs';
 import {dayKey as issueDay,rowKey as issueNode} from './award-days.mjs';
 import {partnerQuery} from './financial-partner-mandates.mjs';
 import {financialRecord} from './financial-partner-service.mjs';
@@ -101,7 +102,7 @@ function answer(request,get,candidates){
  else if(request.type==='reserve-payroll'){
   hex(request.id);const network=decodeSection(get,'meta/network'),node=get(rewardAccountKey(request.id));
   const calendar=network.rewards?.calendarService;
-  data=node&&(calendar?.reserve||hasOperatorTariff(calendar)||calendar?.closedFund?.workRate)?operatorPayroll(get,{centuryFunds:network.centuryFunds,rewards:{calendarService:calendar,nodes:{[request.id]:node}}},request.id):null;
+  data=node&&((trial(anchor)&&calendar&&network.centuryFunds?.mainProgramme?.revision3)||calendar?.reserve||hasOperatorTariff(calendar)||calendar?.closedFund?.workRate)?operatorPayroll(get,{configHash:anchor.configHash,centuryFunds:network.centuryFunds,rewards:{calendarService:calendar,nodes:{[request.id]:node}}},request.id):null;
  }
  else if(request.type==='operator-reward'){
   hex(request.id);const money=decodeSection(get,'meta/money'),n=get(rewardAccountKey(request.id)),policy=get(OPERATOR_HEAD)??null;

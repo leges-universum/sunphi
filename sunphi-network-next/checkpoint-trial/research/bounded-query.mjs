@@ -1,3 +1,4 @@
+const rotationPin='ea6aaa12fdec2839d93950c9b497fe57a84c428d7db2442f5824e78235e024d3';
 import {fundControlRecord} from './fund-control-read.mjs';
 import {nativeHedgeView} from './native-hedge-view.mjs';
 import {workingExchangeRecord} from './working-exchange-read.mjs';
@@ -80,7 +81,7 @@ function answer(request,get,candidates){
  else if(request.type==='reserve-payroll'){
   hex(request.id);const network=decodeSection(get,'meta/network'),node=get(rewardAccountKey(request.id));
   const calendar=network.rewards?.calendarService;
-  data=node&&(calendar?.reserve||hasOperatorTariff(calendar)||calendar?.closedFund?.workRate)?operatorPayroll(get,{rewards:{calendarService:calendar,nodes:{[request.id]:node}}},request.id):null;
+  data=node&&((anchor.configHash===rotationPin&&calendar&&network.centuryFunds?.mainProgramme?.revision3)||calendar?.reserve||hasOperatorTariff(calendar)||calendar?.closedFund?.workRate)?operatorPayroll(get,{configHash:anchor.configHash,centuryFunds:network.centuryFunds,rewards:{calendarService:calendar,nodes:{[request.id]:node}}},request.id):null;
  }
  else if(request.type==='operator-reward'){
   hex(request.id);const money=decodeSection(get,'meta/money'),n=get(rewardAccountKey(request.id)),policy=get(OPERATOR_HEAD)??null;

@@ -128,7 +128,7 @@ export async function loadBoundedWalletView(query,{root,height,configHash,owner,
  const assigned=new Set(Object.values(state.money.requests).filter(r=>r.status==='RESERVED'&&r.intent.sender===owner).flatMap(r=>r.intent.parts.flatMap(p=>p.nodes)));
  for(const id of assigned)if(!Object.hasOwn(state.money.nodes,id)){hex(id);assert(++records<=maxRecords,'owner view record budget');const n=await read({type:'node',id});assert(n,'assigned worker missing');state.money.nodes[id]=n;}
  const payroll={};
- if(state.rewards?.calendarService?.reserve||hasOperatorTariff(state.rewards?.calendarService)||state.rewards?.calendarService?.closedFund?.workRate)for(const id of covered){
+ if(configHash==='ea6aaa12fdec2839d93950c9b497fe57a84c428d7db2442f5824e78235e024d3'||state.rewards?.calendarService?.reserve||hasOperatorTariff(state.rewards?.calendarService)||state.rewards?.calendarService?.closedFund?.workRate)for(const id of covered){
   assert(++records<=maxRecords,'owner view record budget');payroll[id]=await read({type:'reserve-payroll',id});
  }
  verifiedViews.set(state,{root,configHash,domain:meta.anchor.domain,owner,rewardIds:[...covered],payment:capacity,payroll,digest:hash(state)});

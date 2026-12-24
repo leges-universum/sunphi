@@ -1,3 +1,5 @@
+import {trial} from './rotation.mjs';
+import {personal,levels,opening,closeRoundDay,auditRounds} from './round-rewards.mjs';
 // One immutable exposure per bonded signer at the first block of a UTC day.
 // Existing baseline proofs identify non-overlapping one-hour work intervals.
 import assert from 'node:assert/strict';
@@ -14,14 +16,18 @@ export const dayKey=d=>'issuance-v3/day/'+integer(d,START);
 export const rowKey=(d,id)=>'issuance-v3/node/'+integer(d,START)+'/'+hex(id);
 const hour=3600,min=(a,b)=>a<b?a:b;
 const dayOf=t=>Math.floor(t/DAY)*DAY;
-function locked(s,get,id,address){
+function locked(s,get,id,address,standby=false){
  const member=get(signingKey(address)),n=s.money.nodes[id],f=s.workerFunding.accounts[id];
  if(!member||member.node!==id||!n||!f||f.release||member.signing.jailed||member.signing.tombstoned||
-    member.signing.removedHeight!==null||get('pos/bonds/'+id)?.address!==address||
+    (!standby&&member.signing.removedHeight!==null)||get('pos/bonds/'+id)?.address!==address||
     s.money.liability?.discipline?.[id]?.suspended||s.centuryFunds.mainProgramme.warmupGrant.positions[id]?.retirement)return 0n;
  const bond=amount(member.signing.bond);
  if(bond<amount(s.authority.bondedAdmission?.minimumMicro??'100000000'))return 0n;
  // Only actual consensus holds qualify. Task holds and restricted grants cannot expand this exposure.
+ if(trial(s)){
+  if(member.owner!==f.owner)return 0n;
+  return min(bond,min(amount(n.consensusHeld),personal(s,id,f,n)));
+ }
  return min(bond,min(amount(n.consensusHeld),amount(f.depositedMicro)-amount(f.withdrawnMicro??'0')));
 }
 export function openDay(s,tx,day){
@@ -32,12 +38,12 @@ export function openDay(s,tx,day){
   const address=consensusAddress(v.key),r=tx.get(signingKey(address));
   if(!r||r.signing.key!==v.key||ids.has(r.node)||s.rewards.nodes[r.node]?.kind!=='worker')continue;
   const id=hex(r.node),value=locked(s,tx.get,id,address);
-  if(value<=0n)continue;
+  if(value<=0n||trial(s)&&value<levels(s,day)[0])continue;
   ids.add(id);assert(ids.size<=256);
   tx.set(rowKey(day,id),{address,exposure:String(value),factor:operatorFactor(tx.get,id,day),
    intervals:[],base:'0',last:null,evidence:hash([s.configHash,day,id]),credit:null});
  }
- tx.set(key,{day,nodes:[...ids].sort(),height:s.height,close:null});
+ tx.set(key,{...(trial(s)?opening(s,tx.get,[...ids],day,locked):{}),day,nodes:[...ids].sort(),height:s.height,close:null});
 }
 export function acceptWork(s,tx,receipt){
  const {node,day,intervalStart}=receipt;
@@ -47,7 +53,7 @@ export function acceptWork(s,tx,receipt){
  const index=(intervalStart-day)/hour;
  assert((row.intervals.at(-1)?.[0]??-1)<index,'overlapping or repeated proof');
  const value=min(amount(row.exposure),locked(s,tx.get,node,row.address));
- assert(value>0n&&s.authority.posSlashing.voting.validators.some(v=>consensusAddress(v.key)===row.address),'inactive bond');
+ assert(value>0n&&(!trial(s)||value>=levels(s,day)[0])&&s.authority.posSlashing.voting.validators.some(v=>consensusAddress(v.key)===row.address),'inactive bond');
  row.intervals.push([index,String(value)]);
  row.base=String(BigInt(row.base)+value*BigInt(hour));
  row.last=receipt;row.evidence=hash([row.evidence,receipt,String(value)]);
@@ -77,6 +83,7 @@ export function divide(rows,pool){
  return {mint:weight?pool:0n,weight,byId:new Map(entries.map(e=>[e.id,{adjusted:String(e.weight),value:String(e.value)}]))};
 }
 export function closeDay(s,tx){
+ if(trial(s))return closeRoundDay(s,tx);
  const c=s.rewards.calendarService,t=terms(s),day=c.nextMintDay;
  if(day>=END||day+DAY>s.money.time)return;
  const k=dayKey(day),d=tx.get(k)??{day,nodes:[],height:null,close:null};
@@ -110,7 +117,7 @@ export function closeDay(s,tx){
 export function advanceDays(s,tx,h){
  assert.equal(h.profile.intervalSeconds,hour);
  const today=dayOf(s.money.time);
- if(today<END)openDay(s,tx,today);
+ if(today<END&&(!trial(s)||today>=START))openDay(s,tx,today);
  // Earlier prepaid claims retain their ordering, custody and deadlines.
  if(h.nextDay>=START)closeDay(s,tx);
  const t=terms(s);
@@ -119,6 +126,7 @@ export function advanceDays(s,tx,h){
  }
 }
 export function auditDays(records,s){
+ if(trial(s))return auditRounds(records,s);
  const t=terms(s),c=s.rewards?.calendarService;
  let history=t&&hash(['PREPARE_ADOPTED_ISSUANCE_V3',t.authorization]),total=0n;
  const remaining=new Set([...records.keys()].filter(k=>k.startsWith('issuance-v3/')));

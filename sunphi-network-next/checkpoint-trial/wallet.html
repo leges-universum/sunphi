@@ -561,7 +561,7 @@ nav [data-tab="voting"][hidden],#vote-history footer[hidden]{display:none}
   --action-shadow: none;
   --action-selected-shadow: 0 0 0 1px rgb(140 140 140 / 26%);
 }
-#duebyte-wallet :is(button:not(#check-time, #wallet-picker, .password-toggle, .theme-select, [role=option], [role=tab], [data-tab], .bank-tasks button), .sunphi-actions a) {
+#duebyte-wallet :is(button:not(#check-time, #wallet-picker, .password-toggle, .theme-select, [role=option], [role=tab], [data-tab], .bank-tasks button, #rent-update-dialog button), .sunphi-actions a) {
   background: var(--action-face);
   color: var(--ink);
   border: 1px solid var(--action-edge);
@@ -1299,6 +1299,124 @@ html:root #duebyte-wallet .venue-rate-editor button:not(:disabled):is(:hover,:fo
 #ph-history .ph-steps>.ph-row{margin-block:.65rem;gap:.7rem}
 #ph-history .ph-steps>label{display:block;margin-block:.7rem}
 #ph-history .ph-steps>.ph-data:empty{display:none}
+#rent-update-dialog{width:min(480px,calc(100vw - 32px));max-height:calc(100vh - 48px);margin:auto;padding:28px;background:var(--surface);color:var(--ink);border:1px solid var(--strong);border-radius:8px;box-shadow:0 24px 80px #0006;overflow:auto}
+#rent-update-dialog::backdrop{background:#0008;backdrop-filter:blur(3px)}
+#rent-update-dialog[open]{animation:rent-dialog-in .18s ease-out}
+#rent-update-dialog .eyebrow{margin:0 0 14px}
+#rent-update-dialog h2{font-size:23px;line-height:1.3;letter-spacing:-.4px;min-height:2.6em}
+#rent-update-dialog-version{margin:8px 0 22px;font-variant-numeric:tabular-nums}
+#rent-update-dialog-message{font-size:14px;line-height:1.65;min-height:9.9em;margin:20px 0 16px;font-variant-numeric:tabular-nums}
+#rent-update-status{min-height:4.95em;font-variant-numeric:tabular-nums}
+@media(max-width:600px){#rent-update-dialog-message,#rent-update-status{min-height:13.2em}}
+#rent-update-dialog .update-retention{border-top:1px solid var(--border);padding-top:16px;margin:0 0 22px}
+#rent-update-dialog-close{width:100%;min-height:44px}
+/* Keep modal focus within its one-pixel border; no detached accent ring. */
+#rent-update-dialog-close:focus{outline:none;box-shadow:none}
+:root:not([data-theme=light]) #rent-update-dialog-close:focus-visible{background:var(--section);border-color:var(--muted)}
+#rent-update-dialog-progress{height:3px;background:var(--section);overflow:hidden;border-radius:3px}
+#rent-update-dialog-progress::after{content:'';display:block;height:100%;width:32%;background:var(--accent);animation:rent-progress-animation 1.6s ease-in-out infinite}
+#rent-update-dialog-steps{list-style:none;display:flex;gap:10px;margin:14px 0 0;padding:0;counter-reset:update-step}
+#rent-update-dialog-steps li{flex:1;min-width:0;font-size:11px;line-height:1.5;color:var(--muted);counter-increment:update-step}
+#rent-update-dialog-steps li::before{content:counter(update-step);display:block;font-size:11px;margin-bottom:4px}
+#rent-update-dialog-steps li.active{color:var(--accent)}
+#rent-update-dialog-steps li.complete{color:var(--ink)}
+@keyframes rent-progress-animation{from{transform:translateX(-100%)}to{transform:translateX(420%)}}
+@keyframes rent-dialog-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){#rent-update-dialog[open],#rent-update-dialog-progress::after{animation:none}#rent-update-dialog-progress::after{width:100%;opacity:.65}}
+html:root body dialog#rent-update-dialog {
+  box-sizing: border-box;
+  --home-dialog-width: min(624px, calc(100vw - 24px), 100%);
+  --home-dialog-height: calc(100dvh - 32px);
+  width: var(--home-dialog-width);
+  max-width: 100%;
+  max-height: var(--home-dialog-height);
+  margin: auto;
+  overflow: auto;
+  padding: clamp(16px, 3vw, 28px);
+  background: var(--home-dialog-surface, #2c3139);
+  color: var(--ink, #f0f2f4);
+  border: 1px solid var(--strong, #4a515b);
+  border-radius: 8px;
+  font: 400 14px/1.5 Inter, system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+html:root[data-theme=light] body dialog#rent-update-dialog {
+  --dialog-label: var(--section);
+  --dialog-value: var(--surface);
+  --dialog-line: var(--border);
+  --home-dialog-surface: var(--surface);
+}
+html:root body #rent-update-dialog::backdrop {
+  background: #0009;
+  backdrop-filter: none;
+}
+html:root body #rent-update-dialog[open] h2 {
+  margin: 0 0 16px;
+  min-height: 0;
+  font-size: 18px;
+  font-weight: 550;
+  line-height: 1.4;
+  letter-spacing: normal;
+}
+#rented-server{grid-column:1/-1;min-width:0}
+#rented-server>.panel-body,#rent-setup,#rent-form,#rent-review{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;min-width:0}
+#rented-server [hidden]{display:none!important}
+#rented-server p,#rented-server h2,#rented-server #manual-server{margin:0}
+#rented-server code{display:block;overflow-wrap:anywhere;white-space:normal;font-size:.94em;margin-top:6px}
+#rented-server label{display:grid;gap:8px;min-width:0}
+#rented-server input:not([type=checkbox]){box-sizing:border-box;width:100%;min-width:0}
+#rented-server .rent-fields{display:grid;grid-template-columns:minmax(0,2fr) minmax(90px,.7fr) minmax(120px,1fr);gap:18px}
+#rented-server .rent-head,#rented-server .rent-actions,#rented-server .rent-check{display:flex;align-items:center;gap:12px 16px;flex-wrap:wrap}
+#rented-server .rent-head{justify-content:space-between}
+#rented-server .rent-check{flex-wrap:nowrap}
+#rented-server .rent-check input{flex:none;margin:0}
+#rented-server .rent-guide li{margin:10px 0}
+#rented-server .rent-guide summary{cursor:pointer;line-height:1.55}
+#rent-invitations,#rent-setup{padding-top:18px;border-top:1px solid var(--border)}
+#rent-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;list-style:none;padding:0;margin:0}
+#rent-steps li{display:flex;align-items:baseline;gap:12px;border:0;padding:0;line-height:1.5}
+#rent-steps li>span{flex:none;white-space:nowrap;font:600 13px ui-monospace,Consolas,monospace;color:var(--accent)}
+#rent-steps li>div{min-width:0}
+#rent-steps b{white-space:nowrap}
+#rented-server .rent-guide{padding-top:15px;border-top:1px solid var(--border)}
+#rented-server .rent-guide ol{padding-left:20px;list-style:decimal}
+#rented-server .rent-guide li{border:0;padding:0;line-height:1.55}
+#rented-server .rent-guide li::marker{color:var(--accent)}
+#rented-server .rent-guide summary::before{content:none}
+#rented-server .rent-guide summary{display:list-item;list-style:disclosure-closed inside}
+#rented-server .rent-guide[open] summary{list-style-type:disclosure-open}
+#rented-server .rent-guide summary::marker{color:var(--accent)}
+#rent-secret>span{font:inherit;color:inherit}
+#rented-server #rent-steps p{margin-top:6px;line-height:1.55}
+#rent-steps li[aria-current=step] strong{color:var(--accent)}
+#rented-server .server-invite button{justify-self:start}
+#rented-server .server-invite{padding:18px;border:1px solid var(--border);overflow-wrap:anywhere}
+#rented-server .server-invite.rent-match{border-inline-start:3px solid var(--accent);background:var(--section)}
+#rented-server .server-invite.rent-match .rent-address{font-weight:600}
+#rent-invitations,#rent-pin{scroll-margin-top:90px}
+#rent-message:empty,#rent-invitations #server-receive-status:empty,#invitation-slot:has(#invitation-list:empty){display:none}
+#rented-server :is(#rent-message,#server-receive-status,.server-invite .address){overflow-wrap:anywhere}
+#rent-result{border-left:3px solid var(--accent);padding-left:14px}
+.rent-update-line{display:flex;flex-wrap:wrap;gap:12px 18px;align-items:center;justify-content:space-between}
+.rent-update-line button{white-space:normal;max-width:100%}
+#rent-update-dialog .eyebrow{color:var(--accent);letter-spacing:2px;font:10px Consolas,monospace}
+#rent-update-dialog .fine{color:var(--muted);font-size:12px;line-height:1.65}
+#rent-update-dialog-message{color:var(--ink)}
+#rent-update-dialog-steps li{display:block;padding:0;border:0}
+#rent-update-dialog button{width:100%;min-height:44px;font-family:Inter,sans-serif;font-weight:600;border-radius:0;background:var(--surface);color:var(--ink);border:1px solid var(--strong)}
+#rent-update-dialog button:focus{outline:none;box-shadow:none}
+:root:not([data-theme=light]) #rent-update-dialog button:focus-visible{background:var(--section);border-color:var(--muted)}
+@media(forced-colors:active){#rent-update-dialog button:focus-visible{border-color:Highlight}}
+#rent-update-dialog button:not(:disabled):hover{background:var(--section)}
+:root[data-theme=light] #rent-update-dialog button:not(:disabled):is(:hover,:focus-visible){background:#111317;color:#fff;border-color:#111317;box-shadow:none}
+#rent-update-confirm{margin-bottom:12px}
+#rent-update-dialog[data-view=review] #rent-update-dialog-progress::after{animation:none;width:33%}
+#rent-update-dialog[data-view=done] #rent-update-dialog-progress::after{animation:none;width:100%;background:var(--success)}
+#rent-update-dialog[data-view=error] #rent-update-dialog-progress::after{animation:none;width:0}
+#rent-target{overflow-wrap:anywhere}
+@media(max-width:970px){#rent-steps{grid-template-columns:1fr;gap:16px}}
+@media(max-width:700px){#rented-server .rent-fields{grid-template-columns:minmax(0,1fr)}#rented-server button{width:100%;white-space:normal}#rented-server .panel-body{padding:16px}}
+
 #invitation-list,.server-invite{display:grid;gap:14px;min-width:0}
 .server-invite{padding:18px 0;border-top:1px solid var(--border);grid-template-columns:minmax(0,1fr)}
 .server-invite .address{display:block;white-space:normal;overflow-wrap:anywhere;word-break:break-all;min-width:0;margin:4px 0 0}
@@ -1319,7 +1437,7 @@ html:root #duebyte-wallet .venue-rate-editor button:not(:disabled):is(:hover,:fo
 #collateral-available[data-verified=true]{color:var(--success)}
 #funds-check:empty,#collateral-status:empty{display:none}
 @media(max-width:540px){#collateral-editor .funds-line .actions{width:100%}#collateral-editor .funds-line button{flex:1 1 auto}}
-</style></head><body id="duebyte-wallet"><template id="db-contact-template"><div class="contact-modal-overlay" role="dialog" aria-modal="true" aria-labelledby="contact-modal-title"><div class="contact-modal"><div class="contact-modal-header"><div id="contact-modal-title" class="contact-modal-title"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-mail h-4 w-4"><rect width="20" height="16" x="2" y="4" rx="2"></rect><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path></svg>Contact DueByte</div><button type="button" class="contact-modal-close" aria-label="Close contact options"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-x h-4 w-4"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg></button></div><div class="contact-modal-body"><p class="contact-modal-note">Choose a mail service.</p><div class="contact-destination-list" role="radiogroup" aria-label="Email address"><button type="button" class="contact-destination-button is-selected" role="radio" aria-checked="true"><span class="contact-destination-label">Management company</span><span class="contact-destination-email">partnerships@duebyte.com</span></button></div><div class="contact-options"><button type="button" class="contact-option"><span class="contact-option-label">Gmail</span><span class="contact-option-description">Open Google Mail compose</span></button><button type="button" class="contact-option"><span class="contact-option-label">Outlook</span><span class="contact-option-description">Open Outlook web compose</span></button><button type="button" class="contact-option"><span class="contact-option-label">Yahoo Mail</span><span class="contact-option-description">Open Yahoo compose</span></button><button type="button" class="contact-option"><span class="contact-option-label">Default mail app</span><span class="contact-option-description">Open the mail application configured on this device</span></button></div></div><div class="contact-modal-footer"><button type="button" class="contact-copy-button"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-copy h-4 w-4"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"></rect><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path></svg>Copy email</button><button type="button" class="contact-copy-button">Cancel</button></div></div></div></template>
+</style></head><body id="duebyte-wallet"><dialog id="rent-update-dialog" aria-labelledby="rent-update-dialog-title" aria-describedby="rent-update-dialog-message"><p class="eyebrow">SOFTWARE UPDATE</p><h2 id="rent-update-dialog-title">Checking for updates</h2><p id="rent-update-dialog-version" class="fine"></p><div id="rent-update-dialog-progress" role="progressbar" aria-label="Update in progress"></div><ol id="rent-update-dialog-steps" aria-label="Update stages"><li>Check release</li><li>Prepare package</li><li>Verify restart</li></ol><p id="rent-update-dialog-message" role="status" aria-live="polite">Checking the signed release catalog…</p><p class="fine update-retention">Keep Home open during the update. Your wallet keys stay on this computer.</p><button id="rent-update-confirm" type="button" hidden>Update Server</button><button id="rent-update-dialog-close" type="button" autofocus>Continue in background</button></dialog><template id="db-contact-template"><div class="contact-modal-overlay" role="dialog" aria-modal="true" aria-labelledby="contact-modal-title"><div class="contact-modal"><div class="contact-modal-header"><div id="contact-modal-title" class="contact-modal-title"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-mail h-4 w-4"><rect width="20" height="16" x="2" y="4" rx="2"></rect><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path></svg>Contact DueByte</div><button type="button" class="contact-modal-close" aria-label="Close contact options"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-x h-4 w-4"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg></button></div><div class="contact-modal-body"><p class="contact-modal-note">Choose a mail service.</p><div class="contact-destination-list" role="radiogroup" aria-label="Email address"><button type="button" class="contact-destination-button is-selected" role="radio" aria-checked="true"><span class="contact-destination-label">Management company</span><span class="contact-destination-email">partnerships@duebyte.com</span></button></div><div class="contact-options"><button type="button" class="contact-option"><span class="contact-option-label">Gmail</span><span class="contact-option-description">Open Google Mail compose</span></button><button type="button" class="contact-option"><span class="contact-option-label">Outlook</span><span class="contact-option-description">Open Outlook web compose</span></button><button type="button" class="contact-option"><span class="contact-option-label">Yahoo Mail</span><span class="contact-option-description">Open Yahoo compose</span></button><button type="button" class="contact-option"><span class="contact-option-label">Default mail app</span><span class="contact-option-description">Open the mail application configured on this device</span></button></div></div><div class="contact-modal-footer"><button type="button" class="contact-copy-button"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-copy h-4 w-4"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"></rect><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path></svg>Copy email</button><button type="button" class="contact-copy-button">Cancel</button></div></div></div></template>
 <header><span class="duebyte-logo" role="img" aria-label="DueByte ΦX/ΦD"><span class="duebyte-mark"></span></span><div class="wallet-header-actions"><button id="theme" type="button" aria-label="Switch to light theme" title="Switch to light theme"><svg class="theme-sun" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><svg class="theme-moon" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 13.2A8.5 8.5 0 0 1 10.8 3.5 8.5 8.5 0 1 0 20.5 13.2Z"/></svg></button></div></header>
 <main><div id="entry-layout"><div id="entry-intro"><p class="eyebrow">YOUR KEYS. YOUR INSTRUCTIONS.</p><h1>Welcome to DueByte Wallet</h1><p class="lead">Open your wallet, create a new one or restore an encrypted backup.</p><p class="hint">Each wallet has its own address and password. Keep an encrypted backup and its password safe; both are needed for recovery.</p><section class="connection-status"><div id="sync" class="sync" data-health="connecting"><span class="duebyte-coin duebyte-coin-solid" aria-hidden="true"><span class="duebyte-coin-body"><i class="duebyte-coin-rim" style="--facet:0"></i><i class="duebyte-coin-rim" style="--facet:1"></i><i class="duebyte-coin-rim" style="--facet:2"></i><i class="duebyte-coin-rim" style="--facet:3"></i><i class="duebyte-coin-rim" style="--facet:4"></i><i class="duebyte-coin-rim" style="--facet:5"></i><i class="duebyte-coin-rim" style="--facet:6"></i><i class="duebyte-coin-rim" style="--facet:7"></i><i class="duebyte-coin-rim" style="--facet:8"></i><i class="duebyte-coin-rim" style="--facet:9"></i><i class="duebyte-coin-rim" style="--facet:10"></i><i class="duebyte-coin-rim" style="--facet:11"></i><i class="duebyte-coin-rim" style="--facet:12"></i><i class="duebyte-coin-rim" style="--facet:13"></i><i class="duebyte-coin-rim" style="--facet:14"></i><i class="duebyte-coin-rim" style="--facet:15"></i><i class="duebyte-coin-rim" style="--facet:16"></i><i class="duebyte-coin-rim" style="--facet:17"></i><i class="duebyte-coin-rim" style="--facet:18"></i><i class="duebyte-coin-rim" style="--facet:19"></i><i class="duebyte-coin-rim" style="--facet:20"></i><i class="duebyte-coin-rim" style="--facet:21"></i><i class="duebyte-coin-rim" style="--facet:22"></i><i class="duebyte-coin-rim" style="--facet:23"></i><i class="duebyte-coin-rim" style="--facet:24"></i><i class="duebyte-coin-rim" style="--facet:25"></i><i class="duebyte-coin-rim" style="--facet:26"></i><i class="duebyte-coin-rim" style="--facet:27"></i><i class="duebyte-coin-rim" style="--facet:28"></i><i class="duebyte-coin-rim" style="--facet:29"></i><i class="duebyte-coin-rim" style="--facet:30"></i><i class="duebyte-coin-rim" style="--facet:31"></i></span></span><div><strong role="status"><span class="connection-dot" aria-hidden="true"></span><span id="phase">Verifying data</span></strong><small id="connection-help">Please wait for the first verification to finish.</small><small id="explain" hidden>Last successful check: <button id="check-time" type="button" class="check-value" aria-describedby="check-time-local" aria-expanded="false"></button><span id="check-time-local" role="tooltip" hidden></span> · block <span id="check-height" class="check-value"></span></small></div></div><p id="message" role="status"></p></section>
 </div><section id="entry" aria-labelledby="entry-title"><h2 id="entry-title">Unlock your wallet</h2>
@@ -1340,7 +1458,7 @@ html:root #duebyte-wallet .venue-rate-editor button:not(:disabled):is(:hover,:fo
 <div id="funds" hidden><div id="workspace-tools"><span id="workspace-wallet"></span><div class="actions"><button id="quick-backup">Save encrypted backup</button><button id="switch-wallet">Switch wallet</button></div></div>
 <nav aria-label="Wallet sections"><button data-tab="overview" aria-current="page">Overview</button><button data-tab="send">Send</button><button data-tab="receive">Receive</button><button data-tab="activity">Activity</button><button data-tab="exchange">Exchange</button><button data-tab="international">International payments</button><button data-tab="escrow" hidden>Conditional Settlement</button><button data-tab="networkManagement" hidden>Network management</button><button data-tab="financialOperations" hidden>Operator desk</button><button data-tab="security">Security</button></nav>
 <div class="workspace-head"><h1 id="screen-title">Wallet overview</h1><p id="screen-help">Check your available balance, then send or receive a payment.</p></div><p id="notice" role="status" aria-live="polite"></p>
-<aside id="invitation-banner" hidden aria-label="Server invitations"></aside>
+<aside id="invitation-banner" hidden aria-label="Server invitations"><span>You have a server invitation.</span><button type="button" id="rent-go">Review in My nodes</button></aside>
 <div class="screen screen-grid" data-screen="overview"><section><small class="eyebrow">Available balance · <svg class="phi-sign" viewBox="0 0 100 100" width="1em" height="1em" fill="currentColor" aria-hidden="true" focusable="false"><ellipse cx="50" cy="50" rx="36" ry="28" fill="none" stroke="currentColor" stroke-width="8.5"/><path d="M37 2H45V98H37ZM55 2H63V98H55Z"/></svg> ΦX</small><div class="value" id="available">—</div><p id="held"></p><div class="actions"><button data-go="send" class="primary">Send payment</button><button data-go="receive">Receive</button><button data-go="activity">View activity</button></div><p class="section-help">Only verified balances are shown. Reserved and recipient-locked amounts cannot be spent.</p></section><section><h2>Your wallet</h2><p class="eyebrow">Public address</p><p id="owner"></p><p class="hint">This address receives payments on the DueByte network. Your private key stays encrypted on this computer.</p><button data-go="security">Backup &amp; security</button></section><details id="wallet-rewards"><summary>Rewards</summary><dl aria-label="Rewards in ΦX"><div><dt>Accrued · ΦX</dt><dd aria-label="Accrued amount unavailable">—</dd></div><div><dt>Awaiting payment</dt><dd aria-label="Pending amount unavailable">—</dd></div><div><dt>Paid · ΦX</dt><dd aria-label="Paid amount unavailable">—</dd></div></dl><p class="hint">No confirmed reward statement is available for this wallet yet. Amounts are unavailable, not zero.</p></details><details class="dbdesk dbbox" id="db-company" style="grid-column:1/-1;min-width:0">
  <summary>Requests to the management company</summary>
  <div class="dbbody">
@@ -1625,17 +1743,59 @@ html:root #duebyte-wallet .venue-rate-editor button:not(:disabled):is(:hover,:fo
 <div class="actions"><button id="purchase-refresh" type="button">Refresh</button><button data-go="receive">Receive ΦX</button></div>
 </section></div>
 <div class="screen screen-grid nodes-workspace" data-screen="collateral" hidden>
-<section class="panel phi251" id="ph-council"><details class="panel-body" id="ph-cdetails"><summary>Network Council · Collateral</summary>
-<p class="hint">The existing voting procedure applies until all five founding members are elected. The proposed Council threshold does not change operator votes.</p>
-<div id="ph-totals" role="status"></div><button type="button" id="ph-check">Check collateral</button></details></section>
-
-<section id="voting-bond-notices" aria-labelledby="voting-bond-heading" hidden><h2 id="voting-bond-heading">Voting collateral to add</h2><div id="voting-bond-amounts" aria-live="polite"></div></section>
-<section class="panel server-connect"><div class="panel-body"><h2>Server invitations</h2>
+<section id="rented-server" class="panel server-connect" aria-labelledby="rent-title">
+<div class="panel-body">
+<div class="rent-head">
+<h2 id="rent-title">Install a server node</h2>
+<button id="rent-open" type="button" class="primary" aria-expanded="false" aria-controls="rent-setup">Start setup</button>
+</div>
+<ol id="rent-steps" aria-label="Server setup">
+<li><span aria-hidden="true">01</span><div><strong>Prepare your server</strong><p class="hint">Find your Linux server’s IP address, login details and SSH fingerprint in your hosting account.</p></div></li>
+<li><span aria-hidden="true">02</span><div><strong>Install from Home</strong><p class="hint">Enter the IP address, verify the fingerprint and sign in. Home installs and starts DueByte Server.</p></div></li>
+<li><span aria-hidden="true">03</span><div><strong>Connect this wallet</strong><p class="hint">After sync, check the server ID and wallet address in the invitation below. Select <b>Sign and connect</b>.</p></div></li>
+</ol>
+<details class="rent-guide"><summary>How to prepare a rented server and install Linux</summary>
+<ol><li>In your hosting account, select your virtual private server (VPS). If it already runs x86-64 Linux with systemd, skip to step 3.</li>
+<li>For an empty VPS, open <strong>Operating system</strong>, <strong>Image</strong> or <strong>Install OS</strong>. Choose Ubuntu Server 24.04 LTS, x86-64 (AMD64). Allow at least 10 GiB free on the system disk plus space for the full network history. <strong>Rebuild or Reinstall can erase existing files.</strong></li>
+<li>Wait for the server to start. Open the provider’s access panel. Find the IP address, SSH port (usually 22), Linux username and login method. Change any temporary password in the provider’s console first.</li>
+<li>Find the SSH host fingerprint in the panel or ask the provider to confirm it. This identifies your server. Stop if the SHA256 value differs from the one Home shows.</li>
+<li>Start setup here. Use root or an administrator with sudo access. For key-only login, the matching key must already be available in your computer’s OpenSSH agent.</li></ol>
+<p class="hint">Already installed Server for this wallet? Check the invitations below. You can also check an existing server by its ID. Linking a wallet does not deposit collateral.</p>
+</details>
+<div id="rent-setup" hidden>
+<div id="rent-target" hidden><strong>Check for a signed Server update</strong><code id="rent-target-id"></code><p>Enter this server’s IP address. You will review the version before any restart.</p></div>
+<form id="rent-form" autocomplete="off">
+<div class="rent-fields">
+<label>Server IP address<input id="rent-host" required spellcheck="false" placeholder="192.0.2.17" maxlength="45" autocomplete="off"></label>
+<label>SSH port<input id="rent-port" type="number" min="1" max="65535" required value="22"></label>
+<label>Linux username<input id="rent-user" required value="root" maxlength="32" autocomplete="off" spellcheck="false"></label>
+</div>
+<div id="rent-review" hidden>
+<div><strong>SSH host fingerprint</strong><code id="rent-pin"></code></div>
+<details class="rent-guide" id="rent-fingerprint-help"><summary>Where can I check this fingerprint?</summary>
+<p>Open your hosting account and select this VPS. Look for the SSH host key under Access or Security. Compare the full SHA256 value with the one above.</p>
+<p>If the panel does not show it, open the provider’s web console for this VPS and run the following command. It only reads public host keys.</p>
+<code>for key in /etc/ssh/ssh_host_*_key.pub; do ssh-keygen -lf "$key"; done</code>
+<p>One SHA256 value must match exactly. If none matches, stop and contact your hosting provider. Never paste your password or private key into the console to check a fingerprint.</p></details>
+<label class="rent-check"><input type="checkbox" id="rent-approved">I checked this fingerprint against my hosting provider’s record.</label>
+<label class="rent-check"><input type="checkbox" id="rent-agent" disabled>Use an SSH key from this computer’s OpenSSH agent</label>
+<label id="rent-secret"><span id="rent-label">Linux password</span><input id="rent-password" type="password" autocomplete="new-password" maxlength="512" disabled></label>
+<p class="hint" id="rent-auth-help"></p>
+<div><strong>Wallet for server rewards</strong><code id="rent-owner"></code></div>
+</div>
+<div class="rent-actions"><button type="submit" id="rent-button" class="primary">Check server</button><button type="button" id="rent-change" hidden>Change server</button></div>
+</form>
+</div>
+<p id="rent-message" role="status" aria-live="polite"></p>
+<button id="rent-show-update" type="button" hidden>View update</button>
+<div id="rent-result" hidden><strong>Installed server ID</strong><code id="rent-node"></code></div>
+</div>
+<div class="panel-body" id="rent-invitations" tabindex="-1"><div class="rent-head"><h2>Server invitations</h2><button type="button" id="invitation-refresh">Check again</button></div>
 <p id="invitation-state" class="hint" role="status">Checking for invitations to this wallet…</p>
 <div id="invitation-slot"><div id="invitation-list"></div></div>
-<button type="button" id="invitation-refresh">Check again</button>
+
 <details id="manual-server"><summary>Enter a server ID manually</summary>
-<p class="hint" id="server-receive-help">If an invitation is missing, paste the reward node ID from the server installer.</p>
+<p class="hint" id="server-receive-help">For an existing installation, enter its server ID. Home checks the invitation before you sign.</p>
 <form id="server-receive-form"><label for="server-receive-id">Reward node ID</label>
 <input id="server-receive-id" required pattern="[a-fA-F0-9]{64}" aria-describedby="server-receive-help server-receive-status" autocomplete="off" spellcheck="false" placeholder="64-character reward node ID">
 <button type="submit" id="server-receive-check">Check invitation</button></form>
@@ -1644,6 +1804,12 @@ html:root #duebyte-wallet .venue-rate-editor button:not(:disabled):is(:hover,:fo
 <p>Server</p><p id="server-receive-review" class="address"></p><p>Wallet receiving future rewards</p><p id="server-receive-wallet" class="address"></p>
 <p>Check the server ID and wallet address. If both are yours, select <strong>Sign and connect</strong> to approve future rewards to this wallet.</p>
 <p id="sign-progress" role="status"></p><button id="server-receive-sign" class="primary" type="button">Sign and connect</button><button id="server-receive-back" type="button">Back</button></dialog></section>
+<section class="panel phi251" id="ph-council"><details class="panel-body" id="ph-cdetails"><summary>Network Council · Collateral</summary>
+<p class="hint">The existing voting procedure applies until all five founding members are elected. The proposed Council threshold does not change operator votes.</p>
+<div id="ph-totals" role="status"></div><button type="button" id="ph-check">Check collateral</button></details></section>
+
+<section id="voting-bond-notices" aria-labelledby="voting-bond-heading" hidden><h2 id="voting-bond-heading">Voting collateral to add</h2><div id="voting-bond-amounts" aria-live="polite"></div></section>
+
 <details id="node-votes" class="panel"><summary>Node voting</summary><div class="panel-body">
 <details id="issuance-terms" name="financial-proposal" class="panel"><summary id="issuance-heading">Earlier vote · Service calendar</summary>
 <p>This vote concerns the original service calendar. See How ΦX rewards work in Overview for the rules adopted on 21 December 2026.</p>
@@ -1785,7 +1951,7 @@ html:root #duebyte-wallet .venue-rate-editor button:not(:disabled):is(:hover,:fo
 <div class="actions"><button id="bond-export" hidden>Save request for server signatures</button><button id="bond-sign" class="primary" hidden>Sign bond authorization</button><button id="bond-recover" hidden>Save signed authorization</button><button id="bond-back">Close</button></div></dialog>
 <dialog id="collateral-review-dialog" aria-labelledby="collateral-review-title"><small class="eyebrow">Server collateral</small><h2 id="collateral-review-title">Review your contribution</h2><p id="collateral-review-node" class="address"></p><dl id="collateral-review-values"></dl><p id="collateral-review-expiry" class="hint"></p><p class="hint">Confirming sends this exact request to the server operator. After operator approval, this wallet submits the deposit automatically while unlocked. A deposit is complete only after network confirmation.</p><p id="collateral-error" role="alert"></p><div class="actions"><button id="collateral-confirm" class="primary">Confirm contribution</button><button id="collateral-back">Back</button></div></dialog>
 <dialog id="node-link-dialog" aria-labelledby="node-link-title"><small class="eyebrow">Node connection</small><h2 id="node-link-title">Confirm in two places</h2><p id="node-link-summary" class="address"></p><p class="hint">1. Sign and download this request. 2. Open it with the server approval command and compare the code. 3. Import the server approval here. No private key is shared.</p><p id="node-link-code" class="sunphi-code"></p><p id="node-link-warning" role="status"></p><p id="node-link-error" role="alert"></p><div class="actions"><button id="node-link-confirm" class="primary">Sign &amp; download request</button><button id="node-link-cancel">Back</button></div></dialog>
-</main><footer><span>DueByte · ΦX/ΦD · 0.3.260</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a><span class="pq-signature-label">
+</main><footer><span>DueByte · ΦX/ΦD · 0.3.261</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a><span class="pq-signature-label">
   <svg viewBox="0 0 22 27" aria-hidden="true" focusable="false"><path fill="#eb102a" d="M11 0 22 4.4V11c0 8-5 13-11 16C5 24 0 19 0 11V4.4Z"/><path d="m6.1 13.3 3.6 3.4 6.6-6.9" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
   <span>Post-quantum signatures<br>ML-DSA-44</span>
 </span></footer>
@@ -2662,7 +2828,7 @@ const phiDesk=(()=>{
  }};
 })();
 
-async function api(path,data){const pending=Symbol();if(!['/status','/activity','/escrow-desk','/authorize-action','/external/prices','/external/receipt','/nodes/vote-access','/nodes/vote-notices','/nodes/server-versions','/nodes/invitations','/collateral/options'].includes(path)){pendingOperations.set(pending,operationLabel(path));renderWaiting();}try{const headers={'X-Duebyte-Token':token,'Content-Type':'application/json'};if(path==='/status'&&companyAccess()&&!document.querySelector('[data-screen="networkManagement"]').hidden)headers['X-DueByte-Analytics']='1';if(['/company/account','/voting/candidacy','/voting/submit','/collateral/pay','/send','/cancel-payment','/bond/confirm','/collateral/confirm','/collateral/retry','/collateral/cancel','/nodes/confirm','/nodes/rule-confirm','/node-alerts/confirm','/node-alerts/activate','/node-alerts/stop','/exchange/confirm','/exchange/resume','/exchange/refund','/exchange/confirmAsk','/exchange/retryAsk','/exchange/confirmSeries','/exchange/retrySeries','/exchange/confirmLoan','/exchange/retryLoan','/broker/confirm','/broker/fund','/seller/start'].includes(path)){try{headers['X-Duebyte-Action']=(await api('/authorize-action',{path,data})).permit;}catch(e){if(path==='/send')e.paymentOutcome='not_created';throw e;}}const r=await fetch(path,{method:data?'POST':'GET',headers,body:data?JSON.stringify(data):undefined});const v=await r.json();if(!r.ok){const e=Error(v.error);if(v.paymentOutcome==='not_created'){e.paymentOutcome=v.paymentOutcome;e.code=v.code;}throw e;}if(path==='/lock'||path==='/select-wallet'){token=newSession();sessionStorage.setItem('duebyte-session',token);}return v;}finally{pendingOperations.delete(pending);renderWaiting();}}
+async function api(path,data){const pending=Symbol();if(!['/server-setup','/status','/activity','/escrow-desk','/authorize-action','/external/prices','/external/receipt','/nodes/vote-access','/nodes/vote-notices','/nodes/server-versions','/nodes/invitations','/collateral/options'].includes(path)){pendingOperations.set(pending,operationLabel(path));renderWaiting();}try{const headers={'X-Duebyte-Token':token,'Content-Type':'application/json'};if(path==='/status'&&companyAccess()&&!document.querySelector('[data-screen="networkManagement"]').hidden)headers['X-DueByte-Analytics']='1';if(['/company/account','/voting/candidacy','/voting/submit','/collateral/pay','/send','/cancel-payment','/bond/confirm','/collateral/confirm','/collateral/retry','/collateral/cancel','/nodes/confirm','/nodes/rule-confirm','/node-alerts/confirm','/node-alerts/activate','/node-alerts/stop','/exchange/confirm','/exchange/resume','/exchange/refund','/exchange/confirmAsk','/exchange/retryAsk','/exchange/confirmSeries','/exchange/retrySeries','/exchange/confirmLoan','/exchange/retryLoan','/broker/confirm','/broker/fund','/seller/start'].includes(path)){try{headers['X-Duebyte-Action']=(await api('/authorize-action',{path,data})).permit;}catch(e){if(path==='/send')e.paymentOutcome='not_created';throw e;}}const r=await fetch(path,{method:data?'POST':'GET',headers,body:data?JSON.stringify(data):undefined});const v=await r.json();if(!r.ok){const e=Error(v.error);if(v.paymentOutcome==='not_created'){e.paymentOutcome=v.paymentOutcome;e.code=v.code;}throw e;}if(path==='/lock'||path==='/select-wallet'){token=newSession();sessionStorage.setItem('duebyte-session',token);}return v;}finally{pendingOperations.delete(pending);renderWaiting();}}
 function renderPaymentTariff(s){const t=s.paymentTariff,p=t?.active,fmt=n=>(Number(n)/1000000).toFixed(6).replace(/0+$/,'').replace(/\.$/,'');let text=!t?'Waiting for the verified network tariff.':!p?'Current legacy network fee: 3%, rounded up to the smallest supported unit.':p.version==='DUEBYTE_PAYMENT_FEE_006_V2'?'Network fee: 0.06% of the payment, with a minimum of '+fmt(p.baseMicro)+' ΦX. The larger amount applies; there is no upper fee cap or extra fee for coverage parts. Amounts round up to 0.000001 ΦX. The initial minimum uses $1 per ΦX as a planning reference, not a promised exchange rate. On expiry or cancellation, '+fmt(String(Math.ceil(Number(p.baseMicro)/10)))+' ΦX of the quoted fee is retained; the remaining quoted fee is released.':'Legacy network fee: 0.001%, minimum '+fmt(p.baseMicro)+', base-fee cap '+fmt(p.capMicro)+' ΦX, plus '+fmt(p.additionalPartMicro)+' ΦX per additional coverage part.';if(t?.pending)text+=' A new tariff is scheduled for '+checkTime(t.pending.activation*1000).utc+'.';$('fee-help').textContent=text+' Review the exact total before signing.';}
 function moneyText(record,key){return record?.display?.[key]??((record?.unitScale??'1')==='1'?record?.[key]:'—');}
 function connectionHealth(health){const verified=health==='verified',text=verified?'Data verified':health==='attention'?'Data not verified':'Verifying data',help=health==='attention'?'Check the node connection. Verification will retry automatically.':'Please wait for the first verification to finish.';$('sync').dataset.health=health;if($('phase').textContent!==text)$('phase').textContent=text;$('connection-help').hidden=verified;if($('connection-help').textContent!==help)$('connection-help').textContent=help;}
@@ -2758,7 +2924,7 @@ function paint(s){
    settlements.clear();
    if(!$('escrow-panel').hidden)selectTab('overview');
  }
- updateFundPanel?.(s);paintKeyChange(s);if(lastStatus&&(s.locked||s.activeWallet!==lastStatus.activeWallet))$('invoice-file-result').replaceChildren();paintCorporateAccount(s);if(lastStatus&&(s.owner!==lastStatus.owner||s.locked!==lastStatus.locked))clearCompanyLookup(true);incomingPaymentSound(s);renderPaymentTariff(s);const wasLocked=lastStatus?.locked;deliveryNotice(lastStatus,s);lastStatus=s;observeInvitations(s);queueMicrotask(()=>window.walletBankStatus?.());connectionHealth(s.error?'attention':s.checkedAt?'verified':'connecting');$('explain').hidden=!s.checkedAt;if(!s.checkedAt)showLocalTime(false);if(s.checkedAt){const time=checkTime(s.checkedAt),height=String(s.height??'—');if($('check-time').textContent!==time.utc)$('check-time').textContent=time.utc;$('check-time-local').textContent=time.local;if($('check-height').textContent!==height)$('check-height').textContent=height;}const recovering=s.recovery&&(!s.checkedAt||s.error||Date.now()-s.checkedAt>90000);if(recovering){connectionHealth('connecting');$('phase').textContent=s.recovery.title;$('connection-help').textContent=s.recovery.detail;}$('message').textContent=feedback||(recovering?'':s.error)||s.paymentNotice||'';$('sync').dataset.waiting=String(!!s.foregroundBusy||!s.checkedAt||!!s.error);$('message').classList.toggle('wait-indicator',!!s.paymentNotice&&!feedback&&!s.error);
+ updateFundPanel?.(s);paintKeyChange(s);if(lastStatus&&(s.locked||s.activeWallet!==lastStatus.activeWallet))remoteSetup.reset();if(lastStatus&&(s.locked||s.activeWallet!==lastStatus.activeWallet))$('invoice-file-result').replaceChildren();paintCorporateAccount(s);if(lastStatus&&(s.owner!==lastStatus.owner||s.locked!==lastStatus.locked))clearCompanyLookup(true);incomingPaymentSound(s);renderPaymentTariff(s);const wasLocked=lastStatus?.locked;deliveryNotice(lastStatus,s);lastStatus=s;observeInvitations(s);queueMicrotask(()=>window.walletBankStatus?.());connectionHealth(s.error?'attention':s.checkedAt?'verified':'connecting');$('explain').hidden=!s.checkedAt;if(!s.checkedAt)showLocalTime(false);if(s.checkedAt){const time=checkTime(s.checkedAt),height=String(s.height??'—');if($('check-time').textContent!==time.utc)$('check-time').textContent=time.utc;$('check-time-local').textContent=time.local;if($('check-height').textContent!==height)$('check-height').textContent=height;}const recovering=s.recovery&&(!s.checkedAt||s.error||Date.now()-s.checkedAt>90000);if(recovering){connectionHealth('connecting');$('phase').textContent=s.recovery.title;$('connection-help').textContent=s.recovery.detail;}$('message').textContent=feedback||(recovering?'':s.error)||s.paymentNotice||'';$('sync').dataset.waiting=String(!!s.foregroundBusy||!s.checkedAt||!!s.error);$('message').classList.toggle('wait-indicator',!!s.paymentNotice&&!feedback&&!s.error);
  settlements.observe(s);
  phiDesk.observe(s);
  $('entry-layout').hidden=!s.locked;$('workspace-connection').hidden=s.locked;const connection=document.querySelector('.connection-status'),target=s.locked?$('entry-intro'):$('workspace-connection');if(connection.parentElement!==target)target.append(connection);$('workspace-wallet').textContent=(s.wallets||[]).find(w=>w.id===s.activeWallet)?.name||'DueByte Wallet';$('funds').hidden=s.locked;renderEntry(s);$('lock').disabled=submitting;renderPaymentReadiness(s);$('owner').textContent=s.owner||'';$('receive-address').textContent=s.owner||'';if(s.balance){$('available').textContent=moneyText({...s.balance,unitScale:s.unitScale??'1'},'available');$('held').textContent='Reserved: '+moneyText({...s.balance,unitScale:s.unitScale??'1'},'reserved')+' · Scheduled: '+moneyText({...s.balance,unitScale:s.unitScale??'1',scheduled:s.balance.scheduled??'0'},'scheduled')+' · Recipient-locked: '+moneyText({...s.balance,unitScale:s.unitScale??'1'},'protected');}else{$('available').textContent='—';$('held').textContent='Waiting for a verified balance.';}if(wasLocked!==s.locked){feedback='';$('message').textContent=s.error||'';$('payment').reset();selectTab('overview');resetPasswordVisibility();$('payment-review').close();review=null;$('cancel-review').close();cancelReview=null;}renderDelayAvailability(s);renderRecords(s.payments);renderAnalytics(s);renderWaiting();}
@@ -2829,7 +2995,7 @@ for(const id of ['password','confirm-password'])$(id).oninput=()=>{$(id).removeA
 $('switch-wallet').title='Lock this wallet and choose another saved wallet';$('lock').onclick=()=>action('/lock',{});$('switch-wallet').onclick=async()=>{if(await action('/lock',{}))setEntryMode('open');};
 const screens={escrow:['Conditional Settlement','Review invitations and manage your appointments.'],international:['International payments','Prepare a transfer, agree on a Settlement Verifier and track your requests.'],
 financialOperations:['Operator desk','Review fiat payouts, deposits and approved exchange directions.'],networkManagement:['Network management','Manage operator admissions and the company reserve.'],overview:['Wallet overview','Check your available balance, then send or receive a payment.'],send:['Send payment','Enter the recipient and amount, review the total, then confirm.'],receive:['Receive','Share your public address. Your password and private key stay private.'],activity:['Wallet activity','Find an operation and open its receipt.'],exchange:['Exchange','Exchange ΦX and ΦD. For fiat payments, choose a licensed operator that supports your currency and payout method.'],security:['Security','Protect access to your wallet and understand each payment option.']};
-screens.collateral=['My nodes','See your nodes, deposited collateral and rewards.'];
+screens.collateral=['My nodes','Install a server, connect it to this wallet and check your nodes, collateral and rewards.'];
 const collateralTab=document.createElement('button');collateralTab.dataset.tab='collateral';collateralTab.textContent='My nodes';document.querySelector('[data-tab=security]').before(collateralTab);
 screens.voting=['Discussion & voting','Questions awaiting your vote or review.'];
 const votingTab=document.createElement('button');votingTab.dataset.tab='voting';votingTab.hidden=true;votingTab.textContent=screens.voting[0];collateralTab.after(votingTab);
@@ -5847,8 +6013,10 @@ function renderCollateralSummary(c){const box=$('collateral-summary'),extra=$('c
 let versionReport={},versionOwner=null,versionChecked=0,versionRequest=null;
 function showServerVersion(line){
  const row=versionReport[line.dataset.serverVersion],fresh=row&&Date.now()-row.checkedAt<900000;
- const states={current:'Automatic updates on',available:'Update available',updating:'Updating',waiting:'Waiting for a compatible rollout',
+ const states={current:'Up to date',available:'Update available',updating:'Updating',waiting:'Waiting for a compatible rollout',
   paused:'Update queue paused','needs-review':'Update needs operator attention','waiting-quorum':'Waiting for quorum','check-failed':'Release check unavailable'};
+ const action=line.parentElement?.querySelector('.rent-check-release');
+ if(action)action.textContent=fresh&&row.state==='available'?'Review server update':'Check for server updates';
  line.textContent=row?.version?(fresh&&row.state!=='unreachable'?'Server '+row.version+' · '+(states[row.state]||'Update status unavailable'):
   'Last reported version '+row.version+' · '+utc(row.checkedAt)):'Server version unavailable';
 }
@@ -5901,7 +6069,11 @@ function renderMyNodes(data){if(!data)return;
   weight.append(element('strong','Voting power: '+(n.votingPower??'Not verified')));
   if(n.votingPower!=null)weight.append(document.createTextNode(' · Verified at block '+data.verifiedHeight));
   panel.append(weight);
-  showServerVersion(line);panel.append(line,renderHostResources(n.hostResources));
+  const checkServer=element('button','Check for server updates','rent-check-release');
+  checkServer.type='button';
+  checkServer.onclick=()=>remoteSetup.startUpdate(n.id);
+  const control=element('div','','rent-update-line');
+  control.append(line,checkServer);showServerVersion(line);panel.append(control,renderHostResources(n.hostResources));
  }
  const currentEnrollment=(lastStatus?.validatorEnrollments??[]).find(r=>r.node===n.id);
  const enrollment=currentEnrollment?.status==='ended'?null:currentEnrollment;
@@ -5984,7 +6156,7 @@ function openCollateral(node,operation='deposit',amount=null){
 $('collateral-editor').addEventListener('toggle',()=>{if($('collateral-editor').open)void loadCollateral();});
 $('nodes-refresh').onclick=loadNodeConnections;
 let serverConsentReview=null,serverReceipt=null,serverReceiptTimer;
-$('open-server-rewards').onclick=()=>{selectTab('collateral');$('invitation-state').scrollIntoView({block:'center'});};
+$('open-server-rewards').onclick=()=>{selectTab('collateral');$('rent-open').focus();$('rented-server').scrollIntoView({block:'start'});};
 function clearServerConsent(){
  clearTimeout(serverReceiptTimer);serverConsentReview=null;serverReceipt=null;
  $('server-receive-check').textContent='Check invitation';
@@ -5993,6 +6165,211 @@ function clearServerConsent(){
 const serverId=$('server-receive-id');
 // Automatic discovery is read-only. Each visible approval is tied to the
 // signed nomination displayed, the active wallet and its session.
+const remoteSetup=(()=>{
+ const by=name=>$('rent-'+name),button=by('button'),pass=by('password'),message=by('message');
+ const open=by('open'),agent=by('agent'),approved=by('approved'),fields=['host','port','user'].map(by);
+ let pin=null,generation=0,pending=null,busy=false,installedAt=0,installedHost='';
+ let target=null,offer=null,resolving=false;
+ const modal=by('update-dialog'),confirmUpdate=by('update-confirm'),dismiss=by('update-dialog-close'),show=by('show-update');
+ const titles={contact:'Connecting to your server',catalog:'Checking for updates',review:'Review server update',
+  cancelling:'Cancelling update',updating:'Updating Server',recovery:'Checking the restarted node',done:'Update complete',error:'Check your server'};
+ const hints={contact:'Checking the SSH host key, server ID and wallet address.',catalog:'Checking the signed release catalogue and update path.',
+  review:'This will restart the server. Confirm within two minutes or check again later.',
+  cancelling:'Closing the update session.',updating:'Server is verifying and installing the approved package. This may take several minutes.',
+  recovery:'Verifying the running version, server identity, wallet address and service status.'};
+ function showModal(){
+  if(!modal.open)modal.showModal();
+  show.hidden=true;
+ }
+ function renderUpdate(view,detail,version){
+  const end=view==='done'||view==='error',asking=view==='review';
+  const index=view==='done'?3:view==='recovery'?2:view==='updating'?1:0;
+  modal.dataset.view=view;
+  const cancelled=view==='error'&&/^Update cancelled/.test(detail);
+  by('update-dialog-title').textContent=cancelled?'Update cancelled':version&&!version.updated?'Server is up to date':titles[view];
+  if(cancelled)detail='Update cancelled or expired. Installation did not start. Check for updates to try again.';
+  by('update-dialog-version').textContent='DueByte Server '+(version?version.installed:offer?offer.from+' → '+offer.to:'')+' · '+target.slice(0,12);
+  by('update-dialog-message').textContent=message.textContent=detail||hints[view];
+  [...by('update-dialog-steps').children].forEach((item,i)=>item.className=i<index?'complete':i===index&&!end?'active':'');
+  confirmUpdate.hidden=!asking;confirmUpdate.disabled=resolving;
+  dismiss.textContent=end?'Close':asking?'Cancel':'Continue in background';
+  dismiss.disabled=resolving&&asking;
+  if(asking||end)showModal();
+ }
+ async function decide(confirm){
+  if(!offer||resolving||!busy||modal.dataset.view!=='review')return;
+  const turn=generation;
+  resolving=true;confirmUpdate.disabled=dismiss.disabled=true;
+  try{
+   await api('/server-setup',{step:'decision',owner:lastStatus.owner,node:target,ticket:offer.ticket,confirm});
+   if(generation===turn&&busy&&modal.dataset.view==='review')renderUpdate(confirm?'updating':'cancelling');
+  }catch{
+   if(generation===turn&&busy)by('update-dialog-message').textContent='Waiting for the server to confirm the decision. Do not repeat the request.';
+  }finally{if(generation===turn){dismiss.disabled=false;}}
+ }
+ confirmUpdate.onclick=()=>decide(true);
+ dismiss.onclick=()=>{
+  if(modal.dataset.view==='review')return decide(false);
+  modal.close();show.hidden=!busy;
+ };
+ modal.oncancel=e=>{e.preventDefault();dismiss.click();};
+ show.onclick=showModal;
+ function selectTarget(id){
+  target=id;offer=null;resolving=false;
+  by('target').hidden=!id;by('target-id').textContent=id||'';
+  by('title').textContent=id?'Update a server node':'Install a server node';
+  by('steps').hidden=!!id;
+ }
+ function startUpdate(id){
+  if(busy){if(target)showModal();return;}
+  if(!/^[0-9a-f]{64}$/.test(id))return;
+  generation++;selectTarget(id);by('form').reset();review(null);setBusy(false);
+  by('result').hidden=true;message.textContent='';expand(true);
+  by('target').scrollIntoView({block:'center'});
+ }
+ function step(n){
+  [...by('steps').children].forEach((item,i)=>i+1===n?item.setAttribute('aria-current','step'):item.removeAttribute('aria-current'));
+ }
+ function expand(on){
+  by('setup').hidden=!on;
+  open.setAttribute('aria-expanded',String(on));
+  open.textContent=on?(target?'Close update':'Close setup'):pending?'Set up another server':'Start setup';
+  if(on){step(2);by('host').focus();}
+  else step(pending?3:0);
+ }
+ function credentials(){
+  const useKey=agent.checked,root=by('user').value.trim()==='root';
+  const enabled=!!pin&&approved.checked&&!busy;
+  agent.disabled=!enabled;
+  by('secret').hidden=useKey&&root;
+  by('label').textContent=useKey?'Administrator password for sudo (if required)':'Linux password';
+  by('auth-help').textContent=(useKey?'Home uses your local OpenSSH agent. Your private key stays on this computer. ':root?'Use the server login password. ':'Use the Linux login password that also works with sudo. ')+'Never enter your wallet password or recovery phrase.';
+  pass.disabled=!enabled||by('secret').hidden;pass.required=!!pin&&!useKey;
+  if(pass.disabled)pass.value='';
+  button.disabled=busy||!!pin&&!approved.checked;
+ }
+ function review(fingerprint){
+  pin=fingerprint;
+  by('fingerprint-help').open=false;
+  by('pin').textContent=pin??'';approved.checked=agent.checked=false;
+  by('review').hidden=by('change').hidden=!pin;
+  by('owner').textContent=pin?lastStatus.owner:'';
+  pass.value='';credentials();
+  button.textContent=pin?(target?'Check for updates':'Install and start Server'):'Check server';
+ }
+ function setBusy(value){
+  busy=value;
+  for(const f of fields)f.readOnly=busy||!!pin;
+  open.disabled=by('change').disabled=approved.disabled=busy;
+  by('form').setAttribute('aria-busy',String(busy));
+  credentials();
+ }
+ function reset(){
+  if(modal.open)modal.close();show.hidden=true;selectTarget(null);
+  generation++;pending=null;installedHost='';by('form').reset();review(null);setBusy(false);
+  message.textContent=by('node').textContent='';by('result').hidden=true;
+  expand(false);
+ }
+ function connected(node){
+  if(node!==pending)return;
+  pending=null;installedHost='';by('result').hidden=true;by('node').textContent='';
+  if(by('setup').hidden){message.textContent='';expand(false);}
+ }
+ function focusInbox(){
+  selectTab('collateral');
+  by('invitations').focus({preventScroll:true});
+  by('invitations').scrollIntoView({block:'start'});
+ }
+ $('rent-go').onclick=focusInbox;
+ open.onclick=()=>{
+  if(busy)return;
+  const opening=by('setup').hidden;
+  if(!opening&&target){selectTarget(null);by('result').hidden=!pending;}
+  review(null);setBusy(false);by('form').reset();
+  message.textContent='';expand(opening);
+ };
+ approved.onchange=()=>{if(!approved.checked)agent.checked=false;credentials();};
+ agent.onchange=()=>{pass.value='';credentials();};
+ by('change').onclick=()=>{review(null);setBusy(false);message.textContent='';by('host').focus();};
+ by('form').onsubmit=async event=>{
+  event.preventDefault();
+  if(button.disabled||busy)return;
+  if(lastStatus?.locked||!lastStatus?.owner){message.textContent='Unlock the wallet that will receive the server rewards.';return;}
+  const owner=lastStatus.owner,turn=++generation,install=!!pin;
+  const valid=()=>generation===turn&&owner===lastStatus?.owner&&!lastStatus.locked;
+  const args={owner,host:by('host').value.trim(),port:Number(by('port').value),user:by('user').value.trim(),step:install?'install':'inspect'};
+  const update=install&&!!target;
+  if(update){args.step='update';args.node=target;offer=null;resolving=false;}
+  if(install&&(!approved.checked||!agent.checked&&!pass.value))return;
+  if(install)Object.assign(args,{approve:true,fingerprint:pin,useAgent:agent.checked,password:pass.value});
+  pass.value='';setBusy(true);
+  message.textContent=install?'Checking the package…':'Checking the SSH host key…';
+  if(update){renderUpdate('contact');showModal();}
+  const stages={checking:'Checking the package…',upload:'Transferring the verified package over SSH…',verify:'Checking the uploaded file…',install:'Installing Server…',start:'Starting Server and checking the server ID…'};
+  let polling=false,failed=false;
+  const timer=install&&setInterval(async()=>{
+   if(polling||!valid())return;
+   polling=true;
+   try{
+    const r=await api('/server-setup',{step:'progress',owner});
+    if(update&&valid()&&Object.hasOwn(hints,r.stage)){
+     if(r.stage==='review'){
+      if(resolving||r.offer?.node!==target||offer?.ticket===r.offer.ticket)return;
+      offer=r.offer;
+     }
+     renderUpdate(r.stage);return;
+    }
+    if(valid()&&stages[r.stage])message.textContent=r.stage==='upload'&&Number.isInteger(r.percent)?
+      'Sending Server to your VPS… '+r.percent+'%':stages[r.stage];
+   }catch{}finally{polling=false;}
+  },1000);
+  try{
+   const result=await api('/server-setup',args);if(!valid())return;
+   if(update){
+    if(result.node!==target||!/^\d+\.\d+\.\d+$/.test(result.installed))throw Error('Check the running version on your server.');
+    renderUpdate('done',result.updated?'Server '+result.installed+' is running. The server ID and wallet address are unchanged.':'No newer signed version is available for this server.',result);
+    show.hidden=true;
+    if(typeof versionReport!=='undefined'){
+     versionReport[target]={version:result.installed,state:'current',checkedAt:Date.now()};
+     document.querySelectorAll('[data-server-version]').forEach(showServerVersion);
+    }
+    review(null);by('form').reset();selectTarget(null);expand(false);by('result').hidden=!pending;
+    return;
+   }
+   if(!install){
+    review(result.fingerprint);
+    message.textContent='Verify the fingerprint before signing in.';setBusy(false);approved.focus({preventScroll:true});by('pin').scrollIntoView({block:'nearest'});return;
+   }
+   if(!/^[a-f0-9]{64}$/.test(result.node))throw Error('The server ID is missing. Check the installation before retrying.');
+   pending=result.node;installedAt=Date.now();installedHost=args.host;by('node').textContent=pending;by('result').hidden=false;
+   if(!serverReceipt&&!serverConsentReview&&!inboxSession?.signing&&!serverId.readOnly&&!$('manual-server').open)serverId.value=pending;
+   review(null);by('form').reset();expand(false);
+   message.textContent='Server is running. Keep it online while it syncs. When the invitation appears below, check the server ID and select Sign and connect. You do not need to type the ID.';
+   if(inboxSession){inboxSession.drawn=null;drawInvitations(inboxSession);}
+   $('invitation-refresh').click();
+   by('result').scrollIntoView({block:'nearest'});
+  }catch(e){if(valid()){
+   failed=true;
+   message.textContent=e.message==='Failed to fetch'?'Home lost the connection. Check your server before retrying with the same wallet.':e.message;
+   if(/fingerprint has changed/i.test(e.message))review(null);
+   if(update){renderUpdate('error',message.textContent);failed=false;show.hidden=true;}
+  }}
+  finally{
+   delete args.password;clearInterval(timer);
+   if(valid()){
+    generation++;setBusy(false);
+    if(failed){
+     (pin?(pass.disabled?button:pass):by('host')).focus({preventScroll:true});
+     message.scrollIntoView({block:'nearest'});
+    }
+   }
+  }
+ };
+ function waiting(box){return !!pending&&!box.found.has(pending)&&!serverReceipt;}
+ function interval(box){return waiting(box)&&Date.now()-installedAt<300000?15000:90000;}
+ return {reset,connected,startUpdate,waiting,interval,match:id=>pending===id,hostFor:id=>pending===id?installedHost:''};
+})();
+
 let inboxSession=null;
 function showConnectionStatus(){
  const status=$('server-receive-status');
@@ -6015,11 +6392,12 @@ $('connection-recheck').onclick=()=>{if(serverReceipt)void checkServerReceipt(se
 function positionInvitations(){
  const top=$('invitation-banner'),list=$('invitation-list');
  const overview=!document.querySelector('[data-screen="overview"]').hidden;
- const target=overview?top:$('invitation-slot');
+ const target=$('invitation-slot');
  if(list.parentNode!==target)target.append(list);
  top.hidden=!overview||!list.childElementCount||!inboxSession;
 }
 function resetInvitations(){
+ remoteSetup.reset();
  inboxSession=null;
  $('invitation-list').replaceChildren();$('invitation-banner').hidden=true;
  $('invitation-state').textContent='Checking for invitations to this wallet…';
@@ -6043,7 +6421,11 @@ function drawInvitations(box){
   if(box.submitted.has(entry.invitation))continue;
   const card=document.createElement('section');card.className='server-invite';
   const add=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;card.append(el);return el};
-  add('strong','Receive rewards from this server?');
+  add('strong',remoteSetup.match(entry.node)?'Your new server is ready to connect':'Receive rewards from this server?');
+  if(remoteSetup.match(entry.node)){
+   card.classList.add('rent-match');
+   add('p','Installed on '+remoteSetup.hostFor(entry.node)).className='rent-address';
+  }
   for(const [label,value] of [['Server ID',entry.node],['Wallet receiving rewards',box.owner]]){
    const detail=add('p',label),id=document.createElement('span');
    id.className='address';id.textContent=value;detail.append(id);
@@ -6051,7 +6433,7 @@ function drawInvitations(box){
   add('p','Confirm only if you recognise this server. It cannot spend funds from your wallet.').className='hint';
   const accept=add('button','Sign and connect');accept.type='button';accept.className='primary';
   accept.onclick=()=>acceptInvitation(box,entry,accept);
-  list.append(card);
+  if(remoteSetup.match(entry.node))list.prepend(card);else list.append(card);
  }
  positionInvitations();updateConnectionControls();
 }
@@ -6081,12 +6463,13 @@ async function findInvitations(box){
    box.seen.set(item.node,item);
   }
   const done=page.next===null;
-  box.offset=page.next??0;box.next=Date.now()+(done?90000:2000);
+  box.offset=page.next??0;
   if(done){box.found=box.seen;box.seen=new Map();}
   else for(const [id,item] of box.seen)box.found.set(id,item);
+  box.next=Date.now()+(done?remoteSetup.interval(box):2000);
   if(!box.signing)drawInvitations(box);
   status.textContent=!done?'Checking for more invitations…':$('invitation-list').childElementCount?
-   'Check the server ID and wallet address before signing.':'No new invitations for this wallet.';
+   'Check the server ID and wallet address before signing.':remoteSetup.waiting(box)?'Waiting for your new server’s invitation. Home checks automatically while this wallet is open.':'No new invitations for this wallet.';
  }catch{
   if(!isInbox(box))return;
   box.next=Date.now()+15000;box.offset=0;box.seen.clear();
@@ -6116,7 +6499,7 @@ async function acceptInvitation(box,entry,button){
   const review=await api('/nodes/review',{node:entry.node,operation:'receive',invitation:entry.invitation});
   if(!isInbox(box)||serverId.value!==entry.node)return;
   if(review.body?.node!==entry.node||review.body.wallet!==box.owner)throw Error('Wallet changed. Check the invitation again.');
-  if(review.confirmed){status.textContent='Already connected at block '+review.height+'.';box.submitted.add(entry.invitation);return;}
+  if(review.confirmed){remoteSetup.connected(entry.node);status.textContent='Already connected at block '+review.height+'.';box.submitted.add(entry.invitation);return;}
   if(review.waiting||review.invitation!==entry.invitation||!review.id)throw Error('Invitation changed. Check again before signing.');
   serverConsentReview=review;
   await sendServerConsent(review);
@@ -6152,7 +6535,7 @@ async function checkServerReceipt(receipt,attempt=0){
   if(!current())return;
   if(result.confirmed&&result.body.wallet===receipt.wallet&&result.body.node===receipt.node){
    status.textContent='Connected at block '+result.height+'. Future rewards go to '+receipt.wallet+'.';
-   receipt.confirmed=true;
+   receipt.confirmed=true;remoteSetup.connected(receipt.node);
    check.textContent='Check connection';void loadNodeConnections();return;
   }
   if(result.rejected){
@@ -6190,8 +6573,8 @@ $('server-receive-form').onsubmit=async event=>{
   $('server-receive-status').textContent='Checking your wallet and the server invitation…';
   const review=await api('/nodes/review',{node,operation:'receive'});
   if(lastStatus.locked||owner!==lastStatus.owner||review.body.wallet!==owner||node!==$('server-receive-id').value.trim())throw Error('Review the server again.');
-  if(review.confirmed){$('server-receive-status').textContent='Verified at block '+review.height+': '+owner+' receives rewards for '+node+'.';return;}
-  if(review.waiting){$('server-receive-status').textContent=review.reason+' Checked at block '+review.height+'. Select Check invitation after the installer shows the invitation for this wallet.';return;}
+  if(review.confirmed){remoteSetup.connected(node);$('server-receive-status').textContent='Verified at block '+review.height+': '+owner+' receives rewards for '+node+'.';return;}
+  if(review.waiting){$('server-receive-status').textContent=review.reason+' Checked at block '+review.height+'. Keep the server online. Home checks automatically after synchronisation and registration. You can also select Check again under Server invitations.';return;}
   serverConsentReview=review;
   $('server-receive-status').textContent='Review the server and wallet address in the confirmation window.';
   $('server-receive-review').textContent=node;

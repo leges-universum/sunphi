@@ -1,3 +1,5 @@
+import {makeSetup} from './installer/install.mjs';
+const provision=makeSetup();let setupProgress=null;
 import {handleDesk} from './request-delivery.mjs';
 
 import {companyWallet} from './research/home-company-usdb.mjs';
@@ -249,7 +251,7 @@ const server=createServer(async(req,res)=>{let beforeSend=req.url==='/send';try{
  const receiptRead=req.url==='/nodes/review'&&q.operation==='receipt';
  const connectionRequest=req.url==='/nodes/review'&&q.operation==='receive'||
   (req.url==='/authorize-action'?q.path:req.url)==='/nodes/confirm';
- const proposalRead=receiptRead||['/collateral/options','/nodes/invitations','/nodes/rule-review','/nodes/vote-access','/nodes/vote-notices','/voting/list','/nodes/server-versions','/activity','/invoice/receipt'].includes(req.url);
+ const proposalRead=req.url==='/server-setup'||receiptRead||['/collateral/options','/nodes/invitations','/nodes/rule-review','/nodes/vote-access','/nodes/vote-notices','/voting/list','/nodes/server-versions','/activity','/invoice/receipt'].includes(req.url);
  const voteSubmission=['/nodes/rule-confirm','/voting/submit'].includes(req.url==='/authorize-action'?q?.path:req.url);
  const portfolioAction=!!config.exchangeLab?.policy.reserve?.portfolio&&/^\/exchange\/(seriesStatus|loanStatus|(?:review|confirm|retry)(?:Loan|Series))$/.test(req.url==='/authorize-action'?q?.path:req.url);
  const corporateRequest=(req.url==='/authorize-action'?q?.path:req.url)==='/company/account';
@@ -261,6 +263,19 @@ const server=createServer(async(req,res)=>{let beforeSend=req.url==='/send';try{
  assert(Date.now()>=updateDrainUntil,'The node is installing an update. Please reopen the wallet after it restarts.');
  if(wallet && token !== sessionToken) throw new Error('Wallet is open in another session. Lock it there first.');
  if(!wallet)assert(['/status','/unlock','/create','/restore','/select-wallet','/lock'].includes(req.url),'unlock your wallet first');
+
+if(req.url==='/server-setup'){
+ const current=wallet;
+ const valid=()=>!!current&&wallet===current&&admittedEpoch===sessionEpoch&&sessionToken===token&&!sessionDrain.pending&&
+   !res.destroyed&&owner===q.owner&&owner===current.key.publicKey&&req.headers.origin==='http://127.0.0.1:'+port;
+ assert(valid(),'Open the intended wallet before starting setup.');
+ res.setHeader('Content-Type','application/json');
+ res.setHeader('Cache-Control','no-store');
+ if(q.step==='progress')return res.end(JSON.stringify(setupProgress?.epoch===sessionEpoch?{stage:setupProgress.stage,percent:setupProgress.percent,offer:setupProgress.offer}:{stage:null}));
+ const result=await provision(q,owner,valid,(stage,percent,offer)=>{setupProgress={epoch:admittedEpoch,stage,percent,offer};});
+ assert(valid(),'Wallet session changed. Check the server before continuing.');
+ return res.end(JSON.stringify(result));
+}
 
 if(req.url==='/phi-market'){
   const current=wallet,snap=view;

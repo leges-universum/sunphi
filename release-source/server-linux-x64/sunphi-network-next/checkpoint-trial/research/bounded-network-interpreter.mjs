@@ -1,3 +1,4 @@
+import {auditRotation,trial} from './rotation.mjs';
 import {anchorType,registerRequest,auditReceipt} from '../request-ledger.mjs';
 import {terms as revision,controls,guardTerms,pledge} from './issuance-v3.mjs';
 import {auditDays} from './award-days.mjs';
@@ -115,6 +116,7 @@ function auditNamespaces(records,config){auditFinancialBook(records);auditReserv
  if(auditCompanyRecord(records,key))continue;
  if(auditExchangeRecord(records,key))continue;
  if(/^fund-period\/[0-9]{10}$/.test(key))continue;
+ if(key.startsWith('rotation/')&&trial({configHash:hash(config)}))continue;
  if(ballotRecord(key)||auditReceipt(key,records.get(key)))continue;
  if(key===ENROLLMENT_HEAD||/^server-enrollment\/recipient\/[a-f0-9]{64}$/.test(key))continue;
  if(isServiceRecord(key)||isOperatorRecord(key)||isProtectionCaseRecord(key)||isPosRecord(key))continue;
@@ -440,7 +442,7 @@ export class BoundedNetworkInterpreter{
    auditOperatorRewards(records,s);
    auditProtectionCases(records,s);
    auditAssurance(records,s);
-   auditPosPolicy(tx.get,s);auditPosRecords(records,s);
+   auditPosPolicy(tx.get,s);auditPosRecords(records,s);auditRotation(records,s);
    auditServiceRewards(records,s);
    auditPeriodJournal(records,s);
    auditCollateralGrant(records,s);auditResolutions(records,s);auditDays(records,s);

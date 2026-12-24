@@ -66,7 +66,7 @@ import {verifiedOperatorPayroll} from './research/bounded-wallet-view.mjs';
 import {formatToken} from './token-units.mjs';
 export function walletNodeOverview(s,owner){
  const nodes=[...new Set([...Object.keys(s.rewards?.nodes??{}),...Object.keys(s.workerFunding?.accounts??{})])].filter(id=>s.rewards?.nodes[id]?.management===owner||s.rewards?.nodes[id]?.payouts.some(p=>p.wallet===owner)||s.workerFunding?.accounts[id]?.owner===owner).map(id=>nodeWalletStatus(s,id,owner)).sort((a,b)=>(a.kind==='home'?0:1)-(b.kind==='home'?0:1)||a.id.localeCompare(b.id));
- if(s.rewards?.calendarService?.reserve||s.rewards?.calendarService?.closedFund?.workRate)for(const node of nodes){
+ if(s.configHash==='ea6aaa12fdec2839d93950c9b497fe57a84c428d7db2442f5824e78235e024d3'||s.rewards?.calendarService?.reserve||s.rewards?.calendarService?.closedFund?.workRate)for(const node of nodes){
   const p=verifiedOperatorPayroll(s,node.id);
   if(p)node.reservePayroll={...p,readiness:formatToken(p.readinessMicro,'1000000'),jobsTotal:formatToken(p.jobMicro,'1000000'),total:formatToken(p.totalMicro,'1000000')};
  }

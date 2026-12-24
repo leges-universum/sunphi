@@ -1,3 +1,5 @@
+import {trial} from './rotation.mjs';
+import {latest} from './round-rewards.mjs';
 import {effective as revised} from './issuance-v3.mjs';
 import {rowKey,dayKey as issueDay,acceptWork,advanceDays} from './award-days.mjs';
 // Finite, preissued daily service rewards in the existing authenticated state.
@@ -42,8 +44,11 @@ export function operatorPayroll(get,s,node){
  const head=checkedHead(get),day=head?.nextDay-DAY;
  if(!revised(s)&&!isReserveDay(s,day))return null;
  if(revised(s)){
-  const at=s.rewards.calendarService.nextMintDay-DAY;if(at<START)return null;
-  const row=get(rowKey(at,node));if(!row?.credit)return null;
+  const posting=trial(s)?get(latest(node)):null;
+  const at=trial(s)?posting?.day:s.rewards.calendarService.nextMintDay-DAY;
+  if(at===undefined||at<START)return null;
+  const source=get(rowKey(at,node));if(!source?.credit)return null;
+  const row=posting?{...source,credit:{...source.credit,value:posting.totalMicro}}:source;
   return {day:at,intervals:row.intervals.length,jobs:0,readinessMicro:row.credit.value,jobMicro:'0',totalMicro:row.credit.value,factor:row.factor,base:row.base,adjusted:row.credit.adjusted};
  }
  const period=get(dayKey(day));
