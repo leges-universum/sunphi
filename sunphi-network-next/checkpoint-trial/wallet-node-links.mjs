@@ -1,6 +1,58 @@
 import {createHash} from 'node:crypto';
 import {rpc} from './client.mjs';
-// This wallet flow prepares two-sided instructions; it never broadcasts them.
+// Read-only inbox. Registration records index managers and current recipients,
+// so a pending recipient is not discoverable via reward-owner-page.
+import {verify as verifyServer} from './crypto.mjs';
+import {initialPayout} from './research/server-reward-registration.mjs';
+import {assertBoundedWalletView,boundedHttpQuery} from './research/bounded-wallet-view.mjs';
+import {verifyBoundedQuery} from './research/bounded-query.mjs';
+
+function matchesInvitation(configHash,node,account,offer,wallet){
+ return account?.kind==='worker'&&account.payouts.length===0&&
+  offer?.wallet===wallet&&offer.management===account.management&&
+  offer.sequence===account.sequence+1&&
+  verifyServer(initialPayout(configHash,node,wallet,offer.sequence),offer.signature,account.management);
+}
+
+// The page and each nomination belong to one certified snapshot. Never acquire
+// wallet operation locks, create pending approvals or access a private key here.
+export async function invitationPage(read,configHash,wallet,offset,valid){
+ const page=await read({type:'reward-page',id:{offset,limit:16}});
+ assert(page.offset===offset&&page.items.length<=16&&page.total>=offset+page.items.length);
+ const items=[];
+ let cursor=offset,budget=6;
+ for(const {id,value} of page.items){
+  assert(valid(),'Wallet changed.');
+  if(value.kind==='worker'&&value.payouts.length===0){
+   if(!budget)break;
+   budget--;
+   const offer=await read({type:'server-recipient',id});
+   if(matchesInvitation(configHash,id,value,offer,wallet))items.push({node:id,invitation:hash(offer)});
+  }
+  cursor++;
+ }
+ assert(valid()&&(cursor>offset||cursor===page.total),'Unable to continue invitation search.');
+ return {items,next:cursor<page.total?cursor:null};
+}
+export async function discoverInvitations(client,view,wallet,offset,valid){
+ const {state,certificate}=view;
+ assertBoundedWalletView(state,certificate,client.config,wallet);
+ const root=certificate.appHash,configHash=hash(client.config);
+ assert(valid()&&client.bounded&&Number.isSafeInteger(offset)&&offset>=0);
+ return boundedHttpQuery(client.bounded.url).withLease(root,query=>
+  verifiedInvitationPage(query,certificate,configHash,wallet,offset,valid));
+}
+export async function verifiedInvitationPage(query,certificate,configHash,wallet,offset,valid){
+  const root=certificate.appHash;
+  const read=async request=>{
+   assert(valid(),'Wallet changed.');
+   const result=verifyBoundedQuery(await query(request,root),request,root,configHash);
+   assert(result.height===certificate.appHeight&&!result.isolatedIssuance,'Invalid invitation snapshot.');
+   return result.data;
+  };
+  return {wallet,height:certificate.appHeight,...await invitationPage(read,configHash,wallet,offset,valid)};
+}
+
 import assert from 'node:assert/strict';
 import {randomBytes} from 'node:crypto';
 import {exact,hash,hex,sign} from './crypto.mjs';
@@ -30,7 +82,10 @@ export function walletNodeOverview(s,owner){
 }
 export class WalletNodeLinks extends WalletCollateral {
  async options(){const {state}=await this.current();return walletNodeOverview(state,this.wallet.key.publicKey);}
- async review(q){exact(q,['node','operation']);hex(q.node);
+ async review(q){
+  const discovered=q.operation==='receive'&&Object.hasOwn(q,'invitation');
+  exact(q,discovered?['node','operation','invitation']:['node','operation']);hex(q.node);
+  if(discovered)hex(q.invitation);
   if(q.operation==='receive'||q.operation==='receipt'){
    if(q.operation==='receive'){this.pending.clear();this.submittedLink=null;}
    const {state,certificate}=await this.current({rewardIds:[q.node]});
@@ -53,10 +108,11 @@ export class WalletNodeLinks extends WalletCollateral {
    if(!account)return {waiting:true,body,height:state.height,reason:'Waiting for the server to register its reward account.'};
    const offer=await this.wallet.client.serverRecipient(certificate.appHash,q.node);
    if(!offer)return {waiting:true,body,height:state.height,reason:'Waiting for the server to invite your wallet.'};
-   assert(offer.wallet===body.wallet&&offer.management===account.management&&offer.sequence===account.sequence+1,'No current invitation from this server for this wallet.');
+   assert(matchesInvitation(state.configHash,q.node,account,offer,body.wallet),'No current invitation from this server for this wallet.');
    const id=randomBytes(32).toString('hex');
-   this.pending.clear();this.pending.set(id,{body,receive:true,offer,expires:this.now()+120000});
-   return {id,body,network:this.wallet.client.config.chainId,registered:!!account,height:state.height};
+   if(discovered)assert(q.invitation===hash(offer),'The invitation changed. Review it again.');
+   this.pending.clear();this.pending.set(id,{body,receive:true,offer:structuredClone(offer),expires:this.now()+120000});
+   return {id,body,...(discovered?{invitation:hash(offer)}:{}),network:this.wallet.client.config.chainId,registered:!!account,height:state.height};
   }
   const {state}=await this.current({rewardIds:[q.node]}),body=prepareNodeLink(state,q.node,this.wallet.key.publicKey,q.operation,randomBytes(32).toString('hex')),id=randomBytes(32).toString('hex');
   this.pending.clear();this.pending.set(id,{body,expires:this.now()+120000});
@@ -69,7 +125,7 @@ export class WalletNodeLinks extends WalletCollateral {
    assert(!state.rewards?.nodes[b.node]?.payouts?.length,'This server already has a reward recipient.');
     const fresh=await this.wallet.client.serverRecipient(certificate.appHash,b.node);
     assert.deepEqual(fresh,p.offer,'The invitation changed. Review again.');
-    const account=state.rewards.nodes[b.node];assert.equal(account.management,fresh.management);assert.equal(account.sequence+1,fresh.sequence);
+    const account=state.rewards.nodes[b.node];assert(matchesInvitation(state.configHash,b.node,account,fresh,b.wallet),'Invitation no longer valid.');
     assert(currentSession()&&this.now()<p.expires,'Session expired.');
     const action={type:'ACCEPT_SERVER_REWARD_RECIPIENT_V1',node:b.node,sequence:fresh.sequence,consent:sign(b,this.wallet.key.privateKey)};
     const wire=envelope(this.wallet.client.config,action,this.wallet.key);
