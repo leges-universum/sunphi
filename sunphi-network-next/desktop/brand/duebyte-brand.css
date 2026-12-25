@@ -13,6 +13,6 @@
 /* Keep the original compact wordmark and descender, replace its caption only. */
 header .duebyte-logo .duebyte-mark{background:none!important;position:relative}
 header .duebyte-logo .duebyte-mark::before{content:"";position:absolute;inset:0;background:url("./duebyte-wordmark-light-20261103.png") -80px -13px/208px auto no-repeat;clip-path:polygon(0 0,100% 0,100% 100%,54% 100%,54% 71%,0 71%)}
-header .duebyte-logo .duebyte-mark::after{content:"ΦX/ΦD";position:absolute;left:2px;top:32px;font:700 9px/1 Arial,sans-serif;letter-spacing:1px;color:#996400}
+header .duebyte-logo .duebyte-mark::after{content:"ΦX/ΦD";position:absolute;left:2px;top:32px;font:700 9px/1 Arial,sans-serif;letter-spacing:1px;color:#776345}
 :root:is([data-theme=dark],[data-theme=graphite]) header .duebyte-logo .duebyte-mark::before{background-image:url("./duebyte-wordmark-dark-20261103.png")}
-:root:is([data-theme=dark],[data-theme=graphite]) header .duebyte-logo .duebyte-mark::after{color:#e4b955}
+:root:is([data-theme=dark],[data-theme=graphite]) header .duebyte-logo .duebyte-mark::after{color:#d0bd99}
