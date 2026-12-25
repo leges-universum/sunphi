@@ -4,8 +4,8 @@ import {createHash,randomUUID} from 'node:crypto';
 import {createReadStream,readFileSync} from 'node:fs';
 import {pipeline} from 'node:stream/promises';
 import {walletAddress} from '../indexed-wallet-payment.mjs';
-const digest='0dba6aab07365a209a01b1f72dc7e516df269f62d34d1ca0ab3a18df3d5f80ac';
-const archive=new URL('DueByte-Server-0.3.254-Linux-x64.tar.gz',import.meta.url);
+const digest='3e73722fd8576ed7f4f622e95c3438820a3925953a59fea7a52de9cd07a0c492';
+const archive=new URL('DueByte-Server-0.3.255-Linux-x64.tar.gz',import.meta.url);
 const script=readFileSync(new URL('provision.sh',import.meta.url),'utf8').replaceAll('\r\n','\n');
 const updater=readFileSync(new URL('update-node.mjs',import.meta.url),'utf8').replaceAll('\r\n','\n');
 const version=/^\d+\.\d+\.\d+$/;
@@ -34,12 +34,12 @@ const errors={
  AUTH:'Sign-in failed. Check the Linux username, password and whether SSH password login is allowed.',
  AGENT:'Could not sign in with the local SSH agent. Check that OpenSSH is running, the correct key is loaded and the Linux username matches.',
  HOST:'The SSH fingerprint has changed. Verify the server in the hosting panel.',
- NETWORK:'Could not connect. Check the IP address, SSH port and provider firewall.',
+ NETWORK:'Could not connect. Check the IP or hostname, SSH port and provider firewall.',
  UPLOAD:'The upload was interrupted. Check your connection and retry with the same server and wallet.',
  INTERRUPTED:'The connection ended during setup. Check My nodes for an invitation first. If needed, retry with the same server and wallet.',
  STOP:'The session ended. Check the server before retrying.',
  BUSY:'Setup is already in progress.',
- INPUT:'Check the IP address, port, Linux username and password.',
+ INPUT:'Check the fingerprint approval and SSH sign-in details.',
  CLIENT:'The local Server package is missing or has changed. Get a verified package.',
  START:'The server ID is not ready. Check the service and retry setup with the same wallet.'
 };
@@ -47,9 +47,14 @@ const fail=code=>new Error(errors[code]??errors.INSTALL);
 const print=key=>'SHA256:'+createHash('sha256').update(key).digest('base64').replace(/=+$/,'');
 const secret=x=>typeof x==='string'&&x.length>0&&x.length<=512&&!/[\r\n\0]/.test(x);
 function quote(text){return "'"+text.replaceAll("'","'\\''")+"'";}
+function serverName(host){
+ if(isIP(host))return !host.includes('%');
+ return host.length<=253&&host.includes('.')&&/^[a-z]/i.test(host.split('.').at(-1))&&
+  host.split('.').every(label=>/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(label));
+}
 function validate(q){
- if(!q||typeof q.host!=='string'||!isIP(q.host)||q.host.includes('%')||!Number.isInteger(q.port)||q.port<1||q.port>65535||
-  typeof q.user!=='string'||!/^[a-z_][a-z0-9_-]{0,31}$/.test(q.user))throw fail('INPUT');
+ if(!q||typeof q.host!=='string'||!serverName(q.host)||q.host.includes('%')||!Number.isInteger(q.port)||q.port<1||q.port>65535||
+  typeof q.user!=='string'||!/^[A-Za-z_][A-Za-z0-9_.-]{0,31}$/.test(q.user))throw fail('INPUT');
 }
 async function checkArchive(){
  const hash=createHash('sha256');
@@ -68,7 +73,7 @@ export function makeSetup(){
    if(!r||r.wallet!==wallet||!valid()||!r.valid()||r.node!==q.node||r.ticket!==q.ticket||typeof q.confirm!=='boolean')throw fail('CANCELLED');
    review=null;r.decide(q.confirm);return {accepted:q.confirm};
   }
-  validate(q);
+  try{validate(q);}catch{throw Error('Check the server IP or hostname, SSH port and Linux username.');}
   if(busy)throw fail('BUSY');
   if(!valid())throw fail('STOP');
   const probe=q.step==='inspect';
@@ -78,8 +83,7 @@ export function makeSetup(){
   const agent=viaAgent?(process.platform==='win32'?'\\\\.\\pipe\\openssh-ssh-agent':process.env.SSH_AUTH_SOCK):null;
   if(viaAgent&&!agent)throw fail('AGENT');
   if(!probe&&(!maintenance&&q.step!=='install'||!(viaAgent&&q.password===''||secret(q.password))||typeof q.fingerprint!=='string'||!/^SHA256:[a-zA-Z0-9+/]{43}$/.test(q.fingerprint)||q.approve!==true))throw fail('INPUT');
-  if(!/^dbq1_[a-zA-Z0-9_-]{43}$/.test(wallet))throw fail('INPUT');
-  walletAddress(wallet);
+  try{walletAddress(wallet);}catch{throw Error('Home could not validate the public address of the open wallet.');}
   busy=true;acquired=true;
    let size;
    if(maintenance)progress('contact');
@@ -99,7 +103,7 @@ export function makeSetup(){
     client.once('ready',()=>{
      if(probe||!valid())return end('STOP');
      stage='ADMIN';
-     const shell='sh -c '+quote(maintenance?updateCommand(q.node,wallet):script.replace('__PIN__',digest).replace('__PUBLIC_WALLET__',wallet));
+     const shell='sh -c '+quote(maintenance?updateCommand(q.node,wallet):script.replace('__PIN__',digest).replace('__PUBLIC_WALLET__',quote(wallet)));
      const cmd=q.user==='root'?shell:"sudo -k -S -p 'DB_SUDO_PROMPT' -- "+shell;
      client.exec(cmd,(err,ch)=>{
       if(err)return end('ADMIN');

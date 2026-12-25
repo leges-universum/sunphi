@@ -1750,8 +1750,8 @@ html:root body #rent-update-dialog[open] h2 {
 <button id="rent-open" type="button" class="primary" aria-expanded="false" aria-controls="rent-setup">Start setup</button>
 </div>
 <ol id="rent-steps" aria-label="Server setup">
-<li><span aria-hidden="true">01</span><div><strong>Prepare your server</strong><p class="hint">Find your Linux server’s IP address, login details and SSH fingerprint in your hosting account.</p></div></li>
-<li><span aria-hidden="true">02</span><div><strong>Install from Home</strong><p class="hint">Enter the IP address, verify the fingerprint and sign in. Home installs and starts DueByte Server.</p></div></li>
+<li><span aria-hidden="true">01</span><div><strong>Prepare your server</strong><p class="hint">Find your server’s IP address or hostname, login details and SSH fingerprint in your hosting account.</p></div></li>
+<li><span aria-hidden="true">02</span><div><strong>Install from Home</strong><p class="hint">Enter the IP address or hostname, verify the fingerprint and sign in. Home installs and starts DueByte Server.</p></div></li>
 <li><span aria-hidden="true">03</span><div><strong>Connect this wallet</strong><p class="hint">After sync, check the server ID and wallet address in the invitation below. Select <b>Sign and connect</b>.</p></div></li>
 </ol>
 <details class="rent-guide"><summary>How to prepare a rented server and install Linux</summary>
@@ -1759,14 +1759,15 @@ html:root body #rent-update-dialog[open] h2 {
 <li>For an empty VPS, open <strong>Operating system</strong>, <strong>Image</strong> or <strong>Install OS</strong>. Choose Ubuntu Server 24.04 LTS, x86-64 (AMD64). Allow at least 10 GiB free on the system disk plus space for the full network history. <strong>Rebuild or Reinstall can erase existing files.</strong></li>
 <li>Wait for the server to start. Open the provider’s access panel. Find the IP address, SSH port (usually 22), Linux username and login method. Change any temporary password in the provider’s console first.</li>
 <li>Find the SSH host fingerprint in the panel or ask the provider to confirm it. This identifies your server. Stop if the SHA256 value differs from the one Home shows.</li>
-<li>Start setup here. Use root or an administrator with sudo access. For key-only login, the matching key must already be available in your computer’s OpenSSH agent.</li></ol>
+<li>Start setup here. Use the login supplied by your host, such as root, ubuntu, debian or ec2-user. Other accounts need sudo access. For key-only login, the matching key must already be available in your computer’s OpenSSH agent.</li></ol>
 <p class="hint">Already installed Server for this wallet? Check the invitations below. You can also check an existing server by its ID. Linking a wallet does not deposit collateral.</p>
 </details>
 <div id="rent-setup" hidden>
-<div id="rent-target" hidden><strong>Check for a signed Server update</strong><code id="rent-target-id"></code><p>Enter this server’s IP address. You will review the version before any restart.</p></div>
+<div id="rent-target" hidden><strong>Check for a signed Server update</strong><code id="rent-target-id"></code><p>Enter this server’s IP address or hostname. You will review the version before any restart.</p></div>
 <form id="rent-form" autocomplete="off">
+<p class="hint">Enter IPv4, IPv6 or a hostname. You can paste an SSH destination such as <code>ssh -p 2222 ubuntu@server.example</code>. Check the username and port below. Never paste passwords or private keys here.</p>
 <div class="rent-fields">
-<label>Server IP address<input id="rent-host" required spellcheck="false" placeholder="192.0.2.17" maxlength="45" autocomplete="off"></label>
+<label>IP address or hostname<input id="rent-host" required spellcheck="false" placeholder="192.0.2.17" maxlength="320" autocomplete="off"></label>
 <label>SSH port<input id="rent-port" type="number" min="1" max="65535" required value="22"></label>
 <label>Linux username<input id="rent-user" required value="root" maxlength="32" autocomplete="off" spellcheck="false"></label>
 </div>
@@ -1951,7 +1952,7 @@ html:root body #rent-update-dialog[open] h2 {
 <div class="actions"><button id="bond-export" hidden>Save request for server signatures</button><button id="bond-sign" class="primary" hidden>Sign bond authorization</button><button id="bond-recover" hidden>Save signed authorization</button><button id="bond-back">Close</button></div></dialog>
 <dialog id="collateral-review-dialog" aria-labelledby="collateral-review-title"><small class="eyebrow">Server collateral</small><h2 id="collateral-review-title">Review your contribution</h2><p id="collateral-review-node" class="address"></p><dl id="collateral-review-values"></dl><p id="collateral-review-expiry" class="hint"></p><p class="hint">Confirming sends this exact request to the server operator. After operator approval, this wallet submits the deposit automatically while unlocked. A deposit is complete only after network confirmation.</p><p id="collateral-error" role="alert"></p><div class="actions"><button id="collateral-confirm" class="primary">Confirm contribution</button><button id="collateral-back">Back</button></div></dialog>
 <dialog id="node-link-dialog" aria-labelledby="node-link-title"><small class="eyebrow">Node connection</small><h2 id="node-link-title">Confirm in two places</h2><p id="node-link-summary" class="address"></p><p class="hint">1. Sign and download this request. 2. Open it with the server approval command and compare the code. 3. Import the server approval here. No private key is shared.</p><p id="node-link-code" class="sunphi-code"></p><p id="node-link-warning" role="status"></p><p id="node-link-error" role="alert"></p><div class="actions"><button id="node-link-confirm" class="primary">Sign &amp; download request</button><button id="node-link-cancel">Back</button></div></dialog>
-</main><footer><span>DueByte · ΦX/ΦD · 0.3.261</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a><span class="pq-signature-label">
+</main><footer><span>DueByte · ΦX/ΦD · 0.3.262</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a><span class="pq-signature-label">
   <svg viewBox="0 0 22 27" aria-hidden="true" focusable="false"><path fill="#eb102a" d="M11 0 22 4.4V11c0 8-5 13-11 16C5 24 0 19 0 11V4.4Z"/><path d="m6.1 13.3 3.6 3.4 6.6-6.9" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
   <span>Post-quantum signatures<br>ML-DSA-44</span>
 </span></footer>
@@ -6291,10 +6292,24 @@ const remoteSetup=(()=>{
  approved.onchange=()=>{if(!approved.checked)agent.checked=false;credentials();};
  agent.onchange=()=>{pass.value='';credentials();};
  by('change').onclick=()=>{review(null);setBusy(false);message.textContent='';by('host').focus();};
+function parseServer(value){
+  // Recognise a small set of connection strings. Never run a command or accept SSH options other than the port.
+  const match=/^(?:(?:ssh[ \t]+(?:-p[ \t]*(\d{1,5})[ \t]+)?)|ssh:\/\/)?(?:([A-Za-z_][A-Za-z0-9_.-]{0,31})@)?(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9.-]+|[0-9A-Fa-f.]*:[0-9A-Fa-f.:]*:[:0-9A-Fa-f.]*)(?::(\d{1,5})|[ \t]+-p[ \t]*(\d{1,5}))?$/.exec(value.trim());
+  if(!match||[match[1],match[4],match[5]].filter(Boolean).length>1)return false;
+  const host=match[3].replace(/^\[|\]$/g,''),port=match[1]||match[4]||match[5];
+  if(!host||match[3].startsWith('[')&&!host.includes(':')||port&&(+port<1||+port>65535))return false;
+  by('host').value=host;
+  if(port)by('port').value=String(+port);
+  if(match[2])by('user').value=match[2];
+  return true;
+ }
+ by('host').addEventListener('change',()=>{if(!busy&&!pin)parseServer(by('host').value);});
+
  by('form').onsubmit=async event=>{
   event.preventDefault();
   if(button.disabled||busy)return;
   if(lastStatus?.locked||!lastStatus?.owner){message.textContent='Unlock the wallet that will receive the server rewards.';return;}
+  if(!pin&&!parseServer(by('host').value)){message.textContent='Enter an IP address, hostname or SSH destination. Enter passwords only after checking the fingerprint.';return;}
   const owner=lastStatus.owner,turn=++generation,install=!!pin;
   const valid=()=>generation===turn&&owner===lastStatus?.owner&&!lastStatus.locked;
   const args={owner,host:by('host').value.trim(),port:Number(by('port').value),user:by('user').value.trim(),step:install?'install':'inspect'};
@@ -6344,7 +6359,7 @@ const remoteSetup=(()=>{
    pending=result.node;installedAt=Date.now();installedHost=args.host;by('node').textContent=pending;by('result').hidden=false;
    if(!serverReceipt&&!serverConsentReview&&!inboxSession?.signing&&!serverId.readOnly&&!$('manual-server').open)serverId.value=pending;
    review(null);by('form').reset();expand(false);
-   message.textContent='Server is running. Keep it online while it syncs. When the invitation appears below, check the server ID and select Sign and connect. You do not need to type the ID.';
+   message.textContent='Server is running. Keep it online while it syncs. Invitations also require open network registration. If registration is closed, the server waits automatically. When the invitation appears below, check the server ID and select Sign and connect. You do not need to type the ID.';
    if(inboxSession){inboxSession.drawn=null;drawInvitations(inboxSession);}
    $('invitation-refresh').click();
    by('result').scrollIntoView({block:'nearest'});

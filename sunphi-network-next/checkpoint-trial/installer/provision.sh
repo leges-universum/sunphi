@@ -13,7 +13,7 @@ for d in /opt /var/lib; do
 done
 wallet=__PUBLIC_WALLET__
 state=/var/lib/duebyte-server-updates/archive-node
-version=/opt/duebyte-server/releases/0.3.254
+version=/opt/duebyte-server/releases/0.3.255
 if [ -L /opt/duebyte-server/current ]; then
  [ "$(readlink -f /opt/duebyte-server/current)" = "$version" ] || fail OTHER
 fi
@@ -25,7 +25,7 @@ cleanup(){
  trap '' HUP INT TERM PIPE
  cd /
  rm -f "$work/server.tar.gz"
- rm -rf "$work/DueByte-Server-0.3.254-Linux-x64"
+ rm -rf "$work/DueByte-Server-0.3.255-Linux-x64"
  rmdir "$work"
 }
 trap cleanup EXIT
@@ -36,12 +36,63 @@ cat >server.tar.gz
 echo 'DB_STAGE verify'
 printf '%s  server.tar.gz\n' '__PIN__' | sha256sum -c - >/dev/null || fail DIGEST
 tar -xzf server.tar.gz
-cd DueByte-Server-0.3.254-Linux-x64
+cd DueByte-Server-0.3.255-Linux-x64
 echo 'DB_STAGE install'
-if [ -e "$state/requested-recipient.json" ]; then
- printf '%s\n' "$wallet" | ./runtime/node sunphi-network-next/checkpoint-trial/setup-status.mjs --address "$state" >/dev/null 2>&1 || fail WALLET
+set +e
+(
+ set -eu
+ fail(){ exit 1; }
+ for cmd in systemctl flock df awk readlink; do command -v "$cmd" >/dev/null || fail "Missing system tool $cmd"; done
+exec 9>/run/duebyte-setup.lock
+flock -n 9 || fail 'Another setup is running.'
+prefix=/opt/duebyte-server
+target=$prefix/releases/0.3.255
+state=/var/lib/duebyte-server-updates/archive-node
+runner=sunphi-network-next/checkpoint-trial
+if [ "$#" = 1 ] && [ "$1" = "--status" ]; then
+ systemctl is-active duebyte-archive.service || fail 'The service is offline. Check sudo journalctl -u duebyte-archive.service'
+ exec ./runtime/node "$runner/setup-status.mjs" "$state"
 fi
-printf '%s\ny\n' "$wallet" | sh setup.sh 8>&- >/dev/null 2>&1 || fail INSTALL
+[ "$#" = 0 ] || fail 'Use setup.sh or setup.sh --status. Never enter keys on the command line.'
+if [ -L "$prefix/current" ]; then
+ [ "$(readlink -f "$prefix/current")" = "$target" ] || fail 'An existing installation was found. Use the managed update procedure.'
+ [ -f /etc/duebyte-server/instances.json ] || [ -f /etc/systemd/system/duebyte-update-check.timer ] || fail 'Incomplete base installation. Check installed files.'
+else
+ for f in "$prefix/current" "$target" "$state" /etc/duebyte-server/instances.json /usr/local/bin/duebyte-server /etc/systemd/system/duebyte-management.service /etc/systemd/system/duebyte-archive.service /etc/systemd/system/duebyte-update-check.service /etc/systemd/system/duebyte-update-check.timer; do
+  if [ -e "$f" ] || [ -L "$f" ]; then fail "Existing installation retained at $f"; fi
+ done
+fi
+for path in /opt /var/lib; do
+ free=$(df -Pk "$path" | awk 'END {print $4}')
+ [ "$free" -ge 10485760 ] || fail "Allow at least 10 GiB free on $path before setup. Full history needs additional space."
+done
+./runtime/node "$runner/setup-status.mjs" --verify
+./runtime/node --input-type=module - "$state" "$wallet" <<'RECIPIENT'
+import {walletAddress} from './sunphi-network-next/checkpoint-trial/indexed-wallet-payment.mjs';
+import {existsSync,readFileSync} from 'node:fs';
+const [state,owner]=process.argv.slice(2);
+walletAddress(owner);
+const file=state+'/requested-recipient.json';
+if(existsSync(file)&&JSON.parse(readFileSync(file,'utf8')).wallet!==owner)process.exit(42);
+RECIPIENT
+if [ ! -L "$prefix/current" ]; then
+ printf '%s\n' '1/3  Installing DueByte Server'
+ sh install.sh
+else
+ printf '%s\n' '1/3  Checking the existing installation'
+ (cd "$target" && ./runtime/node "$runner/setup-status.mjs" --verify)
+ cmp manifest.json "$target/manifest.json" || fail 'Installed package differs. No changes made.'
+fi
+printf '%s\n' '2/3  Starting the background service'
+"$target/duebyte-server" initialize >/dev/null
+systemctl is-active --quiet duebyte-archive.service || fail 'Check sudo journalctl -u duebyte-archive.service'
+printf '%s\n' '3/3  Saving your invitation request'
+"$target/duebyte-server" link-wallet "$wallet"
+) 8>&- >/dev/null 2>&1
+status=$?
+set -e
+[ "$status" != 42 ] || fail WALLET
+[ "$status" = 0 ] || fail INSTALL
 echo 'DB_STAGE start'
 systemctl is-enabled --quiet duebyte-archive.service || fail SERVICE
 systemctl is-active --quiet duebyte-archive.service || fail SERVICE
