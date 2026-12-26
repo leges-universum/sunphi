@@ -563,7 +563,7 @@ nav [data-tab="voting"][hidden],#vote-history footer[hidden]{display:none}
   --action-shadow: none;
   --action-selected-shadow: 0 0 0 1px rgb(140 140 140 / 26%);
 }
-#duebyte-wallet :is(button:not(#check-time, #wallet-picker, .password-toggle, .theme-select, [role=option], [role=tab], [data-tab], .bank-tasks button, #rent-update-dialog button), .sunphi-actions a) {
+#duebyte-wallet :is(button:not(#check-time, #wallet-picker, .password-toggle, .theme-select, [role=option], [role=tab], [data-tab], .bank-tasks button, :is(#rent-update-dialog,#collateral-review-dialog) button), .sunphi-actions a) {
   background: var(--action-face);
   color: var(--ink);
   border: 1px solid var(--action-edge);
@@ -1301,16 +1301,16 @@ html:root #duebyte-wallet .venue-rate-editor button:not(:disabled):is(:hover,:fo
 #ph-history .ph-steps>.ph-row{margin-block:.65rem;gap:.7rem}
 #ph-history .ph-steps>label{display:block;margin-block:.7rem}
 #ph-history .ph-steps>.ph-data:empty{display:none}
-#rent-update-dialog{width:min(480px,calc(100vw - 32px));max-height:calc(100vh - 48px);margin:auto;padding:28px;background:var(--surface);color:var(--ink);border:1px solid var(--strong);border-radius:8px;box-shadow:0 24px 80px #0006;overflow:auto}
-#rent-update-dialog::backdrop{background:#0008;backdrop-filter:blur(3px)}
-#rent-update-dialog[open]{animation:rent-dialog-in .18s ease-out}
-#rent-update-dialog .eyebrow{margin:0 0 14px}
-#rent-update-dialog h2{font-size:23px;line-height:1.3;letter-spacing:-.4px;min-height:2.6em}
+:is(#rent-update-dialog,#collateral-review-dialog){width:min(480px,calc(100vw - 32px));max-height:calc(100vh - 48px);margin:auto;padding:28px;background:var(--surface);color:var(--ink);border:1px solid var(--strong);border-radius:8px;box-shadow:0 24px 80px #0006;overflow:auto}
+:is(#rent-update-dialog,#collateral-review-dialog)::backdrop{background:#0008;backdrop-filter:blur(3px)}
+:is(#rent-update-dialog,#collateral-review-dialog)[open]{animation:rent-dialog-in .18s ease-out}
+:is(#rent-update-dialog,#collateral-review-dialog) .eyebrow{margin:0 0 14px}
+:is(#rent-update-dialog,#collateral-review-dialog) h2{font-size:23px;line-height:1.3;letter-spacing:-.4px;min-height:2.6em}
 #rent-update-dialog-version{margin:8px 0 22px;font-variant-numeric:tabular-nums}
 #rent-update-dialog-message{font-size:14px;line-height:1.65;min-height:9.9em;margin:20px 0 16px;font-variant-numeric:tabular-nums}
 #rent-update-status{min-height:4.95em;font-variant-numeric:tabular-nums}
 @media(max-width:600px){#rent-update-dialog-message,#rent-update-status{min-height:13.2em}}
-#rent-update-dialog .update-retention{border-top:1px solid var(--border);padding-top:16px;margin:0 0 22px}
+:is(#rent-update-dialog,#collateral-review-dialog) .update-retention{border-top:1px solid var(--border);padding-top:16px;margin:0 0 22px}
 #rent-update-dialog-close{width:100%;min-height:44px}
 /* Keep modal focus within its one-pixel border; no detached accent ring. */
 #rent-update-dialog-close:focus{outline:none;box-shadow:none}
@@ -1324,8 +1324,8 @@ html:root #duebyte-wallet .venue-rate-editor button:not(:disabled):is(:hover,:fo
 #rent-update-dialog-steps li.complete{color:var(--ink)}
 @keyframes rent-progress-animation{from{transform:translateX(-100%)}to{transform:translateX(420%)}}
 @keyframes rent-dialog-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
-@media(prefers-reduced-motion:reduce){#rent-update-dialog[open],#rent-update-dialog-progress::after{animation:none}#rent-update-dialog-progress::after{width:100%;opacity:.65}}
-html:root body dialog#rent-update-dialog {
+@media(prefers-reduced-motion:reduce){:is(#rent-update-dialog,#collateral-review-dialog)[open],#rent-update-dialog-progress::after{animation:none}#rent-update-dialog-progress::after{width:100%;opacity:.65}}
+html:root body dialog:is(#rent-update-dialog,#collateral-review-dialog) {
   box-sizing: border-box;
   --home-dialog-width: min(624px, calc(100vw - 24px), 100%);
   --home-dialog-height: calc(100dvh - 32px);
@@ -1342,17 +1342,17 @@ html:root body dialog#rent-update-dialog {
   font: 400 14px/1.5 Inter, system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
 }
-html:root[data-theme=light] body dialog#rent-update-dialog {
+html:root[data-theme=light] body dialog:is(#rent-update-dialog,#collateral-review-dialog) {
   --dialog-label: var(--section);
   --dialog-value: var(--surface);
   --dialog-line: var(--border);
   --home-dialog-surface: var(--surface);
 }
-html:root body #rent-update-dialog::backdrop {
+html:root body :is(#rent-update-dialog,#collateral-review-dialog)::backdrop {
   background: #0009;
   backdrop-filter: none;
 }
-html:root body #rent-update-dialog[open] h2 {
+html:root body :is(#rent-update-dialog,#collateral-review-dialog)[open] h2 {
   margin: 0 0 16px;
   min-height: 0;
   font-size: 18px;
@@ -1401,20 +1401,20 @@ html:root body #rent-update-dialog[open] h2 {
 #rent-result{border-left:3px solid var(--accent);padding-left:14px}
 .rent-update-line{display:flex;flex-wrap:wrap;gap:12px 18px;align-items:center;justify-content:space-between}
 .rent-update-line button{white-space:normal;max-width:100%}
-#rent-update-dialog .eyebrow{color:var(--accent);letter-spacing:2px;font:10px Consolas,monospace}
-#rent-update-dialog .fine{color:var(--muted);font-size:12px;line-height:1.65}
+:is(#rent-update-dialog,#collateral-review-dialog) .eyebrow{color:var(--accent);letter-spacing:2px;font:10px Consolas,monospace}
+:is(#rent-update-dialog,#collateral-review-dialog) .fine{color:var(--muted);font-size:12px;line-height:1.65}
 #rent-update-dialog-message{color:var(--ink)}
 #rent-update-dialog-steps li{display:block;padding:0;border:0}
-#rent-update-dialog button{width:100%;min-height:44px;font-family:Inter,sans-serif;font-weight:600;border-radius:0;background:var(--surface);color:var(--ink);border:1px solid var(--strong)}
-#rent-update-dialog button:focus{outline:none;box-shadow:none}
-:root:not([data-theme=light]) #rent-update-dialog button:focus-visible{background:var(--section);border-color:var(--muted)}
-@media(forced-colors:active){#rent-update-dialog button:focus-visible{border-color:Highlight}}
-#rent-update-dialog button:not(:disabled):hover{background:var(--section)}
-:root[data-theme=light] #rent-update-dialog button:not(:disabled):is(:hover,:focus-visible){background:#111317;color:#fff;border-color:#111317;box-shadow:none}
+:is(#rent-update-dialog,#collateral-review-dialog) button{width:100%;min-height:44px;font-family:Inter,sans-serif;font-weight:600;border-radius:0;background:var(--surface);color:var(--ink);border:1px solid var(--strong)}
+:is(#rent-update-dialog,#collateral-review-dialog) button:focus{outline:none;box-shadow:none}
+:root:not([data-theme=light]) :is(#rent-update-dialog,#collateral-review-dialog) button:focus-visible{background:var(--section);border-color:var(--muted)}
+@media(forced-colors:active){:is(#rent-update-dialog,#collateral-review-dialog) button:focus-visible{border-color:Highlight}}
+:is(#rent-update-dialog,#collateral-review-dialog) button:not(:disabled):hover{background:var(--section)}
+:root[data-theme=light] :is(#rent-update-dialog,#collateral-review-dialog) button:not(:disabled):is(:hover,:focus-visible){background:#111317;color:#fff;border-color:#111317;box-shadow:none}
 #rent-update-confirm{margin-bottom:12px}
-#rent-update-dialog[data-view=review] #rent-update-dialog-progress::after{animation:none;width:33%}
-#rent-update-dialog[data-view=done] #rent-update-dialog-progress::after{animation:none;width:100%;background:var(--success)}
-#rent-update-dialog[data-view=error] #rent-update-dialog-progress::after{animation:none;width:0}
+:is(#rent-update-dialog,#collateral-review-dialog)[data-view=review] #rent-update-dialog-progress::after{animation:none;width:33%}
+:is(#rent-update-dialog,#collateral-review-dialog)[data-view=done] #rent-update-dialog-progress::after{animation:none;width:100%;background:var(--success)}
+:is(#rent-update-dialog,#collateral-review-dialog)[data-view=error] #rent-update-dialog-progress::after{animation:none;width:0}
 #rent-target{overflow-wrap:anywhere}
 @media(max-width:970px){#rent-steps{grid-template-columns:1fr;gap:16px}}
 @media(max-width:700px){#rented-server .rent-fields{grid-template-columns:minmax(0,1fr)}#rented-server button{width:100%;white-space:normal}#rented-server .panel-body{padding:16px}}
@@ -1437,10 +1437,10 @@ html:root body #rent-update-dialog[open] h2 {
 #collateral-available[data-verified=true]{color:var(--success)}
 #funds-check:empty,#collateral-status:empty{display:none}
 @media(max-width:540px){#collateral-editor .funds-line .actions{width:100%}#collateral-editor .funds-line button{flex:1 1 auto}}
-#rent-update-dialog[data-operation=install] #rent-update-dialog-version{overflow-wrap:anywhere}
-#rent-update-dialog[data-operation=install] #rent-update-dialog-message{overflow-wrap:anywhere}
-#rent-update-dialog[data-operation=install] #rent-update-dialog-progress[aria-valuenow]::after{animation:none;width:var(--sent,100%);opacity:1}
-#rent-update-dialog[data-operation=install] #rent-update-dialog-steps li{overflow-wrap:anywhere}
+:is(#rent-update-dialog,#collateral-review-dialog)[data-operation=install] #rent-update-dialog-version{overflow-wrap:anywhere}
+:is(#rent-update-dialog,#collateral-review-dialog)[data-operation=install] #rent-update-dialog-message{overflow-wrap:anywhere}
+:is(#rent-update-dialog,#collateral-review-dialog)[data-operation=install] #rent-update-dialog-progress[aria-valuenow]::after{animation:none;width:var(--sent,100%);opacity:1}
+:is(#rent-update-dialog,#collateral-review-dialog)[data-operation=install] #rent-update-dialog-steps li{overflow-wrap:anywhere}
 #rented-server #rent-result {
  box-sizing:border-box; min-width:0; padding:12px clamp(12px,1.5vw,20px);border-left:1px solid transparent;
 }
@@ -1545,6 +1545,27 @@ html:root body:not(.consumer) #nodes-list .host-resources p { margin: 0 }
 #rent-card meter {width:100%;max-width:28rem}
 #rent-card-details code {display:block;overflow-wrap:anywhere;margin-top:10px}
 #rented-server:has(#rent-result:not([hidden])) #rent-message:not(:empty):has(+ #rent-show-update[hidden]) {margin-bottom:10px}
+
+#collateral-review-dialog #collateral-review-node {
+ margin: 4px 0 18px;
+ font: 13px/1.55 Consolas, monospace;
+ overflow-wrap: anywhere;
+ white-space: normal;
+}
+#collateral-review-dialog .fine:not(.update-retention) {margin:0}
+#collateral-review-dialog #collateral-review-message {font: inherit; line-height: 1.65; margin: 0 0 20px}
+#collateral-review-dialog #collateral-review-title {overflow-wrap:anywhere}
+#collateral-review-dialog .deposit-actions {display:grid; grid-template-columns:1fr 1fr; gap:12px 16px}
+#collateral-review-dialog .deposit-actions button {margin:0; min-width:0; white-space:normal; padding:10px}
+#collateral-review-dialog #collateral-confirm:not(:disabled) {border-color:var(--muted)}
+#collateral-review-dialog #collateral-error:empty {display:none}
+#collateral-review-dialog #collateral-error {margin:0 0 16px; font-size:13px}
+#collateral-review-dialog[open] {animation:none}
+#collateral-review-dialog .deposit-total {display:inline-block;max-width:100%;vertical-align:top}
+#collateral-review-dialog .phi-sign {font-size:1.16em;vertical-align:-.18em;margin-right:.25em}
+#collateral-review-dialog .deposit-actions button:focus-visible {outline:none;box-shadow:none;border-color:var(--ink)}
+@media(forced-colors:active){#collateral-review-dialog .deposit-actions button:focus-visible {outline:1px solid Highlight}}
+@media(max-width:460px){#collateral-review-dialog .deposit-actions {grid-template-columns:1fr}}
 
 </style></head><body id="duebyte-wallet"><dialog id="rent-update-dialog" aria-labelledby="rent-update-dialog-title" aria-describedby="rent-update-dialog-message"><p class="eyebrow">SOFTWARE UPDATE</p><h2 id="rent-update-dialog-title">Checking for updates</h2><p id="rent-update-dialog-version" class="fine"></p><div id="rent-update-dialog-progress" role="progressbar" aria-label="Update in progress"></div><ol id="rent-update-dialog-steps" aria-label="Update stages"><li>Check release</li><li>Prepare package</li><li>Verify restart</li></ol><p id="rent-update-dialog-message" role="status" aria-live="polite">Checking the signed release catalog…</p><p class="fine update-retention">Keep Home open during the update. Your wallet keys stay on this computer.</p><button id="rent-update-confirm" type="button" hidden>Update Server</button><button id="rent-update-dialog-close" type="button" autofocus>Continue in background</button></dialog><template id="db-contact-template"><div class="contact-modal-overlay" role="dialog" aria-modal="true" aria-labelledby="contact-modal-title"><div class="contact-modal"><div class="contact-modal-header"><div id="contact-modal-title" class="contact-modal-title"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-mail h-4 w-4"><rect width="20" height="16" x="2" y="4" rx="2"></rect><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path></svg>Contact DueByte</div><button type="button" class="contact-modal-close" aria-label="Close contact options"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-x h-4 w-4"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg></button></div><div class="contact-modal-body"><p class="contact-modal-note">Choose a mail service.</p><div class="contact-destination-list" role="radiogroup" aria-label="Email address"><button type="button" class="contact-destination-button is-selected" role="radio" aria-checked="true"><span class="contact-destination-label">Management company</span><span class="contact-destination-email">partnerships@duebyte.com</span></button></div><div class="contact-options"><button type="button" class="contact-option"><span class="contact-option-label">Gmail</span><span class="contact-option-description">Open Google Mail compose</span></button><button type="button" class="contact-option"><span class="contact-option-label">Outlook</span><span class="contact-option-description">Open Outlook web compose</span></button><button type="button" class="contact-option"><span class="contact-option-label">Yahoo Mail</span><span class="contact-option-description">Open Yahoo compose</span></button><button type="button" class="contact-option"><span class="contact-option-label">Default mail app</span><span class="contact-option-description">Open the mail application configured on this device</span></button></div></div><div class="contact-modal-footer"><button type="button" class="contact-copy-button"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-copy h-4 w-4"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"></rect><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path></svg>Copy email</button><button type="button" class="contact-copy-button">Cancel</button></div></div></div></template>
 <header><span class="duebyte-logo" role="img" aria-label="DueByte ΦX/ΦD"><span class="duebyte-mark"></span></span><div class="wallet-header-actions"><button id="theme" type="button" aria-label="Switch to light theme" title="Switch to light theme"><svg class="theme-sun" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><svg class="theme-moon" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 13.2A8.5 8.5 0 0 1 10.8 3.5 8.5 8.5 0 1 0 20.5 13.2Z"/></svg></button></div></header>
@@ -2012,7 +2033,7 @@ html:root body:not(.consumer) #nodes-list .host-resources p { margin: 0 }
 <div id="funding-action">
 <p id="funding-feedback" class="funding-receipt" role="status" aria-live="polite" aria-atomic="true"></p>
 <p id="funds-check" class="hint" role="status" aria-atomic="true"></p>
-<button id="collateral-review-button" aria-describedby="funds-check" class="primary" disabled>Add collateral</button>
+<button id="collateral-review-button" aria-describedby="funds-check" class="primary" disabled>Review deposit</button>
 </div>
 </form>
 <details id="funding-history" hidden><summary>Collateral operation history</summary><div id="funding-requests"></div></details>
@@ -2082,9 +2103,14 @@ html:root body:not(.consumer) #nodes-list .host-resources p { margin: 0 }
 <label for="bond-file">Validator request file</label><input type="file" id="bond-file" accept="application/json,.json">
 <dl id="bond-values"></dl><p id="bond-status" role="status"></p>
 <div class="actions"><button id="bond-export" hidden>Save request for server signatures</button><button id="bond-sign" class="primary" hidden>Sign bond authorization</button><button id="bond-recover" hidden>Save signed authorization</button><button id="bond-back">Close</button></div></dialog>
-<dialog id="collateral-review-dialog" aria-labelledby="collateral-review-title"><small class="eyebrow">Server collateral</small><h2 id="collateral-review-title">Review your contribution</h2><p id="collateral-review-node" class="address"></p><dl id="collateral-review-values"></dl><p id="collateral-review-expiry" class="hint"></p><p class="hint">Confirming sends this exact request to the server operator. After operator approval, this wallet submits the deposit automatically while unlocked. A deposit is complete only after network confirmation.</p><p id="collateral-error" role="alert"></p><div class="actions"><button id="collateral-confirm" class="primary">Confirm contribution</button><button id="collateral-back">Back</button></div></dialog>
+<dialog id="collateral-review-dialog" aria-labelledby="collateral-review-title" aria-describedby="collateral-review-message"><p class="eyebrow">SERVER COLLATERAL</p><h2 id="collateral-review-title">Review collateral</h2><p class="fine">Server ID</p><p id="collateral-review-node" dir="ltr"></p>
+<p id="collateral-review-message"></p>
+<p class="fine update-retention">Confirming sends the request from this wallet. If needed, Home combines receipts without a fee. The deposit is complete after network confirmation.</p>
+<p id="collateral-error" role="alert"></p>
+<div class="deposit-actions"><button type="button" id="collateral-back" autofocus>Back</button>
+<button type="button" id="collateral-confirm" disabled>Confirm deposit</button></div></dialog>
 <dialog id="node-link-dialog" aria-labelledby="node-link-title"><small class="eyebrow">Node connection</small><h2 id="node-link-title">Confirm in two places</h2><p id="node-link-summary" class="address"></p><p class="hint">1. Sign and download this request. 2. Open it with the server approval command and compare the code. 3. Import the server approval here. No private key is shared.</p><p id="node-link-code" class="sunphi-code"></p><p id="node-link-warning" role="status"></p><p id="node-link-error" role="alert"></p><div class="actions"><button id="node-link-confirm" class="primary">Sign &amp; download request</button><button id="node-link-cancel">Back</button></div></dialog>
-</main><footer><span>DueByte · ΦX/ΦD · 0.3.264</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a><span class="pq-signature-label">
+</main><footer><span>DueByte · ΦX/ΦD · 0.3.265</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a><span class="pq-signature-label">
   <svg viewBox="0 0 22 27" aria-hidden="true" focusable="false"><path fill="#eb102a" d="M11 0 22 4.4V11c0 8-5 13-11 16C5 24 0 19 0 11V4.4Z"/><path d="m6.1 13.3 3.6 3.4 6.6-6.9" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
   <span>Post-quantum signatures<br>ML-DSA-44</span>
 </span></footer>
@@ -7137,7 +7163,6 @@ function renderCollateralState(s){
  if(s.locked||collateralOwner!==s.owner){if($('bond-dialog').open)$('bond-dialog').close();nodeLinkReview=null;nodeAlertStatus=null;$('node-alert-stop').disabled=true;$('node-link-dialog').close();nodesSignature='';renderCollateralSummary(null);$('nodes-list').replaceChildren();$('node-link-id').value='';$('nodes-status').textContent='Loading verified nodes and collateral…';$('node-alert-message').textContent='Choose a node above and connect your account in Messenger settings.';}
  if(s.error&&nodeLinkReview){nodeLinkReview=null;$('node-link-confirm').disabled=true;$('node-link-error').textContent='Network verification changed. Close and review again.';}
  if(s.locked||collateralOwner!==s.owner){collateralOwner=s.locked?null:s.owner;collateralChoice=null;collateralData=null;collateralReview=null;$('collateral-review-dialog').close();$('collateral-nodes').replaceChildren();$('collateral-selected').textContent='Choose a server';$('collateral-node-id').textContent='';$('collateral-amount').value='';resetFunds();$('collateral-status').textContent='';}
- if(collateralReview&&(s.error||s.unitScale!==collateralReview.body.unitScale)){collateralReview=null;$('collateral-error').textContent='Verification or payment units changed. Close and review again.';}
  const choice=s.nodesSnapshot?.nodes.find(n=>n.id===collateralChoice);
  const option=$('collateral-operation').querySelector('[value="vote-bond"]');
  option.hidden=!choice?.collateral?.canIncreaseVotingBond;
@@ -7169,8 +7194,8 @@ function renderCollateralState(s){
  $('collateral-review-button').hidden=!!message&&!failure&&(collateralPaymentBusy||matching?.canRetry===true||matching?.status==='COMMITTED');
  const ready=showFunds(s,value,withdraw);
  $('collateral-review-button').disabled=!ready||collateralPaymentBusy||receipt?.canRetry===true||s.locked||!collateralChoice||!(/^(0|[1-9]\d*)(\.\d{1,6})?$/.test(value)&&/[1-9]/.test(value));
- $('collateral-review-button').textContent=collateralPaymentBusy?'Processing…':withdraw?'Withdraw to my wallet':$('collateral-operation').value==='vote-bond'?'Confirm voting bond increase':'Add collateral';
- $('collateral-action-help').textContent=$('collateral-operation').value==='vote-bond'?'This amount moves from your wallet into the selected server’s voting bond.':withdraw?'The network pauses new payment assignments on this server. Available funds return to this wallet after the waiting period (at least 24 hours).':'Press Add collateral once. If your balance comes from many receipts, Home can combine them in your wallet without a fee before submitting one deposit.';
+ $('collateral-review-button').textContent=collateralPaymentBusy?'Processing…':withdraw?'Withdraw to my wallet':$('collateral-operation').value==='vote-bond'?'Confirm voting bond increase':'Review deposit';
+ $('collateral-action-help').textContent=$('collateral-operation').value==='vote-bond'?'This amount moves from your wallet into the selected server’s voting bond.':withdraw?'The network pauses new payment assignments on this server. Available funds return to this wallet after the waiting period (at least 24 hours).':'Review the amount and server before confirming. If your balance comes from many receipts, Home can combine them in your wallet without a fee before submitting one deposit.';
  if($('collateral-operation').value==='deposit'&&choice?.collateral?.enrollment){
   const amount=Number(choice.collateral.enrollment.bond)/1000000;
   const total=choice.collateral.display.remaining;
@@ -7181,7 +7206,7 @@ function renderCollateralState(s){
   $('collateral-action-help').textContent='At '+amount+' ΦX of personal collateral, this deposit also authorizes a '+amount+' ΦX validator bond. Network penalties can reduce the bond. Your server applies automatically.';
  }
  $('collateral-refresh').disabled=readingCollateral||collateralPaymentBusy||submitting||s.locked||s.foregroundBusy;
- $('collateral-confirm').disabled=submitting||s.locked||!!s.error||!collateralReview;
+ checkDepositReview(s);
  if(!s.locked)renderMyNodes(s.nodesSnapshot);
 }
 let readingCollateral=false, fundsGeneration=0, fundsError='', checkWhenReady=false, fundsOffline=false;
@@ -7278,13 +7303,93 @@ $('collateral-amount').oninput=$('collateral-operation').onchange=()=>{
  if(!collateralPaymentBusy&&!safeFundingRow(collateralChoice)?.canRetry){fundingAttempt=null;fundingError=null;}
  renderCollateralState(lastStatus);
 };
-$('collateral-form').onsubmit=async e=>{
- e.preventDefault();renderCollateralState(lastStatus);if(collateralPaymentBusy||$('collateral-review-button').hidden||$('collateral-review-button').disabled)return;
- const current=noticeContext(),operation=$('collateral-operation').value,amount=$('collateral-amount').value.trim();
- const draft={operation,node:collateralChoice,amount,unitScale:lastStatus.unitScale??'1000000'};
- const c=lastStatus.nodesSnapshot?.nodes.find(n=>n.id===collateralChoice)?.collateral;
- const micro=value=>{const [whole,fraction='']=String(value).split('.');return BigInt(whole||0)*1000000n+BigInt(fraction.padEnd(6,'0'));};
- if(operation==='deposit'&&c?.enrollment&&micro(c.display.remaining??0)+micro(amount)>=BigInt(c.enrollment.bond))draft.enrollment=c.enrollment;
+// Only the explicit confirmation may release the reviewed deposit to the payment path.
+const depositDialog=$('collateral-review-dialog');
+function fundingDraft(s){
+ const node=collateralChoice,operation=$('collateral-operation').value;
+ const amount=$('collateral-amount').value.trim();
+ const draft={operation,node,amount,unitScale:s.unitScale??'1000000'};
+ const c=s.nodesSnapshot?.nodes.find(n=>n.id===node)?.collateral;
+ const micro=x=>{const [a,b='']=String(x).split('.');return BigInt(a+b.padEnd(6,'0'));};
+ if(operation==='deposit'&&c?.enrollment&&micro(c.display.remaining??0)+micro(amount)>=BigInt(c.enrollment.bond))
+  draft.enrollment=structuredClone(c.enrollment);
+ return draft;
+}
+function depositTerms(s){
+ const c=s.nodesSnapshot?.nodes.find(n=>n.id===collateralChoice)?.collateral;
+ return JSON.stringify([c?.display?.remaining,c?.enrollment]);
+}
+function readyToReview(s){
+ const b=$('collateral-review-button');
+ return !s.locked&&!s.error&&!submitting&&!collateralPaymentBusy&&!b.hidden&&!b.disabled&&
+  $('collateral-editor').open&&s.owner===collateralOwner&&verifiedFunds(s);
+}
+function checkDepositReview(s){
+ const review=collateralReview;
+ if(!review||!depositDialog.open)return;
+ if(!review.current()||s.locked){dismissDeposit();return;}
+ if(!readyToReview(s)||depositTerms(s)!==review.terms||
+    JSON.stringify(fundingDraft(s))!==JSON.stringify(review.draft)){
+  collateralReview=null;
+  $('collateral-confirm').disabled=true;
+  $('collateral-error').textContent='The amount, server, terms or verification changed. Go back and review again.';
+ }
+}
+function dismissDeposit(){
+ collateralReview=null;
+ $('collateral-confirm').disabled=true;
+ depositDialog.close();
+}
+function reviewDeposit(draft){
+ const review={draft,current:noticeContext(),terms:depositTerms(lastStatus)};
+ const display=x=>x.replace(/\B(?=(\d{3})+(?!\d))/g,',');
+ const [whole,fraction]=draft.amount.split('.');
+ const amount=display(whole)+(fraction?'.'+fraction:'')+' ΦX';
+ const total=document.createElement('span');
+ total.className='deposit-total';
+ total.append(dbCurrencySign('network'),amount);
+ $('collateral-review-title').replaceChildren('Add ',total,' in collateral?');
+ $('collateral-review-node').textContent=draft.node;
+ const c=lastStatus.nodesSnapshot?.nodes.find(n=>n.id===draft.node)?.collateral;
+ const bond=c?.enrollment?.bond;
+ let terms='Network penalties can reduce your collateral.';
+ if(bond){
+  const units=BigInt(bond),tail=String(units%1000000n).padStart(6,'0').replace(/0+$/,'');
+  const value=display(String(units/1000000n))+(tail?'.'+tail:'')+' ΦX';
+  terms=draft.enrollment
+   ? 'This also authorizes a '+value+' validator bond from your collateral. The server applies automatically. '+terms
+   : 'This deposit leaves you below the '+value+' validator minimum. '+terms;
+ }
+ $('collateral-review-message').textContent=terms;
+ $('collateral-error').textContent='';
+ $('collateral-confirm').disabled=false;
+ collateralReview=review;
+ depositDialog.showModal();
+ depositDialog.scrollTop=0;
+ $('collateral-back').focus({preventScroll:true});
+}
+$('collateral-back').onclick=dismissDeposit;
+depositDialog.addEventListener('cancel',dismissDeposit);
+depositDialog.addEventListener('close',()=>{if(!depositDialog.open)collateralReview=null;});
+$('collateral-form').onsubmit=e=>{
+ e.preventDefault();
+ if(depositDialog.open||collateralPaymentBusy)return;
+ renderCollateralState(lastStatus);
+ if(!readyToReview(lastStatus))return;
+ const draft=fundingDraft(lastStatus);
+ if(draft.operation==='deposit')reviewDeposit(draft);
+ else if(['withdraw','vote-bond'].includes(draft.operation))void submitFunding(draft,noticeContext());
+};
+$('collateral-confirm').onclick=e=>{
+ if(!e.isTrusted||e.detail>1||!depositDialog.open||!collateralReview)return;
+ renderCollateralState(lastStatus);
+ const review=collateralReview;
+ if(!review||!depositDialog.open||$('collateral-confirm').disabled)return;
+ dismissDeposit();
+ if(review.current())void submitFunding(review.draft,review.current);
+};
+async function submitFunding(draft,current){
+ const {amount}=draft;
  const key=JSON.stringify(['collateral',lastStatus.owner,draft]);
  const requestId=sessionStorage.getItem(key)??Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('');
  sessionStorage.setItem(key,requestId);fundingError=null;fundingAttempt={owner:lastStatus.owner,...draft,id:null};collateralPaymentBusy=true;renderCollateralState(lastStatus);
@@ -7299,14 +7404,7 @@ $('collateral-form').onsubmit=async e=>{
   $('collateral-status').textContent='';
  }catch(e){if(current()){fundingError={owner:lastStatus.owner,node:draft.node,message:'Could not confirm the '+amount+' ΦX request. '+e.message};$('collateral-status').textContent='';}}
  finally{collateralPaymentBusy=false;if(current())renderCollateralState(lastStatus);}
-};
-$('collateral-back').onclick=()=>{collateralReview=null;$('collateral-review-dialog').close();};
-$('collateral-review-dialog').addEventListener('cancel',()=>{collateralReview=null;});
-$('collateral-confirm').onclick=async()=>{
- if(submitting||!collateralReview)return;submitting=true;const id=collateralReview.id;$('collateral-error').textContent='Verifying your confirmation and saving the contribution request…';renderCollateralState(lastStatus);
- try{const request=await api('/collateral/confirm',{id});$('collateral-review-dialog').close();renderFundingRequests([request]);lastStatus.collateralRequests=[request];$('collateral-status').textContent='Contribution request saved. Approve it in the server management interface; confirmation will appear here.';
- }catch(e){$('collateral-error').textContent=e.message+' Close and review again.';}finally{collateralReview=null;submitting=false;renderCollateralState(lastStatus);}
-};
+}
 let twoWayBusy=false,twoWayContext=null,twoWayDraft=null,twoWayDirection='BUY_DUBYT',twoWayAsset='BTC',twoWayEnabled=false,twoWayHasOrders=false;
 function clearTwoWay(){twoWayDraft=null;$('two-way-preview').hidden=true;}
 function twoWayControls(){

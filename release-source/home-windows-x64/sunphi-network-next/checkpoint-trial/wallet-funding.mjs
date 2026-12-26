@@ -1,3 +1,5 @@
+import {verifiedMissingRequest} from './research/bounded-wallet-view.mjs';
+import {utcIntent,canStillReserve} from './obligation-clock.mjs';
 import {signCollateralConsent,paymentEnvelope} from './indexed-wallet-payment.mjs';
 // One durable, exact deposit at a time. A server reply is not ledger inclusion.
 import assert from 'node:assert/strict';import {exact,hash,hex,sign,verify} from './crypto.mjs';
@@ -76,6 +78,8 @@ async requireRoute(node){
  }
  async checkedOptions(state,node){
   const options=this.options(state);
+  const reason=this.paymentBlocker(state);
+  if(reason)return {...options,enabled:false,reason};
   if(node===null)return options;
   hex(node);
   const entry=options.nodes.find(n=>n.id===node);
@@ -95,10 +99,40 @@ async requireRoute(node){
    }
   }
  }
- async current(options){const v=await this.readCollateral(options);if(this.checkPayments){for(const row of this.wallet.db.prepare('SELECT body FROM outgoing').all()){const intent=JSON.parse(row.body).body.action.signed.intent;if(intent.sender!==this.wallet.key.publicKey||this.wallet.terminalRecords?.()[intent.pid])continue;assert(!['QUEUED','HISTORY_UNAVAILABLE','REVIEW_REQUIRED'].includes(outgoingStatus(v.state,intent)),'Resolve pending payments before contributing collateral');}}return v;}
+// History eviction does not prove a payment succeeded or failed. Only a
+// verified missing request past both deadlines can cease blocking a new deposit.
+ paymentBlocker(state){
+  const owner=this.wallet.key.publicKey;
+  const saved=this.wallet.terminalRecords?.()??{};
+  for(const row of this.wallet.db.prepare('SELECT body FROM outgoing').all()){
+   const intent=JSON.parse(row.body).body.action.signed.intent;
+   if(intent.sender!==owner||saved[intent.pid])continue;
+   const status=outgoingStatus(state,intent);
+   if(status==='HISTORY_UNAVAILABLE'){
+    if(utcIntent(intent)&&Number.isSafeInteger(intent.lastReserve)&&intent.lastReserve>0&&
+       Number.isSafeInteger(intent.deadline)&&intent.deadline>intent.lastReserve&&
+       state.money.time>intent.deadline&&!canStillReserve(state.money,intent)&&
+       verifiedMissingRequest(state,owner,intent.pid))continue;
+    return 'Waiting for the network to verify an earlier payment. Refresh before adding collateral.';
+   }
+   if(status==='QUEUED'||status==='REVIEW_REQUIRED')
+    return 'An outgoing payment needs attention. Check Activity before adding collateral.';
+  }
+  return '';
+ }
+ async current(options){
+  const view=await this.readCollateral(options);
+  if(this.checkPayments){
+   const reason=this.paymentBlocker(view.state);
+   if(reason)throw Error(reason);
+  }
+  return view;
+ }
+
  async review(q,options){this.checkPayments=true;assert(!pendingFunding(this.wallet.db),'Finish or cancel the pending contribution first');hex(q.node);await this.requireRoute(q.node);return {...await super.review(q,options),mode:'NETWORK'};}
  async pay(q,valid){
   validateFundingInstruction(q);
+  this.checkPayments=true;
   let enrollmentJob;
   const prior=this.wallet.db.prepare('SELECT record FROM collateral_outgoing WHERE owner=? AND json_extract(record,\'$.clientId\')=?').get(this.wallet.key.publicKey,q.requestId);
   if(prior){const r=JSON.parse(prior.record);assert.equal(r.terms,hash(q),'Payment reference already used');return this.present(r);}
