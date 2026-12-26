@@ -1,3 +1,5 @@
+import {activateStake} from './activate-stake.mjs';
+import {enact as enactRegistration} from './continuous-policy.mjs';
 import {adopted,policy,winner} from './adopted-voting.mjs';
 import {canVote} from './validator-roles.mjs';
 import {trial,electorate,recordChoice,snapshot} from './rotation.mjs';
@@ -251,6 +253,8 @@ export function operatorBallotAction(s,a,author,tx,config){
   h.lastDecision=a.id;tx.set(ballotHead,h);
  }
  function adopt(){
+  if(!activateStake(s,r,tx)){finish('inapplicable');return;}
+  if(!enactRegistration(s,r,tx,config)){finish('inapplicable');return;}
   if(r.proposal.change?.type===REVIEW_PROCEDURE){
    if(h.reviewProcedure){finish('inapplicable');return;}
    h.reviewProcedure={decision:r.id,height:s.height,...procedureTerms};

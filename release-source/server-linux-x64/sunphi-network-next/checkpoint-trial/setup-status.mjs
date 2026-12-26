@@ -5,7 +5,7 @@ import {walletAddress} from './indexed-wallet-payment.mjs';
 const [action,state]=process.argv.slice(2);
 if(action==='--verify'){
  const config=readJSON('release-config.json');
- if(config.version!=='0.3.256'||config.edition!=='server'||config.platform!=='linux-x64')throw Error('Unexpected package');
+ if(config.version!=='0.3.257'||config.edition!=='server'||config.platform!=='linux-x64')throw Error('Unexpected package');
  verifyPackage(process.cwd(),{...config,manifestSha256:sha256(readFileSync('manifest.json'))});
 }else if(action==='--address'){
  const address=readFileSync(0,'utf8').replace(/\n$/,'');

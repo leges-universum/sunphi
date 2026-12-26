@@ -1,3 +1,4 @@
+import {full} from '../full-stake.mjs';
 import {trial} from './rotation.mjs';
 import {latest} from './round-rewards.mjs';
 import {effective as revised} from './issuance-v3.mjs';
@@ -44,8 +45,8 @@ export function operatorPayroll(get,s,node){
  const head=checkedHead(get),day=head?.nextDay-DAY;
  if(!revised(s)&&!isReserveDay(s,day))return null;
  if(revised(s)){
-  const posting=trial(s)?get(latest(node)):null;
-  const at=trial(s)?posting?.day:s.rewards.calendarService.nextMintDay-DAY;
+  const posting=trial(s)||full(s)?get(latest(node)):null;
+  const at=trial(s)||posting?posting?.day:s.rewards.calendarService.nextMintDay-DAY;
   if(at===undefined||at<START)return null;
   const source=get(rowKey(at,node));if(!source?.credit)return null;
   const row=posting?{...source,credit:{...source.credit,value:posting.totalMicro}}:source;

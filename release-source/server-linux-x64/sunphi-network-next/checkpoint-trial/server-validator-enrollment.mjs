@@ -1,3 +1,4 @@
+import {qualifies} from './full-stake.mjs';
 import {networkPin,adopted} from './research/adopted-voting.mjs';
 import {automaticReturn,role} from './research/validator-roles.mjs';
 import {due,trial} from './research/rotation.mjs';
@@ -157,7 +158,7 @@ export class ServerEnrollment {
     }
     const {state,record,link}=this.view();
     if(this.job.status==='active'&&(!record||!link||record.signing.jailed||record.signing.tombstoned||
-       BigInt(record.signing.bond)<BigInt(state.authority.bondedAdmission?.minimumMicro??'100000000')))return;
+       !qualifies(state,record.node,record.signing.bond)))return;
     let packet=JSON.parse(this.job.packet);
     if(this.job.status==='funding'){
      const term=packet.packet,account=state.workerFunding?.accounts[term.template.node];

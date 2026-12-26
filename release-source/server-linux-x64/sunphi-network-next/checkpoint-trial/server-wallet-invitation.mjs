@@ -1,3 +1,4 @@
+import {continuous} from './research/continuous-policy.mjs';
 import {openProfile,trialConfig} from './research/open-profile.mjs';
 import assert from 'node:assert/strict';
 import {existsSync,linkSync,readFileSync,unlinkSync,writeFileSync} from 'node:fs';
@@ -31,7 +32,7 @@ export async function nextServerInvitation({read,height,config,key,wallet}){
  const account=await read('reward-account',node);
  if(!account){
   const head=await read('server-enrollment',null);
-  if(openProfile({configHash})){
+  if(openProfile({configHash})||continuous({configHash},head)){
    if(!head)return {node,status:'Waiting for the registration service'};
    assert.deepEqual(head.policy,openPolicy(configHash));assert.equal(head.id,hash(head.policy));
    const index=head.queue.indexOf(key.publicKey);

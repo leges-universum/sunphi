@@ -1,3 +1,4 @@
+import {full,stake} from '../full-stake.mjs';
 // Private v10. Read only finalized state. No membership or deposit can be fabricated here.
 import {consensusAddress} from '../consensus-context.mjs';
 
@@ -11,8 +12,8 @@ export function role(s,record,link,key,node){
  if(!account||record.owner!==account.owner||account.release||
     bond?.validator!==key||bond.heldMicro!==signer.bond)return 'ineligible';
  const floor=BigInt(rule.minimumMicro);
- if(floor<=0n||BigInt(signer.bond)<floor||
-    BigInt(account.depositedMicro)-BigInt(account.withdrawnMicro??'0')<floor)return 'shortfall';
+ if(floor<=0n||(full(s)?stake(s,node)<floor:BigInt(signer.bond)<floor||
+    BigInt(account.depositedMicro)-BigInt(account.withdrawnMicro??'0')<floor))return 'shortfall';
  const roster=s.authority.posSlashing.voting;
  if(roster.validators.some(v=>v.key===key))return signer.removedHeight===null?'active':'ineligible';
  // A binding alone is not proof of past committee membership.
@@ -23,7 +24,7 @@ export function role(s,record,link,key,node){
 // The caller iterates the authoritative committee, unexpired ready queue and
 // already scheduled handoffs. Do not give a detached former signer a vote.
 export function canVote(s,r,link,v,weight){
- if(weight<BigInt(s.authority.bondedAdmission.minimumMicro))return false;
+ if(!full(s)&&weight<BigInt(s.authority.bondedAdmission.minimumMicro))return false;
  const status=role(s,r,link,v.key,r.node);
  if(status==='active')return !v.standby;
  if(status!=='returning')return false;

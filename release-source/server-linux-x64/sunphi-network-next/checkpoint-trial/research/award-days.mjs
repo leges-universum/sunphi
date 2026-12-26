@@ -1,3 +1,4 @@
+import {full,rounds,stake,effectiveLevels} from '../full-stake.mjs';
 import {trial} from './rotation.mjs';
 import {personal,levels,opening,closeRoundDay,auditRounds} from './round-rewards.mjs';
 // One immutable exposure per bonded signer at the first block of a UTC day.
@@ -22,6 +23,11 @@ function locked(s,get,id,address,standby=false){
     (!standby&&member.signing.removedHeight!==null)||get('pos/bonds/'+id)?.address!==address||
     s.money.liability?.discipline?.[id]?.suspended||s.centuryFunds.mainProgramme.warmupGrant.positions[id]?.retirement)return 0n;
  const bond=amount(member.signing.bond);
+ if(rounds(s,Math.floor(s.money.time/DAY)*DAY)){
+  if(member.owner!==f.owner||f.votingBond?.validator!==member.signing.key)return 0n;
+  const value=stake(s,id);
+  return value>=BigInt(s.authority.bondedAdmission.minimumMicro)?value:0n;
+ }
  if(bond<amount(s.authority.bondedAdmission?.minimumMicro??'100000000'))return 0n;
  // Only actual consensus holds qualify. Task holds and restricted grants cannot expand this exposure.
  if(trial(s)){
@@ -43,7 +49,8 @@ export function openDay(s,tx,day){
   tx.set(rowKey(day,id),{address,exposure:String(value),factor:operatorFactor(tx.get,id,day),
    intervals:[],base:'0',last:null,evidence:hash([s.configHash,day,id]),credit:null});
  }
- tx.set(key,{...(trial(s)?opening(s,tx.get,[...ids],day,locked):{}),day,nodes:[...ids].sort(),height:s.height,close:null});
+ tx.set(key,{...(trial(s)||rounds(s,day)?opening(s,tx.get,[...ids],day,locked):{}),
+  ...(rounds(s,day)?{indexAt:s.authority.bondedAdmission.fullStake.indexAt}:{}),day,nodes:[...ids].sort(),height:s.height,close:null});
 }
 export function acceptWork(s,tx,receipt){
  const {node,day,intervalStart}=receipt;
@@ -83,7 +90,7 @@ export function divide(rows,pool){
  return {mint:weight?pool:0n,weight,byId:new Map(entries.map(e=>[e.id,{adjusted:String(e.weight),value:String(e.value)}]))};
 }
 export function closeDay(s,tx){
- if(trial(s))return closeRoundDay(s,tx);
+ if(trial(s)||rounds(s,s.rewards.calendarService.nextMintDay))return closeRoundDay(s,tx);
  const c=s.rewards.calendarService,t=terms(s),day=c.nextMintDay;
  if(day>=END||day+DAY>s.money.time)return;
  const k=dayKey(day),d=tx.get(k)??{day,nodes:[],height:null,close:null};
@@ -117,7 +124,7 @@ export function closeDay(s,tx){
 export function advanceDays(s,tx,h){
  assert.equal(h.profile.intervalSeconds,hour);
  const today=dayOf(s.money.time);
- if(today<END&&(!trial(s)||today>=START))openDay(s,tx,today);
+ if(today<END&&(!(trial(s)||full(s))||today>=START))openDay(s,tx,today);
  // Earlier prepaid claims retain their ordering, custody and deadlines.
  if(h.nextDay>=START)closeDay(s,tx);
  const t=terms(s);
@@ -126,7 +133,7 @@ export function advanceDays(s,tx,h){
  }
 }
 export function auditDays(records,s){
- if(trial(s))return auditRounds(records,s);
+ if(trial(s)||full(s))return auditRounds(records,s,divide);
  const t=terms(s),c=s.rewards?.calendarService;
  let history=t&&hash(['PREPARE_ADOPTED_ISSUANCE_V3',t.authorization]),total=0n;
  const remaining=new Set([...records.keys()].filter(k=>k.startsWith('issuance-v3/')));

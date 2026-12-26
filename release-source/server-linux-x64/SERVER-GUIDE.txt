@@ -1,4 +1,4 @@
-DueByte Server 0.3.256 | Linux x86-64
+DueByte Server 0.3.257 | Linux x86-64
 On a fresh systemd VPS, verify the archive against the separately supplied checksum.
 Extract it and run sudo sh setup.sh from the package directory.
 Paste only your public receiving address from DueByte Home. Check it before continuing.

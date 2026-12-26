@@ -1,3 +1,4 @@
+import {qualifies} from '../full-stake.mjs';
 import {trial,itemKey,enqueue,remove,rotate} from './rotation.mjs';
 import {handover} from '../../research/pq-migration/scheduled-handover.mjs';
 import assert from 'node:assert/strict';
@@ -36,7 +37,7 @@ export function updateBondApplication(s,a,tx,author){
  exact(a,handover.usesVotingKeys(s.height)&&Object.hasOwn(a,'votingKey')?['type','validator','anchor','votingKey']:['type','validator','anchor']);assert.equal(a.type,JOIN_BONDED);assert.equal(author,a.validator);
  assert(q.anchor&&q.anchor.height>=s.height-32,'Wait for a finalized readiness anchor');assert.deepEqual(a.anchor,q.anchor);
  const r=assertConsensusAdmission(tx.get,s,a.validator);
- assert(BigInt(r.signing.bond)>=BigInt(s.authority.bondedAdmission?.minimumMicro??'100000000'),'Insufficient voting bond');
+ assert(qualifies(s,r.node,r.signing.bond),'Insufficient voting bond');
  for(const set of [v.validators,v.pending?.validators??[],v.posNext?.validators??[]])assert(!set.some(m=>m.key===a.validator),'Already participating or scheduled');
  // Deterministic execution appends in finalized transaction order. Refreshing
  // the readiness attestation does not change the application's position.
@@ -61,13 +62,13 @@ export function advanceBondQueue(tx,s,previousBlock){
  const open=openValidatorsActive(s.rewards?.calendarService);
  if(!q.entries.length||v.pending||v.posNext||v.validators.length<3||(!open&&v.validators.length>=20)||
     (q.lastScheduledAt!==null&&money.time<q.lastScheduledAt+day))return;
- const minimum=BigInt(s.authority.bondedAdmission?.minimumMicro??'100000000');
+
  while(q.entries.length){
   const i=q.entries.findIndex(e=>handover.canSchedule(e.key,height,tx.get));
   if(i<0)return;
   const [e]=q.entries.splice(i,1),r=tx.get(signingKey(consensusAddress(e.key)));
   if(!r||r.node!==e.node||tx.get('pos/bonds/'+e.node)?.address!==r.signing.address||
-     r.signing.jailed||r.signing.tombstoned||BigInt(r.signing.bond)<minimum)continue;
+     r.signing.jailed||r.signing.tombstoned||!qualifies(s,r.node,r.signing.bond))continue;
   assertConsensusAdmission(tx.get,s,e.key);
   const group=s.authority.validators.find(m=>m.key===e.key)?.group??hash({domain:JOIN_BONDED,node:e.node});
   if(!v.usedKeys.includes(e.key)&&v.usedKeys.length>=2048)continue;

@@ -1,3 +1,4 @@
+import {full,rounds,scheduleAt,factor} from '../full-stake.mjs';
 // Private rotation profile. Calendar units are integer micro-amounts throughout.
 import assert from 'node:assert/strict';
 import {hash,hex,integer} from '../crypto.mjs';
@@ -18,7 +19,11 @@ const row=(d,id)=>prefix+'node/'+d+'/'+hex(id),key=d=>prefix+'day/'+d;
 export const latest=id=>prefix+'latest/'+hex(id);
 const maximum=trialConfig.capacity,width=128;
 const min=(a,b)=>a<b?a:b;
-export function levels(s,day){
+export function levels(s,day,indexAt){
+ if(full(s)){
+  if(indexAt!==undefined)assert(indexAt<day+DAY&&indexAt>=s.authority.bondedAdmission.fullStake.approvedAt);
+  return scheduleAt(indexAt??day).levels;
+ }
  assert(trial(s)&&day>=START&&day<END&&day%DAY===0);
  const end=Date.UTC(new Date(day*1000).getUTCFullYear()+1,0,1)/1000;
  const first=calendarSourceCeiling(s,firstEnd),index=calendarSourceCeiling(s,end);
@@ -49,7 +54,17 @@ function unpack(text){
  return ids;
 }
 export function opening(s,get,active,day,locked){
- const required=levels(s,day)[0],members=new Set(active);
+ const required=full(s)?BigInt(s.authority.bondedAdmission.minimumMicro):levels(s,day)[0],members=new Set(active);
+ if(full(s)){
+  for(const v of s.authority.posSlashing.admissions?.entries??[]){
+   if(v.readyUntil<s.money.time||members.has(v.node))continue;
+   const address=consensusAddress(v.key),r=get(signingKey(address));
+   if(r?.node===v.node&&r.signing.key===v.key&&Number.isSafeInteger(r.signing.removedHeight)&&
+      r.signing.removedHeight>0&&locked(s,get,v.node,address,true)>=required)members.add(v.node);
+  }
+  assert(members.size<=maximum&&active.length<=256);
+  return {turns:active.slice(),roster:pack([...members].sort())};
+ }
  for(const v of electorate(s,get,s.authority.posSlashing.voting.validators)){
   const address=consensusAddress(v.key),r=get(signingKey(address));
   if(!r||r.signing.key!==v.key||members.has(r.node)||s.rewards.nodes[r.node]?.kind!=='worker')continue;
@@ -62,13 +77,13 @@ export function opening(s,get,active,day,locked){
  else if(members.size>trialConfig.seats&&members.size<2*trialConfig.seats)turns.reverse();
  return {turns,roster:pack([...members].sort())};
 }
-function work(r,t){
+function work(r,t,progressive){
  assert([2,3,4].includes(r.factor)&&amount(r.exposure)>=t[0]);
  let previous=-1,raw=0n,w=0n;
  for(const [hour,value] of r.intervals){
   const x=amount(value);
   assert(integer(hour)>previous&&hour<24&&x>=t[0]&&x<=amount(r.exposure));
-  previous=hour;raw+=x*3600n;w+=weight(x,t)*3600n*BigInt(r.factor);
+  previous=hour;raw+=x*3600n;w+=(progressive?x*factor(x,t):weight(x,t))*3600n*BigInt(r.factor);
  }
  assert.equal(String(raw),r.base);return w;
 }
@@ -120,13 +135,14 @@ function divide(state,pool,day,post){
  state.clear();
  return {issued:String(mint),weight:String(total),count:rows.length,digest:hash(journal)};
 }
-function check(d,t,get){
- assert(d.nodes.length<=trialConfig.seats);
+function check(d,t,get,progressive=false){
+ assert(d.nodes.length<=(progressive?256:trialConfig.seats));
+ if(progressive&&d.height!==null)assert(Number.isSafeInteger(d.indexAt));
  assert.deepEqual(d.nodes,[...new Set(d.turns)].sort());
  const roster=new Set(unpack(d.roster));
  const inputs=d.nodes.map(id=>{
   const r=get(row(d.day,id));assert(roster.has(id)&&r);hex(r.evidence);
-  return [id,work(r,t),hash({...r,credit:null,last:null})];
+  return [id,work(r,t,progressive),hash({...r,credit:null,last:null})];
  });
  return {roster,inputs};
 }
@@ -134,7 +150,7 @@ function fold(s,state,d,get,prior,post){
  const day=d.day,ceiling=calendarSourceCeiling(s,day+DAY);
  const start=calendarSourceCeiling(s,day),fresh=ceiling-start;
  assert(prior<=start&&fresh>=0n);
- const {roster,inputs}=check(d,levels(s,day),get);
+ const {roster,inputs}=check(d,levels(s,day,d.indexAt),get,full(s));
  const weights=new Map(inputs.map(([id,w])=>[id,w]));
  // Only a final, authenticated equivocation or light-client attack invalidates
  // unsettled work. Match the signer at work time, even after bond release.
@@ -156,7 +172,7 @@ function fold(s,state,d,get,prior,post){
   // Only a completed rotation establishes shares. Never extend a stale
   // snapshot beyond one more normal rotation, even if the queue stalls.
   state.basis.clear();
-  const until=day+DAY*Math.ceil(roster.size/trialConfig.seats);
+  const until=day+DAY*Math.ceil(roster.size/(full(s)?Math.max(1,d.nodes.length):trialConfig.seats));
   for(const [id,e] of state)if(e&&BigInt(e[1])>0n&&roster.has(id))
    state.basis.set(id,[e[0],e[1],until]);
   const item=divide(state,through-prior-mint,day,post);
@@ -198,7 +214,7 @@ function fold(s,state,d,get,prior,post){
   founderLeft:String(100000000000000n-award(next)),output,rounds,rows:hash(inputs.map(([id,,digest])=>[id,digest]))};
 }
 export function closeRoundDay(s,tx){
- assert(trial(s));
+ assert(trial(s)||rounds(s,s.rewards.calendarService.nextMintDay));
  const c=s.rewards.calendarService,t=terms(s),day=c.nextMintDay;
  if(day>=END||day+DAY>s.money.time)return;
  const d=tx.get(key(day))??{day,nodes:[],turns:[],roster:'',height:null,close:null};
@@ -238,8 +254,8 @@ export function closeRoundDay(s,tx){
  d.close={height:s.height,block:s.blockHash,...result};
  t.history=hash([t.history,d]);tx.set(key(day),d);
 }
-export function auditRounds(records,s){
- assert(trial(s));
+export function auditRounds(records,s,legacyDivide){
+ assert(trial(s)||full(s));
  const t=terms(s),c=s.rewards?.calendarService,remaining=new Set([...records.keys()].filter(k=>k.startsWith(prefix)));
  const state=read(()=>null),last=new Map();
  let history=t&&hash(['PREPARE_ADOPTED_ISSUANCE_V3',t.authorization]),total=0n;
@@ -250,13 +266,27 @@ export function auditRounds(records,s){
    const k=key(day),d=records.get(k);
    if(!d){assert(day>=c.nextMintDay&&day<today);continue;}
    assert(remaining.delete(k)&&d.day===day);
+   if(full(s)&&!rounds(s,day)){
+    assert.deepEqual(d.nodes,[...new Set(d.nodes)].sort());
+    const rows=d.nodes.map(id=>{assert(remaining.delete(row(day,id)));return [id,records.get(row(day,id))];});
+    if(day>=c.nextMintDay){assert(!d.close);legacyDivide(rows,0n);continue;}
+    const pool=calendarSourceCeiling(s,day+DAY)-total;
+    const {mint,weight,byId}=legacyDivide(rows,pool),prev=award(total);total+=mint;
+    for(const [id,r] of rows)assert.deepEqual(r.credit,byId.get(id));
+    const x=d.close;assert(integer(x.height,1)<=s.height);hex(x.block);
+    assert.deepEqual(x,{height:x.height,block:x.block,available:String(pool),weight:String(weight),issued:String(mint),
+     carried:String(pool-mint),cumulative:String(total),founder:String(award(total)-prev),founderTotal:String(award(total)),
+     founderLeft:String(100000000000000n-award(total)),remaining:String(ordinary-total),
+     output:award(total)>prev?hash(['FOUNDER_WORK_V3',s.configHash,t.authorization,day]):null,rows:hash(rows.map(([id,r])=>[id,hash(r)]))});
+    history=hash([history,d]);continue;
+   }
    if(d.height===null)assert(!d.nodes.length&&!d.roster);
    else assert(integer(d.height,1)<=s.height);
    for(const id of d.nodes){
     const r=records.get(row(day,id));assert(remaining.delete(row(day,id)));
     if(day>=c.nextMintDay)assert.equal(r.credit,null);else assert.equal(r.last,null);
    }
-   if(day>=c.nextMintDay){assert(!d.close);check(d,levels(s,day),k=>records.get(k));continue;}
+   if(day>=c.nextMintDay){assert(!d.close);check(d,levels(s,day,d.indexAt),k=>records.get(k),full(s));continue;}
    const {height,block,...result}=d.close;hex(block);assert(integer(height,1)<=s.height);
    const expected=fold(s,state,d,k=>records.get(k),total,(id,at,credit)=>{
     if(!credit.daily)assert.deepEqual(records.get(row(at,id)).credit,credit);

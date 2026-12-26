@@ -1,3 +1,5 @@
+import {advanceFull} from './activate-stake.mjs';
+import {full,stake} from '../full-stake.mjs';
 import {adopted} from './adopted-voting.mjs';
 import {trial} from './rotation.mjs';
 import {consensusAddress} from '../consensus-context.mjs';
@@ -27,6 +29,14 @@ export function advanceVotingMinimum(tx,s,request,ordinaryMicro,jailed){
   }
   return 3*sufficient>2*total;
  };
+ if(full(s))return advanceFull(s,prior,activeValidators,time,ordinaryMicro,floor=>{
+  let total=0,readyPower=0;
+  for(const a of activeValidators){
+   total+=a.power;
+   if(signed.has(consensusAddress(a.key))&&stake(s,a.node)>=floor)readyPower+=a.power;
+  }
+  return 3*readyPower>2*total;
+ },jailed);
  const previous=prior?{current:whole(prior.minimumMicro),boundary:prior.boundary,next:prior.next?whole(prior.next.minimumMicro):null}:initialSchedule(time);
  const schedule=advanceSchedule(previous,time,ordinaryMicro,ready);
  const next=schedule===previous?(prior?.next??null):schedule.next===null?null:

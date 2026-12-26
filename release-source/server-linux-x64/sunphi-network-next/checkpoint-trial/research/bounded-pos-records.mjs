@@ -1,3 +1,4 @@
+import {qualifies} from '../full-stake.mjs';
 import {trial,trialConfig,remove,historical} from './rotation.mjs';
 import {walletAddress} from '../indexed-wallet-payment.mjs';
 // Candidate staking records for the existing authenticated SQLite transaction.
@@ -46,7 +47,7 @@ export function bindConsensusBond(tx,s,consent,{height,time,network=s.network}){
   const rules=s.authority?.bondedAdmission;
   if(rules){
    assert(rules.version===3&&rules.ballot===V3_BALLOT,'unrecognized bonded admission rule');
-   assert(amount(b.bond)>=amount(rules.minimumMicro),'bond below the effective minimum');
+   assert(qualifies(s,b.node,b.bond),'bond below the effective minimum');
   }
   node.consensusHeld=consentedVotingHold(s,b.node,b.bond);
   const history=tx.get(disciplineKey(b.node))??{awaitingReturn:false,lastReturn:null};

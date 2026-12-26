@@ -1,3 +1,4 @@
+import {checkFull} from './activate-stake.mjs';
 import {historicalConsensusBond} from './bounded-pos-records.mjs';
 import {trial,trialConfig} from './rotation.mjs';
 import {walletAddress} from '../indexed-wallet-payment.mjs';
@@ -34,8 +35,9 @@ export function auditPosRecords(records,s){
  }
  const schedule=s.authority?.bondedAdmission;
  if(schedule?.boundary!==undefined){
-  assert.equal(schedule.version,3);assert.equal(schedule.ballot,V3_BALLOT);integer(schedule.boundary,s.money.time+1);
+  assert.equal(schedule.version,3);assert.equal(schedule.ballot,V3_BALLOT);if(schedule.fullStake)checkFull(s,records);else integer(schedule.boundary,s.money.time+1);
   assert.equal(schedule.ordinaryIssuedMicro,ordinaryIssued(s));
+  if(!schedule.fullStake){
   const micro=amount(schedule.minimumMicro),current=Number(micro/1000000n),target=ordinaryIssueTarget(schedule.ordinaryIssuedMicro);
   assert(micro%1000000n===0n&&current>=100&&current<=target);
   assert([null,'QUORUM_NOT_READY','ROSTER_CHANGING'].includes(schedule.deferred));
@@ -43,6 +45,7 @@ export function auditPosRecords(records,s){
    const n=schedule.next;integer(n.announcedAt,1);assert(n.announcedAt<=s.money.time);assert.equal(n.effectiveAt,schedule.boundary);
    assert.equal(n.effectiveAt-n.announcedAt,NOTICE_SECONDS);
    const next=amount(n.minimumMicro);assert(next%1000000n===0n&&next>micro&&next<=BigInt(nextMinimum(current,target))*1000000n);
+  }
   }
   const roster=s.authority.posSlashing.voting.validators;
   assert.deepEqual(schedule.activeValidators,roster.map(({key,power})=>{

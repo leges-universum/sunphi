@@ -1,3 +1,4 @@
+import {continuous,permanent,topic,approved} from './continuous-policy.mjs';
 import {openProfile,trialConfig,registrationNetwork} from './open-profile.mjs';
 import {walletAddress} from '../indexed-wallet-payment.mjs';
 import assert from 'node:assert/strict';
@@ -18,7 +19,7 @@ export function checkEnrollmentRenewal(terms){
  assert(terms.blocks<=10001 && terms.limit<=1024,'Registration window bounds.');
 }
 export function renewReviewedEnrollment(s,config,terms,tx){
- assert(!openProfile(s),'Continuous registration has no renewal vote.');
+ assert(!openProfile(s)&&!continuous(s,tx.get(ENROLLMENT_HEAD)),'Continuous registration has no renewal vote.');
  checkEnrollmentRenewal(terms);
  const head=tx.get(ENROLLMENT_HEAD);
  assert(head && head.id===terms.previous,'Registration policy has changed.');
@@ -34,7 +35,11 @@ export const offerKey=id=>'server-enrollment/recipient/'+hex(id);
 export const initialPayout=(configHash,node,wallet,sequence)=>({domain:REWARDS+'/BIND',configHash,node,sequence,payouts:[{wallet,weight:1}]});
 export function auditServerRegistration(records,s,config){
  const head=records.get(ENROLLMENT_HEAD);
- if(openProfile(s)){if(head)checkOpenHead(head,s);else assert(!rewardsEnabled(s)||!s.rewards);}
+ if(continuous(s,head)){
+  const r=records.get('operator-ballots/'+topic);
+  assert(approved(r)&&r.status==='adopted');
+  checkOpenHead(head,s);
+ }else if(openProfile(s)){if(head)checkOpenHead(head,s);else assert(!rewardsEnabled(s)||!s.rewards);}
  else if(head){
   exact(head,['policy','id','count']);const b=head.policy;
   exact(b,['domain','network','configHash','generation','sequence','notBefore','expires','limit']);
@@ -75,7 +80,7 @@ export function serverRecipient(s,a,author,c,tx,context){
 export function serverRewardRegistration(s,action,author,config,tx){
  const head=tx.get(ENROLLMENT_HEAD);
  assert(rewardsEnabled(s)&&s.rewards,'Server rewards are not active.');
- if(openProfile(s))return requestOpenEnrollment(s,action,author,tx,head);
+ if(openProfile(s)||continuous(s,head))return requestOpenEnrollment(s,action,author,tx,head);
  if(action.type===OPEN_SERVER_ENROLLMENT){
   exact(action,['type','body','approvals']);const b=action.body;
   exact(b,['domain','network','configHash','generation','sequence','notBefore','expires','limit']);
@@ -109,6 +114,7 @@ function createWorker(s,id,author){
 // This policy belongs only to the separately pinned open-access profile.
 // Eligibility for funded work, bonding and validator selection stays independent.
 export function openPolicy(configHash){
+ if(configHash===permanent.configHash)return {...permanent};
  assert(openProfile({configHash}));
  return {domain:'DUEBYTE_OPEN_REGISTRATION_V1',network:registrationNetwork(configHash),configHash,
   spacing:trialConfig.registrationSpacing,limit:trialConfig.registrationBacklog};
@@ -139,8 +145,10 @@ function admitNext(s,tx,head){
  head.next=integer(s.height+head.policy.spacing);
 }
 export function advanceOpenEnrollment(s,tx){
- if(!openProfile(s)||!rewardsEnabled(s)||!s.rewards)return;
+ if(!rewardsEnabled(s)||!s.rewards)return;
+ if(!openProfile(s)&&s.configHash!==permanent.configHash)return;
  const head=tx.get(ENROLLMENT_HEAD);
+ if(!openProfile(s)&&!continuous(s,head))return;
  if(!head){
   const policy=openPolicy(s.configHash);
   tx.set(ENROLLMENT_HEAD,{policy,id:hash(policy),queue:[],next:s.height,count:0});
