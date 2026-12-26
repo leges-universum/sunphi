@@ -78,7 +78,10 @@ export async function updateServerInvitation(directory,profile,status){
   const response=await rpc(url,'broadcast_tx_sync',{tx});
   assert(Number(response.code)===0 || /already exists in cache/i.test(response.log??''),'Registration request declined.');
  }
- return {...result,height};
+ const info={...result,height};
+ // Keep the proof-bound recipient in memory only, outside server-progress.json.
+ if(result.status==='Wallet connected')Object.defineProperty(info,'verifiedRecipient',{value:wallet});
+ return info;
 }
 
 export function registrationEnvelope(config,action,key){

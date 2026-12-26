@@ -1,9 +1,9 @@
 // Ephemeral diagnostic messages only. No address, IP, login, path or credential.
 // This domain is disjoint from admission, balance proofs and wallet consents.
 import assert from 'node:assert/strict';
-import {readFileSync,statfsSync} from 'node:fs';
+import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
-import {totalmem,freemem} from 'node:os';
+import {resources,publishConnected} from './connected-health.mjs';
 import {hash,hex,sign,verify,exact} from './crypto.mjs';
 import {paymentWorkerId} from './research/bounded-worker-preparation.mjs';
 import {readRewardIdentity} from './reward-identity.mjs';
@@ -65,17 +65,30 @@ export function stageFor(info,anchor){
 export function statusPublisher(p,state,anchor,version){
  const network=hash(p.config),work=readRewardIdentity(state,p.config.chainId).work;
  const node=paymentWorkerId(network,work.publicKey);
- let next=0,busy=false;
+ let next=0,nextHealth=0,busy=false;
  return async info=>{
   const at=Date.now();
-  if(busy||at<next||info.invitation?.status==='Wallet connected')return;
+  if(busy)return;
+  if(info.invitation?.status==='Wallet connected'){
+   if(info.phase!=='ready'||at<nextHealth||info.invitation.node!==node)return;
+   busy=true;nextHealth=at+20000;
+   try{
+    const {wallet}=JSON.parse(readFileSync(join(state,'requested-recipient.json')));
+    if(wallet!==info.invitation.verifiedRecipient)return;
+    const replies=await publishConnected(p,state,network,node,work,version,wallet);
+    if(replies.some(r=>r.value?.response?.value&&JSON.parse(Buffer.from(r.value.response.value,'base64')).accepted))
+      nextHealth=at+75000+Math.floor(Math.random()*15000);
+   }finally{busy=false;}
+   return;
+  }
+  if(at<next)return;
   busy=true;next=at+20000;
   try{
    const {wallet}=JSON.parse(readFileSync(join(state,'requested-recipient.json')));
    const audience=audienceFor(network,node,wallet),id=lookup(network,node,audience);
-   const stat=statfsSync(state),ramTotal=totalmem();
+   const {ramTotal,ramAvailable,free,total}=resources(state);
    const body={domain:statusOp,network,id,node,audience,at,version,...stageFor(info,anchor),
-    ramTotal,ramUsed:Math.max(0,ramTotal-freemem()),free:stat.bavail*stat.bsize,disk:stat.blocks*stat.bsize};
+    ramTotal,ramUsed:ramTotal-ramAvailable,free,disk:total};
    const packet={body,key:work.publicKey,signature:sign(body,work.privateKey)};
    const data=Buffer.from(JSON.stringify({operation:statusOp,id,packet})).toString('hex');
    await Promise.allSettled(p.rpcServers.slice(0,2).map(url=>rpc(url,'abci_query',{path:'/work',data})));
