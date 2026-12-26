@@ -4,7 +4,30 @@ import {hash,hex,publicKey,integer} from '../crypto.mjs';
 import {consensusAddress} from '../consensus-context.mjs';
 import {membershipDelta} from '../validator-membership.mjs';
 
-export const trialConfig=Object.freeze({chainId:'duebyte-rotation-lab-v3',seats:12,capacity:1024,interval:12,rewardPolicy:'PROGRESSIVE_DAILY_AFTER_ROUND_V2'});
+import {trialConfig} from './open-profile.mjs';export {trialConfig};
+// Availability for the active voting set, independent of the draw key holders.
+// The consensus engine still enforces strictly more than two thirds.
+export const requiredOfflineTolerance=4;
+export function committeeStatus(validators){
+ assert(Array.isArray(validators)&&validators.length>0&&validators.length<=trialConfig.seats);
+ const n=validators.length;
+ const keys=new Set();
+ for(const v of validators){
+  publicKey(v.key);assert(v.power===1&&!keys.has(v.key),'distinct unit-power voters required');keys.add(v.key);
+ }
+ const quorum=Math.floor(2*n/3)+1;
+ return {active:n,quorum,offlineTolerance:n-quorum,ready:n-quorum>=requiredOfflineTolerance};
+}
+assert.equal(trialConfig.seats,3*requiredOfflineTolerance+1);
+export function checkHandoff(current,next){
+ const before=committeeStatus(current),after=committeeStatus(next);
+ // Only rotate a full committee. Fill a vacancy by adding one eligible signer.
+ assert.equal(after.active,Math.min(trialConfig.seats,before.active+1));
+ const previous=new Set(current.map(v=>v.key));
+ assert.equal(next.filter(v=>!previous.has(v.key)).length,1);
+ assert(!before.ready||after.ready);
+}
+
 const pin=hash(trialConfig);
 export const trial=s=>s?.configHash===pin;
 export const headKey='rotation/head',itemKey=key=>'rotation/q/'+consensusAddress(key);
@@ -34,58 +57,172 @@ export function enqueue(tx,s,key,node){
  assert(h.count+s.authority.posSlashing.voting.validators.length<limit,'pool full');
  if(h.last){const last=tx.get(itemKey(h.last));assert.equal(last.next,null);last.next=key;tx.set(itemKey(h.last),last);}
  else h.first=key;
- tx.set(k,{key,node,...fresh,prev:h.last,next:null});h.last=key;h.count++;tx.set(headKey,h);
+ tx.set(k,{key,node,joined:s.height,...fresh,prev:h.last,next:null});h.last=key;h.count++;tx.set(headKey,h);
+}
+// Frozen identities, eligibility debt and keys are split across bounded records.
+// A trusted genesis registration is mandatory. There is no in-band committee replacement.
+import {challenge,checkGroup,verifyCertificate,groupKey,proofType} from './beacon.mjs';
+import {exact as exactProof} from '../crypto.mjs';
+import {verifyRegistration} from './draw-dkg.mjs';
+export function installBeacon(tx,s,group,registration,pins){
+ assert(trial(s)&&s.height===1&&!tx.get(groupKey)&&!tx.get(headKey),'beacon must be provisioned at genesis');
+ verifyRegistration(group,registration,pins);tx.set(groupKey,group);
+}
+export function pendingBeacon(get){
+ const d=get(headKey)?.draw;
+ if(!d||d.signature)return null;
+ return challenge(pin,get(groupKey),d);
+}
+export function validateBeacon(get,proof){
+ exactProof(proof,['type','request','signature']);
+ const request=pendingBeacon(get);
+ assert(request&&proof.type===proofType&&proof.request===request,'stale draw or unexpected certificate');
+ return verifyCertificate(get(groupKey),request,proof.signature);
+}
+export function acceptBeacon(tx,s,proof){
+ assert(trial(s));validateBeacon(tx.get,proof);
+ const h=tx.get(headKey),d=h.draw;
+ assert(s.height>d.at,'wait for the frozen roster to commit');
+ d.signature=proof.signature;d.certified=s.height;
+ d.plan=drawPlan(tx.get,d);
+ h.remaining=Math.min(h.count,trialConfig.seats);
+ tx.set(headKey,h);
+ return s;
+}
+const drawRecords=['rotation/pool','rotation/keys','rotation/owed'];
+const pack32=xs=>Buffer.from(xs.map(hex).join(''),'hex').toString('base64url');
+function unpack32(raw){
+ const a=Buffer.from(raw,'base64url').toString('hex').match(/.{64}/g)??[];
+ assert(a.length<=limit&&pack32(a)===raw&&new Set(a).size===a.length);return a;
+}
+const lex=(a,b)=>a<b?-1:a>b?1:0;
+function snapshotDraw(tx,s,h,day,emergency){
+ const active=s.authority.posSlashing.voting.validators;
+ const eligible=new Map(),served=new Set();
+ for(const v of electorate(s,tx.get,active)){
+  const address=consensusAddress(v.key),r=tx.get('pos/signing/'+address);
+  if(!r||r.signing.key!==v.key||r.signing.jailed||r.signing.tombstoned||
+    BigInt(r.signing.bond)<BigInt(s.authority.bondedAdmission.minimumMicro)||
+    tx.get('pos/bonds/'+r.node)?.address!==address||v.standby&&v.standby!==r.node)continue;
+  assert(!eligible.has(r.node));eligible.set(r.node,v.key);
+  if(!v.standby)served.add(r.node);
+ }
+ const pool=[...eligible.keys()].sort(),prior=new Set(h.draw?unpack32(tx.get(drawRecords[2])).filter(id=>eligible.has(id)):[]);
+ // Only actual duty counts. The tail of a partial round serves before the next one opens.
+ let owed=[...prior].filter(id=>!served.has(id));
+ if(!owed.length)owed=pool.filter(id=>!served.has(id)||prior.has(id));
+ if(!owed.length)owed=pool.slice();
+ // A replacement outside the daily window cannot charge a second day to anyone.
+ if(emergency)owed=[...prior];
+ const values=[pack32(pool),pack32(pool.map(id=>Buffer.from(eligible.get(id),'base64url').toString('hex'))),pack32(owed.sort())];
+ values.forEach((value,i)=>tx.set(drawRecords[i],value));
+ checkGroup(tx.get(groupKey));
+ h.draw={at:s.height,serial:integer((h.draw?.serial??0)+1,1),day,emergency,commitment:hash(values),signature:null,certified:null,plan:null,skipped:[]};
+ h.day=day;h.remaining=0;tx.set(headKey,h);
+}
+function readDraw(get,d){
+ const values=drawRecords.map(k=>get(k));assert.equal(hash(values),d.commitment);
+ const [pool,raw,owed]=values.map(unpack32);
+ assert.equal(pool.length,raw.length);assert.deepEqual(pool,[...pool].sort());
+ const set=new Set(pool);assert(owed.every(id=>set.has(id)));
+ return {pool,keys:raw.map(x=>Buffer.from(x,'hex').toString('base64url')),owed:new Set(owed)};
+}
+function drawPlan(get,d){
+ const {pool,keys,owed}=readDraw(get,d);
+ const group=get(groupKey);
+ const seed=verifyCertificate(group,challenge(pin,group,d),d.signature);
+ const rows=pool.map((node,i)=>({node,key:keys[i],rank:hash([seed,node])}));
+ rows.sort((a,b)=>Number(owed.has(b.node))-Number(owed.has(a.node))||lex(a.rank,b.rank)||lex(a.node,b.node));
+ // Keep a bounded reserve list for cancellations and failures of liveness.
+ return rows.slice(0,3*trialConfig.seats).map(({key,node})=>({key,node}));
+}
+export function turnOrder(get,turns){
+ const owed=new Set(unpack32(get(drawRecords[2])));
+ turns.sort((a,b)=>Number(owed.has(b))-Number(owed.has(a)));
+}
+function auditDraw(records,s,h){
+ if(!h.draw)return;
+ const d=h.draw,get=k=>records.get(k);
+ assert(integer(d.at,1)<=s.height&&integer(d.day)<=h.day&&typeof d.emergency==='boolean');readDraw(get,d);
+ assert(typeof d.emergency==='boolean');integer(d.serial,1);
+ challenge(pin,get(groupKey),d);
+ if(d.signature===null)assert(d.certified===null&&d.plan===null&&!d.skipped.length&&!h.remaining);
+ else{
+  assert(integer(d.certified,d.at+1)<=s.height);
+  assert.deepEqual(d.plan,drawPlan(get,d));
+ }
+ assert(new Set(d.skipped).size===d.skipped.length&&d.skipped.every(k=>d.plan?.some(e=>e.key===k)));
 }
 export function due(get,key,height,time){
  const e=get(itemKey(key));if(!e)return true;
- // Spread renewals across six hours, then refresh only the front of the queue.
  if(e.readyUntil<=time+3600+parseInt(consensusAddress(key).slice(0,6),16)%21600)return true;
- const h=get(headKey);
- if(time%86400<22*3600+55*60||h.day===Math.floor(time/86400)&&!h.remaining)return false;
- let p=e;for(let i=0;i<5;i++){
-  if(!p.prev)return height-e.height>=16;
-  p=get(itemKey(p.prev));
- }
- return false;
+ const h=get(headKey),d=h.draw;
+ if(!d?.plan||!h.remaining||h.day!==Math.floor(time/86400)||d.skipped.includes(key))return false;
+ return d.plan.slice(0,trialConfig.seats+d.skipped.length).some(v=>v.key===key)&&height-e.height>=16;
 }
 export function rotate(tx,s,canSchedule,admit){
  assert(trial(s));const {height,money}=s,v=s.authority.posSlashing.voting;
- if(v.pending||v.posNext)return;
  const current=v.validators;
  assert(current.length<=trialConfig.seats&&current.every(m=>m.power===1),'unexpected signing configuration');
  const replacement=current.length===trialConfig.seats,day=Math.floor(money.time/86400);
- if(replacement&&!inWindow(money.time))return;
- const minimum=BigInt(s.authority.bondedAdmission.minimumMicro);
- const window=tx.get('pos/head').policy.signedBlocksWindow;
+ let h=tx.get(headKey);if(!h)return;
+ // Never abandon an unfinished request in favour of a different seed.
+ if(v.pending||v.posNext||h.draw&&!h.draw.plan)return;
+ // Reclaim expired applications in bounded batches even when no draw is pending.
+ for(let i=0;i<8&&h.first;i++){
+  const first=tx.get(itemKey(h.first));if(first.readyUntil>=money.time)break;
+  remove(tx,first.key);h=tx.get(headKey);
+ }
+ const windowOpen=inWindow(money.time);
+ if(replacement&&!windowOpen)return;
+ // On prolonged withholding, execute the original plan during the next
+ // available window. Delay cannot manufacture a second chance for the same draw.
+ if(h.draw&&h.draw.day!==day&&h.draw.certified&&h.remaining&&!h.draw.emergency){
+  h.day=day;tx.set(headKey,h);
+ }
+ if(!h.draw||h.day!==day||(windowOpen&&h.draw.emergency)){
+  if(h.count||h.draw)snapshotDraw(tx,s,h,day,!windowOpen);
+  return;
+ }
+ const d=h.draw;
+ if(!replacement&&!h.remaining&&h.count&&height>=h.next){
+  // Only fill vacancies. Preserve the existing order for the scheduled draw.
+  if(d.emergency){snapshotDraw(tx,s,h,day,true);return;}
+  h.remaining=1;tx.set(headKey,h);
+ }
+ if(!h.remaining||h.next>height)return;
+ const liveKeys=new Set(current.map(m=>m.key));
  for(let i=0;i<8;i++){
-  const h=tx.get(headKey);if(!h?.first||h.next>height)return;
-  if(replacement&&h.day===day&&!h.remaining)return;
-  const key=h.first,e=tx.get(itemKey(key)),a=consensusAddress(key);
-  const row=tx.get('pos/signing/'+a);
-  if(!row||row.node!==e.node||row.signing.key!==key||row.signing.jailed||row.signing.tombstoned||
-    BigInt(row.signing.bond)<minimum||tx.get('pos/bonds/'+e.node)?.address!==a||
-    e.readyUntil<money.time||current.some(m=>m.key===key)){remove(tx,key);continue;}
+  const targets=d.plan.filter(x=>!d.skipped.includes(x.key)).slice(0,trialConfig.seats);
+  const incoming=targets.find(x=>!liveKeys.has(x.key));
+  const out=current.find(m=>!targets.some(x=>x.key===m.key));
+  if(!incoming||replacement&&!out){h.remaining=0;tx.set(headKey,h);return;}
+  const {key,node}=incoming,e=tx.get(itemKey(key)),a=consensusAddress(key),row=tx.get('pos/signing/'+a);
+  if(!e||e.joined>d.at||e.node!==node||e.readyUntil<money.time||!row||row.node!==node||
+     row.signing.key!==key||row.signing.jailed||row.signing.tombstoned||
+     BigInt(row.signing.bond)<BigInt(s.authority.bondedAdmission.minimumMicro)||tx.get('pos/bonds/'+node)?.address!==a){
+   d.skipped.push(key);tx.set(headKey,h);continue;
+  }
   if(height-e.height>32||!canSchedule(key,height,tx.get)){
    if(e.wait===null){e.wait=height;tx.set(itemKey(key),e);return;}
    if(height-e.wait<grace)return;
-   remove(tx,key);continue;
+   d.skipped.push(key);tx.set(headKey,h);remove(tx,key);h=tx.get(headKey);h.draw=d;continue;
   }
   admit(tx.get,s,key);
-  const group=s.authority.validators.find(m=>m.key===key)?.group??hash({domain:'JOIN_BONDED_VALIDATOR_V3',node:e.node});
-  const validators=[...current.slice(current.length===trialConfig.seats?1:0),{key,group,power:1}];
-  const updates=membershipDelta(current,validators);
-  assert(updates.length<=2);
-  const remaining=h.day===day?h.remaining:Math.min(h.count,trialConfig.seats);
+  const group=s.authority.validators.find(m=>m.key===key)?.group??hash({domain:'JOIN_BONDED_VALIDATOR_V3',node});
+  const validators=[...current.filter(m=>!replacement||m.key!==out.key),{key,group,power:1}];
+  checkHandoff(current,validators);const updates=membershipDelta(current,validators);assert(updates.length<=2);
   remove(tx,key);
-  // Keep prior keys available to the misconduct path without an ever-growing header.
   const live=new Set([...current,...validators].map(m=>m.key));
   for(const old of v.usedKeys)if(!live.has(old))tx.set(historical(consensusAddress(old)),{key:old});
   v.usedKeys=[...live].sort();
-  v.pending={activation:height+2,validators,updates,certificate:hash({domain:'ROTATION_V1',height,key,node:e.node})};
-  tx.set(headKey,{...tx.get(headKey),...(replacement?{day,remaining:remaining-1}:{}),
-   next:height+Math.max(trialConfig.interval,Math.ceil((window+1)/validators.length))});return;
+  v.pending={activation:height+2,validators,updates,certificate:hash({domain:'ROTATION_V7',height,key,node,commitment:d.commitment,signature:d.signature})};
+  const window=tx.get('pos/head').policy.signedBlocksWindow;
+  tx.set(headKey,{...tx.get(headKey),draw:d,remaining:h.remaining-1,next:height+Math.max(trialConfig.interval,Math.ceil((window+1)/validators.length))});
+  return;
  }
 }
+
 export function* electorate(s,get,active){
  const seen=new Set();
  for(const m of active){seen.add(m.key);yield m;}
@@ -95,10 +232,12 @@ export function* electorate(s,get,active){
   assert(key&&!seen.has(key)&&i<limit);seen.add(key);
   const e=get(itemKey(key));assert(e.key===key&&e.prev===prev);
   if(e.readyUntil>=s.money.time)yield {key,standby:e.node};
+  else seen.delete(key);
   prev=key;key=e.next;
  }
  assert.equal(key,null);assert.equal(h.last,prev);
- for(const m of s.authority.posSlashing.voting.pending?.validators??[])if(!seen.has(m.key))yield m;
+ for(const plan of [s.authority.posSlashing.voting.pending,s.authority.posSlashing.voting.posNext])
+  for(const m of plan?.validators??[])if(!seen.has(m.key)){seen.add(m.key);yield m;}
 }
 const pageKey=(id,i)=>'rotation/ballot/'+id+'/'+i;
 export function snapshot(tx,r){
@@ -136,11 +275,13 @@ export function auditRotation(records,s){
  const ballots=new Set([...records].filter(([k,b])=>/^operator-ballots\/[a-f0-9]{64}$/.test(k)&&b.weights?.format==='PAGED_V1').map(([,b])=>b));
  for(const k of keys){
   const r=records.get(k);
-  if(k===headKey)continue;
+  if(k===groupKey){checkGroup(r);continue;}
+  if(k===headKey){auditDraw(records,s,h);continue;}
+  if(drawRecords.includes(k)){assert(h?.draw);continue;}
   if(k.startsWith('rotation/history/')){publicKey(r.key);assert.equal(k,historical(consensusAddress(r.key)));continue;}
   if(k.startsWith('rotation/q/')){
    assert(h);publicKey(r.key);assert.equal(k,itemKey(r.key));hex(r.node);integer(r.readyUntil,1);integer(r.height,1);
-  assert(r.height<=s.height);if(r.wait!==null)integer(r.wait,1);continue;
+  assert(integer(r.joined,1)<=r.height&&r.height<=s.height);if(r.wait!==null)integer(r.wait,1);continue;
   }
   const m=/^rotation\/ballot\/([a-f0-9]{64})\/(0|[1-9][0-9]*)$/.exec(k);assert(m);
   const b=records.get('operator-ballots/'+m[1]);assert(b?.weights?.pages?.[+m[2]]);

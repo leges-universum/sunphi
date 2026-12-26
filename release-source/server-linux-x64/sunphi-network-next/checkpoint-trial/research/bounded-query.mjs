@@ -86,7 +86,13 @@ function answer(request,get,candidates){
    data=account&&signer?.node===node&&signer.owner===account.owner&&signing&&!signing.jailed&&!signing.tombstoned&&signing.removedHeight===null&&
     amount(signing.bond)>0n&&amount(moneyNode?.consensusHeld??'0')>=amount(signing.bond)&&roster.some(v=>v.key===signing.key&&v.power>0)?account.owner:null;
   }
-  else if(typeof request.id==='string'&&request.id.startsWith('author-')){
+  else if(typeof request.id==='string'&&request.id.startsWith('page-')){
+   const m=/^page-([a-f0-9]{64})-([0-7])$/.exec(request.id);
+   assert(m,'invalid ballot page');
+   data=get('rotation/ballot/'+m[1]+'/'+m[2])??null;
+  }
+  
+else if(typeof request.id==='string'&&request.id.startsWith('author-')){
    const owner=request.id.slice(7);walletAddress(owner);data=get(authorQuestions(owner))??[];
   }else data=get(ballotKey(hex(request.id)))??null;
  }

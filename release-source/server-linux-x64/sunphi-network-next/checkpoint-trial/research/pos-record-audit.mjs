@@ -1,3 +1,4 @@
+import {historicalConsensusBond} from './bounded-pos-records.mjs';
 import {trial,trialConfig} from './rotation.mjs';
 import {walletAddress} from '../indexed-wallet-payment.mjs';
 // Offline restore/audit path. Never scan historical penalties on every block.
@@ -66,13 +67,19 @@ export function auditPosRecords(records,s){
   let remaining=amount(row.originalBond??i.initialBond),sum=0n,lastHeight=0,lastTime=0,tombstone=false;
   for(let n=1;n<=i.sequence;n++){
    const e=history.get(n);assert(e,'penalty sequence gap');
-   exact(e,['id','address','reason','height','time','reference','value','observedHeight','sequence','node','remaining']);
+   exact(e,['id','address','reason','height','time','reference','value','observedHeight','sequence','node','remaining',...(trial(s)&&e.reason!=='DOWNTIME'?['infractionHeight']:[])]);
    assert.equal(e.sequence,n);assert.equal(e.address,address);assert.equal(e.node,row.node);hex(e.reference);
    assert.equal(e.id,hash({domain:'DUEBYTE_POS_SLASH_V1',address,sequence:n}));
    integer(e.height,Math.max(head.activation,lastHeight));assert(e.height<=head.lastHeight);integer(e.time,Math.max(1,lastTime));integer(e.observedHeight,1);assert(e.observedHeight<=e.height);
    assert(['DOWNTIME','DOUBLE_SIGN','LIGHT_CLIENT_ATTACK'].includes(e.reason));assert(!tombstone,'penalty after permanent tombstone');
    while(cursor<=deposits.size&&deposits.get(cursor).height<e.height){const t=amount(deposits.get(cursor++).total);remaining+=t-credited;credited=t;}
-   tombstone=e.reason!=='DOWNTIME';const value=amount(e.value);assert(value<=remaining);remaining-=value;sum+=value;assert.equal(e.remaining,String(remaining));lastHeight=e.height;lastTime=e.time;
+   tombstone=e.reason!=='DOWNTIME';const value=amount(e.value);if(trial(s)&&tombstone){
+    integer(e.infractionHeight,Math.max(i.bondedHeight,head.activation));assert(e.infractionHeight<e.height);
+    const stake=amount(historicalConsensusBond(key=>records.get(key),row,e.infractionHeight));
+    const loss=stake*BigInt(trialConfig.provenFaultBps)/10000n;
+    assert.equal(value,loss<remaining?loss:remaining,'incorrect historical fault penalty');
+   }
+   assert(value<=remaining);remaining-=value;sum+=value;assert.equal(e.remaining,String(remaining));lastHeight=e.height;lastTime=e.time;
   }
   assert.equal(String(remaining+prior-credited),i.bond);assert.equal(String(sum),i.slashed);assert.equal(tombstone,i.tombstoned);total+=sum;
   let missed=0;

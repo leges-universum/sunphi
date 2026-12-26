@@ -16,6 +16,7 @@ import {PREPARE_ZERO_STAGE,prepareZeroStage} from '../zero-stage.mjs';
 import {SUPPORT_ACTIONS,applyWorkerSupport} from '../worker-support.mjs';
 import {supportIssued,guardSupportPayment} from '../support-accounting.mjs';
 import {exact,hash,verify} from '../crypto.mjs';
+import {trial as drawTrial} from './rotation.mjs';
 import {PROFILE,parseTx} from '../core.mjs';
 import {amount,centuryWarmup,terminalProgramFee} from '../payment-model.mjs';
 import {centuryWarmupAccounts,memorialPolicy} from '../economic-policy-v3.mjs';
@@ -50,6 +51,15 @@ import {FUND_VALIDATOR_WORK} from './validator-payroll.mjs';
 export const CENTURY_ACTIONS=[FUND_VALIDATOR_WORK,PREPARE_CLOSED_RESERVE,LEGACY_TARIFF_RESERVE,SEAL_ORDINARY,SCHEDULE_TARIFF,PREPARE_ZERO_STAGE,...SUPPORT_ACTIONS,...ECONOMIC_PREPARATION_ACTIONS,CENTURY_FEES_ACTION,CENTURY_FUNDS_ACTION,...CENTURY_ISSUANCE_ACTIONS,CENTURY_SUBSIDY_ACTION,...CENTURY_POLICY_ACTIONS,CENTURY_HOME_ACTION,INDEXED_HOME_ACTION,...CENTURY_WARMUP_ACTIONS,...MEMORIAL_ACTIONS,...NATIVE_ACTIONS];
 export function parseBoundedTx(bytes,c){
  assert(bytes.length>0&&bytes.length<=65536);const t=JSON.parse(bytes.toString('utf8'));
+ if(t?.body?.action?.type==='DUEBYTE_DRAW_CERTIFICATE_V7'||
+    (drawTrial({configHash:hash(c)})&&[REGISTER_SERVER,NOMINATE_RECIPIENT,ACCEPT_RECIPIENT,'JOIN_BONDED_VALIDATOR_V3'].includes(t?.body?.action?.type))){
+  exact(t,['body','signature']);exact(t.body,['domain','configHash','action','author']);
+  const configHash=hash(c);
+  assert(drawTrial({configHash})&&t.body.configHash===configHash,'unexpected draw profile');
+  assert.equal(t.body.domain,PROFILE+'/TX');
+  assert(verify(t.body,t.signature,t.body.author),'draw relay signature');
+  return t;
+ }
  if(t?.body?.action?.type===PURCHASE_ACTION)assert(c.purchaseLab,'protected purchase admission disabled');
  if(t?.body?.action?.type===EXCHANGE_ACTION)assert(c.exchangeLab,'two-way exchange admission disabled');
  if(!(requestPolicy&&t?.body?.action?.type===anchorType)&&!controls.includes(t?.body?.action?.type)&&t?.body?.action?.type!=='BIND_ADOPTED_TREASURY_DESTINATIONS_V1'&&!governanceActions.includes(t?.body?.action?.type)&&!assuranceActions.includes(t?.body?.action?.type)&&![...companyOperations,OPEN_SERVER_ENROLLMENT,REGISTER_SERVER,NOMINATE_RECIPIENT,ACCEPT_RECIPIENT,OPEN_SEAT,JOIN_SEAT,...POS_ACTIONS,...RECOVERY_ACTIONS,...CASE_ACTIONS,...OPERATOR_ACTIONS,PREPARE_MAIN_PROGRAMME,SCHEDULE_DEVELOPMENT_PAYOUT,PREPARE_MAIN_SERVICE,ENABLE_SERVICE,COMPLETE_SERVICE,EXPEDITE_ZERO_STAGE_HOME,HOME_FEE_WORK,REGISTER_HOMES,SCHEDULE_PAID_ADMISSION,EXCHANGE_ACTION,PURCHASE_ACTION,PREPARE_WORKERS,INITIAL_PRECISION,NODE_LINK_ACTION,...COLLATERAL_ACTIONS].includes(t?.body?.action?.type)&&!CENTURY_ACTIONS.includes(t?.body?.action?.type))return parseTx(bytes,c);

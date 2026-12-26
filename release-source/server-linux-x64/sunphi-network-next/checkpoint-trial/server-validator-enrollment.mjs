@@ -1,3 +1,5 @@
+import {networkPin,adopted} from './research/adopted-voting.mjs';
+import {automaticReturn,role} from './research/validator-roles.mjs';
 import {due,trial} from './research/rotation.mjs';
 import {handover} from '../research/pq-migration/scheduled-handover.mjs';
 import {proveRunningVotingKey} from '../research/pq-migration/server-join-proof.mjs';
@@ -6,12 +8,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {exact,hash,sign} from './crypto.mjs';
-import {envelope} from './core.mjs';
+import {PROFILE,envelope} from './core.mjs';
 import {consensusAddress} from './consensus-context.mjs';
 import {validatorKey} from './local-validator-key.mjs';
 import {fundingState,checkFundingConsent} from './funding-service.mjs';
 import {checkBondRequest} from './bond-request.mjs';
-import {FUND_WORKER} from './worker-collateral.mjs';
+import {FUND_WORKER,preparedVotingMinimum,consentedVotingHold} from './worker-collateral.mjs';
 import {enrollmentReply} from './validator-enrollment.mjs';
 import {JOIN_BONDED} from './research/bonded-queue.mjs';
 import {openValidatorsActive} from './research/open-validator-policy.mjs';
@@ -29,6 +31,7 @@ export function nextValidatorAction(packet,state,record,link){
  assert(link?.address===consensusAddress(t.validator) && record?.node===t.node && record.owner===t.owner &&
    record.consent===hash(consent),'Another validator binding exists.');
  assert(!record.signing.jailed&&!record.signing.tombstoned,'Validator is suspended.');
+ if(trial(state)&&['ineligible','shortfall'].includes(role(state,record,link,t.validator,t.node)))return null;
  if(p.activation===null || state.height<p.activation || !p.voting || !p.admissions?.anchor)return null;
  const v=p.voting;
  if(v.validators.some(m=>m.key===t.validator))return 'active';
@@ -74,7 +77,8 @@ export class ServerEnrollment {
     assert.equal(q.funding.type,FUND_WORKER);
     assert.equal(q.funding.body.owner,q.owner);assert.equal(q.funding.body.node,q.node);
     const funding=fundingState(this.handler,q.node,q.funding.body);
-    checkFundingConsent(q.funding,funding,this.worker);
+    const phase=checkFundingConsent(q.funding,funding,this.worker);
+    checkProjectedBond(funding,q.packet.template,q.funding.body,phase);
     this.storeJob(digest,{packet:q.packet,depositDigest:hash(q.funding.body),sequence:q.funding.body.sequence},'funding',v.state.money.time);
    }
    const body={operation:q.operation,request:digest,status:'scheduled'};
@@ -96,18 +100,59 @@ export class ServerEnrollment {
   this.db.prepare('INSERT OR REPLACE INTO enrollment VALUES(1,?,?,?)').run(job.request,job.packet,job.status);
   this.job=job;this.tick();
  }
+ async submit(a,state,request){
+    if(a?.type===JOIN_BONDED&&trial(state)){
+     const root=this.handler.root;
+     if(!due(k=>this.handler.store.proof(k,root).value,this.key.publicKey,state.height,state.money.time))return;
+    }
+    const digest=hash(a);
+    if(digest===this.lastDigest && state.height<this.lastHeight+3)return;
+    this.lastDigest=digest;this.lastHeight=state.height;
+    const action=a.type===JOIN_BONDED && handover.usesVotingKeys(state.height+1)
+      ? proveRunningVotingKey(this.home,this.config,hash(this.config),a,await rpc(localRpc(this.home),'status',{})) : a;
+    if(this.job?.request!==request)return;
+    const tx=validatorEnvelope(this.config,action,this.key);
+    const res=await rpc(localRpc(this.home),'broadcast_tx_sync',{tx:Buffer.from(JSON.stringify(tx)).toString('base64')});
+    assert(Number(res.code)===0,'Validator action was rejected by the node.');
+ }
  tick(){
-  if(this.running||!['waiting','funding','active'].includes(this.job?.status))return;
+  if(this.running)return;
+  // Even after a reinstall an existing, committed validator binding suffices.
+  // This path never creates a bond, unlocks a jailed key or spends funds.
+  if((!this.job||this.job.status==='active'||this.job.status==='expired')&&(hash(this.config)===networkPin||trial({configHash:hash(this.config)}))){
+   if(Date.now()<(this.nextRosterCheck??0))return;
+   this.nextRosterCheck=Date.now()+15000;
+   const request=this.job?.request;
+   this.running=true;
+   setImmediate(async()=>{
+    try{
+     if(this.job?.request!==request)return;
+     const {state,record,link}=this.view();
+     if(state.configHash!==hash(this.config))return;
+     if(!trial(state)){
+      if(!adopted(state,k=>this.handler.store.proof(k,this.handler.root).value))return;
+      const queued=state.authority.posSlashing?.admissions?.entries?.find(e=>e.key===this.key.publicKey);
+      if(queued&&queued.readyUntil>state.money.time+3600)return;
+     }
+     const a=automaticReturn(state,record,link,this.worker,this.key.publicKey);
+     if(a)await this.submit(a,state,request);
+    }catch(e){this.lastError=String(e.message).split('\n')[0].slice(0,150);}
+    finally{this.running=false;}
+   });
+   return;
+  }
+  if(!['waiting','funding','active'].includes(this.job?.status))return;
   if(this.job.status==='active'){
    if(Date.now()<(this.nextRosterCheck??0))return;
    this.nextRosterCheck=Date.now()+60000;
   }
-  this.running=true;
+  this.running=true;const request=this.job.request;
   setImmediate(async()=>{
    try{
+    if(this.job.request!==request)return;
     if(this.job.status==='active'){
      const meta=this.handler.networkHeader();
-     if(!openValidatorsActive(meta.rewards?.calendarService)||
+     if((!trial(meta)&&!openValidatorsActive(meta.rewards?.calendarService))||
         meta.authority?.posSlashing?.voting?.validators.some(m=>m.key===this.key.publicKey))return;
     }
     const {state,record,link}=this.view();
@@ -125,25 +170,28 @@ export class ServerEnrollment {
      this.job.packet=JSON.stringify(packet);this.job.status='waiting';
      this.db.prepare("UPDATE enrollment SET packet=?,status='waiting' WHERE slot=1").run(this.job.packet);
     }
-    const a=nextValidatorAction(packet,state,record,link);
-    if(a?.type===JOIN_BONDED&&trial(state)){
-     const root=this.handler.root;
-     if(!due(k=>this.handler.store.proof(k,root).value,this.key.publicKey,state.height,state.money.time))return;
+    if(!record&&!link&&state.money.time>=packet.body.expires){
+     this.db.prepare("UPDATE enrollment SET status='expired' WHERE slot=1 AND request=?").run(this.job.request);
+     this.job.status='expired';return;
     }
+    if(!record&&!link){
+     const t=packet.template;
+     assert(t.validator===this.key.publicKey&&t.node===this.worker.node&&t.network===this.config.chainId&&
+      t.configHash===state.configHash&&t.workerKey===this.worker.publicKey,'Enrollment identity changed.');
+     const payouts=state.rewards?.nodes?.[t.node]?.payouts;
+     assert(payouts?.length===1&&payouts[0].wallet===t.owner&&payouts[0].weight===1,'Wallet link changed.');
+     assert(state.workerFunding?.accounts[t.node]?.owner===t.owner&&t.bond===preparedVotingMinimum(state),'Bond terms changed.');
+     consentedVotingHold(state,t.node,t.bond);
+     checkBondRequest(packet,state.money.time,['owner','worker','validator']);
+    }
+    const a=nextValidatorAction(packet,state,record,link);
     if(a==='active'){
      if(this.job.status==='active')return;
      this.db.prepare("UPDATE enrollment SET status='active' WHERE slot=1 AND request=?").run(this.job.request);
      this.job.status='active';return;
     }
     if(!a)return;
-    const digest=hash(a);
-    if(digest===this.lastDigest && state.height<this.lastHeight+3)return;
-    this.lastDigest=digest;this.lastHeight=state.height;
-    const action=a.type===JOIN_BONDED && handover.usesVotingKeys(state.height+1)
-      ? proveRunningVotingKey(this.home,this.config,hash(this.config),a,await rpc(localRpc(this.home),'status',{})) : a;
-    const tx=envelope(this.config,action,this.key);
-    const res=await rpc(localRpc(this.home),'broadcast_tx_sync',{tx:Buffer.from(JSON.stringify(tx)).toString('base64')});
-    assert(Number(res.code)===0,'Validator action was rejected by the node.');
+    await this.submit(a,state,request);
    }catch(e){
     const message=String(e.message).split('\n')[0].slice(0,150);
     if(message!==this.lastError)console.warn('Validator enrollment:',message);
@@ -151,4 +199,31 @@ export class ServerEnrollment {
    }finally{this.running=false;}
   });
  }
+}
+
+// Refuse an unfulfillable combined request before accepting the reservation.
+// A projection never updates the ledger or substitutes for committed funding.
+import {lockedSupport} from './support-accounting.mjs';
+function checkProjectedBond(state,template,body,phase){
+ const {node,owner,bond}=template;
+ assert.equal(preparedVotingMinimum(state),bond,'Validator minimum changed.');
+ assert(!body.votingValidator,'A bond increase cannot open a new validator.');
+ const account=state.workerFunding?.accounts[node],worker=state.money.nodes[node];
+ assert(!account||account.owner===owner&&!account.votingBond&&!account.release,'Collateral ownership or availability changed.');
+ if(phase==='committed')return consentedVotingHold(state,node,bond);
+ const delta=BigInt(body.valueMicro);
+ const projected={...state,money:{...state.money,nodes:{...state.money.nodes,
+  [node]:{...worker,stake:String(BigInt(worker.stake)+delta)}}},
+  workerFunding:{...state.workerFunding,accounts:{...state.workerFunding?.accounts,
+   [node]:{...(account??{initialStakeMicro:String(BigInt(worker.stake)-lockedSupport(state,node)),withdrawnMicro:'0',owner}),
+    depositedMicro:String(BigInt(account?.depositedMicro??'0')+delta)}}}};
+ consentedVotingHold(projected,node,bond);
+}
+
+export function validatorEnvelope(config,action,key){
+ const configHash=hash(config);
+ if(!trial({configHash})||action.type!==JOIN_BONDED)return envelope(config,action,key);
+ assert.equal(action.validator,key.publicKey);
+ const body={domain:PROFILE+'/TX',configHash,action,author:key.publicKey};
+ return {body,signature:sign(body,key.privateKey)};
 }

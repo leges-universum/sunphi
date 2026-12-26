@@ -3,13 +3,21 @@ set -eu
 test "$(id -u)" = 0 || { echo 'Run sudo sh install.sh'; exit 1; }
 cd "$(dirname "$0")"
 version=$(./runtime/node -p "JSON.parse(require('fs').readFileSync('release-config.json')).version")
-case "$version" in 0.3.18|0.3.19|0.3.20|0.3.21|0.3.22|0.3.23|0.3.24|0.3.25|0.3.26|0.3.27|0.3.28|0.3.29|0.3.30|0.3.31|0.3.32|0.3.33|0.3.34|0.3.35|0.3.36|0.3.37|0.3.38|0.3.39|0.3.41|0.3.42|0.3.43|0.3.44|0.3.45|0.3.46|0.3.154|0.3.253|0.3.255) ;; *) echo 'Unsupported server release'; exit 1;; esac
+case "$version" in 0.3.18|0.3.19|0.3.20|0.3.21|0.3.22|0.3.23|0.3.24|0.3.25|0.3.26|0.3.27|0.3.28|0.3.29|0.3.30|0.3.31|0.3.32|0.3.33|0.3.34|0.3.35|0.3.36|0.3.37|0.3.38|0.3.39|0.3.41|0.3.42|0.3.43|0.3.44|0.3.45|0.3.46|0.3.154|0.3.253|0.3.256) ;; *) echo 'Unsupported server release'; exit 1;; esac
 dest="/opt/duebyte-server/releases/$version"
 test ! -e "$dest" || { echo "Already exists: $dest. Nothing overwritten."; exit 1; }
 ./runtime/node --version
 command -v systemctl >/dev/null
-mkdir -p "$dest"
-cp -R . "$dest/"
+./runtime/node sunphi-network-next/checkpoint-trial/setup-status.mjs --verify
+(
+ umask 022
+ mkdir -p "$dest"
+ cp -R . "$dest/"
+ cd "$dest"
+ ./runtime/node sunphi-network-next/checkpoint-trial/setup-status.mjs --verify
+ find . -type d -exec chmod 0755 {} +
+ find . -type f -exec chmod u=rwX,go=rX {} +
+)
 chmod 755 "$dest/compat/v6/runtime/node" "$dest/compat/v6/sunphi-network-next/checkpoint-trial/build/duebyte-abci" "$dest/compat/v6/sunphi-network-next/.local/bft-runtime/bin/cometbft"
 chown -R root:root "$dest"
 chmod -R go-w "$dest"
@@ -23,6 +31,8 @@ id duebyteupdates >/dev/null 2>&1 || useradd --system --no-create-home --shell /
 install -d -m 755 -o root -g root /var/lib/duebyte-server-updates
 install -d -m 700 -o duebyteupdates -g duebyteupdates /var/lib/duebyte-server-updates/check
 install -d -m 700 -o root -g root /etc/duebyte-server
+# Check the actual service identity before enabling the notice timer.
+(cd "$dest" && runuser -u duebyteupdates -- ./runtime/node sunphi-network-next/checkpoint-trial/setup-status.mjs --verify)
 test ! -e /etc/systemd/system/duebyte-update-check.service
 cat > /etc/systemd/system/duebyte-update-check.service <<'UNIT'
 [Unit]

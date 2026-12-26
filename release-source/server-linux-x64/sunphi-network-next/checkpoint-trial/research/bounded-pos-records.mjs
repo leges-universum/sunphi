@@ -105,6 +105,8 @@ export function historicalConsensusBond(get,row,height){
 }
 
 function persistFine(tx,s,row,event,blockHeight){
+ // A proven fault must also take effect when the signer is already waiting.
+ if(trial(s))remove(tx,row.signing.key);
  const i=row.signing,node=s.money.nodes[row.node],n=amount(event.value);assert(node,'bonded worker missing');
  assert(amount(node.consensusHeld)>=amount(i.bond)+n,'consensus bond was released');
  assert(amount(node.stake)-n>=amount(node.consensusHeld)-n+amount(node.taskHeld),'payment collateral must remain covered');
@@ -134,8 +136,8 @@ export function applyPosContext(tx,s,context,{height,time,lastValidators,schedul
  const rows=new Map(),jailed=new Set(),getRow=address=>{if(known&&!known.has(address)&&!(trial(s)&&tx.get(historical(address))))return undefined;if(!rows.has(address))rows.set(address,tx.get(signingKey(address)));return rows.get(address);};
  // Evidence first: tombstoned keys cannot also receive a downtime fine in this block.
  for(const e of context.misbehavior){const row=getRow(e.address);if(!row)continue;
-  const r=evidenceInfraction(row.signing,head.policy,e,{height,time,activation:head.activation,bondAt:h=>historicalConsensusBond(tx.get,row,h)});
-  if(r.fine){persistFine(tx,s,row,r.fine,height);jailed.add(row.signing.key);}
+  const r=evidenceInfraction(row.signing,head.policy,e,{height,time,profile:s,activation:head.activation,bondAt:h=>historicalConsensusBond(tx.get,row,h)});
+  if(r.fine){persistFine(tx,s,row,trial(s)?{...r.fine,infractionHeight:e.height}:r.fine,height);jailed.add(row.signing.key);}
  }
  for(const v of context.votes){const row=getRow(v.address);assert(row,'active validator needs a consented bond');
   // The context describes H-1, not the block currently being executed.

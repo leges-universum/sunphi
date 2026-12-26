@@ -1,3 +1,5 @@
+import {adopted,policy,winner} from './adopted-voting.mjs';
+import {canVote} from './validator-roles.mjs';
 import {trial,electorate,recordChoice,snapshot} from './rotation.mjs';
 // Proposal decisions in the authenticated ledger. Enacting a protocol change
 // requires an executor that understands the exact proposal payload.
@@ -92,11 +94,22 @@ function checkSlate(s,h,slate,history=h.history){
   keys.add(p.key);organizations.add(p.organization);
  }
 }
-export function weights(s,get){
+function* participants(s,get,enabled){
+ const active=posVotingAuthority(s.authority).validators;
+ if(trial(s)||!enabled){yield* electorate(s,get,active);return;}
+ const roster=posVotingAuthority(s.authority),seen=new Set();
+ for(const v of active){seen.add(v.key);yield v;}
+ for(const e of s.authority.posSlashing?.admissions?.entries??[]){
+  if(!seen.has(e.key)&&e.readyUntil>=s.money.time){seen.add(e.key);yield {key:e.key,standby:e.node};}
+ }
+ for(const p of [roster.pending,roster.posNext])for(const v of p?.validators??[])
+  if(!seen.has(v.key)){seen.add(v.key);yield v;}
+}
+export function weights(s,get,enabled=trial(s)||adopted(s,get)){
  const result=new Map();
- for(const v of electorate(s,get,posVotingAuthority(s.authority).validators)){
+ for(const v of participants(s,get,enabled)){
   const addr=consensusAddress(v.key),r=get('pos/signing/'+addr);
-  if(!r||r.signing.jailed||r.signing.tombstoned||(v.standby?r.node!==v.standby:r.signing.removedHeight!==null&&!trial(s))||
+  if(!r||r.signing.jailed||r.signing.tombstoned||(v.standby?r.node!==v.standby:r.signing.removedHeight!==null&&!enabled)||
      (trial(s)&&BigInt(r.signing.bond)<BigInt(s.authority.bondedAdmission.minimumMicro))||get('pos/bonds/'+r.node)?.address!==addr)continue;
   const n=s.money.nodes[r.node];assert(r.signing.key===v.key&&n&&amount(n.consensusHeld)>=amount(r.signing.bond));
   const owner=r.owner,funding=s.workerFunding?.accounts[r.node];assert.equal(funding?.owner,owner);
@@ -105,6 +118,7 @@ export function weights(s,get){
   const netPaid=amount(funding.depositedMicro)-amount(funding.withdrawnMicro??'0');
   const backing=amount(n.stake)+escrowedNodePrincipal(get,r.node)-grantBalance(s,r.node)-lockedSupport(s,r.node)-amount(funding.initialStakeMicro??'0');
   const weight=backing<netPaid?backing:netPaid;
+  if(enabled&&!canVote(s,r,get('pos/bonds/'+r.node),v,weight))continue;
   if(weight>0n)result.set(owner,(result.get(owner)??0n)+weight);
  }
  return Object.fromEntries([...result].filter(([,v])=>v>0n).map(([k,v])=>[k,String(v)]));
@@ -261,6 +275,13 @@ export function operatorBallotAction(s,a,author,tx,config){
  function countResult(){
   const yes=amount(r.yes),no=amount(r.no);
   if(decisionContext(s,h)!==r.context)finish('new_review_required');
+  else if(r.closurePolicy){
+   assert.deepEqual(r.closurePolicy,policy);
+   const result=winner(r);
+   if(result==='yes')adopt();
+   else if(result==='no'||yes<=no||(yes+no)*10000n<amount(r.total)*BigInt(h.quorumBps))finish('rejected');
+   else adopt();
+  }
   else if(yes<=no||(yes+no)*10000n<amount(r.total)*BigInt(h.quorumBps))finish('rejected');
   else adopt();
  }
@@ -292,7 +313,12 @@ export function operatorBallotAction(s,a,author,tx,config){
    else if(Math.max(count('admit'),count('reject'),count('revise'))+remaining<threshold)finish(count('revise')?'revision_requested':'insufficient_admissions');
    tx.set(ballotKey(a.id),r);return s;
   }
-  r.weights=weights(s,k=>tx.get(k));assert(Object.keys(r.weights).length,'bonded voters required');
+  const enabled=trial(s)||adopted(s,k=>tx.get(k));
+  if(enabled){
+   r.closurePolicy={...policy};
+   r.minimumAtOpening=s.authority.bondedAdmission.minimumMicro;
+  }
+  r.weights=weights(s,k=>tx.get(k),enabled);assert(Object.keys(r.weights).length,'bonded voters required');
   if(!r.original&&!r.proposal.slate)assert(r.weights[r.author],'initiator bond no longer active');
   r.total=String(Object.values(r.weights).reduce((n,v)=>n+amount(v),0n));r.yes='0';r.no='0';r.votes={};if(trial(s))snapshot(tx,r);
   r.status='open';r.after=after;r.context=decisionContext(s,h);r.openHeight=s.height;r.ends=now+votingPeriod(h,r,now);
@@ -304,7 +330,16 @@ export function operatorBallotAction(s,a,author,tx,config){
   assert(r.weights[author]&&!Object.hasOwn(r.votes,author),'eligible unspent snapshot vote required');assert(['yes','no'].includes(a.choice));
   r.votes[author]=a.choice;r[a.choice]=String(amount(r[a.choice])+amount(r.weights[author]));
   }
+  if(r.closurePolicy){
+   assert.deepEqual(r.closurePolicy,policy);
+   const choice=winner(r);
+   if(choice){
+    r.earlyClosure={height:s.height,time:now,snapshot:earlyCloseAction(r).snapshot,rule:policy.rule,choice};
+    countResult();
+   }
+  }
  }else if(a.type===EARLY_CLOSE){
+  assert(!r.closurePolicy,'This ballot closes automatically on an absolute majority.');
   assert(r.status==='open'&&now<r.ends&&now<issuanceStart,'early closure is available only before the deadline and ordinary issuance');
   assert.deepEqual(a,earlyCloseAction(r),'review the exact opening snapshot and scheduled deadline');
   let unanimous;

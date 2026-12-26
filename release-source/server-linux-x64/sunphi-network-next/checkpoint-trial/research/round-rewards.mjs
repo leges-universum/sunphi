@@ -6,7 +6,7 @@ import {consensusAddress} from '../consensus-context.mjs';
 import {lockedSupport} from '../support-accounting.mjs';
 import {grantBalance} from './warmup-grant-principal.mjs';
 import {signingKey} from './bounded-pos-records.mjs';
-import {trial,trialConfig,electorate} from './rotation.mjs';
+import {trial,trialConfig,electorate,turnOrder} from './rotation.mjs';
 import {START,END,DAY} from './calendar-node-emission-policy.mjs';
 import {calendarSourceCeiling} from './calendar-service-custody.mjs';
 import {award,cap,ordinary,terms,credited} from './issuance-v3.mjs';
@@ -58,7 +58,8 @@ export function opening(s,get,active,day,locked){
  }
  assert(members.size<=maximum&&active.length<=trialConfig.seats);
  const turns=active.slice();
- if(members.size>trialConfig.seats&&members.size<2*trialConfig.seats)turns.reverse();
+ if(get('rotation/head')?.draw)turnOrder(get,turns);
+ else if(members.size>trialConfig.seats&&members.size<2*trialConfig.seats)turns.reverse();
  return {turns,roster:pack([...members].sort())};
 }
 function work(r,t){
@@ -135,6 +136,21 @@ function fold(s,state,d,get,prior,post){
  assert(prior<=start&&fresh>=0n);
  const {roster,inputs}=check(d,levels(s,day),get);
  const weights=new Map(inputs.map(([id,w])=>[id,w]));
+ // Only a final, authenticated equivocation or light-client attack invalidates
+ // unsettled work. Match the signer at work time, even after bond release.
+ // Use the historical close height so later evidence cannot rewrite a payout.
+ const barred=(id,at)=>{
+  const address=get(row(at,id)).address;
+  const signing=get(signingKey(address))?.signing;
+  if(!signing?.tombstoned)return false;
+  const event=get('pos/events/'+address+'/'+signing.sequence);
+  assert(event&&event.node===id&&['DOUBLE_SIGN','LIGHT_CLIENT_ATTACK'].includes(event.reason));
+  return event.height<=(d.close?.height??s.height);
+ };
+ for(const [id,e] of state)if(e&&barred(id,e[0]))state.set(id,[e[0],'0']);
+ for(const [id,e] of state.basis)if(barred(id,e[0]))state.basis.delete(id);
+ for(const id of weights.keys())if(barred(id,day))weights.set(id,0n);
+
  const rounds=[];let mint=0n;
  function settle(through){
   // Only a completed rotation establishes shares. Never extend a stale

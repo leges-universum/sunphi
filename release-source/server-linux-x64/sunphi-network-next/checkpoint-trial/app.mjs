@@ -1,3 +1,5 @@
+import {networkPin} from './research/adopted-voting.mjs';
+import {storage} from './research/tiered-storage.mjs';
 import {createServer} from 'node:http';
 import {readFileSync,existsSync,writeFileSync,renameSync,unlinkSync,openSync,fsyncSync,closeSync} from 'node:fs';
 import {join,resolve} from 'node:path';
@@ -28,6 +30,7 @@ import {verifyIndexedSchemaActivation,openGuardedIndexedSchemaBoundary} from './
 import {acquireStateAccess,assertStateInstallationComplete} from './state-access.mjs';
 import {BootstrapProgress} from './bootstrap-progress.mjs';
 import {FundingQueue,FUNDING_REQUEST,fundingState,collateralFrames} from './funding-service.mjs';
+import {trial as roleTrial} from './research/rotation.mjs';
 import {ServerEnrollment} from './server-validator-enrollment.mjs';
 import {enrollmentRoute} from './validator-enrollment.mjs';
 import {queryBounded} from './research/bounded-query.mjs';
@@ -40,6 +43,8 @@ cleanArchiveStaging(join(home,'application-indexed.sqlite'));
 const bootstrapProgress=new BootstrapProgress(home);
 const read=f=>JSON.parse(readFileSync(join(home,f),'utf8'));
 const config=read('app-config.json'),policy=read('trust-policy.json');
+const storagePlacement={};
+const localRetention=storage(home,config.chainId,storagePlacement);
 const freshSettings=existsSync(join(home,'fresh-activation.json'))?read('fresh-activation.json'):null;
 const schemaSettings=existsSync(join(home,'indexed-schema-activation.json'))?read('indexed-schema-activation.json'):null;
 assert(Number(!!freshSettings)+Number(!!schemaSettings)+Number(existsSync(join(home,'indexed-activation.json')))<=1,'ambiguous state authority');
@@ -70,6 +75,7 @@ let indexed=null,indexedApi=null,indexedCheckpoints=null,indexedReceiver=null,in
 let archivePreparation=null,indexedChunkIndexes=new Set();
 let fundingQueue=null;
 let validatorEnrollment;
+const recoverValidator=hash(config)===networkPin||roleTrial({configHash:hash(config)});
 function enrollment(){
  assert(indexed&&work&&!indexedInstalling&&!bootstrapPending,'Validator service is synchronizing.');
  return validatorEnrollment??=new ServerEnrollment(home,config,work,indexed.handler);
@@ -100,7 +106,7 @@ function connectIndexed(installed=null){
  indexedCheckpoints=new IndexedCheckpointRepository(home,indexed,policy);
  indexedApi=createBoundedApi(indexed.handler,{rootReader:root=>indexedCheckpoints.readRoot(root)});indexedApi.listen(indexedSettings.readPort,'127.0.0.1');
  const releaseFile=resolve(import.meta.dirname,'../../release-config.json'),release=existsSync(releaseFile)?JSON.parse(readFileSync(releaseFile)):null,archiveEnabled=process.platform==='linux'&&release?.edition==='server'&&release?.storageFormat===ARCHIVE_STORAGE;
- stopJournalMaintenance=archiveEnabled?startArchiveMaintenance(indexed.handler.store,{enabled:true,onError:error=>console.error('History archival paused; committed history retained: '+error.message)}):startJournalMaintenance(indexed.handler.store,{onError:error=>console.error('History compaction paused; history retained: '+error.message)});
+ stopJournalMaintenance=archiveEnabled?startArchiveMaintenance(indexed.handler.store,{enabled:true,pin:storagePlacement.pin,onError:(error,retry)=>console.error(retry?'Archive unavailable. Retaining history and retrying automatically.':'Archive verification failed. History retained. Check storage before restart.')}):startJournalMaintenance(indexed.handler.store,{onError:error=>console.error('History compaction paused; history retained: '+error.message)});
 }
 if(indexedSettings){
  assert(Number.isInteger(indexedSettings.readPort)&&indexedSettings.readPort>=1024&&indexedSettings.readPort<=65535&&indexedSettings.readPort!==port,'indexed read port');
@@ -211,9 +217,13 @@ function dispatch(q){
   if(q.method==='fundingDecide'){exact(q,['method','id','decision']);return funding().decide({id:q.id,decision:q.decision});}
   if(q.method==='publicWork'){const request=JSON.parse(q.key);if([ARCHIVE_SNAPSHOTS,ARCHIVE_SNAPSHOT_CHUNK].includes(request?.operation)){assert(indexed&&!indexedInstalling&&!bootstrapPending&&Buffer.byteLength(q.key)<=1024);return {value:archiveSnapshotQuery(indexedCheckpoints,request)};}if([ARCHIVE_READ,ARCHIVE_ROW].includes(request?.operation)){assert(indexed&&!indexedInstalling&&Buffer.byteLength(q.key)<=1024);return {value:archiveChunk(indexed.handler.store,request)};}if(request?.operation===FUNDING_REQUEST){assert(Buffer.byteLength(q.key)<=8192);assert(work);return {value:acceptFrame(request,work.node,false,complete=>funding().request(complete))};}}
   if(indexed){const result=indexed.dispatch(q,{work,publication});if(q.method==='commit'&&bootstrapPending&&indexed.blocks.header.height>bootstrapPending.height)clearBootstrapPending();
-   if(q.method==='commit'&&work&&!bootstrapPending&&!indexedInstalling&&(validatorEnrollment||existsSync(join(home,'validator-enrollment.sqlite')))){
+   if(q.method==='commit'&&work&&!bootstrapPending&&!indexedInstalling&&(recoverValidator||validatorEnrollment||existsSync(join(home,'validator-enrollment.sqlite')))){
     // Maintenance errors must never interrupt consensus application commits.
     try{enrollment().tick();}catch(e){console.warn('Validator enrollment unavailable:',e.message);}
+   }
+   if(q.method==='commit'&&localRetention&&!bootstrapPending&&!indexedInstalling){
+    try{Object.assign(result,localRetention(indexed.blocks.header.height));}
+    catch{console.warn('Retention skipped. Committed data retained.');}
    }
    return result;}
   assert(['info','init','runtime','status','publicCheckpoint'].includes(q.method),'indexed bootstrap incomplete');

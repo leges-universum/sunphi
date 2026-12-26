@@ -1,4 +1,4 @@
-import {auditRotation,trial} from './rotation.mjs';
+import {auditRotation,trial,acceptBeacon} from './rotation.mjs';
 import {anchorType,registerRequest,auditReceipt} from '../request-ledger.mjs';
 import {terms as revision,controls,guardTerms,pledge} from './issuance-v3.mjs';
 import {auditDays} from './award-days.mjs';
@@ -13,7 +13,7 @@ import {decodeIndexedPayment as decodeWalletTransaction,authorizeIndexedPayment,
 import {accountConfig,companyOperations,applyCompanyRegistration} from '../company-enrollment.mjs';
 import {COMPANY_MANDATE,checkCompanyAction,guardCompanyOutput,updateCompanyMandate} from '../company-account.mjs';
 import {posVotingAuthority} from './pos-authority-transition.mjs';
-import {OPEN_SERVER_ENROLLMENT,REGISTER_SERVER,ENROLLMENT_HEAD,serverRewardRegistration,NOMINATE_RECIPIENT,ACCEPT_RECIPIENT,serverRecipient,auditServerRegistration} from './server-reward-registration.mjs';
+import {advanceOpenEnrollment,OPEN_SERVER_ENROLLMENT,REGISTER_SERVER,ENROLLMENT_HEAD,serverRewardRegistration,NOMINATE_RECIPIENT,ACCEPT_RECIPIENT,serverRecipient,auditServerRegistration} from './server-reward-registration.mjs';
 import {OPEN_SEAT,JOIN_SEAT,advanceSeat,applySeat} from '../rotating-seat.mjs';
 // Protocol candidate: sparse blocks, a versioned indexed root and retained journal.
 // Production issuance requires a committed, bounded zero-stage mandate.
@@ -298,6 +298,7 @@ export class BoundedNetworkInterpreter{
    const archive=staged.get('meta/anchor').archive;if(archive)assert.equal(archive.status,'READY','incomplete archive migration');
    readCount+=this._frame(decoded,(s,rules,tx,context)=>{assert.equal(s.height,head.height);const priorOrdinary=ordinaryIssued(s),baseHeight=s.height,lastValidators=posVotingAuthority(s.authority)?.validators??[];assert(request.time>=s.money.time&&request.time-s.money.time<=31*86400,'block time bounds');s.money.height=integer(s.money.height+Math.max(1,Math.ceil((request.time-s.money.time)/policy.maxAdvance)));s.money.time=request.time;s.height=request.height;s.blockHash=request.blockHash;if(s.authority)s.authority=activate(s.authority,s.height);s=beginRewards({height:baseHeight},s,{...context,anchorRoot:expectedRoot});if(s.rewards){const book=tx.get('meta/economics');book.seed=emptySeed();tx.set('meta/economics',book);}s=advanceSpendPolicies(s);executeLiabilityAdvance(s);
     advanceSeat(s.authority,s.height);
+    advanceOpenEnrollment(s,tx);
     applyPosBlock(tx,s,request,lastValidators,priorOrdinary);
     s=advanceMainProgramme(s);s=advanceServiceRewards(s,tx,expectedRoot,head.height);
     if(delayedPaymentsEnabled(s))for(const pid of Object.keys(rules.active).sort()){const r=rules.active[pid];if(r.status==='SCHEDULED'&&r.executeAt<=s.money.time&&!inventorySpendBlocked(tx.get,s.height,s.money.requests[pid]?.intent)&&!fundDebitBlocked(tx.get,s.height,s.money.requests[pid]?.intent?.sender)){const before=structuredClone(s.money.requests[pid]);executeScheduledRelease(s.money,pid);s=this._settled(s,pid,before,tx);}}
@@ -359,7 +360,7 @@ export class BoundedNetworkInterpreter{
   if(a.type===anchorType)return registerRequest(s,a,author,tx,this.config);
   if(governanceActions.includes(a.type)){
     const next=operatorBallotAction(s,a,author,tx,this.config);
-    if(a.type==='CONSENT_TO_EARLY_BALLOT_CLOSE_V1'||a.type==='FINISH_OPERATOR_BALLOT_V1')indexInterimClosure(next,tx,this.config,a.id);
+    if(a.type==='CAST_OPERATOR_BALLOT_V1'||a.type==='CONSENT_TO_EARLY_BALLOT_CLOSE_V1'||a.type==='FINISH_OPERATOR_BALLOT_V1')indexInterimClosure(next,tx,this.config,a.id);
     return next;
   }
   if(tx.get(ballotHead))requireOperationalAction(s,a);
@@ -390,6 +391,7 @@ export class BoundedNetworkInterpreter{
   if(a.type===OPEN_SERVER_ENROLLMENT||a.type===REGISTER_SERVER)return serverRewardRegistration(s,a,author,this.config,tx);
   if(a.type===NOMINATE_RECIPIENT||a.type===ACCEPT_RECIPIENT)return serverRecipient(s,a,author,this.config,tx,rewardContext(s,tx.get('meta/economics')));
   if(a.type===OPEN_SEAT||a.type===JOIN_SEAT)return applySeat(s,a,author,this.config.chainId);
+  if(trial(s)&&a.type==='DUEBYTE_DRAW_CERTIFICATE_V7')return acceptBeacon(tx,s,a);
   if(POS_ACTIONS.includes(a.type))return posPolicyAction(s,a,this.config,tx,author);
   if(OPERATOR_ACTIONS.includes(a.type))return operatorPolicyAction(s,a,this.config,tx,author);
   if(a.type===ENABLE_SERVICE)return enablePreissuedService(s,a,this.config,tx);

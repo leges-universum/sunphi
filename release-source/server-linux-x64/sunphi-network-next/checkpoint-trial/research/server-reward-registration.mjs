@@ -1,3 +1,4 @@
+import {openProfile,trialConfig,registrationNetwork} from './open-profile.mjs';
 import {walletAddress} from '../indexed-wallet-payment.mjs';
 import assert from 'node:assert/strict';
 import {exact,hash,hex,integer,publicKey,verify} from '../crypto.mjs';
@@ -17,6 +18,7 @@ export function checkEnrollmentRenewal(terms){
  assert(terms.blocks<=10001 && terms.limit<=1024,'Registration window bounds.');
 }
 export function renewReviewedEnrollment(s,config,terms,tx){
+ assert(!openProfile(s),'Continuous registration has no renewal vote.');
  checkEnrollmentRenewal(terms);
  const head=tx.get(ENROLLMENT_HEAD);
  assert(head && head.id===terms.previous,'Registration policy has changed.');
@@ -32,7 +34,8 @@ export const offerKey=id=>'server-enrollment/recipient/'+hex(id);
 export const initialPayout=(configHash,node,wallet,sequence)=>({domain:REWARDS+'/BIND',configHash,node,sequence,payouts:[{wallet,weight:1}]});
 export function auditServerRegistration(records,s,config){
  const head=records.get(ENROLLMENT_HEAD);
- if(head){
+ if(openProfile(s)){if(head)checkOpenHead(head,s);else assert(!rewardsEnabled(s)||!s.rewards);}
+ else if(head){
   exact(head,['policy','id','count']);const b=head.policy;
   exact(b,['domain','network','configHash','generation','sequence','notBefore','expires','limit']);
   assert.equal(head.id,hash(b));assert.equal(b.network,config.chainId);assert.equal(b.configHash,s.configHash);assert.equal(b.domain,OPEN_SERVER_ENROLLMENT);
@@ -72,6 +75,7 @@ export function serverRecipient(s,a,author,c,tx,context){
 export function serverRewardRegistration(s,action,author,config,tx){
  const head=tx.get(ENROLLMENT_HEAD);
  assert(rewardsEnabled(s)&&s.rewards,'Server rewards are not active.');
+ if(openProfile(s))return requestOpenEnrollment(s,action,author,tx,head);
  if(action.type===OPEN_SERVER_ENROLLMENT){
   exact(action,['type','body','approvals']);const b=action.body;
   exact(b,['domain','network','configHash','generation','sequence','notBefore','expires','limit']);
@@ -94,6 +98,69 @@ export function serverRewardRegistration(s,action,author,config,tx){
  const access=s.networkReserves?.development?.access;
  assert(![...(s.authority.usedKeys??[]),...(s.authority.policy?.members??[]).map(v=>v.key),access?.manager,...(access?.recovery?.keys??[])].includes(author),'Use a dedicated work key.');
  assert(!s.rewards.nodes[id],'Reward identity already exists.');
+ createWorker(s,id,author);
+ tx.set(ENROLLMENT_HEAD,{...head,count:head.count+1});return s;
+}
+
+function createWorker(s,id,author){
  s.money.nodes[id]={key:author,operator:hash(['DUEBYTE_SERVER_OPERATOR_V1',author]),stake:'0',consensusHeld:'0',taskHeld:'0',tier:'0'};
- ensureRewardWorker(s,id);tx.set(ENROLLMENT_HEAD,{...head,count:head.count+1});return s;
+ ensureRewardWorker(s,id);
+}
+// This policy belongs only to the separately pinned open-access profile.
+// Eligibility for funded work, bonding and validator selection stays independent.
+export function openPolicy(configHash){
+ assert(openProfile({configHash}));
+ return {domain:'DUEBYTE_OPEN_REGISTRATION_V1',network:registrationNetwork(configHash),configHash,
+  spacing:trialConfig.registrationSpacing,limit:trialConfig.registrationBacklog};
+}
+function checkOpenHead(head,s){
+ exact(head,['id','policy','queue','next','count']);
+ assert.deepEqual(head.policy,openPolicy(s.configHash));
+ assert.equal(head.id,hash(head.policy));
+ integer(head.next,1);integer(head.count);
+ assert(head.next<=s.height+head.policy.spacing);
+ assert(Array.isArray(head.queue)&&head.queue.length<=head.policy.limit);
+ const seen=new Set();
+ for(const key of head.queue){publicKey(key);assert(!seen.has(key));seen.add(key);}
+}
+function reserved(s,author){
+ const a=s.authority,access=s.networkReserves?.development?.access;
+ return [...(a.usedKeys??[]),...(a.policy?.members??[]).map(v=>v.key),
+  ...(a.validators??[]).map(v=>v.key),...(a.posSlashing?.voting?.usedKeys??[]),
+  access?.manager,...(access?.recovery?.keys??[])].includes(author);
+}
+function admitNext(s,tx,head){
+ if(s.height<head.next||!head.queue.length)return;
+ const key=head.queue.shift(),id=paymentWorkerId(s.configHash,key);
+ // A key can acquire another role while queued. It must never stall the queue.
+ if(reserved(s,key)||s.money.nodes[id]||s.rewards.nodes[id])return;
+ createWorker(s,id,key);
+ head.count=integer(head.count+1);
+ head.next=integer(s.height+head.policy.spacing);
+}
+export function advanceOpenEnrollment(s,tx){
+ if(!openProfile(s)||!rewardsEnabled(s)||!s.rewards)return;
+ const head=tx.get(ENROLLMENT_HEAD);
+ if(!head){
+  const policy=openPolicy(s.configHash);
+  tx.set(ENROLLMENT_HEAD,{policy,id:hash(policy),queue:[],next:s.height,count:0});
+ }else if(head.queue.length&&s.height>=head.next){
+  admitNext(s,tx,head);
+  tx.set(ENROLLMENT_HEAD,head);
+ }
+}
+function requestOpenEnrollment(s,action,author,tx,head){
+ exact(action,['type','window']);assert.equal(action.type,REGISTER_SERVER);
+ assert(head&&head.id===action.window&&head.id===hash(openPolicy(s.configHash)),'Wrong registration policy');
+ publicKey(author);
+ const id=paymentWorkerId(s.configHash,author);
+ if(s.money.nodes[id]){assert.equal(s.money.nodes[id].key,author);ensureRewardWorker(s,id);return s;}
+ assert(!reserved(s,author),'Use a dedicated work key.');
+ assert(!s.rewards.nodes[id],'Reward identity already exists.');
+ if(head.queue.includes(author))return s;
+ assert(head.queue.length<head.policy.limit,'Registration queue full');
+ head.queue.push(author);
+ admitNext(s,tx,head);
+ tx.set(ENROLLMENT_HEAD,head);
+ return s;
 }

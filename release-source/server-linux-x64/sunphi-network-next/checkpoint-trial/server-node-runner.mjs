@@ -1,3 +1,5 @@
+import {statusPublisher} from './setup-status-link.mjs';
+import {activateRoutes} from './activation-link.mjs';
 import {ensureLegacyHelper} from './server-programs.mjs';
 import {ensureWorker} from './identity.mjs';
 import {recipientRequest,updateServerInvitation} from './server-wallet-invitation.mjs';
@@ -24,8 +26,14 @@ import {rpc} from './client.mjs';
 export async function runServerNode(root,state){
  root=resolve(root);state=resolve(state);assert.equal(loadRelease(root).edition,'server');
  ensureLegacyHelper(root);
- fs.mkdirSync(state,{recursive:true,mode:0o700});const unlock=acquireStateAccess(state),children=new Set();let stopping=false,node=null;
- const report=(phase,extra={})=>writeJSON(join(state,'server-progress.json'),{phase,updatedAt:Date.now(),...extra});
+ fs.mkdirSync(state,{recursive:true,mode:0o700});const unlock=acquireStateAccess(state),children=new Set();let stopping=false,node=null,disconnect=null;
+ let publish=null;
+ const report=(phase,extra={})=>{
+  const info={phase,updatedAt:Date.now(),...extra};
+  writeJSON(join(state,'server-progress.json'),info);
+  if(publish&&existsSyncRecipient())void publish(info).catch(()=>{});
+ };
+ const existsSyncRecipient=()=>fs.existsSync(join(state,recipientRequest));
  const delay=ms=>new Promise(r=>setTimeout(r,ms));
  function launch(name,exe,args){const log=new BoundedProcessLog(join(state,name+'.log'));let child;try{child=spawn(exe,args,{stdio:['ignore','pipe','pipe']});}catch(e){log.close();throw e;}captureChildLog(child,log);children.add(child);child.once('error',()=>{});child.once('close',()=>children.delete(child));return child;}
  async function stop(){if(stopping)return;stopping=true;for(const c of children)c.kill('SIGTERM');}
@@ -57,6 +65,7 @@ export async function runServerNode(root,state){
     const homes=setup.prepareConsumer(state,p,selected.pin,checkpoint,evidence);
     try {ensureWorker(state,homes.node,p.config);founder=prepareApplicantSigner(root,homes.node,p.config.chainId,schedule);}
     catch {throw Object.assign(new Error('The local worker or voting credential could not be prepared. Check the host credential and runtime directory.'),{credentialError:true});}
+    try{publish=statusPublisher(p,state,checkpoint.body.appHeight,loadRelease(root).version);}catch{}
     report('synchronizing',{network:p.config.chainId,message:'Downloading and verifying complete network history.'});
     node=launch('node-supervisor',process.execPath,[join(import.meta.dirname,'operator.mjs'),'run',homes.node]);configured=true;break;
    }catch(error){if(error.credentialError)throw error;}}
@@ -73,14 +82,17 @@ export async function runServerNode(root,state){
      catch(error){invitation={status:'Wallet linking needs attention',reason:error.message};}
      nextInvitationCheck=Date.now()+(invitation.status==='Wallet connected'?600000:30000);
     }
+    if(ready&&invitation?.status==='Wallet connected'){
+     try{disconnect??=activateRoutes(p,state);}catch{ /* Transport failures must not interrupt consensus. */ }
+    }else if(disconnect){disconnect();disconnect=null;}
     report(ready?'ready':'synchronizing',{network:p.config.chainId,height,peerId:s.node_info.id,...(invitation?{invitation}:{}),bootstrap:readBootstrapProgress(consumerNodeHome(state)),message:ready?'Full-history node is connected. Paid work and validator admission retain their separate network requirements.':'Downloading and verifying complete network history.'});
-   }catch{report('synchronizing',{network:p.config.chainId,bootstrap:readBootstrapProgress(consumerNodeHome(state)),message:'Waiting for the verified local node.'});}
+   }catch{disconnect?.();disconnect=null;report('synchronizing',{network:p.config.chainId,bootstrap:readBootstrapProgress(consumerNodeHome(state)),message:'Waiting for the verified local node.'});}
    await delay(1500);
   }
   await stop();await connections.waitForClose();
  }catch(e){report('failed',{message:'Node startup stopped. Saved keys and history are retained; review the local diagnostic log.'});throw e;}
  finally{
-  await stop();const until=Date.now()+15000;while(children.size&&Date.now()<until)await delay(100);
+  disconnect?.();await stop();const until=Date.now()+15000;while(children.size&&Date.now()<until)await delay(100);
   for(const child of children)child.kill('SIGKILL');
   while(children.size)await delay(25);process.off('SIGTERM',term);process.off('SIGINT',term);unlock();
  }

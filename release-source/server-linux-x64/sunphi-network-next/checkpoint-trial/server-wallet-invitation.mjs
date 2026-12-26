@@ -1,16 +1,17 @@
+import {openProfile,trialConfig} from './research/open-profile.mjs';
 import assert from 'node:assert/strict';
 import {existsSync,linkSync,readFileSync,unlinkSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {walletAddress} from './indexed-wallet-payment.mjs';
 import {hash,sign} from './crypto.mjs';
-import {envelope} from './core.mjs';
+import {PROFILE,envelope} from './core.mjs';
 import {rpc} from './client.mjs';
 import {readRewardIdentity} from './reward-identity.mjs';
 import {paymentWorkerId} from './research/bounded-worker-preparation.mjs';
 import {boundedHttpQuery} from './research/bounded-wallet-view.mjs';
 import {verifyBoundedQuery} from './research/bounded-query.mjs';
-import {initialPayout,REGISTER_SERVER,NOMINATE_RECIPIENT} from './research/server-reward-registration.mjs';
+import {openPolicy,initialPayout,REGISTER_SERVER,NOMINATE_RECIPIENT} from './research/server-reward-registration.mjs';
 
 export const recipientRequest='requested-recipient.json';
 export function saveRecipient(directory,wallet){
@@ -30,7 +31,13 @@ export async function nextServerInvitation({read,height,config,key,wallet}){
  const account=await read('reward-account',node);
  if(!account){
   const head=await read('server-enrollment',null);
-  if(!head || height+1<head.policy.notBefore || height+1>head.policy.expires || head.count>=head.policy.limit)
+  if(openProfile({configHash})){
+   if(!head)return {node,status:'Waiting for the registration service'};
+   assert.deepEqual(head.policy,openPolicy(configHash));assert.equal(head.id,hash(head.policy));
+   const index=head.queue.indexOf(key.publicKey);
+   if(index>=0)return {node,status:'Registration queue position '+(index+1),next:head.next};
+   if(head.queue.length>=head.policy.limit)return {node,status:'Registration queue full. Retrying automatically',next:head.next};
+  }else if(!head || height+1<head.policy.notBefore || height+1>head.policy.expires || head.count>=head.policy.limit)
    return {node,status:'Waiting for network registration'};
   assert(head.id===hash(head.policy)&&head.policy.configHash===configHash&&head.policy.network===config.chainId);
   return {node,status:'Submitting server registration',action:{type:REGISTER_SERVER,window:head.id}};
@@ -66,9 +73,17 @@ export async function updateServerInvitation(directory,profile,status){
   return record.data;
  }}));
  if(action){
-  const tx=Buffer.from(JSON.stringify(envelope(config,action,key.work))).toString('base64');
+  const tx=Buffer.from(JSON.stringify(registrationEnvelope(config,action,key.work))).toString('base64');
   const response=await rpc(url,'broadcast_tx_sync',{tx});
   assert(Number(response.code)===0 || /already exists in cache/i.test(response.log??''),'Registration request declined.');
  }
  return {...result,height};
+}
+
+export function registrationEnvelope(config,action,key){
+ const configHash=hash(config);
+ if(configHash!==hash(trialConfig))return envelope(config,action,key);
+ assert([REGISTER_SERVER,NOMINATE_RECIPIENT].includes(action.type));
+ const body={domain:PROFILE+'/TX',configHash,action,author:key.publicKey};
+ return {body,signature:sign(body,key.privateKey)};
 }
