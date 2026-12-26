@@ -1,3 +1,5 @@
+import {reader as healthReader} from './wallet-health.mjs';
+const readServerHealth=healthReader();
 import {makeSetup} from './installer/install.mjs';
 const provision=makeSetup();let setupProgress=null;
 import {handleDesk} from './request-delivery.mjs';
@@ -119,10 +121,17 @@ function companyPlacements(){
 }
 let fleetRows=null,fleetCheck=0,fleetPending=null;
 async function readCompanyFleet(){
- const res=await fetch(new URL('/server-versions',connection.rpc),{redirect:'error',signal:AbortSignal.timeout(3500)});
+ const profile=JSON.parse(readFileSync(join(import.meta.dirname,'../../connection-profile.json'),'utf8'));
+ const responses=await Promise.allSettled([...new Set([connection.rpc,...profile.rpcServers])].slice(0,2).map(async url=>{
+ const res=await fetch(new URL('/server-versions',url),{redirect:'error',signal:AbortSignal.timeout(3500)});
  assert(res.ok);const parts=[];let size=0;
  for await(const part of res.body){size+=part.length;assert(size<=262144);parts.push(part);}
- const data=JSON.parse(Buffer.concat(parts)),rows=[],inventory=companyPlacements(),now=Date.now();
+ return JSON.parse(Buffer.concat(parts));
+ }));
+ const data=Object.create(null),rows=[],inventory=companyPlacements(),now=Date.now();
+ for(const response of responses)for(const [id,r] of Object.entries(response.value??{})){
+  if(Number.isSafeInteger(r?.checkedAt)&&r.checkedAt<=now+15000&&now-r.checkedAt<300000&&(!data[id]||data[id].checkedAt<r.checkedAt))data[id]=r;
+ }
  for(const [id,r] of Object.entries(data)){
    if(!/^[a-f0-9]{64}$/.test(id)||!Number.isSafeInteger(r?.checkedAt)||r.checkedAt<=0||r.checkedAt>Date.now()+30000)continue;
    if(!['current','available','updating','waiting','paused','needs-review','waiting-quorum','check-failed','unreachable'].includes(r.state))continue;
@@ -540,13 +549,10 @@ if(req.url==='/escrow-desk'){
  if(req.url==='/nodes/server-versions'){
   assert(wallet&&view);
   const ids=walletNodeOverview(view.state,owner).nodes.filter(n=>n.kind==='server').map(n=>n.id);
-  const response=await fetch(new URL('/server-versions',connection.rpc),{redirect:'error',signal:AbortSignal.timeout(3500)});
-  assert(response.ok,'Server versions unavailable');
-  const chunks=[];let length=0;
-  for await(const chunk of response.body){length+=chunk.length;assert(length<=262144);chunks.push(chunk);}
-  const data=JSON.parse(Buffer.concat(chunks));const rows={};
-  for(const id of ids){const r=data[id];if(r&&Number.isSafeInteger(r.checkedAt)&&r.checkedAt<=Date.now()+30000)
-   rows[id]={version:/^\d+\.\d+\.\d+$/.test(r.version)?r.version:null,state:r.state,checkedAt:r.checkedAt};}
+  const current=wallet;
+  const profile=JSON.parse(readFileSync(join(import.meta.dirname,'../../connection-profile.json'),'utf8'));
+  const rows=await readServerHealth({network:hash(config),key:current.key,ids,
+   urls:[connection.rpc,...profile.rpcServers],valid:()=>admittedEpoch===sessionEpoch&&wallet===current});
   assert(admittedEpoch===sessionEpoch&&wallet);
   res.setHeader('Content-Type','application/json');res.end(JSON.stringify(rows));return;
  }

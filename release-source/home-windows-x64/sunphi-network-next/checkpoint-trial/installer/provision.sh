@@ -12,7 +12,7 @@ exec 8>/run/duebyte-home-install.lock
 flock -n 8 || fail BUSY
 wallet=__PUBLIC_WALLET__
 state=/var/lib/duebyte-server-updates/archive-node
-version=/opt/duebyte-server/releases/0.3.258
+version=/opt/duebyte-server/releases/0.3.259
 # Discovery is read-only and requires the verified SSH session for this VPS.
 current=/opt/duebyte-server/current
 if [ -L "$current" ]; then
@@ -60,7 +60,7 @@ cleanup(){
  trap '' HUP INT TERM PIPE
  cd /
  rm -f "$work/server.tar.gz"
- rm -rf "$work/DueByte-Server-0.3.258-Linux-x64"
+ rm -rf "$work/DueByte-Server-0.3.259-Linux-x64"
  rmdir "$work"
 }
 trap cleanup EXIT
@@ -71,7 +71,7 @@ cat >server.tar.gz
 echo 'DB_STAGE verify'
 printf '%s  server.tar.gz\n' '__PIN__' | sha256sum -c - >/dev/null || fail DIGEST
 tar -xzf server.tar.gz
-cd DueByte-Server-0.3.258-Linux-x64
+cd DueByte-Server-0.3.259-Linux-x64
 echo 'DB_STAGE install'
 set +e
 (
@@ -81,7 +81,7 @@ set +e
 exec 9>/run/duebyte-setup.lock
 flock -n 9 || fail 'Another setup is running.'
 prefix=/opt/duebyte-server
-target=$prefix/releases/0.3.258
+target=$prefix/releases/0.3.259
 state=/var/lib/duebyte-server-updates/archive-node
 runner=sunphi-network-next/checkpoint-trial
 if [ "$#" = 1 ] && [ "$1" = "--status" ]; then

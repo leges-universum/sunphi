@@ -1,3 +1,3 @@
-0989b75342f0a654ad4813a34b6f2a0282f2711f8e80d06d5b59eefcf2b5922b  DueByte-Home-0.3.268-Windows-x64.zip
-862a50d1d2e0868884e8a1fb26329a3d06b936fb41eccae20cbdd771769db180  DueByte-Home-0.3.268-Linux-x64.tar.gz
-3ff184d4a250ed542288a7605dfe0030d5f04a0ceb45a53f522b0ec6d0e46408  DueByte-Server-0.3.258-Linux-x64.tar.gz
+da5badcb5bb1061b04372415d7b1955947f778a5ec113b3317a57c2e7df86f99  DueByte-Home-0.3.269-Windows-x64.zip
+1cb86dbf2c9dd0927c440c63f6d4f079a6f3de31c2c51ee1b7e793eaca8fdb90  DueByte-Home-0.3.269-Linux-x64.tar.gz
+ff5910db84518e0b148779a6b615857d0268c62929bf76a610545591aee2e2a6  DueByte-Server-0.3.259-Linux-x64.tar.gz
