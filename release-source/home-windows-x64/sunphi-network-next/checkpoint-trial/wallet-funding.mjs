@@ -8,7 +8,7 @@ import {createHash} from 'node:crypto';
 import {outgoingStatus} from './wallet.mjs';
 import {initializeFundingOutbox,pendingFunding} from './funding-outbox.mjs';
 export {initializeFundingOutbox,pendingFunding} from './funding-outbox.mjs';
-import {envelope} from './core.mjs';import {WalletCollateral,collateralOptions} from './wallet-collateral.mjs';
+import {envelope} from './core.mjs';import {WalletCollateral,collateralOptions,plan} from './wallet-collateral.mjs';
 import {FUNDING_REQUEST,FUNDING_REPLY,sendCollateralRequest} from './funding-service.mjs';import {formatToken} from './token-units.mjs';
 import {ensureWorkRoutes} from './wallet-work.mjs';
 import {prepareCollateralReview,prepareReleaseReview} from './worker-collateral-plan.mjs';import {rpc} from './client.mjs';
@@ -130,12 +130,49 @@ async requireRoute(node){
  }
 
  async review(q,options){this.checkPayments=true;assert(!pendingFunding(this.wallet.db),'Finish or cancel the pending contribution first');hex(q.node);await this.requireRoute(q.node);return {...await super.review(q,options),mode:'NETWORK'};}
- async pay(q,valid){
+ async stageDeposit(q,valid){
+  validateFundingInstruction(q);
+  assert(q.operation==='deposit'&&valid()&&!this.closed);
+  const terms=hash(q);
+  const prior=this.rows().find(r=>r.clientId===q.requestId);
+  if(prior){assert.equal(prior.terms,terms,'Payment reference already used');return {terms,existing:true};}
+  const review=await this.review({node:q.node,amount:q.amount,unitScale:q.unitScale},{allowConsolidation:true});
+  assert(valid()&&!this.closed,'Wallet changed or verification timed out. No deposit was sent.');
+  const offer=q.enrollment?await this.enrollment.readOffer(q.node,valid):null;
+  assert(valid()&&!this.closed,'Wallet changed or verification timed out. No deposit was sent.');
+  // Only the one-use permit holds this reference. No client-supplied review or offer.
+  return {terms,id:review.id,merge:!!review.preparation,offer};
+ }
+ async pay(q,valid,staged){
   validateFundingInstruction(q);
   this.checkPayments=true;
   let enrollmentJob;
   const prior=this.wallet.db.prepare('SELECT record FROM collateral_outgoing WHERE owner=? AND json_extract(record,\'$.clientId\')=?').get(this.wallet.key.publicKey,q.requestId);
   if(prior){const r=JSON.parse(prior.record);assert.equal(r.terms,hash(q),'Payment reference already used');return this.present(r);}
+  if(staged){
+   assert(q.operation==='deposit'&&!staged.existing&&staged.terms===hash(q),'Deposit changed. Review again.');
+   assert(valid()&&!this.closed,'Wallet changed. Review again.');
+   assert(!pendingFunding(this.wallet.db),'A contribution is already pending');
+   const track={clientId:q.requestId,terms:staged.terms};
+   const authorize=async state=>{
+    if(q.enrollment){
+     assert(staged.offer,'Server terms unavailable. Refresh the server.');
+     track.enrollmentJob=await this.enrollment.prepare(q,state,valid,staged.offer);
+    }
+   };
+   if(!staged.merge)return this.confirm({id:staged.id},valid,track,authorize);
+   const {state}=await this.current({rewardIds:[q.node]});
+   assert(valid()&&!this.closed,'Wallet changed. Review again.');
+   const fresh=plan(state,this.wallet.key.publicKey,{node:q.node,amount:q.amount,unitScale:q.unitScale},true);
+   assert(fresh.preparation,'Available receipts changed. Review again.');
+   await authorize(state);
+   assert(valid()&&!this.closed,'Wallet changed. Review again.');
+   assert(!pendingFunding(this.wallet.db),'A contribution is already pending');
+   const preparation={...fresh.preparation,requestId:q.requestId},id=hash(preparation);
+   this.save({id,preparation,...track,authorization:signCollateralConsent(preparation,this.wallet.key),
+    wire:null,consent:null,status:'CONSOLIDATING',createdAt:this.now(),verifiedHeight:null});
+   return this.resume({id});
+  }
   if(q.operation==='activate'||q.enrollment){
    await this.requireRoute(q.node);
    assert(valid()&&!this.closed,'Wallet session expired before verification');
@@ -162,7 +199,11 @@ async requireRoute(node){
   }
   assert(valid(),'Wallet session expired before signature');return this.confirm({id:review.id},valid,{clientId:q.requestId,terms:hash(q),enrollmentJob});
  }
- async confirm(q,valid=()=>true,tracking={}){this.checkPayments=true;assert(!pendingFunding(this.wallet.db),'A contribution is already pending');const consent=await super.confirm(q),id=hash(consent.body);
+ async confirm(q,valid=()=>true,tracking={},beforeSignature){this.checkPayments=true;assert(!pendingFunding(this.wallet.db),'A contribution is already pending');const consent=await super.confirm(q,async state=>{
+   assert(valid()&&!this.closed,'Wallet session expired before signature');
+   if(beforeSignature)await beforeSignature(state);
+   assert(valid()&&!this.closed,'Wallet session expired before signature');
+  }),id=hash(consent.body);
   assert(valid(),'Wallet session expired before submission');
   assert(!pendingFunding(this.wallet.db),'A contribution is already pending');
   this.save({id,consent,...tracking,wire:null,status:'AWAITING_SERVER',createdAt:this.now(),verifiedHeight:null});return this.resume({id});

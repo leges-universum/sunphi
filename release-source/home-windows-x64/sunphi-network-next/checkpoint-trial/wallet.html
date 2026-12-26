@@ -7394,6 +7394,7 @@ async function submitFunding(draft,current){
  const requestId=sessionStorage.getItem(key)??Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('');
  sessionStorage.setItem(key,requestId);fundingError=null;fundingAttempt={owner:lastStatus.owner,...draft,id:null};collateralPaymentBusy=true;renderCollateralState(lastStatus);
  $('funding-feedback').scrollIntoView({block:'nearest',behavior:'instant'});
+ if(draft.operation==='deposit')$('collateral-status').textContent='Checking your balance and server terms. Keep Home open while the network verifies the request.';
  try{const r=await api('/collateral/pay',{...draft,requestId});if(!current())return;
   lastFundingReply={owner:lastStatus.owner,row:r};
   fundingAttempt={owner:lastStatus.owner,...draft,id:r.id};

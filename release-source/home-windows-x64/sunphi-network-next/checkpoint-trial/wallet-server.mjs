@@ -616,14 +616,32 @@ if(req.url==='/escrow-desk'){
   else if(q.path==='/node-alerts/stop')assert(q.data&&Object.keys(q.data).length===2&&/^[a-f0-9]{64}$/.test(q.data.node)&&Number.isSafeInteger(q.data.revision),'subscription required');
   else assert(q.data&&Object.keys(q.data).length===1&&typeof q.data.pid==='string','payment reference required');
   for(const [key,p]of actionPermits)if(p.expires<Date.now())actionPermits.delete(key);
+  // Only read public terms and verified outputs here. Never sign in /authorize-action.
+  let depositPlan;
+  if(q.path==='/collateral/pay'&&q.data.operation==='deposit'){
+   const active=wallet,until=Date.now()+90000;
+   const valid=()=>active===wallet&&sessionEpoch===admittedEpoch&&sessionToken===token&&!sessionDrain.pending&&!res.destroyed&&Date.now()<until;
+   depositPlan=await paymentLane.run({busy:()=>working||walletBusy,valid,timeoutMs:25000,
+    timeoutMessage:'The wallet is refreshing. No deposit was submitted. Review again shortly.',
+    execute:async()=>{
+     working=true;walletBusy=true;
+     try{
+      if(collateral?.wallet!==active){collateral?.clear();collateral=new WalletFunding(active);}
+      return await collateral.stageDeposit(q.data,valid);
+     }finally{working=false;walletBusy=false;}
+    }});
+   assert(valid(),'The wallet changed or verification timed out. No new deposit was submitted.');
+   // Keep the periodic reader out of the handoff between these two local requests.
+   reviewedWallet=active;foregroundUntil=Date.now()+3000;
+  }
   assert(actionPermits.size<8,'Too many pending confirmations.');
-  const permit=randomBytes(32).toString('hex');actionPermits.set(permit,{digest:hash({path:q.path,data:q.data,activeId,sessionToken}),expires:Date.now()+30000});
+  const permit=randomBytes(32).toString('hex');actionPermits.set(permit,{depositPlan,digest:hash({path:q.path,data:q.data,activeId,sessionToken}),expires:Date.now()+30000});
   res.setHeader('Content-Type','application/json');res.end(JSON.stringify({permit}));return;
  }
- let actionExpires=null;
+ let actionExpires=null,depositPlan;
  if(['/company/account','/voting/candidacy','/voting/submit','/collateral/pay','/send','/cancel-payment','/bond/confirm','/collateral/confirm','/collateral/retry','/collateral/cancel','/nodes/confirm','/nodes/rule-confirm','/node-alerts/confirm','/node-alerts/activate','/node-alerts/stop','/seller/start','/exchange/confirm','/exchange/resume','/exchange/refund','/exchange/confirmAsk','/exchange/retryAsk','/exchange/confirmSeries','/exchange/retrySeries','/exchange/confirmLoan','/exchange/retryLoan','/broker/confirm','/broker/fund'].includes(req.url)){
   const id=req.headers['x-duebyte-action'],permit=actionPermits.get(id);actionPermits.delete(id);
-  assert(permit&&permit.expires>=Date.now()&&permit.digest===hash({path:req.url,data:q,activeId,sessionToken}),'Confirmation expired or changed. Review the payment again.');actionExpires=permit.expires;
+  assert(permit&&permit.expires>=Date.now()&&permit.digest===hash({path:req.url,data:q,activeId,sessionToken}),'Confirmation expired or changed. Review the payment again.');actionExpires=permit.expires;depositPlan=permit.depositPlan;
   // Concurrent confirmations of this exact payment share one opportunity to submit.
   if(req.url==='/send')for(const [key,other] of actionPermits){
    if(other.digest===permit.digest)actionPermits.delete(key);
@@ -892,7 +910,14 @@ if(req.url==='/nodes/invitations'){
   working=true;walletBusy=true;
   try{let result;
    if(req.url==='/collateral/options'){assert.deepEqual(q,{});const current=await collateral.current();result=collateral.options(current.state);}
-   else if(req.url==='/collateral/pay')result=await collateral.pay(q,valid);
+   else if(req.url==='/collateral/pay'){
+    const check=()=>{
+     assert(active===wallet&&admittedEpoch===sessionEpoch&&!sessionDrain.pending&&token===sessionToken&&!res.destroyed,'The wallet session changed. Check collateral history before trying again.');
+     assert(actionExpires!==null&&Date.now()<=actionExpires,'The network check took too long. No new collateral request was submitted. Review the amount again.');
+     return true;
+    };
+    result=await collateral.pay(q,check,depositPlan);
+   }
    else if(req.url==='/collateral/review')result=await collateral.review(q);
    else if(req.url==='/collateral/confirm')result=await collateral.confirm(q);
    else if(req.url==='/collateral/status'){assert.deepEqual(q,{});result=await collateral.sync();}

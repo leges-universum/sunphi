@@ -73,7 +73,10 @@ export class WalletEnrollment {
   assert(verify(reply.body,reply.signature,t.workerKey),'Invalid validator scheduling receipt.');
   r.status='scheduled';r.message='Server will submit the validator bond when this deposit is confirmed.';this.save(r);
  }
- async prepare(q,state,valid){
+ async readOffer(node,valid){
+  return this.request({operation:enrollmentRoute,phase:'offer',node,owner:this.wallet.key.publicKey},valid);
+ }
+ async prepare(q,state,valid,preparedOffer){
   const owner=this.wallet.key.publicKey,node=q.node,config=this.wallet.client.config;
   assert.equal(q.enrollment.policyHash,enrollmentPolicy);
   assert.equal(q.enrollment.bond,preparedVotingMinimum(state),'Validator minimum changed. Check the current terms.');
@@ -82,7 +85,7 @@ export class WalletEnrollment {
   if(q.operation==='activate')consentedVotingHold(state,node,q.enrollment.bond);
   const prior=this.records().find(r=>r.id===q.requestId);
   if(prior){assert.equal(prior.intent.instruction,hash(q));return prior;}
-  const reply=await this.request({operation:enrollmentRoute,phase:'offer',node,owner},valid);
+  const reply=preparedOffer??await this.readOffer(node,valid);
   const offer=verifyEnrollmentOffer(reply,state,node,owner,config.chainId);
   assert(!offer.bound,'Validator bond changed. Refresh the server before confirming.');
   assert(valid(),'Wallet confirmation expired.');
