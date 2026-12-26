@@ -1,3 +1,4 @@
+import {full,stake} from './full-stake.mjs';
 import {sendCollateralRequest} from './funding-service.mjs';
 import assert from 'node:assert/strict';
 import {hash,sign,verify} from './crypto.mjs';
@@ -39,7 +40,7 @@ export class WalletEnrollment {
    (Array.isArray(roster)?roster.some(v=>v.key===validator&&v.power>0):listed);
   if(binding&&binding.validator!==validator)return waiting('The validator identity changed. Review the server details.');
   const required=BigInt(preparedVotingMinimum(state)??bond);
-  const covered=binding?held>=BigInt(binding.heldMicro)&&BigInt(binding.heldMicro)>=required:
+  const covered=binding?held>=BigInt(binding.heldMicro)&&(full(state)?stake(state,node):BigInt(binding.heldMicro))>=required:
    !state.authority.bondedAdmission?.boundary&&listed&&held>=required;
   if(covered){
    if(active)return {...receipt,status:'active',message:'Validator active at block '+state.height+'.'};
