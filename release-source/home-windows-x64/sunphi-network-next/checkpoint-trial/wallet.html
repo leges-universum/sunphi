@@ -2114,7 +2114,7 @@ html:root body:not(.consumer) #nodes-list .host-resources p { margin: 0 }
 <div class="deposit-actions"><button type="button" id="collateral-back" autofocus>Back</button>
 <button type="button" id="collateral-confirm" disabled>Confirm deposit</button></div></dialog>
 <dialog id="node-link-dialog" aria-labelledby="node-link-title"><small class="eyebrow">Node connection</small><h2 id="node-link-title">Confirm in two places</h2><p id="node-link-summary" class="address"></p><p class="hint">1. Sign and download this request. 2. Open it with the server approval command and compare the code. 3. Import the server approval here. No private key is shared.</p><p id="node-link-code" class="sunphi-code"></p><p id="node-link-warning" role="status"></p><p id="node-link-error" role="alert"></p><div class="actions"><button id="node-link-confirm" class="primary">Sign &amp; download request</button><button id="node-link-cancel">Back</button></div></dialog>
-</main><footer><span>DueByte · ΦX/ΦD · 0.3.267</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a><span class="pq-signature-label">
+</main><footer><span>DueByte · ΦX/ΦD · 0.3.268</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a><span class="pq-signature-label">
   <svg viewBox="0 0 22 27" aria-hidden="true" focusable="false"><path fill="#eb102a" d="M11 0 22 4.4V11c0 8-5 13-11 16C5 24 0 19 0 11V4.4Z"/><path d="m6.1 13.3 3.6 3.4 6.6-6.9" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
   <span>Post-quantum signatures<br>ML-DSA-44</span>
 </span></footer>
@@ -2771,7 +2771,7 @@ const phiDesk=(()=>{
   box.append(panel);
   if(!data){
    line(panel,'Existing voting procedure · No verified five-seat election available.');
-   line(panel,'Warmup counts for eligibility and a 2–2 reinstatement tie. Operator voting weight excludes it.');
+   line(panel,'For voting weight, see the opening record of each ballot.');
    return;
   }
   const c=data.council;
@@ -2782,7 +2782,7 @@ const phiDesk=(()=>{
     line(panel,'Verified block '+e.height+' · '+e.root.slice(0,12)+'…');
     line(panel,'Free '+money(v.free)+' ΦX · On hold '+money(v.held)+' ΦX · Fee reserve '+money(v.fees)+' ΦX');
     line(panel,'Bonded '+money(v.bonded)+' ΦX · Restricted '+(v.restricted===null?'unavailable':money(v.restricted)+' ΦX'));
-    line(panel,'Operator voting stake '+money(v.operator)+' ΦX · Council eligibility includes warmup.');
+    line(panel,'Council eligibility includes warmup.');
     line(panel,'Private rehearsal only. The existing voting procedure remains in force.');
    }
    line(panel,'Verified at '+time(e.at*1000)+' · Supply '+money(e.supply)+' ΦX');
@@ -2953,7 +2953,7 @@ const phiDesk=(()=>{
    line(box,'Eligibility is checked again at election close. A higher supply raises the minimum.');
    line(box,'Council minimum (2%) · '+money(x.minimum)+' ΦX');
    line(box,x.qualified?(x.desk?.council.authority==='Council'?'Collateral requirement met.':'Amount qualifies. Election required.'):'Shortfall · '+money(x.gap)+' ΦX');
-   line(box,'Operator voting weight · '+(x.operator===null?'Awaiting complete evidence':money(x.operator)+' ΦX'));
+   line(box,'Voting weight is fixed separately at the opening of each ballot.');
    councilSummary(box,x.desk);
    const nodes=make('details',null,'ph-card');
    nodes.append(make('summary','Collateral by node · '+x.nodes.length));
@@ -5175,6 +5175,20 @@ function ballotFormMode(){
 $('ballot-first-panel').onchange=()=>{$('ballot-change').value='';$('ballot-slate').value='';ballotFormMode();};
 function resetBallotVersion(){revisionId=null;$('ballot-form').reset();$('ballot-version').hidden=true;$('ballot-reset').hidden=true;ballotFormMode();}
 $('ballot-reset').onclick=resetBallotVersion;
+function votingBasisText(r){
+ if(r.weightBasis==='FULL_CONFIRMED_NODE_STAKE_V1')return 'All confirmed collateral of each eligible validator counts once. Each ΦX has equal weight.';
+ if(r.weightBasis)return 'See the voting rule recorded at opening.';
+ return 'The opening rule limited voting weight to net deposits. Some collateral may be excluded.';
+}
+function votingShare(weight,total){
+ const w=BigInt(weight),t=BigInt(total);
+ if(t<=0n||w<0n||w>t)return 'Unavailable';
+ const pct=(w*1000000n+t/2n)/t;
+ if(pct===500000n&&2n*w!==t)return 2n*w>t?'Over 50%':'Under 50%';
+ if(pct===0n&&w>0n)return 'Under 0.0001%';
+ if(pct===1000000n&&w<t)return 'Over 99.9999%';
+ return (pct/10000n)+'.'+String(pct%10000n).padStart(4,'0')+'%';
+}
 function formatVotingWeight(value){const n=BigInt(value);return (n/1000000n)+'.'+(n%1000000n).toString().padStart(6,'0');}
 async function loadBallots(openedId=null){
  const current=noticeContext(),status=$('ballot-status');$('ballots').replaceChildren();$('governance-phase').textContent='';$('ballot-slate').value='';$('ballot-create').hidden=true;$('candidate-consent').hidden=true;ballotView=null;
@@ -5227,7 +5241,8 @@ async function loadBallots(openedId=null){
    if(r.openHeight){
     fact('Opening block',r.openHeight);
     if(r.closurePolicy){
-     fact('Minimum personal collateral per validator',formatVotingWeight(r.minimumAtOpening)+' ΦX');
+     fact('Voting weight calculation',votingBasisText(r));
+     fact('Minimum collateral per validator',formatVotingWeight(r.minimumAtOpening)+' ΦX');
      fact('Total eligible weight at opening',formatVotingWeight(r.total)+' ΦX');
      fact('For / Against',formatVotingWeight(r.yes)+' / '+formatVotingWeight(r.no)+' ΦX');
      fact('Automatic close','More than 50% of all eligible weight for either option. Exactly 50% keeps voting open.');
@@ -5238,6 +5253,7 @@ async function loadBallots(openedId=null){
     if(r.earlyClosure)fact(r.closurePolicy?'Closed automatically by majority':'Closed by unanimous timing consent',utc(r.earlyClosure.time)+' · Block '+r.earlyClosure.height);
     if(r.earlyCloseConsents?.[lastStatus.owner])fact('Your timing consent','Recorded at block '+r.earlyCloseConsents[lastStatus.owner]);
     fact('Your voting weight at opening',formatVotingWeight(weight)+' ΦX');
+    if(r.total)fact('Your share at opening',votingShare(weight,r.total));
    }
    if(r.proposal.implementationHash)fact('Implementation SHA-256',r.proposal.implementationHash);
    if(r.proposal.supersedes)fact('Revision of',r.proposal.supersedes);
@@ -5247,7 +5263,7 @@ async function loadBallots(openedId=null){
    const admissions=r.status==='draft'&&(r.admissionContext!==data.agendaContext||r.admissionPhase!==data.phase)?[]:(r.admissions??[]);
    const labels={admit:'Confirm admission',reject:'Reject',revise:'Request revision',abstain:'Abstain'};
    for(const e of admissions){const item=element('details','');item.append(element('summary',labels[e.decision]+' · '+e.height),element('p',e.key,'address'));if(e.review?.reason)item.append(element('p',e.review.reason));if(e.review?.combinedEffects)item.append(element('p',e.review.combinedEffects),element('p',e.review.alternative));card.append(item);}
-   if(r.openHeight)card.append(element('p','Your voting weight at block '+r.openHeight+': '+(BigInt(weight)/1000000n)+'.'+(BigInt(weight)%1000000n).toString().padStart(6,'0')+' ΦX in confirmed operator deposits across your eligible servers.'));
+   if(r.openHeight)card.append(element('p','Your voting weight at block '+r.openHeight+': '+(BigInt(weight)/1000000n)+'.'+(BigInt(weight)%1000000n).toString().padStart(6,'0')+' ΦX across your eligible validators at opening.'));
    const result=element('p','');result.setAttribute('role','status');
    const actions=element('div','','governance-actions');
    if(r.status==='open')card.firstElementChild.after(result,actions);else card.append(result,actions);
@@ -5277,7 +5293,7 @@ async function loadBallots(openedId=null){
     };
    };
    if(r.votes?.[lastStatus.owner])result.textContent='Your recorded vote: '+(r.votes[lastStatus.owner]==='yes'?'For.':'Against.');
-   else if(r.status==='open'&&data.blockTime<r.ends&&weight==='0')result.textContent=r.closurePolicy?'No eligible validator at opening. Each serving validator needed '+formatVotingWeight(r.minimumAtOpening)+' ΦX in personal collateral and a valid voting bond. A confirmed top-up can restore eligibility for future votes.':'This wallet had no voting collateral at the opening block.';
+   else if(r.status==='open'&&data.blockTime<r.ends&&weight==='0')result.textContent=r.closurePolicy?'No eligible validator at opening. Each serving validator needed '+formatVotingWeight(r.minimumAtOpening)+' ΦX in qualifying collateral and a valid voting bond. A confirmed top-up can restore eligibility for future votes.':'This wallet had no voting collateral at the opening block.';
    if(r.status==='open'&&data.blockTime<r.ends&&weight!=='0'&&!r.votes[lastStatus.owner])for(const [label,choice] of [['Vote for','yes'],['Vote against','no']])button(label,()=>({type:'CAST_OPERATOR_BALLOT_V1',id:r.id,choice}));
    if(data.earlyCloseOffers?.[r.id])button('Consent to early closure',()=>data.earlyCloseOffers[r.id]);
    if(r.status==='draft'&&data.blockTime<r.expires&&!data.proposals.some(other=>other.status==='open')){
