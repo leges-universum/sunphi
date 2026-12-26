@@ -12,7 +12,7 @@ for cmd in systemctl flock df awk readlink; do command -v "$cmd" >/dev/null || f
 exec 9>/run/duebyte-setup.lock
 flock -n 9 || fail 'Another setup is running.'
 prefix=/opt/duebyte-server
-target=$prefix/releases/0.3.257
+target=$prefix/releases/0.3.258
 state=/var/lib/duebyte-server-updates/archive-node
 runner=sunphi-network-next/checkpoint-trial
 if [ "$#" = 1 ] && [ "$1" = "--status" ]; then

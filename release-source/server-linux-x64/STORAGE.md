@@ -1,6 +1,6 @@
 ![DueByte](letterhead.png)
 
-# DueByte Server 0.3.257 | Optional storage tiers
+# DueByte Server 0.3.258 | Optional storage tiers
 
 Private qualification only. By default all blocks remain local. Never edit a LevelDB file. Never roll back live signing state.
 

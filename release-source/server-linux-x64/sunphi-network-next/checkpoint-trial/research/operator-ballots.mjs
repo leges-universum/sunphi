@@ -1,3 +1,5 @@
+import {basis,fullVoting,enactVoting} from './full-voting.mjs';
+import {stake} from '../full-stake.mjs';
 import {activateStake} from './activate-stake.mjs';
 import {enact as enactRegistration} from './continuous-policy.mjs';
 import {adopted,policy,winner} from './adopted-voting.mjs';
@@ -108,13 +110,22 @@ function* participants(s,get,enabled){
   if(!seen.has(v.key)){seen.add(v.key);yield v;}
 }
 export function weights(s,get,enabled=trial(s)||adopted(s,get)){
- const result=new Map();
+ const result=new Map(),whole=fullVoting(s,get),counted=new Set();
+ if(whole)assert(enabled,'Serving validator check required');
  for(const v of participants(s,get,enabled)){
   const addr=consensusAddress(v.key),r=get('pos/signing/'+addr);
   if(!r||r.signing.jailed||r.signing.tombstoned||(v.standby?r.node!==v.standby:r.signing.removedHeight!==null&&!enabled)||
      (trial(s)&&BigInt(r.signing.bond)<BigInt(s.authority.bondedAdmission.minimumMicro))||get('pos/bonds/'+r.node)?.address!==addr)continue;
   const n=s.money.nodes[r.node];assert(r.signing.key===v.key&&n&&amount(n.consensusHeld)>=amount(r.signing.bond));
   const owner=r.owner,funding=s.workerFunding?.accounts[r.node];assert.equal(funding?.owner,owner);
+  if(whole){
+   const value=stake(s,r.node);
+   if(!canVote(s,r,get('pos/bonds/'+r.node),v,value,true)||counted.has(r.node))continue;
+   counted.add(r.node);
+   result.set(owner,(result.get(owner)??0n)+value);
+   continue;
+  }
+  // Historical rule for replay and ballots preceding the adopted change.
   // The voting bond and payment holds are already inside stake. Order escrow is
   // outside it. A queued withdrawal stays at risk until the on-chain payout.
   const netPaid=amount(funding.depositedMicro)-amount(funding.withdrawnMicro??'0');
@@ -253,6 +264,7 @@ export function operatorBallotAction(s,a,author,tx,config){
   h.lastDecision=a.id;tx.set(ballotHead,h);
  }
  function adopt(){
+  if(!enactVoting(s,r,h,k=>tx.get(k))){finish('inapplicable');return;}
   if(!activateStake(s,r,tx)){finish('inapplicable');return;}
   if(!enactRegistration(s,r,tx,config)){finish('inapplicable');return;}
   if(r.proposal.change?.type===REVIEW_PROCEDURE){
@@ -322,6 +334,7 @@ export function operatorBallotAction(s,a,author,tx,config){
    r.closurePolicy={...policy};
    r.minimumAtOpening=s.authority.bondedAdmission.minimumMicro;
   }
+  if(fullVoting(s,k=>tx.get(k)))r.weightBasis=basis;
   r.weights=weights(s,k=>tx.get(k),enabled);assert(Object.keys(r.weights).length,'bonded voters required');
   if(!r.original&&!r.proposal.slate)assert(r.weights[r.author],'initiator bond no longer active');
   r.total=String(Object.values(r.weights).reduce((n,v)=>n+amount(v),0n));r.yes='0';r.no='0';r.votes={};if(trial(s))snapshot(tx,r);
