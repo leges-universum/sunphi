@@ -1,5 +1,6 @@
 // Wallet outputs are the only spendable source of ΦX. The order book stores terms and obligations.
 import assert from 'node:assert/strict';
+import {observationDomain} from './settlement-certificate.mjs';
 import {hash,hex,exact} from './crypto.mjs';
 import {amount,MAX} from './payment-model.mjs';
 import {spendPolicy} from './spend-protection.mjs';
@@ -72,7 +73,10 @@ export function executeDirect(s,a,author,c,credential){
  assert.equal(s.money.unitScale,'1000000');assert(s.money.time<lockTime);
  exact(a,['type','packet']);assert.equal(a.type,nativeAction);
  const b=a.packet.body,cmd=b.action,oracle=b.domain==='DUEBYTE_ATTEST_LAB_V1';
- if(oracle){
+ const certificate=b.domain===observationDomain;
+ if(certificate){
+  assert(c.directLab.settlement&&c.directLab.observers.includes(author));
+ }else if(oracle){
   assert(c.directLab.observers.includes(author)&&b.at===s.money.time,'Clock must match the block');
  }else{
   assert(b.who===author&&credential?.algorithm==='ml-dsa-44'&&credential.configHash===s.configHash,'Enrolled owner required');

@@ -1,3 +1,6 @@
+import {auditFeed} from '../settlement-feed.mjs';
+import {tradeRecord,executeTrade,trade,attest} from '../indexed-settlement.mjs';
+import {registerObserver,registryRecord,enrollAction} from '../observer-registry.mjs';
 import {executeDirect,nativeAction} from '../direct-native.mjs';
 import {auditRotation,trial,acceptBeacon} from './rotation.mjs';
 import {anchorType,registerRequest,auditReceipt} from '../request-ledger.mjs';
@@ -118,7 +121,7 @@ function auditNamespaces(records,config){auditFinancialBook(records);auditReserv
  if(auditExchangeRecord(records,key))continue;
  if(/^fund-period\/[0-9]{10}$/.test(key))continue;
  if(key.startsWith('rotation/')&&trial({configHash:hash(config)}))continue;
- if(ballotRecord(key)||auditReceipt(key,records.get(key)))continue;
+ if(auditFeed(records,key)||tradeRecord(records,key)||registryRecord(records,key)||ballotRecord(key)||auditReceipt(key,records.get(key)))continue;
  if(key===ENROLLMENT_HEAD||/^server-enrollment\/recipient\/[a-f0-9]{64}$/.test(key))continue;
  if(isServiceRecord(key)||isOperatorRecord(key)||isProtectionCaseRecord(key)||isPosRecord(key))continue;
  if(/^paid-admission\/(head|records\/[a-f0-9]{64}|(index|homes)\/(root|[a-f0-9]{1,64}))$/.test(key))continue;
@@ -365,6 +368,8 @@ export class BoundedNetworkInterpreter{
     return next;
   }
   if(tx.get(ballotHead))requireOperationalAction(s,a);
+  if(a.type===trade||a.type===attest)return executeTrade(s,a,author,tx,walletSigner);
+  if(a.type===enrollAction)return registerObserver(s,a,author,tx);
   if(a.type===mandateAction||a.type===partnerAction)return financialAction(s,a,author,this.config,tx,walletSigner,parent);
   if(['REGISTER_FUNDED_RESERVE_ORDER_V1', 'SETTLE_STABILIZATION_SALE_V1', 'ISSUE_SETTLED_RESERVE_USDB_V1', 'DISPOSE_NATIVE_HEDGE_LOT_V1'].includes(a.type))return reserveAction(s,a,author,this.config,tx,walletSigner);
   if(a.type===transferUSDB)return transfer(s,a,author,this.config,tx,walletSigner);

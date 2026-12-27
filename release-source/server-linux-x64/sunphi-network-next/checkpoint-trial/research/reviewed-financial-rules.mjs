@@ -1,6 +1,10 @@
 
 import {COMPANY_POLICY,checkRegistrarTerms,setRegistrar,companyOperations} from '../company-enrollment.mjs';
+import {ENABLE_PERIOD_CLOSE,periodTerms,enablePeriodClose} from './fund-period-controller.mjs';
 import assert from 'node:assert/strict';
+import {BIND_TREASURY,CREDIT_FIRST_INVESTOR,treasuryDestinationTerms,bindTreasuryDestinations} from './first-investor-reserve.mjs';
+import {AUTO_FUND,earlyFundTerms,enableEarlyFund} from './first-investor-reserve.mjs';
+import {ballotKey} from './operator-ballots.mjs';
 import {exact,hex,integer} from '../crypto.mjs';
 import {validateCoefficients,scheduleReviewedCoefficients} from '../node-rewards.mjs';
 import {OPERATOR_ISSUERS,OPERATOR_POLICY,checkRewardIssuers,applyRewardIssuerTerms} from './operator-reward-policy.mjs';
@@ -12,7 +16,7 @@ import {CHANGE_VALIDATOR_FACTOR,checkValidatorFactor,scheduleValidatorFactor,EXP
 
 // Positive list of transactions performing an already authorized service.
 // Newly introduced protocol actions need an explicit classification at cutover.
-const operations=new Set(`
+const operations=new Set(`ENROLL_ETHEREUM_OBSERVER_V1 DIRECT_SETTLEMENT_V2 ETHEREUM_SETTLEMENT_PROOF_V2 RECORD_FINANCIAL_PARTNER_MANDATE_V1 FINANCIAL_PARTNER_OPERATION_V1 REGISTER_FUNDED_RESERVE_ORDER_V1 SETTLE_STABILIZATION_SALE_V1 ISSUE_SETTLED_RESERVE_USDB_V1 DISPOSE_NATIVE_HEDGE_LOT_V1 RETIRE_WARMUP_COLLATERAL_NODE_V1 RELEASE_RETIRED_WARMUP_COLLATERAL_V1 POST_WARMUP_COLLATERAL_V1 TRANSFER_USDB_V1 DECLARE_COMPANY_OWN_USD_V1 ISSUE_COMPANY_OWN_USDB_V1 SETTLE_NODE_EXCHANGE_V1 
  RESERVE FINALIZE EXPIRE SCHEDULE_PAYMENT_V1 CANCEL_SCHEDULED_PAYMENT_V1 ENROLL_INDEXED_WALLET_SIGNER_V1 ROTATE_INDEXED_WALLET_SIGNER_V1
  SET_SPEND_POLICY_V1 RECOVER_SPEND_POLICY_V1 CANCEL_SPEND_RECOVERY_V1
  FUND_PAYMENT_WORKER_V1 QUEUE_WORKER_COLLATERAL_RELEASE_V1 CANCEL_WORKER_COLLATERAL_RELEASE_V1 EXECUTE_WORKER_COLLATERAL_RELEASE_V1
@@ -36,6 +40,7 @@ const operations=new Set(`
  PUBLISH_MEMORIAL_SUCCESSION_V1 CANCEL_MEMORIAL_SUCCESSION_V1 EXECUTE_MEMORIAL_SUCCESSION_V1
 `.trim().split(/\s+/));
 export function requireOperationalAction(s,action){
+ if(action.type===CREDIT_FIRST_INVESTOR){assert.deepEqual(s.centuryFunds?.mainProgramme?.treasuryDestinations,treasuryDestinationTerms,'treasury rule awaiting adoption');return;}
  if(action.type==='SCHEDULE_DEVELOPMENT_RECOVERY_V1'){
   const current=s.networkReserves.development.access.recovery,next=action.body.recovery;
   assert.equal(next.delaySeconds,current.delaySeconds,'fund recovery delay is fixed');
@@ -50,6 +55,9 @@ export function requireOperationalAction(s,action){
 }
 export function validateFinancialChange(change){
  exact(change,['type','terms']);
+ if(change.type===ENABLE_PERIOD_CLOSE)return assert.deepEqual(change.terms,periodTerms);
+ if(change.type===AUTO_FUND)return assert.deepEqual(change.terms,earlyFundTerms,'early investment fund terms mismatch');
+ if(change.type===BIND_TREASURY)return assert.deepEqual(change.terms,treasuryDestinationTerms,'treasury terms do not match the signed designations');
  if(change.type===COMPANY_POLICY)return checkRegistrarTerms(change.terms);
  if(change.type===SCHEDULE_TARIFF){
   const t=change.terms;exact(t,['previous','profile','activation','economics']);hex(t.previous);integer(t.activation,1);checkTariff(t.profile);
@@ -73,6 +81,9 @@ export function validateFinancialChange(change){
 }
 export function enactFinancialChange(s,config,change,decision,tx){
  validateFinancialChange(change);
+ if(change.type===ENABLE_PERIOD_CLOSE)return enablePeriodClose(s,decision,tx.get(ballotKey(periodTerms.ballot)),tx.get('service-rewards/head'));
+ if(change.type===AUTO_FUND)return enableEarlyFund(s,decision,tx.get(ballotKey(earlyFundTerms.priorDecision)));
+ if(change.type===BIND_TREASURY)return bindTreasuryDestinations(s,{type:BIND_TREASURY},tx.get(ballotKey(change.terms.ballot)));
  if(change.type===COMPANY_POLICY)return setRegistrar(s,change.terms,decision);
  if(change.type===RENEW_ENROLLMENT)return renewReviewedEnrollment(s,config,change.terms,tx);
  if(change.type===CHANGE_VALIDATOR_FACTOR)return scheduleValidatorFactor(s,change.terms,decision);

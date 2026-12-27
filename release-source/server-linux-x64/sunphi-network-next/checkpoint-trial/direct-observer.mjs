@@ -1,7 +1,10 @@
 // A single independent reader. Quorum is enforced separately by direct-market.
 import assert from 'node:assert/strict';
 import {id,zeroPadValue} from './ethers-v6.mjs';
-import {evm} from './direct-market.mjs';
+import {evm as labChain} from './direct-market.mjs';
+import {ETHEREUM_GENESIS} from './research/exchange-evm-networks.mjs';
+import {assets} from './exchange-ethereum.mjs';
+import {inspectTransfer} from './payment-proof.mjs';
 const event=id('Transfer(address,address,uint256)');
 const quantity=n=>'0x'+n.toString(16);
 function num(v){
@@ -10,6 +13,19 @@ function num(v){
 }
 function hex32(v){assert(/^0x[a-f0-9]{64}$/.test(v));return v.slice(2)}
 export async function scan(order,rpc,after=0){
+ return scanRange(structuredClone(order),rpc,after,labChain);
+}
+export async function scanEthereum(order,rpc,now){
+ const o=structuredClone(order);
+ assert(o.anchor.chainId===1&&o.anchor.genesis===ETHEREUM_GENESIS);
+ assert.equal(assets.find(a=>a.symbol===o.token)?.token,o.contract);
+ assert(o.anchor.time<=o.start&&o.start+900===o.payBy&&o.start+86400===o.expireAt);
+ assert(Number.isSafeInteger(now)&&now>=o.start);
+ const genesis=await rpc('eth_getBlockByNumber',['0x0',false]);
+ assert(genesis.number==='0x0'&&genesis.hash==='0x'+ETHEREUM_GENESIS);
+ return scanRange({...o,chainId:1},rpc,now,1);
+}
+async function scanRange(order,rpc,after,evm){
  assert.equal(num(await rpc('eth_chainId',[])),evm);
  async function block(tag){
   const b=await rpc('eth_getBlockByNumber',[tag,false]);
@@ -18,6 +34,10 @@ export async function scan(order,rpc,after=0){
   return b;
  }
  const final=await block('finalized'),end=num(final.number);
+ if(evm===1){
+  const age=after-num(final.timestamp);
+  assert(age>=0&&age<=1800,'Ethereum finality unavailable');
+ }
  if(num(final.timestamp)<order.start||end<=order.anchor.number)return null;
  const start=await block(quantity(order.anchor.number));
  assert.equal(hex32(start.hash),order.anchor.hash);
@@ -61,17 +81,34 @@ export async function scan(order,rpc,after=0){
  assert.equal((await block(final.number)).hash,final.hash);
  if(matches.length>1)reason='duplicate';
  if(reason)return {...base,kind:'exception',reason};
- if(matches.length)return matches[0];
+ if(matches.length){
+  const checked=await inspectTransfer(rpc,order,'0x'+matches[0].tx,
+   {height:end,time:base.finalTime,hash:final.hash},evm);
+  assert.equal(checked.status,'observed');
+  assert.deepEqual(checked.receipt,matches[0]);
+  assert.equal((await block(final.number)).hash,final.hash);
+  return checked.receipt;
+ }
  if(base.finalTime>=order.expireAt&&after>=order.expireAt){
-  // Reconcile empty log responses against every canonical block receipt.
-  let parent=lo?(await block(quantity(lo-1))).hash:null;
+  // Require a complete linked range including the boundary and every block receipt.
+  // Any missing, malformed or interrupted RPC response must leave the lock intact.
+  // The anchor can share the reservation second. Inspect that entire block too.
+  if(lo===order.anchor.number+1&&order.anchor.time>=order.start)lo--;
+  assert(lo>0);
+  const predecessor=await block(quantity(lo-1));
+  assert(num(predecessor.timestamp)<order.start);
+  let parent=predecessor.hash;
   for(let n=lo;n<=end;n++){
    const b=await block(quantity(n));if(parent)assert.equal(b.parentHash,parent);parent=b.hash;
    assert(Array.isArray(b.transactions));
+   assert(new Set(b.transactions).size===b.transactions.length);
    for(const tx of b.transactions){
+    hex32(tx);
     const rec=await rpc('eth_getTransactionReceipt',[tx]);
     assert(rec&&rec.transactionHash===tx&&rec.blockHash===b.hash&&rec.blockNumber===b.number&&Array.isArray(rec.logs));
+    assert(['0x1','0x0'].includes(rec.status));
     for(const l of rec.logs){
+     assert(l.removed===false&&l.transactionHash===tx&&l.blockHash===b.hash&&l.blockNumber===b.number);
      if(l.address.toLowerCase()!==order.contract||l.topics[0]!==event||BigInt(l.data)===0n)continue;
      const from=l.topics[1]===zeroPadValue(order.from,32),to=l.topics[2]===zeroPadValue(order.to,32);
      if(from&&to)throw Error('Incomplete log range');
