@@ -64,11 +64,18 @@ export function openIndex(path){
    if(!prev){
     assert.deepEqual(await compare(readers,r=>header(r,tag(anchor.height))),anchor);
    }else{
-    assert(prev.height<=final.height&&anchor.height>=first.get().height&&anchor.height<=prev.height+1);
+    assert(anchor.height>=first.get().height&&anchor.height<=prev.height+1);
     if(anchor.height<=prev.height){
      const a=range.get(anchor.height,anchor.height);
      assert(a&&a.hash===anchor.hash&&a.time===anchor.time);
     }else assert.deepEqual(await compare(readers,r=>header(r,tag(anchor.height))),anchor);
+    // Prefetch may already have verified a later finalized head. Only
+    // the requested prefix is eligible for the independent observation.
+    if(prev.height>final.height){
+     const at=range.get(final.height,final.height);
+     assert(at&&at.hash===final.hash&&at.time===final.time);
+     return {final,through:final.height,ready:true};
+    }
     assert.deepEqual(await compare(readers,r=>header(r,tag(prev.height))),{...prev});
    }
    let n=prev?prev.height+1:anchor.height;

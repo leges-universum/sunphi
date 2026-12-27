@@ -1,6 +1,31 @@
 // Ethereum mainnet, post-Byzantium receipts. Recompute the canonical block receipt commitment.
 import assert from 'node:assert/strict';
-import {encodeRlp,keccak256} from './ethers-v6.mjs';
+import {encodeRlp as reference,keccak256 as referenceHash} from './ethers-v6.mjs';
+import {createHash,getHashes} from 'node:crypto';
+// Only byte strings and nested lists occur in receipt tries. Bound lengths
+// using the existing RPC body and receipt limits. Never silently truncate hex.
+function pack(v){
+ const list=Array.isArray(v);
+ if(!list)assert(typeof v==='string'&&v.length%2===0&&/^0x[0-9a-f]*$/.test(v));
+ const data=list?Buffer.concat(v.map(pack)):Buffer.from(v.slice(2),'hex');
+ const n=data.length,base=list?192:128;
+ if(!list&&n===1&&data[0]<128)return data;
+ if(n<=55)return Buffer.concat([Buffer.from([base+n]),data]);
+ const width=Math.ceil(n.toString(16).length/2);
+ const prefix=Buffer.alloc(width+1);
+ prefix[0]=base+55+width;
+ prefix.writeUIntBE(n,1,width);
+ return Buffer.concat([prefix,data]);
+}
+const encodeRlp=v=>'0x'+pack(v).toString('hex');
+const keccak256=getHashes().includes('keccak-256')
+ ?v=>'0x'+createHash('keccak-256').update(Buffer.from(v.slice(2),'hex')).digest('hex')
+ :referenceHash;
+for(const v of ['0x','0x00','0x80',[],['0x7f',[],['0x'+'ef'.repeat(256)]]]){
+ const encoded=reference(v);
+ assert.equal(encodeRlp(v),encoded);
+ assert.equal(keccak256(encoded),referenceHash(encoded));
+}
 import {assets} from './exchange-ethereum.mjs';
 export const tag=n=>'0x'+n.toString(16);
 export function number(x){

@@ -19,14 +19,14 @@ function num(x){
  return n;
 }
 function rpc(url,signal,spacing=420,blocks=false){
- let serial=0;
+ let serial=0,started;
  return async(method,params)=>{
   assert((blocks&&method==='eth_getBlockReceipts'&&params.length===1&&/^0x[1-9a-f][0-9a-f]*$/.test(params[0]))||['eth_chainId','eth_getBlockByNumber','eth_getCode','eth_call','eth_getTransactionReceipt','eth_getTransactionByHash'].includes(method));
   const id=++serial;
-  if(id>1)await delay(spacing,null,{signal});
-  const request=()=>fetch(url,{method:'POST',redirect:'error',headers:{'content-type':'application/json'},
+  if(id>1)await delay(blocks?Math.max(0,Math.ceil(spacing-(performance.now()-started))):spacing,null,{signal});
+  const request=()=>{started=performance.now();return fetch(url,{method:'POST',redirect:'error',headers:{'content-type':'application/json'},
    body:JSON.stringify({jsonrpc:'2.0',id,method,params}),signal:blocks?AbortSignal.any([signal,AbortSignal.timeout(14000)]):signal})
-   .catch(e=>{if(blocks&&e.name==='TypeError'&&e.cause?.code)throw Error('Ethereum reader transport unavailable');throw e});
+   .catch(e=>{if(blocks&&e.name==='TypeError'&&e.cause?.code)throw Error('Ethereum reader transport unavailable');throw e});};
   let r=await request();
   for(let i=0;r.status===429&&i<2;i++){
    const wait=Number(r.headers.get('retry-after')||String(3*(i+1)));
