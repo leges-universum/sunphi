@@ -1,3 +1,4 @@
+import {executeDirect,nativeAction} from '../direct-native.mjs';
 import {auditRotation,trial,acceptBeacon} from './rotation.mjs';
 import {anchorType,registerRequest,auditReceipt} from '../request-ledger.mjs';
 import {terms as revision,controls,guardTerms,pledge} from './issuance-v3.mjs';
@@ -404,6 +405,7 @@ export class BoundedNetworkInterpreter{
   const rewardNode=a.body?.node??a.node;
   if(s.rewards&&typeof rewardNode==='string'&&/^[a-f0-9]{64}$/.test(rewardNode)&&s.money.nodes[rewardNode]&&!s.rewards.nodes[rewardNode])ensureRewardWorker(s,rewardNode);
   if(a.type===PURCHASE_ACTION)return executeNativePurchase(s,a,author,this.config);
+  if(a.type===nativeAction)return executeDirect(s,a,author,this.config,walletSigner);
   if(a.type===EXCHANGE_ACTION)return executeNativeExchange(s,a,author,this.config);
   if(a.type===NODE_LINK_ACTION)return applyNodeLink(s,a,author);
   if(a.type===INITIAL_PRECISION)return prepareInitialPrecision(s,a,this.config,{anchor:tx.get('meta/anchor'),nonzeroWorkers:nonzeroWorkerCount(tx.get),active:rules.active,paymentEvents:tx.get('meta/paymentEvents').count});
