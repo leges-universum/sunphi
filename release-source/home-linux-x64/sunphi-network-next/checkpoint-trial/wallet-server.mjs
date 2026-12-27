@@ -102,7 +102,7 @@ process.on('message',m=>{if(m?.command!=='reward-wallets')return;try{store.setRe
 process.on('message',m=>{if(m?.command!=='prepare-update'||typeof m.request!=='string')return;const ready=!wallet&&!walletBusy;if(ready)updateDrainUntil=Date.now()+60000;process.send?.({updateRequest:m.request,ready});});
 // A browser supplies its own unpredictable session capability. It gains authority
 // only after password verification; GET / never reveals another client's token.
-let authWindow=Date.now(),authAttempts=0;const actionPermits=new Map();
+let authWindow=Date.now(),authAttempts=0;const settlementReviews=new WeakMap();const actionPermits=new Map();
 let presentation=null,verifiedHeight=null;
 import {reservePolicy as dashboardPolicy} from './research/first-investor-reserve.mjs';
 // Documented consensus replica placements, independent of the update monitor's service host.
@@ -315,6 +315,14 @@ if(req.url==='/phi-market'){
   const current=wallet,snap=view;
   const valid=()=>assert(wallet&&wallet===current&&owner===q.owner&&owner===wallet.key.publicKey&&activeId&&sessionToken===token&&admittedEpoch===sessionEpoch&&!sessionDrain.pending&&req.headers.origin==='http://127.0.0.1:'+port,'Wallet changed.');
   valid();
+  if(q.op==='ethereum-contracts'){
+   assert(Object.keys(q).sort().join(',')==='op,owner');
+   assert(config.chainId==='duebyte-trial-fresh-20261109-v45'&&!config.directLab);
+   const {checkEthereum}=await import('./exchange-ethereum.mjs');
+   valid();
+   const data=await checkEthereum();
+   valid();res.setHeader('Content-Type','application/json');return res.end(JSON.stringify(data));
+  }
   const check=async()=>{
     const {assertBoundedWalletView}=await import('./research/bounded-wallet-view.mjs');
     valid();
@@ -323,6 +331,15 @@ if(req.url==='/phi-market'){
   };
   res.setHeader('Content-Type','application/json');
   try{
+   if(q.op==='settlement-view'){
+    assert(Object.keys(q).every(k=>['op','mode','owner','page'].includes(k)));
+    await check();
+    const {settlementView}=await import('./settlement-client.mjs');
+    await check();
+    const report=await settlementView(current.client,snap.certificate,owner,q.mode,q.page);
+    await check();
+    return res.end(JSON.stringify(report));
+   }
    if(q.op==='resume'){
     const {resume}=await import('./desk.runtime.mjs');
     await check();
@@ -618,8 +635,9 @@ if(req.url==='/escrow-desk'){
   res.end(JSON.stringify(backup));return;
  }
  if(req.url==='/authorize-action'){
-  assert(wallet&&['/company/account','/voting/candidacy','/voting/submit','/collateral/pay','/send','/cancel-payment','/bond/confirm','/collateral/confirm','/collateral/retry','/collateral/cancel','/nodes/confirm','/nodes/rule-confirm','/node-alerts/confirm','/node-alerts/activate','/node-alerts/stop','/seller/start','/exchange/confirm','/exchange/resume','/exchange/refund','/exchange/confirmAsk','/exchange/retryAsk','/exchange/confirmSeries','/exchange/retrySeries','/exchange/confirmLoan','/exchange/retryLoan','/broker/confirm','/broker/fund'].includes(q.path),'supported consent action required');
-  if(q.path==='/company/account')exact(q.data,['operation','packet']);
+  assert(wallet&&['/settlement/confirm','/company/account','/voting/candidacy','/voting/submit','/collateral/pay','/send','/cancel-payment','/bond/confirm','/collateral/confirm','/collateral/retry','/collateral/cancel','/nodes/confirm','/nodes/rule-confirm','/node-alerts/confirm','/node-alerts/activate','/node-alerts/stop','/seller/start','/exchange/confirm','/exchange/resume','/exchange/refund','/exchange/confirmAsk','/exchange/retryAsk','/exchange/confirmSeries','/exchange/retrySeries','/exchange/confirmLoan','/exchange/retryLoan','/broker/confirm','/broker/fund'].includes(q.path),'supported consent action required');
+  if(q.path==='/settlement/confirm')exact(q.data,['owner','digest','proof']);
+  else if(q.path==='/company/account')exact(q.data,['operation','packet']);
   else if(q.path==='/collateral/pay')validateFundingInstruction(q.data);
   else if(q.path==='/voting/submit')assert(walletBallotActions.includes(q.data?.type),'Unsupported operator proposal action');
   else if(q.path==='/voting/candidacy')exact(q.data,['name','organization','history','mandate']);
@@ -663,7 +681,7 @@ if(req.url==='/escrow-desk'){
   res.setHeader('Content-Type','application/json');res.end(JSON.stringify({permit}));return;
  }
  let actionExpires=null,depositPlan;
- if(['/company/account','/voting/candidacy','/voting/submit','/collateral/pay','/send','/cancel-payment','/bond/confirm','/collateral/confirm','/collateral/retry','/collateral/cancel','/nodes/confirm','/nodes/rule-confirm','/node-alerts/confirm','/node-alerts/activate','/node-alerts/stop','/seller/start','/exchange/confirm','/exchange/resume','/exchange/refund','/exchange/confirmAsk','/exchange/retryAsk','/exchange/confirmSeries','/exchange/retrySeries','/exchange/confirmLoan','/exchange/retryLoan','/broker/confirm','/broker/fund'].includes(req.url)){
+ if(['/settlement/confirm','/company/account','/voting/candidacy','/voting/submit','/collateral/pay','/send','/cancel-payment','/bond/confirm','/collateral/confirm','/collateral/retry','/collateral/cancel','/nodes/confirm','/nodes/rule-confirm','/node-alerts/confirm','/node-alerts/activate','/node-alerts/stop','/seller/start','/exchange/confirm','/exchange/resume','/exchange/refund','/exchange/confirmAsk','/exchange/retryAsk','/exchange/confirmSeries','/exchange/retrySeries','/exchange/confirmLoan','/exchange/retryLoan','/broker/confirm','/broker/fund'].includes(req.url)){
   const id=req.headers['x-duebyte-action'],permit=actionPermits.get(id);actionPermits.delete(id);
   assert(permit&&permit.expires>=Date.now()&&permit.digest===hash({path:req.url,data:q,activeId,sessionToken}),'Confirmation expired or changed. Review the payment again.');actionExpires=permit.expires;depositPlan=permit.depositPlan;
   // Concurrent confirmations of this exact payment share one opportunity to submit.
@@ -671,6 +689,46 @@ if(req.url==='/escrow-desk'){
    if(other.digest===permit.digest)actionPermits.delete(key);
   }
  }
+ if(req.url==='/settlement/review'||req.url==='/settlement/confirm'){
+ const active=wallet,confirm=req.url==='/settlement/confirm';
+ const valid=()=>!!active&&active===wallet&&active.key.publicKey===q.owner&&owner===q.owner&&sessionEpoch===admittedEpoch&&sessionToken===token&&!sessionDrain.pending&&!res.destroyed&&req.headers.origin==='http://127.0.0.1:'+port&&(!confirm||actionExpires!==null&&Date.now()<=actionExpires);
+ assert(valid()&&bounded&&config.chainId==='duebyte-trial-fresh-20261109-v45'&&!config.directLab);
+ exact(q,confirm?['owner','digest','proof']:['owner','intent']);
+ const item=settlementReviews.get(active);
+ settlementReviews.delete(active);
+ if(confirm)assert(item&&item.epoch===sessionEpoch&&item.expires>Date.now()&&hash(item.review)===q.digest,'Review expired. Check the terms again.');
+ const result=await paymentLane.run({busy:()=>working||walletBusy,valid,timeoutMs:20000,timeoutMessage:'Wait for the wallet to finish refreshing.',execute:async()=>{
+  working=true;walletBusy=true;
+  try{
+   const {settlementRead}=await import('./settlement-client.mjs');
+   const {reviewTrade,signReviewed}=await import('./settlement-review.mjs');
+   const {assertBoundedWalletView}=await import('./research/bounded-wallet-view.mjs');
+   const {certificate,state}=await active.view();
+   assert(valid());assertBoundedWalletView(state,certificate,config,q.owner);
+   const intent=confirm?item.intent:q.intent;
+   const fresh=await settlementRead(active.client,certificate,read=>reviewTrade(q.owner,state,read,intent,confirm?item.review.action:null));
+   assert(valid()&&Math.abs(Date.now()/1000-state.money.time)<60);
+   if(!confirm){
+    settlementReviews.set(active,{intent,review:fresh,epoch:admittedEpoch,expires:Date.now()+180000});
+    return {review:fresh,digest:hash(fresh)};
+   }
+   assert(item.expires>Date.now()&&Date.now()/1000<fresh.action.until);
+   const {wire,id}=signReviewed(active.key,config,item.review,fresh,q.proof);
+   assert(valid());
+   try{
+    const ack=await active.broadcast(wire);
+    assert(ack.admitted);
+    return {id,status:'submitted'};
+   }catch{
+    return {id,status:'unknown'};
+   }
+  }finally{working=false;walletBusy=false;}
+ }});
+ res.setHeader('Cache-Control','no-store');
+ res.setHeader('Content-Type','application/json');
+ return res.end(JSON.stringify(result));
+}
+
  if(req.url==='/invoice/receipt'){
   assert(wallet,'Unlock your wallet to open an invoice receipt.');
   const lookup=Object.hasOwn(q,'pid');

@@ -1,3 +1,6 @@
+import {auditFeed} from '../settlement-feed.mjs';
+import {tradeRecord,executeTrade,trade,attest} from '../indexed-settlement.mjs';
+import {registerObserver,registryRecord,enrollAction} from '../observer-registry.mjs';
 import {executeDirect,nativeAction} from '../direct-native.mjs';
 import {handover} from '../../research/pq-migration/scheduled-handover.mjs';
 import {auditVotingKey} from '../../research/pq-migration/bonded-voting-key.mjs';
@@ -90,7 +93,7 @@ function section(tx,key){const v=tx.get(key);assert(v,'missing section');if(v.ki
 function putSection(tx,key,value){const old=tx.get(key),bytes=Buffer.from(canonical(value));let count=0;if(bytes.length<60000)tx.set(key,{kind:'json',value});else{count=Math.ceil(bytes.length/24000);assert(count<=128,'bounded controller section');tx.set(key,{kind:'chunks',count,digest:hash(value)});for(let i=0;i<count;i++)tx.set(key+'/chunk/'+i,{data:bytes.subarray(i*24000,(i+1)*24000).toString('base64')});}for(let i=count;i<(old?.kind==='chunks'?old.count:0);i++)tx.delete(key+'/chunk/'+i);}
 function auditNamespaces(records,config){for(const key of records.keys()){if(auditVotingKey(records,key)||auditSignerEntry(records,key,config))continue;
  if(assuranceRecord(key))continue;
- if(ballotRecord(key))continue;
+ if(auditFeed(records,key)||tradeRecord(records,key)||registryRecord(records,key)||ballotRecord(key))continue;
  if(key===ENROLLMENT_HEAD||/^server-enrollment\/recipient\/[a-f0-9]{64}$/.test(key))continue;
  if(isServiceRecord(key)||isOperatorRecord(key)||isProtectionCaseRecord(key)||isPosRecord(key))continue;
  if(/^paid-admission\/(head|records\/[a-f0-9]{64}|(index|homes)\/(root|[a-f0-9]{1,64}))$/.test(key))continue;
@@ -307,6 +310,8 @@ export class BoundedNetworkInterpreter{
   guardPreparedEconomy(s,a.type);
   if(governanceActions.includes(a.type))return operatorBallotAction(s,a,author,tx,this.config);
   if(tx.get(ballotHead))requireOperationalAction(s,a);
+  if(a.type===trade||a.type===attest)return executeTrade(s,a,author,tx,walletSigner);
+  if(a.type===enrollAction)return registerObserver(s,a,author,tx);
   if(t.body.domain===enroll||t.body.domain===rotate){
     if(t.body.scope.genesisHash)assert(handover.usesVotingKeys(s.height-1),'Wallet signing changes await the certified transition');
     if(t.body.domain===rotate)rotateWalletSigner(t,this.config,tx);

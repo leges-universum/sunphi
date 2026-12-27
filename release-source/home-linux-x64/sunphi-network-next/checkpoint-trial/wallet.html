@@ -1757,6 +1757,49 @@ html:root body:not(.consumer) #nodes-list .host-resources p { margin: 0 }
 #dx[data-dark] :is(button,input,textarea,select):focus-visible{border-color:#dfc995}
 </style>
 <div class="dxrow"><h2>Direct exchange</h2><span class="dxbadge">Isolated network · Test funds only</span></div>
+<details class="exchange-guide">
+<style>
+.exchange-guide{margin:16px 0;line-height:1.55;overflow-wrap:anywhere}
+.exchange-guide summary{cursor:pointer;font-weight:600;padding:10px 0}
+.exchange-guide .rights-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:14px 18px;margin:12px 0}
+.exchange-guide .rights-cols>div{min-width:0;background:color-mix(in srgb,currentColor 6%,transparent);border-radius:10px;padding:16px}
+.exchange-guide ol{margin:8px 0 0;padding-inline-start:1.3em}
+.exchange-guide li+li{margin-top:8px}
+.exchange-guide a{color:inherit;text-underline-offset:3px}
+.exchange-guide strong,.exchange-guide a:hover{color:#b12c25}
+:is([data-theme="graphite"],[data-theme="dark"],[data-dark]) .exchange-guide :is(strong,a:hover){color:#dfc995}
+</style>
+<summary>Who decides what? · Buyer and seller guide</summary>
+<div class="rights-cols">
+<div><strong>Buying ΦX</strong>
+<ol>
+<li>Choose the seller, quantity and token. A request moves no funds. Withdraw it while it is pending.</li>
+<li>Wait for the seller’s signed reservation and network confirmation. Reserved ΦX cannot be spent yet.</li>
+<li>Check the receiving address, network, token contract, exact total and gas. Pay once from your verified wallet. Never send to the token contract address as the recipient.</li>
+<li>Keep the transaction ID. If verification is delayed, do not pay twice. Check the final ΦX receipt before treating the purchase as complete.</li>
+</ol></div>
+<div><strong>Selling ΦX</strong>
+<ol>
+<li>Set your price and limits. Publishing a funded offer sets aside inventory. It does not approve any buyer.</li>
+<li>Decline the request or sign a reservation for that buyer and amount. Check both addresses and the deadline first.</li>
+<li>Verify the final transfer to your wallet. A screenshot, pending transfer or balance change alone is insufficient.</li>
+<li>Review the buyer and amount again. Sign delivery separately. If overdue, new sales pause until you complete delivery.</li>
+</ol></div>
+</div>
+<p><b>Timing under these terms</b> · Allow 15 minutes from confirmed reservation for payment inclusion. The seller has 30 minutes from verified payment to deliver. Only a verified unpaid reserve may return after 24 hours. Missing data means wait. These are workflow deadlines.</p>
+<p><b>Before agreeing</b> · A seller may fail to deliver. DueByte cannot reverse your external transfer. Keep both receipts and the signed terms. For a late, partial or disputed payment, contact the other party and retain evidence. A restriction on sales cannot recover funds.</p>
+<details><summary>Official rules by location · External links</summary>
+<p>Both parties should check the rules that apply where they operate. Trading for others or as a business can carry additional duties. The links open official sources. They do not establish eligibility for a trade.</p>
+<ul>
+<li>EU · <a href="https://www.esma.europa.eu/publications-and-data/interactive-single-rulebook/mica/article-3-definitions" target="_blank" rel="noopener noreferrer">MiCA service definitions</a> and <a href="https://www.esma.europa.eu/publications-and-data/interactive-single-rulebook/mica/article-59-authorisation" target="_blank" rel="noopener noreferrer">authorisation</a>. Check the asset and provider separately.</li>
+<li>US · <a href="https://www.fincen.gov/system/files/2019-05/FinCEN%20Guidance%20CVC%20FINAL%20508.pdf" target="_blank" rel="noopener noreferrer">FinCEN §§4.1 and 5.1</a> cover commercial P2P exchange and forums. State rules may also apply. Both sides should keep <a href="https://www.irs.gov/filing/digital-assets" target="_blank" rel="noopener noreferrer">tax records</a>.</li>
+<li>Argentina · <a href="https://www.argentina.gob.ar/normativa/recurso/219405/texact-TituloXIV-CapIII/htm" target="_blank" rel="noopener noreferrer">CNV Chapter III, Articles 1–4</a> distinguish own-account trades and wallet software from regulated services.</li>
+<li>Georgia · <a href="https://nbg.gov.ge/faq/125" target="_blank" rel="noopener noreferrer">National Bank P2P guidance</a> addresses users trading their own assets on a provider’s platform.</li>
+<li>UK · <a href="https://www.fca.org.uk/firms/cryptoassets/who-needs-register" target="_blank" rel="noopener noreferrer">FCA registration</a> covers business activity including arranging exchanges. Check <a href="https://www.gov.uk/guidance/check-if-you-need-to-pay-tax-when-you-sell-cryptoassets" target="_blank" rel="noopener noreferrer">HMRC reporting</a>.</li>
+<li>Australia · <a href="https://www.austrac.gov.au/new-austrac/designated-services-newly-regulated-entities/virtual-asset-designated-services" target="_blank" rel="noopener noreferrer">AUSTRAC guidance</a> covers arrangements for peer-to-peer exchanges.</li>
+</ul></details>
+</details>
+
 <p id="dxBalance"></p><p id="dxAlert" aria-live="polite"></p>
 <details><summary>My external wallets</summary>
 <p>Prove address control with a test wallet. This does not authorise a transfer or verify identity.</p>
@@ -1778,6 +1821,7 @@ html:root body:not(.consumer) #nodes-list .host-resources p { margin: 0 }
 </div><div class="dxrow"><button type="submit">Review offer</button></div></form></details>
 <div class="dxrow"><h3>Available offers</h3><select id="dxToken" aria-label="Settlement token"><option>USDC</option><option>USDT</option><option>DAI</option></select></div>
 <div id="dxLots"></div>
+<h3>Requests · No payment yet</h3><div id="dxRequests"></div>
 <h3>My orders</h3><div id="dxOrders"></div>
 <dialog id="dxReview"><h2 id="dxTitle"></h2><div id="dxTerms"></div>
 <p>Direct transfers are irreversible. Delivery requires the seller's signature. A sales suspension cannot recover a payment.</p>
@@ -1803,9 +1847,9 @@ function directPanel(request,owner){
   const r=await request({op:'review',data});
   if(stopped||r.owner!==owner)return;
   ticket=r.ticket;el('Terms').replaceChildren();
-  el('Title').textContent=({reserve:'Review reservation',offer:'Review sale',link:'Verify wallet',cancel:'Cancel remaining offer',release:'Review release'})[r.kind];
+  el('Title').textContent=({request:'Ask the seller to reserve ΦX',dismiss:'Close request',reserve:'Review seller reservation',offer:'Review sale',link:'Verify wallet',cancel:'Cancel remaining offer',release:'Review release'})[r.kind];
   for(const [k,v] of Object.entries(r.details))line(el('Terms'),k.replace(/^./,c=>c.toUpperCase()),k==='expires'?utc(v):typeof v==='object'?Object.entries(v).map(([x,p])=>p+' '+x).join(' · '):v);
-  el('Confirm').textContent=r.kind==='release'?'Sign and release '+r.details.quantity+' ΦX':'Sign and confirm';
+  el('Confirm').textContent=r.kind==='release'?'Sign and release '+r.details.quantity+' ΦX':r.kind==='reserve'?'Sign and reserve ΦX':r.kind==='request'?'Sign request only':'Sign and confirm';
   el('Review').showModal();
  }
  el('Review').oncancel=()=>{ticket=null};
@@ -1832,7 +1876,7 @@ function directPanel(request,owner){
    if(l.mine)action(row,'Cancel remainder',()=>review({kind:'cancel',lot:l.id}));
    else{
     const label=elem('label','Quantity in ΦX'),input=elem('input','');input.inputMode='decimal';label.append(input);row.append(label);
-    action(row,'Review reservation',()=>review({kind:'reserve',lot:l.id,token,amount:input.value,address:el('Account').value}));
+    action(row,'Request reservation',()=>review({kind:'request',lot:l.id,token,amount:input.value,address:el('Account').value}));
    }
   }
   if(!root.children.length)root.textContent='No available offers for this pair.';
@@ -1843,7 +1887,7 @@ function directPanel(request,owner){
   try{r=await request({op:'status'})}catch{
    if(!stopped){
     panel.hidden=false;el('Review').close();ticket=null;prior=ordersKey='';
-    for(const id of ['Lots','Orders','Balance'])el(id).replaceChildren();
+    for(const id of ['Lots','Requests','Orders','Balance'])el(id).replaceChildren();
     el('Create').hidden=true;el('Alert').textContent='Verification offline. Do not pay or repeat a transfer. Reconnecting…';
    }
    return;
@@ -1863,9 +1907,19 @@ function directPanel(request,owner){
    select.replaceChildren(...r.addresses.map(a=>new Option(a,a)));if(r.addresses.includes(value))select.value=value;
    prior=next;offers();
   }
-  const key=JSON.stringify(r.orders);
+  const key=JSON.stringify([r.requests,r.orders,r.restricted,r.eligibilityHold]);
   if(key===ordersKey){for(const e of panel.querySelectorAll('[data-until]'))e.textContent=remaining(+e.dataset.until);return}
   ordersKey=key;
+  const inbox=el('Requests');inbox.replaceChildren();
+  for(const req of r.requests){
+   const card=elem('article',''),row=elem('div','','dxrow');inbox.append(card);
+   card.append(elem('h3',req.quantity+' ΦX · '+req.price+' '+req.token));
+   line(card,req.mine?'Buyer':'Seller',req.party);line(card,'Request expires',utc(req.expires));
+   card.append(elem('p',req.mine?'Review the terms before reserving. Delivery needs a separate signature.':'Waiting for seller approval. Do not pay.'),row);
+   if(req.mine&&!r.restricted)action(row,'Review reservation',()=>review({kind:'reserve',request:req.id}));
+   action(row,req.mine?'Decline':'Withdraw request',()=>review({kind:'dismiss',request:req.id}));
+  }
+  if(!r.requests.length)inbox.textContent='No pending requests.';
   const root=el('Orders');root.replaceChildren();
   for(const o of [...r.orders].reverse()){
    const card=elem('article',''),row=elem('div','','dxrow');
@@ -1919,14 +1973,93 @@ function directPanel(request,owner){
   if(!root.children.length)root.textContent='No orders yet.';
  }
  const timer=setInterval(()=>run(draw),4000);run(draw);
- return ()=>{stopped=true;clearInterval(timer);el('Review').close();panel.hidden=true;for(const id of ['Orders','Lots','Terms','Account'])el(id).replaceChildren();for(const id of ['Message','Sig','Address'])el(id).value='';el('Offer').reset();el('Alert').textContent='';el('Balance').textContent='';ticket=null};
+ return ()=>{stopped=true;clearInterval(timer);el('Review').close();panel.hidden=true;for(const id of ['Orders','Lots','Requests','Terms','Account'])el(id).replaceChildren();for(const id of ['Message','Sig','Address'])el(id).value='';el('Offer').reset();el('Alert').textContent='';el('Balance').textContent='';ticket=null};
 }
 </script>
 
 <section id="phi-market" class="phi251" aria-labelledby="phi-heading">
-<div class="ph-top"><h2 id="phi-heading">ΦX market</h2><span class="hint">Local offers · Trading disabled</span><button type="button" id="ph-refresh">Refresh</button></div>
+<section class="db-orders" aria-labelledby="db-orders-title">
+<style>
+.db-orders{margin:1.2rem 0;padding:clamp(12px,2vw,24px);border-radius:10px;background:color-mix(in srgb,currentColor 5%,transparent);overflow-wrap:anywhere;line-height:1.5;min-width:0}
+.db-orders article{margin:16px 0;padding:16px;border-radius:8px;background:color-mix(in srgb,currentColor 5%,transparent)}
+.db-orders :is(.ph-row,.db-orders-row){display:flex;align-items:end;flex-wrap:wrap;gap:12px 16px;margin:16px 0}
+.db-orders label{display:block;min-width:0;flex:1 1 180px}
+.db-orders :is(input,textarea){display:block;width:100%;box-sizing:border-box;min-width:0;margin:6px 0 12px;font:inherit}
+.db-orders button{max-width:100%;white-space:normal;min-height:44px}
+</style>
+<h3 id="db-orders-title">Direct sales on Ethereum</h3>
+<div id="db-orders-desk"></div>
+</section>
+
+<div class="ph-top"><h2 id="phi-heading">ΦX market</h2><span class="hint">Local file exchange</span><button type="button" id="ph-refresh">Refresh</button></div>
 <div class="ph-row" aria-label="Market views"><button id="ph-buy" type="button" aria-pressed="true">Buy ΦX</button><button id="ph-sell" type="button" aria-pressed="false">Sell ΦX</button><button id="ph-orders" type="button" aria-pressed="false">My orders</button></div>
 <div id="ph-form">
+<section id="eth-preview" hidden aria-labelledby="eth-title">
+<style>
+#eth-preview{margin:16px 0;padding:16px;border-radius:10px;background:color-mix(in srgb,currentColor 5%,transparent);overflow-wrap:anywhere}
+#eth-preview .eth-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:14px 18px;align-items:end;margin:14px 0}
+#eth-preview .eth-grid>*{min-width:0}
+#eth-preview input{box-sizing:border-box;width:100%;margin-top:6px}
+#eth-preview output{display:block;font-weight:600;padding-bottom:9px;font-variant-numeric:tabular-nums}
+#eth-preview .eth-checks{display:flex;gap:12px 16px;align-items:center;flex-wrap:wrap}
+#eth-preview small{display:block;line-height:1.55;margin:8px 0}
+#eth-preview .eth-checks span{flex:1 1 240px}
+</style>
+<strong id="eth-title">Ethereum · Preview only</strong>
+<div class="eth-grid">
+<label>Quantity in ΦX<input id="eth-qty" inputmode="decimal" maxlength="38" autocomplete="off" placeholder="0.00"></label>
+<label><span id="eth-price-label">Seller price per ΦX</span><input id="eth-price" inputmode="decimal" maxlength="38" autocomplete="off" placeholder="0.00"></label>
+<output for="eth-qty eth-price" id="eth-total" aria-live="polite"></output>
+</div>
+<small>Enter a seller’s price to estimate the token amount before fees. This calculation creates no order. Do not send funds.</small>
+<div class="eth-checks"><button type="button" id="eth-check">Check Ethereum contracts</button><span id="eth-result" role="status"></span></div>
+<small>Checks all three public contracts through PublicNode and dRPC. Each receives your IP address. Your wallet details and amounts stay on this device.</small>
+</section>
+
+<details class="exchange-guide">
+<style>
+.exchange-guide{margin:16px 0;line-height:1.55;overflow-wrap:anywhere}
+.exchange-guide summary{cursor:pointer;font-weight:600;padding:10px 0}
+.exchange-guide .rights-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:14px 18px;margin:12px 0}
+.exchange-guide .rights-cols>div{min-width:0;background:color-mix(in srgb,currentColor 6%,transparent);border-radius:10px;padding:16px}
+.exchange-guide ol{margin:8px 0 0;padding-inline-start:1.3em}
+.exchange-guide li+li{margin-top:8px}
+.exchange-guide a{color:inherit;text-underline-offset:3px}
+.exchange-guide strong,.exchange-guide a:hover{color:#b12c25}
+:is([data-theme="graphite"],[data-theme="dark"],[data-dark]) .exchange-guide :is(strong,a:hover){color:#dfc995}
+</style>
+<summary>Who decides what? · Buyer and seller guide</summary>
+<div class="rights-cols">
+<div><strong>Buying ΦX</strong>
+<ol>
+<li>Choose the seller, quantity and token. A request moves no funds. Withdraw it while it is pending.</li>
+<li>Wait for the seller’s signed reservation and network confirmation. Reserved ΦX cannot be spent yet.</li>
+<li>Check the receiving address, network, token contract, exact total and gas. Pay once from your verified wallet. Never send to the token contract address as the recipient.</li>
+<li>Keep the transaction ID. If verification is delayed, do not pay twice. Check the final ΦX receipt before treating the purchase as complete.</li>
+</ol></div>
+<div><strong>Selling ΦX</strong>
+<ol>
+<li>Set your price and limits. Publishing a funded offer sets aside inventory. It does not approve any buyer.</li>
+<li>Decline the request or sign a reservation for that buyer and amount. Check both addresses and the deadline first.</li>
+<li>Verify the final transfer to your wallet. A screenshot, pending transfer or balance change alone is insufficient.</li>
+<li>Review the buyer and amount again. Sign delivery separately. If overdue, new sales pause until you complete delivery.</li>
+</ol></div>
+</div>
+<p><b>Timing under these terms</b> · Allow 15 minutes from confirmed reservation for payment inclusion. The seller has 30 minutes from verified payment to deliver. Only a verified unpaid reserve may return after 24 hours. Missing data means wait. These are workflow deadlines.</p>
+<p><b>Before agreeing</b> · A seller may fail to deliver. DueByte cannot reverse your external transfer. Keep both receipts and the signed terms. For a late, partial or disputed payment, contact the other party and retain evidence. A restriction on sales cannot recover funds.</p>
+<details><summary>Official rules by location · External links</summary>
+<p>Both parties should check the rules that apply where they operate. Trading for others or as a business can carry additional duties. The links open official sources. They do not establish eligibility for a trade.</p>
+<ul>
+<li>EU · <a href="https://www.esma.europa.eu/publications-and-data/interactive-single-rulebook/mica/article-3-definitions" target="_blank" rel="noopener noreferrer">MiCA service definitions</a> and <a href="https://www.esma.europa.eu/publications-and-data/interactive-single-rulebook/mica/article-59-authorisation" target="_blank" rel="noopener noreferrer">authorisation</a>. Check the asset and provider separately.</li>
+<li>US · <a href="https://www.fincen.gov/system/files/2019-05/FinCEN%20Guidance%20CVC%20FINAL%20508.pdf" target="_blank" rel="noopener noreferrer">FinCEN §§4.1 and 5.1</a> cover commercial P2P exchange and forums. State rules may also apply. Both sides should keep <a href="https://www.irs.gov/filing/digital-assets" target="_blank" rel="noopener noreferrer">tax records</a>.</li>
+<li>Argentina · <a href="https://www.argentina.gob.ar/normativa/recurso/219405/texact-TituloXIV-CapIII/htm" target="_blank" rel="noopener noreferrer">CNV Chapter III, Articles 1–4</a> distinguish own-account trades and wallet software from regulated services.</li>
+<li>Georgia · <a href="https://nbg.gov.ge/faq/125" target="_blank" rel="noopener noreferrer">National Bank P2P guidance</a> addresses users trading their own assets on a provider’s platform.</li>
+<li>UK · <a href="https://www.fca.org.uk/firms/cryptoassets/who-needs-register" target="_blank" rel="noopener noreferrer">FCA registration</a> covers business activity including arranging exchanges. Check <a href="https://www.gov.uk/guidance/check-if-you-need-to-pay-tax-when-you-sell-cryptoassets" target="_blank" rel="noopener noreferrer">HMRC reporting</a>.</li>
+<li>Australia · <a href="https://www.austrac.gov.au/new-austrac/designated-services-newly-regulated-entities/virtual-asset-designated-services" target="_blank" rel="noopener noreferrer">AUSTRAC guidance</a> covers arrangements for peer-to-peer exchanges.</li>
+</ul></details>
+</details>
+
+<h3>Local offer details</h3>
 <div class="ph-grid ph-fields">
 <label>Asset and network<select id="ph-route" aria-label="Asset and network"></select></label>
 <label>Amount in ΦX<input id="ph-size" placeholder="0.00" inputmode="decimal" autocomplete="off"></label>
@@ -2304,7 +2437,7 @@ function directPanel(request,owner){
 <div class="deposit-actions"><button type="button" id="collateral-back" autofocus>Back</button>
 <button type="button" id="collateral-confirm" disabled>Confirm deposit</button></div></dialog>
 <dialog id="node-link-dialog" aria-labelledby="node-link-title"><small class="eyebrow">Node connection</small><h2 id="node-link-title">Confirm in two places</h2><p id="node-link-summary" class="address"></p><p class="hint">1. Sign and download this request. 2. Open it with the server approval command and compare the code. 3. Import the server approval here. No private key is shared.</p><p id="node-link-code" class="sunphi-code"></p><p id="node-link-warning" role="status"></p><p id="node-link-error" role="alert"></p><div class="actions"><button id="node-link-confirm" class="primary">Sign &amp; download request</button><button id="node-link-cancel">Back</button></div></dialog>
-</main><footer><span>DueByte · ΦX/ΦD · 0.3.270</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a><span class="pq-signature-label">
+</main><footer><span>DueByte · ΦX/ΦD · 0.3.271</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a><span class="pq-signature-label">
   <svg viewBox="0 0 22 27" aria-hidden="true" focusable="false"><path fill="#eb102a" d="M11 0 22 4.4V11c0 8-5 13-11 16C5 24 0 19 0 11V4.4Z"/><path d="m6.1 13.3 3.6 3.4 6.6-6.9" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
   <span>Post-quantum signatures<br>ML-DSA-44</span>
 </span></footer>
@@ -2695,6 +2828,223 @@ const phiDesk=(()=>{
  field.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();clearTimeout(debounce);explain()}if(e.key==='Escape')closeTip()});
  field.addEventListener('change',()=>{clearTimeout(debounce);explain()});
  window.addEventListener('scroll',positionTip,true);window.addEventListener('resize',positionTip);
+function mountEthereumPreview(el,call){
+ const box=el('preview'),qty=el('qty'),price=el('price'),total=el('total'),button=el('check'),result=el('result');
+ let current=null,rev=0;
+ function amount(s,d){
+  if(s.length>38||!/^(0|[1-9]\d*)(\.\d+)?$/.test(s))throw Error('Enter positive decimal values.');
+  const [i,f='']=s.split('.');
+  if(f.length>d)throw Error('Use at most '+d+' decimal places.');
+  const n=BigInt(i+f.padEnd(d,'0'));
+  if(n<=0n||n>=10n**36n)throw Error('Amount outside the supported range.');
+  return n;
+ }
+ function draw(){
+  if(!current||!qty.value||!price.value){total.textContent='Total · —';return}
+  try{
+   const {asset,decimals:d}=current;
+   const raw=amount(qty.value,6)*amount(price.value,d);
+   if(raw%1000000n!==0n)throw Error('This amount requires rounding. Change the quantity or price.');
+   if(raw/1000000n>=10n**36n)throw Error('Total outside the supported range.');
+   const digits=String(raw/1000000n).padStart(d+1,'0'),frac=digits.slice(-d).replace(/0+$/,'');
+   total.textContent='Total · '+digits.slice(0,-d)+(frac?'.'+frac:'')+' '+asset;
+  }catch(e){total.textContent=e.message}
+ }
+ qty.oninput=price.oninput=draw;
+ button.onclick=async()=>{
+  if(!current||button.disabled)return;
+  const v=++rev;
+  result.textContent='Checking finalized Ethereum data…';button.disabled=true;
+  try{
+   const info=await call();
+   if(v!==rev)return;
+   const row=info.assets.find(r=>r.symbol===current.asset);
+   if(info.chainId!==1||row?.token!==current.token||row.decimals!==current.decimals)throw Error();
+   result.textContent=current.asset+' · '+row.decimals+' decimals · Both sources agree at finalized block '+info.block.height+' · '+new Date(info.checkedAt).toISOString().slice(0,19).replace('T',' ')+' UTC · '+row.token;
+  }catch{if(v===rev)result.textContent='Could not verify both sources. Retry later. Do not send funds.'}
+  finally{if(v===rev)button.disabled=false}
+ };
+ return route=>{
+  const next=route?.chainId===1&&['USDC','USDT','DAI'].includes(route.asset)?route:null;
+  if(current?.id===next?.id)return;
+  rev++;current=next;box.hidden=!next;button.disabled=false;
+  result.textContent='';price.value='';qty.value='';
+  if(next)el('price-label').textContent='Seller price per ΦX · '+next.asset;
+  draw();
+ };
+}
+
+function mountSettlementDesk(root,api,identity){
+ let revision=0;
+ const timers=new Set();
+ const clear=()=>{for(const t of timers)clearTimeout(t);timers.clear()};
+ const tokens={USDC:6,USDT:6,DAI:18};
+ function amount(value,symbol='ΦX'){
+  const decimals=symbol==='ΦX'?6:tokens[symbol];
+  if(!decimals||!/^\d+$/.test(value))throw Error('Invalid amount.');
+  const n=String(value).padStart(decimals+1,'0'),fraction=n.slice(-decimals).replace(/0+$/,'');
+  return n.slice(0,-decimals)+(fraction?'.'+fraction:'')+' '+symbol;
+ }
+ const utc=t=>new Date(t*1000).toISOString().replace('T',' ').replace('.000Z',' UTC');
+ const node=(parent,name,text)=>{
+  const n=document.createElement(name);
+  if(text!==undefined)n.textContent=text;
+  parent.append(n);return n;
+ };
+ const reset=()=>{clear();revision++;root.replaceChildren()};
+ function open(){
+  reset();
+  const {owner,epoch}=identity(),generation=revision;
+  if(!owner)return;
+  const valid=()=>revision===generation&&identity().owner===owner&&identity().epoch===epoch;
+  const nav=node(root,'div');nav.className='ph-row';
+  const live=node(root,'p');live.setAttribute('role','status');
+  const panel=node(root,'div');
+  let busy=false;
+  function button(parent,text,run){
+   const b=node(parent,'button',text);b.type='button';
+   b.onclick=async()=>{
+    if(!valid()||busy||!root.contains(b))return;
+    busy=true;
+    const buttons=[...root.querySelectorAll('button')];
+    for(const x of buttons)x.disabled=true;
+    live.textContent='Checking…';
+    try{await run()}catch{if(valid())live.textContent='Could not verify the action. Refresh your orders before trying again.'}
+    finally{busy=false;for(const x of buttons)x.disabled=false}
+   };return b;
+  }
+  function field(box,label){
+   const control=node(node(box,'label',label),'input');
+   control.autocomplete='off';control.spellcheck=false;
+   return ()=>control.value.trim();
+  }
+  const rows=parent=>{const box=node(parent,'div');box.className='db-orders-row';return box};
+  function terms(parent,o){
+   node(parent,'p',amount(o.amount)+' for '+amount(o.due,o.token)+' on Ethereum mainnet');
+   node(parent,'p','Buyer · '+o.buyer);
+   node(parent,'p','Seller · '+o.seller);
+   node(parent,'p','From · '+o.from);
+   node(parent,'p','To · '+o.to);
+  }
+  async function review(intent){
+   const {review:r,digest}=await api('/settlement/review',{owner,intent});
+   if(!valid()||r.owner!==owner)return;
+   const c=r.action.command;
+   clear();panel.replaceChildren();
+   live.textContent='Review before signing · '+owner;
+   const titles={offer:'Lock inventory and publish',request:'Request a reservation',reserve:'Reserve for this buyer',dismiss:'Dismiss request',cancel:'Withdraw remaining inventory',release:'Deliver to this buyer',appeal:'Record a challenge'};
+   node(panel,'h3',titles[c.kind]);
+   if(c.kind==='offer'){
+    node(panel,'p','Shared inventory · '+amount(c.total)+' · Order limits '+amount(c.min)+' to '+amount(c.max));
+    for(const [t,p] of Object.entries(c.prices))node(panel,'p',amount(p,t)+' per ΦX');
+    node(panel,'p','Receive at '+c.address+' · Expires '+utc(c.expires));
+   }else if(c.kind==='request'){
+    terms(panel,{...c,seller:r.details.seller,to:r.details.to,from:c.address,buyer:owner});
+    node(panel,'p','Wait for the seller to reserve before paying.');
+   }else if(c.kind==='cancel')node(panel,'p',amount(r.details.remaining)+' will return to your spendable balance.');
+   else terms(panel,r.details);
+   if(c.kind==='release')node(panel,'p','This delivery is final. Payment reference · '+c.payment);
+   if(c.kind==='reserve')node(panel,'p','Once confirmed, the buyer has 15 minutes for inclusion. Deliver within 30 minutes of confirmed payment.');
+   if(c.kind==='appeal')node(panel,'p','Evidence digest · '+c.evidence);
+   node(panel,'p','The network records these terms and addresses. Review valid until '+utc(r.action.until)+'.');
+   let proof=()=>null;
+   if(r.message){
+    node(panel,'p','Sign this exact message in your Ethereum wallet to prove address control. This step does not send tokens. Never enter a private key or recovery phrase.');
+    const message=node(panel,'textarea');message.readOnly=true;message.rows=7;message.value=r.message;message.setAttribute('aria-label','Address verification message');
+    proof=field(panel,'Ethereum message signature');
+   }
+   const box=rows(panel);
+   button(box,'Back',()=>list('inbox'));
+   button(box,'Confirm and sign',async()=>{
+    const sig=proof();
+    if(r.message&&!/^0x[0-9a-fA-F]{130}$/.test(sig)){live.textContent='Enter the signature for the displayed message.';return}
+    panel.replaceChildren();
+    live.textContent='Submitting once…';
+    const result=await api('/settlement/confirm',{owner,digest,proof:sig});
+    if(!valid())return;
+    live.textContent=(result.status==='submitted'?'Submitted. Check My orders for confirmation.':'Outcome unknown. Check My orders before trying again.')+' Reference · '+result.id;
+   });
+  }
+  function sell(){
+   clear();panel.replaceChildren();live.textContent='One shared inventory for all enabled prices. Leave unused prices blank.';
+   const grid=rows(panel);
+   const total=field(grid,'Inventory · ΦX'),min=field(grid,'Minimum · ΦX'),max=field(grid,'Maximum · ΦX');
+   const prices=Object.keys(tokens).map(t=>[t,field(grid,t+' per ΦX')]);
+   const address=field(panel,'Receive at · Ethereum address');
+   button(rows(panel),'Review 24-hour offer',()=>review({kind:'offer',address:address(),total:total(),min:min(),max:max(),prices:Object.fromEntries(prices.map(([t,v])=>[t,v()]).filter(([,v])=>v)),expires:Math.floor(Date.now()/1000)+86400}));
+  }
+  async function list(mode,page){
+   clear();panel.replaceChildren();
+   const status=await api('/phi-market',{op:'settlement-view',owner,mode,page});
+   if(!valid())return;
+   live.textContent='Verified at block '+status.height+' · '+status.count+' of '+status.total+' observers registered · '+status.required+' required';
+   const ready=status.ready&&!!status.checkpoint;
+   if(!ready)node(panel,'p','New reservations are unavailable. Check existing orders here.');
+   if(mode==='offers'&&ready)button(rows(panel),'Sell ΦX',sell);
+   const feed=status.feed;
+   let count=0;
+   for(const {kind,item:o} of feed.items){
+    const mine=o.seller===owner;
+    if(mode==='inbox'&&!mine&&o.buyer!==owner)throw Error('Wallet mismatch');
+    if(kind==='lot'&&(o.closed||mode==='offers'&&o.expires<=Date.now()/1000))continue;
+    count++;
+    const card=node(panel,'article');
+    if(kind==='lot'){
+     node(card,'h4',amount(o.remaining)+' available · '+utc(o.expires));
+     node(card,'p','Seller · '+o.seller);
+     node(card,'p','Order limits · '+amount(o.min)+' to '+amount(o.max));
+     for(const [t,p] of Object.entries(o.prices))node(card,'p',amount(p,t)+' per ΦX');
+     if(mine)button(rows(card),'Withdraw remaining inventory',()=>review({kind:'cancel',lot:o.id}));
+     else if(ready){
+      const size=field(card,'Amount · ΦX'),address=field(card,'Pay from · Ethereum address');
+      const lines=rows(card);
+      for(const token of Object.keys(o.prices))button(lines,'Request with '+token,()=>review({kind:'request',lot:o.id,token,address:address(),amount:size()}));
+     }
+    }else{
+     node(card,'h4',(kind==='request'?'Request':'Order')+' · '+o.status);
+     terms(card,o);
+     if(kind==='request'&&o.status==='open'&&o.expires>Date.now()/1000){
+      const row=rows(card);
+      button(row,'Dismiss request',()=>review({kind:'dismiss',request:o.id}));
+      if(mine&&status.ready&&status.checkpoint)button(row,'Review reservation',()=>review({kind:'reserve',request:o.id,checkpoint:status.checkpoint}));
+      else if(mine)node(card,'p','Waiting for a verified Ethereum checkpoint.');
+     }
+     if(kind==='order'){
+      if(o.status==='reserved'){
+       node(card,'p','Reserved ΦX cannot be spent. Payment must be included before '+utc(o.payBy)+'.');
+       if(!mine&&o.payBy>Date.now()/1000+60){
+        const notice=node(card,'div');
+        node(notice,'p','If you have not already paid, use your own external wallet. Send exactly '+amount(o.due,o.token)+' once from the listed address to the seller. Allow time for inclusion. Gas is paid separately in ETH.');
+        node(notice,'p','Ethereum mainnet · Chain 1 · Token contract '+o.contract);
+        timers.add(setTimeout(()=>{notice.textContent='Do not send a new payment. Refresh the order.'},Math.max(0,Math.min(30000,o.payBy*1000-Date.now()-60000))));
+       }else if(!mine)node(card,'p','Do not send a new payment. Wait for verified evidence.');
+      }
+      if(o.status==='paid'){
+       node(card,'p','Payment confirmed. Seller delivery due by '+utc(o.releaseBy)+'.');
+       if(mine)button(rows(card),'Review delivery',()=>review({kind:'release',order:o.id}));
+      }
+      if(o.status==='review')node(card,'p','Held for review · '+o.reason);
+      if(['reserved','paid','review'].includes(o.status)&&o.payBy<=Date.now()/1000&&!o.appeals?.[owner]){
+       const evidence=field(card,'Evidence digest · 64 hexadecimal characters');
+       button(rows(card),'Review challenge',()=>review({kind:'appeal',order:o.id,evidence:evidence()}));
+      }
+     }
+    }
+   }
+   if(!count)node(panel,'p','No active items on this page.');
+   const row=rows(panel);
+   if(feed.page>0)button(row,'Older',()=>list(mode,feed.page-1));
+   if(feed.page<feed.latest)button(row,'Newer',()=>list(mode,feed.page+1));
+  }
+  button(nav,'Offers',()=>list('offers'));
+  button(nav,'My orders',()=>list('inbox'));
+  live.textContent='Select a view to check the network.';
+ }
+ return {open,reset};
+}
+
+ const settlementDesk=mountSettlementDesk(document.getElementById('db-orders-desk'),api,()=>({owner,epoch}));
+ const showEthereum=mountEthereumPreview(k=>document.getElementById('eth-'+k),()=>call('ethereum-contracts'));
  const resetOffers=()=>{ask=null;offerPage=0};
  const status=x=>el('status').textContent=x;
  const call=async(op,data={})=>{
@@ -2757,6 +3107,7 @@ const phiDesk=(()=>{
  function render(){
   const buying=mode==='buy';
   for(const id of ['buy','sell','orders'])el(id).setAttribute('aria-pressed',String(mode===id));
+  showEthereum(mode==='orders'?null:list?.routes.find(r=>r.id===el('route').value));
   el('form').hidden=mode==='orders';el('history').hidden=mode!=='orders';
   el('price-box').hidden=el('min-box').hidden=buying;
   el('asks').hidden=el('target').hidden=!buying;
@@ -3168,12 +3519,13 @@ const phiDesk=(()=>{
   }).observe(el('asks'));
  }
  return {visit(name){
-  if(name!=='exchange'){seq++;drop();resetOffers();clearAccounts();el('accounts').hidden=true}
+  if(name==='exchange'&&owner)settlementDesk.open();
+  if(name!=='exchange'){settlementDesk.reset();showEthereum(null);seq++;drop();resetOffers();clearAccounts();el('accounts').hidden=true}
   else if(owner)void run(load)();
  },observe(s){
   const who=s.locked?null:s.owner;
   if(owner===who&&walletId===s.activeWallet)return;
-  owner=who;walletId=s.activeWallet;epoch++;seq++;clearTimeout(timer);drop();resetOffers();mode='buy';list=null;page=0;
+  owner=who;walletId=s.activeWallet;epoch++;seq++;settlementDesk.reset();if(owner)settlementDesk.open();clearTimeout(timer);drop();resetOffers();mode='buy';list=null;page=0;
   clearAccounts();for(const id of ['size','price','min'])el(id).value='';
   clearPickedFile('ph-file');
   for(const id of ['depth','asks','gap','history','totals','route'])el(id).replaceChildren();
@@ -3181,7 +3533,7 @@ const phiDesk=(()=>{
  }};
 })();
 
-async function api(path,data){const pending=Symbol();if(!['/direct-test','/server-setup','/status','/activity','/escrow-desk','/authorize-action','/external/prices','/external/receipt','/nodes/vote-access','/nodes/vote-notices','/nodes/server-versions','/nodes/invitations','/collateral/options'].includes(path)){pendingOperations.set(pending,operationLabel(path));renderWaiting();}try{const headers={'X-Duebyte-Token':token,'Content-Type':'application/json'};if(path==='/status'&&companyAccess()&&!document.querySelector('[data-screen="networkManagement"]').hidden)headers['X-DueByte-Analytics']='1';if(['/company/account','/voting/candidacy','/voting/submit','/collateral/pay','/send','/cancel-payment','/bond/confirm','/collateral/confirm','/collateral/retry','/collateral/cancel','/nodes/confirm','/nodes/rule-confirm','/node-alerts/confirm','/node-alerts/activate','/node-alerts/stop','/exchange/confirm','/exchange/resume','/exchange/refund','/exchange/confirmAsk','/exchange/retryAsk','/exchange/confirmSeries','/exchange/retrySeries','/exchange/confirmLoan','/exchange/retryLoan','/broker/confirm','/broker/fund','/seller/start'].includes(path)){try{headers['X-Duebyte-Action']=(await api('/authorize-action',{path,data})).permit;}catch(e){if(path==='/send')e.paymentOutcome='not_created';throw e;}}const r=await fetch(path,{method:data?'POST':'GET',headers,body:data?JSON.stringify(data):undefined});const v=await r.json();if(!r.ok){const e=Error(v.error);if(v.paymentOutcome==='not_created'){e.paymentOutcome=v.paymentOutcome;e.code=v.code;}throw e;}if(path==='/lock'||path==='/select-wallet'){token=newSession();sessionStorage.setItem('duebyte-session',token);}return v;}finally{pendingOperations.delete(pending);renderWaiting();}}
+async function api(path,data){const pending=Symbol();if(!['/direct-test','/server-setup','/status','/activity','/escrow-desk','/authorize-action','/external/prices','/external/receipt','/nodes/vote-access','/nodes/vote-notices','/nodes/server-versions','/nodes/invitations','/collateral/options'].includes(path)){pendingOperations.set(pending,operationLabel(path));renderWaiting();}try{const headers={'X-Duebyte-Token':token,'Content-Type':'application/json'};if(path==='/status'&&companyAccess()&&!document.querySelector('[data-screen="networkManagement"]').hidden)headers['X-DueByte-Analytics']='1';if(['/settlement/confirm','/company/account','/voting/candidacy','/voting/submit','/collateral/pay','/send','/cancel-payment','/bond/confirm','/collateral/confirm','/collateral/retry','/collateral/cancel','/nodes/confirm','/nodes/rule-confirm','/node-alerts/confirm','/node-alerts/activate','/node-alerts/stop','/exchange/confirm','/exchange/resume','/exchange/refund','/exchange/confirmAsk','/exchange/retryAsk','/exchange/confirmSeries','/exchange/retrySeries','/exchange/confirmLoan','/exchange/retryLoan','/broker/confirm','/broker/fund','/seller/start'].includes(path)){try{headers['X-Duebyte-Action']=(await api('/authorize-action',{path,data})).permit;}catch(e){if(path==='/send')e.paymentOutcome='not_created';throw e;}}const r=await fetch(path,{method:data?'POST':'GET',headers,body:data?JSON.stringify(data):undefined});const v=await r.json();if(!r.ok){const e=Error(v.error);if(v.paymentOutcome==='not_created'){e.paymentOutcome=v.paymentOutcome;e.code=v.code;}throw e;}if(path==='/lock'||path==='/select-wallet'){token=newSession();sessionStorage.setItem('duebyte-session',token);}return v;}finally{pendingOperations.delete(pending);renderWaiting();}}
 function renderPaymentTariff(s){const t=s.paymentTariff,p=t?.active,fmt=n=>(Number(n)/1000000).toFixed(6).replace(/0+$/,'').replace(/\.$/,'');let text=!t?'Waiting for the verified network tariff.':!p?'Current legacy network fee: 3%, rounded up to the smallest supported unit.':p.version==='DUEBYTE_PAYMENT_FEE_006_V2'?'Network fee: 0.06% of the payment, with a minimum of '+fmt(p.baseMicro)+' ΦX. The larger amount applies; there is no upper fee cap or extra fee for coverage parts. Amounts round up to 0.000001 ΦX. The initial minimum uses $1 per ΦX as a planning reference, not a promised exchange rate. On expiry or cancellation, '+fmt(String(Math.ceil(Number(p.baseMicro)/10)))+' ΦX of the quoted fee is retained; the remaining quoted fee is released.':'Legacy network fee: 0.001%, minimum '+fmt(p.baseMicro)+', base-fee cap '+fmt(p.capMicro)+' ΦX, plus '+fmt(p.additionalPartMicro)+' ΦX per additional coverage part.';if(t?.pending)text+=' A new tariff is scheduled for '+checkTime(t.pending.activation*1000).utc+'.';$('fee-help').textContent=text+' Review the exact total before signing.';}
 function moneyText(record,key){return record?.display?.[key]??((record?.unitScale??'1')==='1'?record?.[key]:'—');}
 function connectionHealth(health){const verified=health==='verified',text=verified?'Data verified':health==='attention'?'Data not verified':'Verifying data',help=health==='attention'?'Check the node connection. Verification will retry automatically.':'Please wait for the first verification to finish.';$('sync').dataset.health=health;if($('phase').textContent!==text)$('phase').textContent=text;$('connection-help').hidden=verified;if($('connection-help').textContent!==help)$('connection-help').textContent=help;}
@@ -3361,7 +3713,7 @@ const votingTab=document.createElement('button');votingTab.dataset.tab='voting';
 const votingScreen=document.createElement('div');votingScreen.className='screen screen-grid';votingScreen.dataset.screen='voting';votingScreen.hidden=true;
 document.querySelector('[data-screen="collateral"]').after(votingScreen);
 votingScreen.innerHTML='<section id="vote-inbox"><h2>Needs your attention</h2><p id="vote-availability" role="status">Checking for votes…</p><div id="vote-items"></div></section>';
-votingScreen.insertAdjacentHTML('beforeend','<section id="community-topics" hidden><h2>Community proposals</h2><div id="community-list"></div><details><summary>Propose a question</summary><form id="community-form"><label>Subject<input name="title" required maxlength="160"></label><label>Decision requested and reasons<textarea name="text" required maxlength="6000"></textarea></label><p>Your wording and wallet address will be public. Leave out personal contact details.</p><button>Publish proposal</button><p role="status"></p></form></details></section><section id="vote-history"><h2 id="vote-history-title">Voting history</h2><table aria-labelledby="vote-history-title" hidden><thead><tr><th scope="col">Subject</th><th scope="col">Result</th><th scope="col">Block</th></tr></thead><tbody></tbody></table><p role="status">Checking voting history…</p><footer hidden><button type="button">Previous</button><span aria-live="polite"></span><button type="button">Next</button></footer></section>');
+votingScreen.insertAdjacentHTML('beforeend','<section id="community-topics" hidden><h2>Community proposals</h2><div id="community-list"></div><details><summary>Propose a question</summary><form id="community-form"><p id="community-retry" role="status" hidden>Voting data unavailable. Your draft is still here. Wait for the next check before publishing.</p><label>Subject<input name="title" required maxlength="160"></label><label>Decision requested and reasons<textarea name="text" required maxlength="6000"></textarea></label><p>Your wording and wallet address will be public. Leave out personal contact details.</p><button>Publish proposal</button><p role="status"></p></form></details></section><section id="vote-history"><h2 id="vote-history-title">Voting history</h2><table aria-labelledby="vote-history-title" hidden><thead><tr><th scope="col">Subject</th><th scope="col">Result</th><th scope="col">Block</th></tr></thead><tbody></tbody></table><p role="status">Checking voting history…</p><footer hidden><button type="button">Previous</button><span aria-live="polite"></span><button type="button">Next</button></footer></section>');
 const personalVotes=document.createElement('div');personalVotes.hidden=true;document.querySelector('[data-screen="overview"]').prepend(personalVotes);
 function placeVoting(eligible,personal,community){
  votingTab.hidden=!eligible;
@@ -5596,7 +5948,12 @@ function topicEditor(parent,row){
 }
 const reviewScopes={protected:'Ordinary or protected decision · 14 days',organization:'Organizational recommendation · 72 hours if eligible','closed-pilot':'Closed pilot recommendation · 7 days if eligible'};
 function paintCommunity(value,openBallots=[]){
- communityState=value;$('community-topics').hidden=!value;
+ communityState=value;
+ const draft=$('community-form'),submit=draft.querySelector('button');
+ const waiting=!value && !!voteIdentity && !!(draft.elements.title.value || draft.elements.text.value);
+ $('community-topics').hidden=!value&&!waiting;
+ submit.disabled=!value||submit.dataset.busy==='1';
+ $('community-retry').hidden=!waiting;
  const signature=JSON.stringify([value,openBallots.map(r=>r.id)]);if(signature===communitySignature)return;communitySignature=signature;
  $('community-list').replaceChildren();
  for(const row of value?.questions??[]){
@@ -5621,8 +5978,8 @@ function paintCommunity(value,openBallots=[]){
  }
 }
 $('community-form').onsubmit=async e=>{
- e.preventDefault();const f=e.currentTarget,b=f.querySelector('button'),note=f.querySelector('[role=status]');if(!communityState)return;
- b.disabled=true;try{await api('/voting/submit',{type:'SUBMIT_COMMUNITY_TOPIC_V1',title:f.elements.title.value.trim(),text:f.elements.text.value.trim(),history:communityState.history});f.reset();note.textContent='Proposal submitted. Waiting for network confirmation.';voteNext=0;}catch(err){note.textContent=err.message;}finally{b.disabled=false;}
+ e.preventDefault();const f=e.currentTarget,b=f.querySelector('button'),note=f.querySelector('[role=status]');if(!communityState||b.disabled)return;
+ b.dataset.busy='1';b.disabled=true;try{await api('/voting/submit',{type:'SUBMIT_COMMUNITY_TOPIC_V1',title:f.elements.title.value.trim(),text:f.elements.text.value.trim(),history:communityState.history});f.reset();note.textContent='Proposal submitted. Waiting for network confirmation.';voteNext=0;}catch(err){note.textContent=err.message;}finally{delete b.dataset.busy;b.disabled=!communityState;}
 };
 const preparationNote=element('p','');
 preparationNote.setAttribute('role','status');preparationNote.setAttribute('aria-live','polite');
@@ -5674,7 +6031,7 @@ async function updateVoteInbox(s){
   voteIdentity=identity;voteEpoch++;voteNext=0;voteBusy=false;voteSignature='';knownVoteItems=[];restoreVote();
   voteAccess=null;voteAccessNext=0;voteAccessBusy=false;
   placeVoting(false,false,false);
-  voteArchivePage=0;archivePanel.querySelector('tbody').replaceChildren();archivePanel.querySelector('table').hidden=true;archivePanel.querySelector('[role=status]').textContent='Checking voting history…';archiveNav.hidden=true;paintCommunity(null);$('community-form').reset();$('community-form').querySelector('[role=status]').textContent='';
+  voteArchivePage=0;archivePanel.querySelector('tbody').replaceChildren();archivePanel.querySelector('table').hidden=true;archivePanel.querySelector('[role=status]').textContent='Checking voting history…';archiveNav.hidden=true;$('community-form').reset();paintCommunity(null);$('community-form').querySelector('[role=status]').textContent='';
   voteCount.hidden=true;votingTab.removeAttribute('aria-label');$('vote-items').replaceChildren();
   $('vote-availability').textContent='Checking for votes…';
  }

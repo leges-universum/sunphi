@@ -13,15 +13,19 @@ export function summary(s,owner){
  const account=s.accounts[owner];
  const lots=Object.values(s.lots).filter(l=>!l.closed&&
  (owner===l.seller||(!restricted(s,l.seller)&&BigInt(l.remaining)>=BigInt(l.min))))
- .map(l=>({id:l.id,mine:l.seller===owner,seller:l.seller,to:l.address,...amounts(l),expires:l.expires}));
+ .map(l=>({id:l.id,mine:l.seller===owner,seller:l.seller,...amounts(l),expires:l.expires}));
  const orders=Object.values(s.orders).filter(o=>[o.seller,o.buyer].includes(owner)).map(o=>({
   ...o,mine:o.seller===owner,quantity:fmt(o.amount),price:format(o.due,pairs[o.token]),
   suspended:!!(s.holds[o.seller]||s.holds[o.buyer]),
   canRelease:o.seller===owner&&!s.holds[o.seller]&&!s.holds[o.buyer]&&['paid','overdue'].includes(o.status)
  }));
+ const requests=Object.values(s.requests).filter(r=>[r.buyer,r.seller].includes(owner)).map(r=>({
+  id:r.id,mine:r.seller===owner,quantity:fmt(r.amount),price:format(r.due,pairs[r.token]),token:r.token,
+  party:r.seller===owner?r.buyer:r.seller,expires:r.expires
+ }));
  const pending=orders.filter(o=>o.buyer===owner&&held(o)).reduce((v,o)=>v+BigInt(o.amount),0n);
  return {now:s.now,network:chain,owner,free:fmt(account.free),pending:fmt(pending),restricted:restricted(s,owner),
-   eligibilityHold:!!s.holds[owner],addresses:account.addresses.slice(),lots:s.holds[owner]?[]:lots,orders};
+   eligibilityHold:!!s.holds[owner],addresses:account.addresses.slice(),lots:s.holds[owner]?[]:lots,requests,orders};
 }
 // Client prepares a short-lived immutable action. Confirmation consumes it once.
 export function homeDirect(owner,scope,{read,submit,consent}){
@@ -78,17 +82,28 @@ export function homeDirect(owner,scope,{read,submit,consent}){
      assert(sum>=BigInt(action.total),'Insufficient available ΦX in eight spendable outputs');action.inputs.sort();
     }
     details={quantity:fmt(action.total),min:a.min,max:a.max,prices:Object.fromEntries(Object.keys(prices).map(t=>[t,a[t]])),address:a.address,expires:action.expires,
-     terms:'Buyers can reserve from this lot. Sign delivery within 30 minutes of verified payment. Late delivery suspends new sales.'};break;
+     terms:'This sets aside inventory. Only you can approve a buyer’s request. Sign delivery within 30 minutes of verified payment. Late delivery suspends new sales.'};break;
    }
    case 'cancel':
     action={kind:'cancel',lot:a.lot};details={lot:a.lot};break;
-   case 'reserve':{
+   case 'request':{
     const l=s.lots[a.lot],amount=units(a.amount,6),due=quote(l,a.token,amount);
-    action={kind:'reserve',lot:l.id,token:a.token,amount,due,address:a.address};
-    details={quantity:fmt(amount),payment:format(due,pairs[a.token])+' '+a.token,contract:s.cfg.contracts[a.token],
-     buyer:owner,seller:l.seller,from:a.address,to:l.address,window:'15 minutes for inclusion on test chain 31370',
-     fee:'0 ΦX in this trial. External gas is separate.',delivery:'Seller signature within 30 minutes of verified payment',
-     fallback:'Verified unpaid funds return after 24 hours. Inconclusive payments stay under review. No automatic external refund.'};break;
+    action={kind:'request',lot:l.id,token:a.token,amount,due,address:a.address};
+    details={quantity:fmt(amount),payment:format(due,pairs[a.token])+' '+a.token,
+     buyer:owner,seller:l.seller,from:a.address,terms:'Ask only. No funds change hands. Wait for a confirmed seller reservation. Do not pay now.'};break;
+   }
+   case 'dismiss':{
+    const r=s.requests[a.request];assert(r);
+    action={kind:'dismiss',request:r.id};details={request:r.id,quantity:fmt(r.amount),token:r.token,terms:'Close this request without moving funds.'};break;
+   }
+   case 'reserve':{
+    const r=s.requests[a.request];assert(r&&r.seller===owner);
+    const {lot,buyer,token,amount,due,from,to}=r;
+    action={kind:'reserve',request:r.id,lot,buyer,token,amount,due,from,to};
+    details={quantity:fmt(amount),payment:format(due,pairs[token])+' '+token,contract:s.cfg.contracts[token],
+     buyer,seller:owner,from,to,expires:r.expires,window:'15 minutes from reservation for inclusion on test chain 31370',
+     fee:'0 ΦX in this trial. External gas is separate.',delivery:'A separate seller signature is due within 30 minutes of confirmed payment.',
+     fallback:'Only verified unpaid reserves return after 24 hours. Uncertain payments stay under review. No automatic refund.'};break;
    }
    case 'appeal':{
     action={kind:'appeal',order:a.order,evidence:a.evidence};

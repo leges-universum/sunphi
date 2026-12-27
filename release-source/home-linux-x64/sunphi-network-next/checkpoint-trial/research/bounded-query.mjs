@@ -1,3 +1,5 @@
+import {queryTrade} from '../settlement-feed.mjs';
+import {registrationView} from '../observer-registry.mjs';
 const rotationPin='ea6aaa12fdec2839d93950c9b497fe57a84c428d7db2442f5824e78235e024d3';
 import {fundControlRecord} from './fund-control-read.mjs';
 import {nativeHedgeView} from './native-hedge-view.mjs';
@@ -50,6 +52,14 @@ function answer(request,get,candidates){
  else if(request.type==='company-usdb')data=companyRecord(get,request.id);
  else if(request.type==='settlement-order'){hex(request.id);data=get('settlement-assurance/order/'+request.id)??null;}
  else if(request.type==='company-request')data=get('company-request/v1/'+hex(request.id))??null;
+ else if(request.type==='direct-settlement')data=queryTrade(get,request.id);
+ else if(request.type==='eth-observers'){
+  assert.equal(request.id,'summary');
+  const s=decodeSection(get,'meta/network');assert.equal(s.height,head.height);
+  data=registrationView(s,get);
+  const latest=get('direct/v2/checkpoint');
+  if(latest&&data.roster&&hash(data.roster)===latest.roster)data.checkpoint=latest.checkpoint;
+ }
  else if(request.type==='operator-voting'){
   if(request.id==='summary'){
    const h=get(ballotHead),s=decodeSection(get,'meta/network'),money=decodeSection(get,'meta/money'),phase=governancePhase(s,h,money.time);
