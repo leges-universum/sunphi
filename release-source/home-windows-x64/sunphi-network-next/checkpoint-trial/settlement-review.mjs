@@ -19,7 +19,7 @@ const operation=(id,kind)=>kind+'-'+hex(id);
 export async function reviewTrade(owner,state,read,intent,seed){
  const now=integer(state.money.time,1),kind=intent.kind;
  const nonce=seed?hex(seed.nonce):randomBytes(32).toString('hex');
- const until=seed?integer(seed.until,now+5):now+240;
+ let until=seed?integer(seed.until,now+5):now+240;
  assert(until<=now+300);
  const {roster,required,checkpoint}=await read('eth-observers','summary');
  if(['offer','request','reserve'].includes(kind)){
@@ -71,21 +71,26 @@ export async function reviewTrade(owner,state,read,intent,seed){
   assert(!l.closed&&l.expires>now&&l.seller!==owner&&l.address!==from);
   assert(assets.some(a=>a.symbol===token)&&Object.hasOwn(l.prices,token));
   assert(BigInt(amount)>=BigInt(l.min)&&BigInt(amount)<=BigInt(l.max)&&BigInt(amount)<=BigInt(l.remaining));
-  command={kind,lot,token,amount,due:quote(l,token,amount),address:from};
+  command={kind,lot,token,amount,requestSeconds:900,due:quote(l,token,amount),address:from};
   details={seller:l.seller,to:l.address,price:l.prices[token]};break;
  }
  case 'reserve':case 'dismiss':{
   fields(intent,kind==='reserve'?'kind request checkpoint':'kind request');
   const request=intent.request,r=await get('request',request);
   assert(r.status==='open'&&[r.buyer,r.seller].includes(owner));
+  // Transaction validity is inclusive. Request expiry is exclusive.
+  until=Math.min(until,r.expires-1);
+  assert(until>now+15,'Too little time for block inclusion.');
   if(kind==='reserve'){
    assert(owner===r.seller&&now<r.expires);
    const l=await get('lot',r.lot);
    assert(!l.closed&&l.seller===owner&&l.expires>now&&BigInt(l.remaining)>=BigInt(r.amount)&&l.address===r.to);
    assert(quote(l,r.token,r.amount)===r.due);
    const {anchorCheck}=await import('./indexed-settlement.mjs');
-   anchorCheck(roster,intent.checkpoint,now);
-   command={kind,request,terms:hash(r),checkpoint:intent.checkpoint};
+   // Refresh the anchor on initial review only. Confirm exactly what was reviewed.
+   const selected=seed?seed.command.checkpoint:checkpoint;
+   anchorCheck(roster,selected,now);
+   command={kind,request,terms:hash(r),checkpoint:selected};
   }else command={kind,request};
   details=r;break;
  }

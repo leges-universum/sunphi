@@ -168,7 +168,7 @@ export class VerifiedClient{
     if(settlementPage!==null){
      assert(owner&&!service&&!payment&&linkNode===null);
      const {readLeasedPage}=await import('./settlement-client.mjs');
-     desk=await readLeasedPage(query,v,configHash,owner,settlementPage);
+     desk=await readLeasedPage(query,v,configHash,owner,settlementPage,view.state);
     }
     return view;
    });

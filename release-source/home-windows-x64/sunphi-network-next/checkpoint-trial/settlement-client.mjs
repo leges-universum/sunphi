@@ -28,7 +28,7 @@ export async function settlementView(client,certificate,owner,mode,page){
 }
 
 // Called while the verified wallet and its signer proof still hold the same read lease.
-export async function readLeasedPage(query,certificate,configHash,owner,{mode,page}){
+export async function readLeasedPage(query,certificate,configHash,owner,options,state){
  const read=async(type,id)=>{
   const request={type,id};
   const response=await query(request,certificate.appHash);
@@ -36,7 +36,9 @@ export async function readLeasedPage(query,certificate,configHash,owner,{mode,pa
   assert(result.height===certificate.appHeight&&!result.isolatedIssuance);
   return result.data;
  };
- return readPage(read,certificate,owner,mode,page);
+ // Only internal callers can supply a function. No signing or broadcast under a lease.
+ if(typeof options==='function')return options(state,read);
+ return readPage(read,certificate,owner,options.mode,options.page);
 }
 
 async function readPage(read,certificate,owner,mode,page){

@@ -270,7 +270,7 @@ const server=createServer(async(req,res)=>{let beforeSend=req.url==='/send';try{
  // payment facing exclusively read-only work can reserve the next turn.
  const nativePayment=req.url==='/quote'||req.url==='/send'||(req.url==='/authorize-action'&&q?.path==='/send');
  const marketRead=req.url==='/phi-market'&&['settlement-view','ethereum-contracts'].includes(q.op);
- assert(!paymentLane.pending||(marketRead&&paymentLane.readsOnly)||((nativePayment||connectionRequest)&&paymentLane.readsOnly)||exchangeRequest||corporateRequest||proposalRead||voteSubmission||portfolioAction||['/lock','/select-wallet','/assets'].includes(req.url),'A wallet operation is already in progress.');
+ assert(!paymentLane.pending||(marketRead&&paymentLane.readsOnly)||((nativePayment||connectionRequest||req.url==='/settlement/review'||req.url==='/settlement/confirm'||(req.url==='/authorize-action'&&q?.path==='/settlement/confirm'))&&paymentLane.readsOnly)||exchangeRequest||corporateRequest||proposalRead||voteSubmission||portfolioAction||['/lock','/select-wallet','/assets'].includes(req.url),'A wallet operation is already in progress.');
  assert(Date.now()>=updateDrainUntil,'The node is installing an update. Please reopen the wallet after it restarts.');
  if(wallet && token !== sessionToken) throw new Error('Wallet is open in another session. Lock it there first.');
  if(!wallet)assert(['/status','/unlock','/create','/restore','/select-wallet','/lock'].includes(req.url),'unlock your wallet first');
@@ -712,20 +712,23 @@ if(req.url==='/escrow-desk'){
  const item=settlementReviews.get(active);
  settlementReviews.delete(active);
  if(confirm)assert(item&&item.epoch===sessionEpoch&&item.expires>Date.now()&&hash(item.review)===q.digest,'Review expired. Check the terms again.');
- const result=await paymentLane.run({busy:()=>working||walletBusy,valid,timeoutMs:20000,timeoutMessage:'Wait for the wallet to finish refreshing.',execute:async()=>{
+ const result=await paymentLane.run({payment:true,busy:()=>working||walletBusy,valid,timeoutMs:20000,timeoutMessage:'Wait for the wallet to finish refreshing.',execute:async()=>{
   working=true;walletBusy=true;
   try{
-   const {settlementRead}=await import('./settlement-client.mjs');
    const {reviewTrade,signReviewed}=await import('./settlement-review.mjs');
    const {assertBoundedWalletView}=await import('./research/bounded-wallet-view.mjs');
-   const {certificate,state}=await active.view();
-   assert(valid());assertBoundedWalletView(state,certificate,config,q.owner);
    const intent=confirm?item.intent:q.intent;
-   const fresh=await settlementRead(active.client,certificate,read=>reviewTrade(q.owner,state,read,intent,confirm?item.review.action:null));
+   const {certificate,state,settlementPage:fresh}=await active.view({
+    settlementPage:(snapshot,read)=>reviewTrade(q.owner,snapshot,read,intent,confirm?item.review.action:null)
+   });
+   assert(valid()&&hash(certificate)===active.client.verifiedServiceCertificate);
+   assertBoundedWalletView(state,certificate,config,q.owner);
    assert(valid()&&Math.abs(Date.now()/1000-state.money.time)<60);
    if(!confirm){
-    settlementReviews.set(active,{intent,review:fresh,epoch:admittedEpoch,expires:Date.now()+180000});
-    return {review:fresh,digest:hash(fresh)};
+    const confirmBefore=Math.min(Math.floor(Date.now()/1000)+180,fresh.action.until-15);
+    assert(confirmBefore*1000>Date.now(),'Review expired. Check the terms again.');
+    settlementReviews.set(active,{intent,review:fresh,epoch:admittedEpoch,expires:confirmBefore*1000});
+    return {review:fresh,digest:hash(fresh),confirmBefore};
    }
    assert(item.expires>Date.now()&&Date.now()/1000<fresh.action.until);
    const {wire,id}=signReviewed(active.key,config,item.review,fresh,q.proof);
