@@ -70,7 +70,7 @@ export class Wallet{
   }
   return saved;
  }
- async view({rewardIds=[],payment=null,linkNode=null}={}){const checkpoint=await (typeof this.checkpoint==='function'?this.checkpoint():this.checkpoint);const requestIds=this.client.bounded?this.db.prepare('SELECT pid FROM outgoing WHERE pid NOT IN (SELECT pid FROM observed_terminal) ORDER BY pid LIMIT 257').all().map(r=>r.pid):[];assert(requestIds.length<=256,'pending outbox verification budget');return this.client.sync(checkpoint,this.url,{owner:this.key?.publicKey,requestIds,payment,linkNode,
+ async view({rewardIds=[],payment=null,linkNode=null,settlementPage=null}={}){const checkpoint=await (typeof this.checkpoint==='function'?this.checkpoint():this.checkpoint);const requestIds=this.client.bounded?this.db.prepare('SELECT pid FROM outgoing WHERE pid NOT IN (SELECT pid FROM observed_terminal) ORDER BY pid LIMIT 257').all().map(r=>r.pid):[];assert(requestIds.length<=256,'pending outbox verification budget');return this.client.sync(checkpoint,this.url,{owner:this.key?.publicKey,requestIds,payment,linkNode,settlementPage,
  signerFromHeight:this.key?.enrollment&&this.client.config.chainId===walletHandover.certificate.body.network?walletHandover.certificate.body.updateHeight:null,
  rewardIds:[...new Set([...this.rewardIds,...rewardIds])]});}
  recoverPending({state,certificate},limit=16){

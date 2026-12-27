@@ -269,7 +269,8 @@ const server=createServer(async(req,res)=>{let beforeSend=req.url==='/send';try{
  // Permit creation binds the reviewed action but never submits it. Only a
  // payment facing exclusively read-only work can reserve the next turn.
  const nativePayment=req.url==='/quote'||req.url==='/send'||(req.url==='/authorize-action'&&q?.path==='/send');
- assert(!paymentLane.pending||((nativePayment||connectionRequest)&&paymentLane.readsOnly)||exchangeRequest||corporateRequest||proposalRead||voteSubmission||portfolioAction||['/lock','/select-wallet','/assets'].includes(req.url),'A wallet operation is already in progress.');
+ const marketRead=req.url==='/phi-market'&&['settlement-view','ethereum-contracts'].includes(q.op);
+ assert(!paymentLane.pending||(marketRead&&paymentLane.readsOnly)||((nativePayment||connectionRequest)&&paymentLane.readsOnly)||exchangeRequest||corporateRequest||proposalRead||voteSubmission||portfolioAction||['/lock','/select-wallet','/assets'].includes(req.url),'A wallet operation is already in progress.');
  assert(Date.now()>=updateDrainUntil,'The node is installing an update. Please reopen the wallet after it restarts.');
  if(wallet && token !== sessionToken) throw new Error('Wallet is open in another session. Lock it there first.');
  if(!wallet)assert(['/status','/unlock','/create','/restore','/select-wallet','/lock'].includes(req.url),'unlock your wallet first');
@@ -333,11 +334,21 @@ if(req.url==='/phi-market'){
   try{
    if(q.op==='settlement-view'){
     assert(Object.keys(q).every(k=>['op','mode','owner','page'].includes(k)));
-    await check();
-    const {settlementView}=await import('./settlement-client.mjs');
-    await check();
-    const report=await settlementView(current.client,snap.certificate,owner,q.mode,q.page);
-    await check();
+    assert(bounded&&current&&config.chainId==='duebyte-trial-fresh-20261109-v45'&&!config.directLab);
+    const {readDesk}=await import('./settlement-client.mjs');
+    const stillHere=()=>{valid();return !res.destroyed};
+    const report=await paymentLane.run({
+     background:true,waitForCurrent:true,busy:()=>working||walletBusy,valid:stillHere,timeoutMs:30000,
+     execute:async()=>{
+      working=true;walletBusy=true;
+      try{
+       const age=Date.now()-checkedAt;
+       const cached=!error&&checkedAt&&age>=0&&age<12000&&view?.certificate?view:null;
+       return await readDesk({wallet:current,owner:q.owner,mode:q.mode,page:q.page,cached,valid:stillHere});
+      }finally{working=false;walletBusy=false}
+     }
+    });
+    assert(stillHere());
     return res.end(JSON.stringify(report));
    }
    if(q.op==='resume'){
@@ -403,6 +414,10 @@ if(req.url==='/phi-market'){
    res.end(JSON.stringify(data));return;
   }catch(e){
    res.writeHead(400);
+   if(q.op==='settlement-view'){
+    const busy=e instanceof WalletLaneTimeout||paymentLane.pending||working;
+    return res.end(JSON.stringify({error:busy?'Wallet verification is busy. Try again shortly.':'Unable to verify the exchange list. Refresh to try again.'}));
+   }
    const message=['No current reference price.','Price outside permitted limits.'].includes(e.message)?'Price limits have changed. Refresh the offers and check the permitted range.':
     q.op==='collateral'?'Refresh the verified network view to check collateral.':
     ['sign','cancel'].includes(q.op)?'Check your wallet password, signature, expiry and available balance.':

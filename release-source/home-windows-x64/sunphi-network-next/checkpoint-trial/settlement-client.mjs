@@ -24,8 +24,25 @@ export async function settlementRead(client,certificate,fn){
 export async function settlementView(client,certificate,owner,mode,page){
  assert(['offers','inbox','status'].includes(mode));
  assert(page===undefined||Number.isSafeInteger(page)&&page>=0);
- const root=certificate.appHash;
- return settlementRead(client,certificate,async read=>{
+ return settlementRead(client,certificate,read=>readPage(read,certificate,owner,mode,page));
+}
+
+// Called while the verified wallet and its signer proof still hold the same read lease.
+export async function readLeasedPage(query,certificate,configHash,owner,{mode,page}){
+ const read=async(type,id)=>{
+  const request={type,id};
+  const response=await query(request,certificate.appHash);
+  const result=verifyBoundedQuery(response,request,certificate.appHash,configHash);
+  assert(result.height===certificate.appHeight&&!result.isolatedIssuance);
+  return result.data;
+ };
+ return readPage(read,certificate,owner,mode,page);
+}
+
+async function readPage(read,certificate,owner,mode,page){
+  assert(['offers','inbox','status'].includes(mode));
+  assert(page===undefined||Number.isSafeInteger(page)&&page>=0);
+  const root=certificate.appHash;
   const {count,total,required,roster,checkpoint}=await read('eth-observers','summary');
   const status={count,total,required,ready:!!roster,root,height:certificate.appHeight};
   if(checkpoint&&roster){
@@ -40,5 +57,50 @@ export async function settlementView(client,certificate,owner,mode,page){
   const key=mode==='offers'?book:inbox(owner);
   const result=await read('direct-settlement','feed-'+key+(page===undefined?'':'-'+page));
   return {...status,feed:result};
- });
+}
+
+const transient=e=>e?.retryIndexedRead===true||e?.name==='TimeoutError'||
+ ['ECONNRESET','ETIMEDOUT','ECONNREFUSED','UND_ERR_SOCKET','EPIPE'].includes(e?.cause?.code??e?.code);
+
+// A cached certificate may still be authentic after the gateway has dropped its root.
+// Never apply this retry loop to a review, signature, payment, or broadcast.
+export async function readDesk({wallet,owner,mode,page,cached,valid,pause=ms=>new Promise(r=>setTimeout(r,ms))}){
+ const {assertBoundedWalletView}=await import('./research/bounded-wallet-view.mjs');
+ const {client}=wallet;
+ const guard=()=>assert(valid()&&owner===wallet.key.publicKey,'Wallet changed.');
+ guard();
+ assert(['offers','inbox','status'].includes(mode));
+ assert(page===undefined||Number.isSafeInteger(page)&&page>=0);
+ const verified=({state,certificate})=>{
+  guard();
+  assert(hash(certificate)===client.verifiedServiceCertificate);
+  assertBoundedWalletView(state,certificate,client.config,owner);
+ };
+ const recent=state=>Math.abs(Date.now()/1000-state.money.time)<60;
+ const finish=({state,certificate},report)=>{
+  guard();
+  assert(recent(state),'Refresh the verified wallet view');
+  assert(hash(certificate)===client.verifiedServiceCertificate);
+  assert(report.root===certificate.appHash&&report.height===certificate.appHeight);
+  return report;
+ };
+ if(cached&&hash(cached.certificate)===client.verifiedServiceCertificate&&recent(cached.state)){
+  verified(cached);
+  try{
+   const data=await settlementView(client,cached.certificate,owner,mode,page);
+   if(recent(cached.state))return finish(cached,data);
+  }catch(e){if(!transient(e))throw e}
+ }
+ for(let attempt=0;;attempt++){
+  guard();
+  try{
+   const next=await wallet.view({settlementPage:{mode,page}});
+   verified(next);
+   return finish(next,next.settlementPage);
+  }catch(e){
+   guard();
+   if(attempt>=2||!transient(e))throw e;
+   await pause(300*(attempt+1));
+  }
+ }
 }

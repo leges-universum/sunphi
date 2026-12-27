@@ -87,7 +87,7 @@ export class VerifiedClient{
    progress({phase:'complete',height:result.certificate.height,target:result.certificate.height});return result;}
   catch(e){progress({phase:'retry'});throw e;}finally{this.syncing=false;}
  }
- async syncOnce(doc,url,{window=256,onWindow=()=>{},onProgress=()=>{},owner,requestIds=[],service=false,rewardIds=[],payment=null,linkNode=null,signerFromHeight=null}={}){
+ async syncOnce(doc,url,{window=256,onWindow=()=>{},onProgress=()=>{},owner,requestIds=[],service=false,rewardIds=[],payment=null,linkNode=null,settlementPage=null,signerFromHeight=null}={}){
   assert(typeof service==='boolean');assert(!service||!owner,'service scope cannot claim a wallet');
   const retained=this.book.current;
   const supplied=doc;
@@ -149,7 +149,7 @@ export class VerifiedClient{
   };
   const result=await recoverPath({binary:this.binary,genesisFile:this.genesisFile,url:historyUrl,file:join(this.home,'candidate-headers.json'),anchor,target:latest,requirements,progress,save,window,onWindow,onProgress,adaptive:true,refreshTarget});
   onProgress({phase:'state',height:result.verified.height,target:result.verified.height});
-  const v=result.verified;let state,history,signerProof,linkOffer;
+  const v=result.verified;let state,history,signerProof,linkOffer,desk;
   if(transition){
    assert(v.appHeight>=transition.activationHeight,'indexed activation not yet certified');
    const view=await boundedHttpQuery(this.bounded.url).withLease(v.appHash,async query=>{
@@ -164,6 +164,11 @@ export class VerifiedClient{
      const proof=verifyBoundedQuery(await query(request,v.appHash),request,v.appHash,configHash);
      assert.equal(proof.height,v.appHeight);assert(!proof.isolatedIssuance);
      signerProof={owner,root:v.appHash,data:proof.data};
+    }
+    if(settlementPage!==null){
+     assert(owner&&!service&&!payment&&linkNode===null);
+     const {readLeasedPage}=await import('./settlement-client.mjs');
+     desk=await readLeasedPage(query,v,configHash,owner,settlementPage);
     }
     return view;
    });
@@ -189,7 +194,7 @@ export class VerifiedClient{
   // claimed root or to the older checkpoint root.
   this.verifiedServiceCertificate=hash(v);
   this.#signerProof=signerProof;
-  return {state,certificate:v,...(linkOffer!==undefined?{linkOffer}:{}),checkpointId:hash(doc.body),...(history?{history}:{}),recovery:{windows:result.windows,bytes:result.totalBytes}};
+  return {state,certificate:v,...(desk?{settlementPage:desk}:{}),...(linkOffer!==undefined?{linkOffer}:{}),checkpointId:hash(doc.body),...(history?{history}:{}),recovery:{windows:result.windows,bytes:result.totalBytes}};
  }
  async networkTotals(view,owner){
   const {state,certificate}=view,root=certificate.appHash,configHash=hash(this.config);
