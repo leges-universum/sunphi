@@ -258,7 +258,9 @@ export function executeTrade(s,a,owner,tx,credential){
   l.remaining='0';l.closed=true;save('lot',l.id,l);break;
  }
  case 'request':{
-  fields(c,'kind lot token amount due address proof');
+  const extended=Object.hasOwn(c,'requestSeconds');
+  fields(c,'kind lot token amount due address proof'+(extended?' requestSeconds':''));
+  if(extended)assert.equal(c.requestSeconds,900);
   const l=read('lot',c.lot);asset(c.token);verifyAddress(owner,a);
   freshObservers();
   assert(!l.closed&&l.expires>now&&l.seller!==owner&&l.address!==c.address);
@@ -266,7 +268,7 @@ export function executeTrade(s,a,owner,tx,credential){
   const n=positive(c.amount);
   assert(n>=positive(l.min)&&n<=positive(l.max)&&n<=positive(l.remaining)&&quote(l,c.token,c.amount)===c.due);
   save('request',id,{id,lot:l.id,buyer:owner,seller:l.seller,from:c.address,to:l.address,token:c.token,
-   amount:c.amount,due:c.due,expires:Math.min(l.expires,now+300),status:'open'});
+   amount:c.amount,due:c.due,expires:Math.min(l.expires,now+(extended?c.requestSeconds:300)),status:'open'});
   break;
  }
  case 'dismiss':{

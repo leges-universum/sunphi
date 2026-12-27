@@ -1,13 +1,13 @@
 {
-  "version": "0.3.261",
+  "version": "0.3.262",
   "files": [
     {
-      "name": "DueByte-Server-0.3.261-Linux-x64.tar.gz",
+      "name": "DueByte-Server-0.3.262-Linux-x64.tar.gz",
       "platform": "linux-x64",
       "edition": "server",
-      "bytes": 209691090,
-      "sha256": "4d6732d269e2fc44a61ca5300618ea1f2c140fdfaa0b510d703da9948f8dd72d",
-      "manifestSha256": "7a0cfaa48f1ee9dca787b8a17405a3d6ed4ba4fa940b277364b69aefbbe8e6eb"
+      "bytes": 209691391,
+      "sha256": "43063b4494c18da26c3bcd30f03b736a5d5089f00e9c63f786dd35b592d9a42d",
+      "manifestSha256": "6c5c5ddace80448b387ee9fc0a65db3913a25885a084a043c0cd3a18ab698c84"
     }
   ]
 }
