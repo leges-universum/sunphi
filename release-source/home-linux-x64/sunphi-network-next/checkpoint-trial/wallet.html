@@ -1985,6 +1985,12 @@ function directPanel(request,owner){
 .db-orders .ph-top h3{margin-bottom:0!important}
 #phi-market .db-orders .ph-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
 .db-orders [data-error]{color:var(--warning)}
+#phi-market .db-orders .db-quote{justify-content:space-between;gap:10px 16px}
+.db-orders .db-quote output{font-weight:600;font-variant-numeric:tabular-nums}
+#phi-market .db-orders .db-quote>*{max-width:100%;min-width:0;white-space:normal;overflow-wrap:anywhere}
+@container(max-width:650px){
+ #phi-market .db-orders .db-quote>*{flex:1 1 100%}
+}
 #db-providers>summary{padding-block:12px;cursor:pointer;font-weight:600}
 @container(max-width:650px){
  #phi-market .db-orders .ph-grid{grid-template-columns:minmax(0,1fr)}
@@ -2446,7 +2452,7 @@ function directPanel(request,owner){
 <div class="deposit-actions"><button type="button" id="collateral-back" autofocus>Back</button>
 <button type="button" id="collateral-confirm" disabled>Confirm deposit</button></div></dialog>
 <dialog id="node-link-dialog" aria-labelledby="node-link-title"><small class="eyebrow">Node connection</small><h2 id="node-link-title">Confirm in two places</h2><p id="node-link-summary" class="address"></p><p class="hint">1. Sign and download this request. 2. Open it with the server approval command and compare the code. 3. Import the server approval here. No private key is shared.</p><p id="node-link-code" class="sunphi-code"></p><p id="node-link-warning" role="status"></p><p id="node-link-error" role="alert"></p><div class="actions"><button id="node-link-confirm" class="primary">Sign &amp; download request</button><button id="node-link-cancel">Back</button></div></dialog>
-</main><footer><span>DueByte · ΦX/ΦD · 0.3.272</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a><span class="pq-signature-label">
+</main><footer><span>DueByte · ΦX/ΦD · 0.3.273</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a><span class="pq-signature-label">
   <svg viewBox="0 0 22 27" aria-hidden="true" focusable="false"><path fill="#eb102a" d="M11 0 22 4.4V11c0 8-5 13-11 16C5 24 0 19 0 11V4.4Z"/><path d="m6.1 13.3 3.6 3.4 6.6-6.9" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
   <span>Post-quantum signatures<br>ML-DSA-44</span>
 </span></footer>
@@ -2837,10 +2843,7 @@ const phiDesk=(()=>{
  field.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();clearTimeout(debounce);explain()}if(e.key==='Escape')closeTip()});
  field.addEventListener('change',()=>{clearTimeout(debounce);explain()});
  window.addEventListener('scroll',positionTip,true);window.addEventListener('resize',positionTip);
-function mountEthereumPreview(el,call){
- const box=el('preview'),qty=el('qty'),price=el('price'),total=el('total'),button=el('check'),result=el('result');
- let current=null,rev=0;
- function amount(s,d){
+ function exchangeUnits(s,d){
   if(s.length>38||!/^(0|[1-9]\d*)(\.\d+)?$/.test(s))throw Error('Enter positive decimal values.');
   const [i,f='']=s.split('.');
   if(f.length>d)throw Error('Use at most '+d+' decimal places.');
@@ -2848,14 +2851,21 @@ function mountEthereumPreview(el,call){
   if(n<=0n||n>=10n**36n)throw Error('Amount outside the supported range.');
   return n;
  }
+ function exchangeTotal(quantity,price){
+   const raw=quantity*price;
+   if(raw%1000000n!==0n)throw Error('This amount requires rounding. Change the quantity or price.');
+   if(raw/1000000n>=10n**36n)throw Error('Total outside the supported range.');
+   return String(raw/1000000n);
+ }
+function mountEthereumPreview(el,call){
+ const box=el('preview'),qty=el('qty'),price=el('price'),total=el('total'),button=el('check'),result=el('result');
+ let current=null,rev=0;
  function draw(){
   if(!current||!qty.value||!price.value){total.textContent='Total · —';return}
   try{
    const {asset,decimals:d}=current;
-   const raw=amount(qty.value,6)*amount(price.value,d);
-   if(raw%1000000n!==0n)throw Error('This amount requires rounding. Change the quantity or price.');
-   if(raw/1000000n>=10n**36n)throw Error('Total outside the supported range.');
-   const digits=String(raw/1000000n).padStart(d+1,'0'),frac=digits.slice(-d).replace(/0+$/,'');
+   const due=exchangeTotal(exchangeUnits(qty.value,6),exchangeUnits(price.value,d));
+   const digits=String(due).padStart(d+1,'0'),frac=digits.slice(-d).replace(/0+$/,'');
    total.textContent='Total · '+digits.slice(0,-d)+(frac?'.'+frac:'')+' '+asset;
   }catch(e){total.textContent=e.message}
  }
@@ -2924,13 +2934,17 @@ function mountSettlementDesk(root,api,identity){
       live.dataset.error='';
       live.textContent=panel.childElementCount?'Could not verify these details. Check the amounts, address and availability before trying again.':'Outcome unknown. Check My orders before trying again.';
      }
-    }finally{signing=false;for(const x of buttons)x.disabled=false}
+    }finally{signing=false;for(const x of buttons)x.disabled=x.hasAttribute("data-unavailable")}
    };return b;
   }
-  function field(box,label,numeric=false){
+  function input(box,label,numeric=false){
    const control=node(node(box,'label',label),'input');
    if(numeric)control.inputMode='decimal';
    control.autocomplete='off';control.spellcheck=false;
+   return control;
+  }
+  function field(box,label,numeric=false){
+   const control=input(box,label,numeric);
    return ()=>control.value.trim();
   }
   const rows=parent=>{const box=node(parent,'div');box.className='ph-row';return box};
@@ -2941,11 +2955,13 @@ function mountSettlementDesk(root,api,identity){
    node(parent,'p','From · '+o.from);
    node(parent,'p','To · '+o.to);
   }
-  async function review(intent){
+  async function review(intent,expectedDue){
    const {review:r,digest}=await api('/settlement/review',{owner,intent});
    if(!valid())return;
    if(r.owner!==owner)throw Error('Wallet changed');
    const c=r.action.command;
+   if(intent.kind==='request'&&(c.kind!=='request'||c.lot!==intent.lot||c.token!==intent.token||
+      c.amount!==String(exchangeUnits(intent.amount,6))||c.due!==expectedDue))throw Error('Quote changed');
    clear();panel.replaceChildren();
    live.textContent='Review before signing · '+owner;
    const titles={offer:'Lock inventory and publish',request:'Request a reservation',reserve:'Reserve for this buyer',dismiss:'Dismiss request',cancel:'Withdraw remaining inventory',release:'Deliver to this buyer',appeal:'Record a challenge'};
@@ -2991,6 +3007,71 @@ function mountSettlementDesk(root,api,identity){
    node(panel,'p','Review first. Signing and publishing locks the offered ΦX. You choose which requests to reserve and confirm delivery after payment.').className='hint';
    button(rows(panel),'Review 24-hour offer',()=>review({kind:'offer',address:address(),total:total(),min:min(),max:max(),prices:Object.fromEntries(prices.map(([t,v])=>[t,v()]).filter(([,v])=>v)),expires:Math.floor(Date.now()/1000)+86400}));
   }
+function buyer(card,o,min,max){
+   if(max<min){
+    node(card,'p','The remaining quantity is below the minimum order.').className='hint';
+    return;
+   }
+   const fixed=min===max;
+   const fields=rows(card);
+   const size=input(fields,'Amount · ΦX',true),address=input(fields,'Pay from · Ethereum address');
+   size.value=amount(min).split(' ')[0];
+   size.readOnly=fixed;
+   address.placeholder='0x…';
+   const hint=node(card,'p');
+   hint.className='hint';
+   const options=Object.entries(o.prices).map(([token,price])=>{
+    const row=rows(card);
+    row.classList.add('db-quote');
+    const total=node(row,'output');
+    total.className='financial-number';
+    const action=button(row,'',async()=>{
+     const current=update();
+     const due=current.get(token);
+     if(!due)return;
+     size.readOnly=address.readOnly=true;
+     try{
+      await review({kind:'request',lot:o.id,token,address:address.value.trim(),amount:size.value.trim()},due);
+     }finally{
+      size.readOnly=fixed;address.readOnly=false;
+     }
+    });
+    return {token,price,total,action};
+   });
+   function update(){
+    const available=new Map();
+    const expired=Date.now()>=o.expires*1000;
+    let qty,problem='';
+    if(expired)problem='This offer has expired. Refresh the list.';
+    else try{
+     qty=exchangeUnits(size.value.trim(),6);
+     if(qty<min||qty>max)problem='Choose an amount from '+amount(min)+' to '+amount(max)+'.';
+    }catch(e){problem=e.message}
+    size.setAttribute('aria-invalid',String(!!problem&&!expired));
+    hint.textContent=problem||'Pay only after the seller reserves your ΦX. Ethereum gas is separate and payable in ETH.';
+    for(const {token,price,total,action} of options){
+     let message='Total · —';
+     if(!problem)try{
+      const due=exchangeTotal(qty,BigInt(price));
+      available.set(token,due);
+      message='Total · '+amount(due,token);
+     }catch(e){
+      message=token+' · '+(fixed?'No exact total is available.':e.message);
+     }
+     const due=available.get(token);
+     total.textContent=message;
+     action.toggleAttribute('data-unavailable',!due);
+     action.disabled=!due;
+     action.textContent=due?'Request '+amount(qty)+' for '+amount(due,token):'Request with '+token;
+    }
+    return available;
+   }
+   size.oninput=update;
+   size.onchange=update;
+   update();
+   const expiry=setTimeout(()=>{timers.delete(expiry);update()},Math.max(0,o.expires*1000-Date.now()));
+   timers.add(expiry);
+  }
   async function list(mode,page){
    clear();panel.replaceChildren();modeSelected=mode;
    const seq=++serial;
@@ -3035,15 +3116,11 @@ function mountSettlementDesk(root,api,identity){
      node(card,'strong',amount(o.remaining)+(o.expires>Date.now()/1000?' available':' remaining'));
      node(card,'p',(o.expires>Date.now()/1000?'Expires ':'Expired ')+utc(o.expires)).className='hint';
      node(card,'p','Seller · '+o.seller);
-     node(card,'p','Order limits · '+amount(o.min)+' to '+amount(o.max));
+     const min=BigInt(o.min),max=BigInt(o.max)<BigInt(o.remaining)?BigInt(o.max):BigInt(o.remaining);
+     node(card,'p',min===max?'Fixed amount · '+amount(min):'Order limits · '+amount(min)+' to '+amount(max<min?o.max:max));
      node(card,'p',Object.entries(o.prices).map(([t,p])=>amount(p,t)+' per ΦX').join('  ·  ')).className='ph-data financial-number';
      if(mine)button(rows(card),'Withdraw remaining inventory',()=>review({kind:'cancel',lot:o.id}));
-     else if(ready){
-      const fields=rows(card);
-      const size=field(fields,'Amount · ΦX',true),address=field(fields,'Pay from · Ethereum address');
-      const lines=rows(card);
-      for(const token of Object.keys(o.prices))button(lines,'Request with '+token,()=>review({kind:'request',lot:o.id,token,address:address(),amount:size()}));
-     }
+     else if(ready)buyer(card,o,min,max);
     }else{
      node(card,'strong',(kind==='request'?'Request':'Order')+' · '+o.status);
      terms(card,o);
@@ -3587,7 +3664,7 @@ function mountSettlementDesk(root,api,identity){
  }};
 })();
 
-async function api(path,data){const pending=Symbol();if(!(path==='/phi-market'&&data?.op==='settlement-view')&&!['/direct-test','/server-setup','/status','/activity','/escrow-desk','/authorize-action','/external/prices','/external/receipt','/nodes/vote-access','/nodes/vote-notices','/nodes/server-versions','/nodes/invitations','/collateral/options'].includes(path)){pendingOperations.set(pending,operationLabel(path));renderWaiting();}try{const headers={'X-Duebyte-Token':token,'Content-Type':'application/json'};if(path==='/status'&&companyAccess()&&!document.querySelector('[data-screen="networkManagement"]').hidden)headers['X-DueByte-Analytics']='1';if(['/settlement/confirm','/company/account','/voting/candidacy','/voting/submit','/collateral/pay','/send','/cancel-payment','/bond/confirm','/collateral/confirm','/collateral/retry','/collateral/cancel','/nodes/confirm','/nodes/rule-confirm','/node-alerts/confirm','/node-alerts/activate','/node-alerts/stop','/exchange/confirm','/exchange/resume','/exchange/refund','/exchange/confirmAsk','/exchange/retryAsk','/exchange/confirmSeries','/exchange/retrySeries','/exchange/confirmLoan','/exchange/retryLoan','/broker/confirm','/broker/fund','/seller/start'].includes(path)){try{headers['X-Duebyte-Action']=(await api('/authorize-action',{path,data})).permit;}catch(e){if(path==='/send')e.paymentOutcome='not_created';throw e;}}const r=await fetch(path,{method:data?'POST':'GET',headers,body:data?JSON.stringify(data):undefined});const v=await r.json();if(!r.ok){const e=Error(v.error);if(v.paymentOutcome==='not_created'){e.paymentOutcome=v.paymentOutcome;e.code=v.code;}throw e;}if(path==='/lock'||path==='/select-wallet'){token=newSession();sessionStorage.setItem('duebyte-session',token);}return v;}finally{pendingOperations.delete(pending);renderWaiting();}}
+async function api(path,data){const pending=Symbol();if(!(path==='/phi-market'&&data?.op==='settlement-view')&&!['/seller/status','/direct-test','/server-setup','/status','/activity','/escrow-desk','/authorize-action','/external/prices','/external/receipt','/nodes/vote-access','/nodes/vote-notices','/nodes/server-versions','/nodes/invitations','/collateral/options'].includes(path)){pendingOperations.set(pending,operationLabel(path));renderWaiting();}try{const headers={'X-Duebyte-Token':token,'Content-Type':'application/json'};if(path==='/status'&&companyAccess()&&!document.querySelector('[data-screen="networkManagement"]').hidden)headers['X-DueByte-Analytics']='1';if(['/settlement/confirm','/company/account','/voting/candidacy','/voting/submit','/collateral/pay','/send','/cancel-payment','/bond/confirm','/collateral/confirm','/collateral/retry','/collateral/cancel','/nodes/confirm','/nodes/rule-confirm','/node-alerts/confirm','/node-alerts/activate','/node-alerts/stop','/exchange/confirm','/exchange/resume','/exchange/refund','/exchange/confirmAsk','/exchange/retryAsk','/exchange/confirmSeries','/exchange/retrySeries','/exchange/confirmLoan','/exchange/retryLoan','/broker/confirm','/broker/fund','/seller/start'].includes(path)){try{headers['X-Duebyte-Action']=(await api('/authorize-action',{path,data})).permit;}catch(e){if(path==='/send')e.paymentOutcome='not_created';throw e;}}const r=await fetch(path,{method:data?'POST':'GET',headers,body:data?JSON.stringify(data):undefined});const v=await r.json();if(!r.ok){const e=Error(v.error);if(v.paymentOutcome==='not_created'){e.paymentOutcome=v.paymentOutcome;e.code=v.code;}throw e;}if(path==='/lock'||path==='/select-wallet'){token=newSession();sessionStorage.setItem('duebyte-session',token);}return v;}finally{pendingOperations.delete(pending);renderWaiting();}}
 function renderPaymentTariff(s){const t=s.paymentTariff,p=t?.active,fmt=n=>(Number(n)/1000000).toFixed(6).replace(/0+$/,'').replace(/\.$/,'');let text=!t?'Waiting for the verified network tariff.':!p?'Current legacy network fee: 3%, rounded up to the smallest supported unit.':p.version==='DUEBYTE_PAYMENT_FEE_006_V2'?'Network fee: 0.06% of the payment, with a minimum of '+fmt(p.baseMicro)+' ΦX. The larger amount applies; there is no upper fee cap or extra fee for coverage parts. Amounts round up to 0.000001 ΦX. The initial minimum uses $1 per ΦX as a planning reference, not a promised exchange rate. On expiry or cancellation, '+fmt(String(Math.ceil(Number(p.baseMicro)/10)))+' ΦX of the quoted fee is retained; the remaining quoted fee is released.':'Legacy network fee: 0.001%, minimum '+fmt(p.baseMicro)+', base-fee cap '+fmt(p.capMicro)+' ΦX, plus '+fmt(p.additionalPartMicro)+' ΦX per additional coverage part.';if(t?.pending)text+=' A new tariff is scheduled for '+checkTime(t.pending.activation*1000).utc+'.';$('fee-help').textContent=text+' Review the exact total before signing.';}
 function moneyText(record,key){return record?.display?.[key]??((record?.unitScale??'1')==='1'?record?.[key]:'—');}
 function connectionHealth(health){const verified=health==='verified',text=verified?'Data verified':health==='attention'?'Data not verified':'Verifying data',help=health==='attention'?'Check the node connection. Verification will retry automatically.':'Please wait for the first verification to finish.';$('sync').dataset.health=health;if($('phase').textContent!==text)$('phase').textContent=text;$('connection-help').hidden=verified;if($('connection-help').textContent!==help)$('connection-help').textContent=help;}
@@ -8650,7 +8727,7 @@ async function loadAssets(force=false){
  if(!force&&Date.now()-assetsAt<15000&&verification===assetsVerification)return;
  const request=new AbortController();assetsRequest=request;assetsBusy=true;assetsAt=Date.now();assetsVerification=verification;
  drawAssets(assetsRows.map(a=>a.available==null&&(a.asset==='DUBYT'&&!s.error||a.address&&a.status!=='not-connected')?{...a,status:'loading'}:a));
- const timeout=setTimeout(()=>request.abort(),15000),pending=Symbol();pendingOperations.set(pending,'Refreshing balances…');renderWaiting();
+ const timeout=setTimeout(()=>request.abort(),15000),pending=Symbol();if(force){pendingOperations.set(pending,'Refreshing balances…');renderWaiting();}
  try{const response=await fetch('/assets',{method:'POST',headers:{'Content-Type':'application/json','X-Duebyte-Token':token},body:'{}',signal:request.signal}),r=await response.json();if(!response.ok)throw Error(r.error);
   if(request!==assetsRequest||context!==purchaseContext()||lastStatus.locked)return;
   drawAssets(r.assets.map(a=>a.asset==='DUBYT'&&a.available==null&&!lastStatus.error&&lastStatus.working?{...a,status:'loading'}:a));$('asset-message').textContent='';
