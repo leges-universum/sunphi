@@ -633,12 +633,57 @@ nav [data-tab="voting"][hidden],#vote-history footer[hidden]{display:none}
  }
 }
 #sync .duebyte-coin { contain:paint; isolation:isolate; }
-#db-orders-desk .ph-clock {max-width:28rem;margin:12px 0}
-#db-orders-desk .ph-clock div {display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:6px 16px}
-#db-orders-desk .ph-clock strong {font-size:1.15em;font-variant-numeric:tabular-nums}
-#db-orders-desk .ph-clock progress {display:block;appearance:none;height:4px;width:100%;border:0;margin-top:7px;border-radius:2px;overflow:hidden}
-#db-orders-desk .ph-clock progress::-webkit-progress-bar {background:var(--section)}
-#db-orders-desk .ph-clock progress::-webkit-progress-value {background:var(--success)}
+#db-orders-desk{--dx-db:#ddc79a;--dx-eth:#92befd;min-width:0}
+:root[data-theme=light] #db-orders-desk{--dx-db:#af1928;--dx-eth:#1d54a5}
+#db-orders-desk .dx-track{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin:12px 0 20px;padding:0;list-style:none}
+#db-orders-desk .dx-track li{--tone:var(--dx-db);display:grid;gap:4px;padding:10px 12px;border-radius:5px;color:var(--muted);background:color-mix(in srgb,var(--tone) 5%,transparent);line-height:1.25}
+#db-orders-desk .dx-track [data-network=eth]{--tone:var(--dx-eth)}
+#db-orders-desk .dx-track [aria-current]{background:var(--tone);color:var(--page)}
+#db-orders-desk .dx-track small,#db-orders-desk .dx-track span{font-size:12px;color:inherit}
+#db-orders-desk .dx-track [aria-current] small{font-weight:600;color:inherit}
+#db-orders-desk .dx-track li{border:0;box-shadow:none}
+#db-orders-desk .dx-split .dx-work p{font-size:15px}
+#db-orders-desk .dx-work .dx-external label{display:grid;gap:8px}
+#db-orders-desk .dx-work .dx-external input{width:100%}
+#db-orders-desk .dx-work .dx-external button{color:var(--dx-eth)}
+#phi-market #db-orders-desk .dx-work .dx-copy{background:var(--dx-eth);color:var(--page);border-color:transparent;font-weight:600}
+#phi-market #db-orders-desk .dx-work .dx-copy:hover{background:var(--ink)}
+#db-orders-desk .dx-split .dx-work .hint{font-size:13px}
+#db-orders-desk .dx-track{scroll-margin-top:96px}
+#db-orders-desk .dx-track li:not([aria-current]) span{color:var(--tone)}
+#db-orders-desk .dx-track b{font-size:15px;font-weight:600}
+#db-orders-desk .dx-split{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:clamp(18px,3cqw,48px);align-items:start;overflow-wrap:anywhere}
+#db-orders-desk .dx-work{min-width:0;outline:none;line-height:1.55}
+#db-orders-desk .dx-work h3{font-size:clamp(20px,2.1cqw,28px);margin:0 0 10px;line-height:1.22}
+#db-orders-desk .dx-side{background:color-mix(in srgb,var(--ink) 4%,transparent);padding:16px 18px;min-width:0;border-radius:5px}
+#db-orders-desk .dx-side h4{font-size:15px;margin:0 0 12px}
+#db-orders-desk .dx-side dl{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2.5fr);gap:9px 16px;margin:0;font-size:13px;line-height:1.45}
+#db-orders-desk .dx-side dt{color:var(--muted)}
+#db-orders-desk .dx-side dd{margin:0;user-select:text;font-variant-numeric:tabular-nums}
+#db-orders-desk .dx-external{margin:16px 0;padding:16px;border-radius:5px;background:color-mix(in srgb,var(--dx-eth) 7%,transparent)}
+#db-orders-desk .dx-external strong{color:var(--dx-eth)}
+#db-orders-desk summary{margin-block:14px;cursor:pointer;font-size:14px;color:var(--muted)}
+#db-orders-desk .dx-work textarea{width:100%;max-width:100%;font-size:13px}
+#phi-market #db-orders-desk button.dx-primary{background:var(--dx-db);color:var(--page);border-color:transparent;font-weight:600;padding:12px 18px;min-height:44px}
+#phi-market #db-orders-desk button.dx-primary:hover:not(:disabled){background:var(--ink)}
+#phi-market #db-orders-desk button[aria-pressed=true]{box-shadow:none;border-color:var(--dx-db);color:var(--dx-db)}
+#db-orders-desk .ph-clock{margin:18px 0;color:var(--muted);font-size:14px}
+#db-orders-desk .ph-clock div{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px}
+#db-orders-desk .ph-clock [role=timer]{font-family:"Segoe UI Variable Display","Segoe UI Light","Segoe UI",system-ui,sans-serif;font-weight:200;font-size:30px;color:var(--ink);letter-spacing:.025em;line-height:1.2;font-variant-numeric:tabular-nums}
+#db-orders-desk .dx-work :is(input,button,textarea){min-width:0;max-width:100%;overflow-wrap:anywhere}
+@container(max-width:850px){
+ #db-orders-desk .dx-track{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+ #db-orders-desk .dx-split{grid-template-columns:minmax(0,1fr)}
+}
+@container(max-width:520px){
+ #db-orders-desk .dx-track li{padding:8px 4px;text-align:center}
+ #db-orders-desk .dx-track b{font-size:13px}
+ #db-orders-desk .dx-track span,#db-orders-desk .dx-track small{font-size:11px}
+ #db-orders-desk .dx-side dl{display:block}
+ #db-orders-desk .dx-side dd{margin:2px 0 10px}
+ #db-orders-desk .dx-side{padding:12px}
+}
+@media(forced-colors:active){#db-orders-desk .dx-track [aria-current]{outline:2px solid Highlight}}
 :root[data-theme=light] #duebyte-wallet nav[aria-label="Wallet sections"] {
   padding-bottom: 0;
   & button[aria-current=page] {
@@ -2464,7 +2509,7 @@ function directPanel(request,owner){
 <div class="deposit-actions"><button type="button" id="collateral-back" autofocus>Back</button>
 <button type="button" id="collateral-confirm" disabled>Confirm deposit</button></div></dialog>
 <dialog id="node-link-dialog" aria-labelledby="node-link-title"><small class="eyebrow">Node connection</small><h2 id="node-link-title">Confirm in two places</h2><p id="node-link-summary" class="address"></p><p class="hint">1. Sign and download this request. 2. Open it with the server approval command and compare the code. 3. Import the server approval here. No private key is shared.</p><p id="node-link-code" class="sunphi-code"></p><p id="node-link-warning" role="status"></p><p id="node-link-error" role="alert"></p><div class="actions"><button id="node-link-confirm" class="primary">Sign &amp; download request</button><button id="node-link-cancel">Back</button></div></dialog>
-</main><footer><span>DueByte · ΦX/ΦD · 0.3.274</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a><span class="pq-signature-label">
+</main><footer><span>DueByte · ΦX/ΦD · 0.3.275</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a><span class="pq-signature-label">
   <svg viewBox="0 0 22 27" aria-hidden="true" focusable="false"><path fill="#eb102a" d="M11 0 22 4.4V11c0 8-5 13-11 16C5 24 0 19 0 11V4.4Z"/><path d="m6.1 13.3 3.6 3.4 6.6-6.9" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
   <span>Post-quantum signatures<br>ML-DSA-44</span>
 </span></footer>
@@ -2760,7 +2805,7 @@ const exchangeNotices=(()=>{
  const badge=document.createElement('span');
  badge.className='vote-count';badge.hidden=true;badge.setAttribute('aria-hidden','true');tab.append(badge);
  const storage='duebyte-exchange-notices-v1';
- const seen=new Set(),pages=new Map();
+ const seen=new Set(),pages=new Map(),sent=new Set();
  try{for(const k of JSON.parse(localStorage.getItem(storage)||'[]').slice(-512))seen.add(k)}catch{}
  let owner=null,generation=0,next=0,busy=false,cursor,expiry,source,decoded,context,soundSerial=0,listener;
  function stop(){
@@ -2810,7 +2855,7 @@ const exchangeNotices=(()=>{
    if(!seller&&!buyer)return;
    let end;
    if(kind==='request'&&seller&&o.status==='open')end=(o.expires-16)*1000;
-   else if(kind==='order'&&buyer&&o.status==='reserved')end=(o.payBy-60)*1000;
+   else if(kind==='order'&&buyer&&o.status==='reserved'&&!sent.has(o.id))end=(o.payBy-60)*1000;
    else if(kind==='order'&&seller&&o.status==='paid')end=Infinity;
    if(end>Date.now())actions.push({key:o.id+'/'+o.status,end});
   }
@@ -2841,7 +2886,10 @@ const exchangeNotices=(()=>{
   }catch{/* A failed read is not an empty inbox. Keep verified deadlines. */}
   finally{if(generation===rev){busy=false;next=Date.now()+15000}}
  }
- return {poll,observe,stop,listen:fn=>{listener=fn},pendingPage:who=>{
+ return {poll,observe,stop,sent,acknowledge:id=>{
+  for(const page of pages.values())page.actions=page.actions.filter(a=>a.key!==id+'/reserved');
+  draw();
+ },listen:fn=>{listener=fn},pendingPage:who=>{
   if(owner!==who)return;
   let latest;
   for(const [page,{actions}] of pages)if(actions.some(a=>a.end>Date.now()))latest=Math.max(page,latest??0);
@@ -3055,26 +3103,181 @@ function mountSettlementDesk(root,api,identity){
    return ()=>control.value.trim();
   }
   const rows=parent=>{const box=node(parent,'div');box.className='ph-row';return box};
-  function terms(parent,o){
-   node(parent,'p',amount(o.amount)+' for '+amount(o.due,o.token)+' on Ethereum mainnet');
-   node(parent,'p','Buyer · '+o.buyer);
-   node(parent,'p','Seller · '+o.seller);
-   node(parent,'p','From · '+o.from);
-   node(parent,'p','To · '+o.to);
+  const steps=['Offer','Request','Reserve','Pay','Verify','Deliver'];
+  const sent=notices?.sent??new Set();
+  function journey(parent,step,done=false){
+   const track=node(parent,'ol');
+   track.className='dx-track';
+   track.setAttribute('aria-label',done?'Exchange complete':'Step '+step+' of 6');
+   steps.forEach((name,i)=>{
+    const n=i+1,item=node(track,'li');
+    item.dataset.network=n===4?'eth':'db';
+    if(done||n<step)item.dataset.done='';
+    else if(n===step)item.setAttribute('aria-current','step');
+    node(item,'small','Step '+n+(done||n<step&&(n!==4||step===6)?' ✓':''));
+    node(item,'b',name);
+    node(item,'span',n===4?'Ethereum':'DueByte');
+   });
+   return track;
+  }
+  function split(parent,step,title,help,done=false){
+   const track=journey(parent,step,done);
+   const wrap=node(parent,'div');wrap.className='dx-split';
+   const main=node(wrap,'div');main.className='dx-work';
+   const head=node(main,'h3',title);
+   const hint=node(main,'p',help);
+   const side=node(wrap,'aside');side.className='dx-side';
+   const name=node(side,'h4','Payment details');
+   const data=node(side,'dl');
+   const add=(label,value)=>{
+    if(value===null||value===undefined||value==='')return;
+    node(data,'dt',label);
+    return node(data,'dd',String(value));
+   };
+   return {main,head,hint,name,add,track};
+  }
+  function details(view,o){
+   const {add}=view;
+   if(o.amount&&o.due)add('Exchange',amount(o.amount)+' for '+amount(o.due,o.token)+' on Ethereum mainnet');
+   if(o.prices&&!o.token){
+    add('Inventory',amount(o.total??o.remaining));
+    add('Order limits',amount(o.min)+' to '+amount(o.max));
+    for(const [token,p] of Object.entries(o.prices))add(token,amount(p,token)+' per ΦX');
+   }
+   add('Network','Ethereum mainnet · Chain 1');
+   add('Payer',o.from);add('Recipient',o.to??o.address);
+   add('Token contract',o.contract);
+   if(o.due)add('Network fee','Paid separately in ETH');
+   add('Buyer · DueByte',o.buyer);add('Seller · DueByte',o.seller);
+   for(const [field,label] of [['expires','Expires'],['start','Reserved'],['payBy','Include before'],['confirmed','Payment verified'],['releaseBy','Deliver by'],['closedAt','Closed']]){
+    if(o[field])add(label,utc(o[field]));
+   }
+   add('Payment reference',o.payment);
+   add('Order ID',o.order??(o.payBy?o.id:null));
+   add('Request ID',o.request??(o.buyer&&!o.payBy?o.id:null));
+   add('Offer ID',o.lot??(o.prices?o.id:null));
+  }
+  function copyValue(parent,label,value){
+   const b=button(parent,label,async()=>{
+    try{await navigator.clipboard.writeText(value);b.textContent='Copied'}
+    catch{b.textContent='Select and copy manually'}
+    const t=setTimeout(()=>{timers.delete(t);b.textContent=label},1800);
+    timers.add(t);
+   },true);
+   return b;
+  }
+  function primary(b){b.classList.add('dx-primary');return b}
+  function reveal(main){
+   main.tabIndex=-1;main.focus({preventScroll:true});
+   main.closest('.dx-split').previousElementSibling.scrollIntoView({block:'start'});
+  }
+  function orders(item,o,mine,itemStatus,container){
+   const request=item==='request',closed=o.status==='released';
+   const quantity=amount(o.amount),payment=amount(o.due,o.token);
+   const open=request&&o.status==='open'&&o.expires*1000>Date.now();
+   const waiting=o.status==='reserved'&&!request;
+   const canSend=()=>!mine&&!sent.has(o.id)&&Date.now()<(o.payBy-60)*1000;
+   const step=request?3:closed||o.status==='paid'?6:waiting&&(mine?Date.now()<o.payBy*1000:canSend())?4:5;
+   const card=node(container,'article');card.className='ph-card';
+   const view=split(card,step,'','',closed),{main,head,hint,track}=view;
+   details(view,o);
+   if(request){
+    if(!open){
+     head.textContent=o.status==='open'?'Request · Expired':o.status==='reserved'?'Reservation recorded':'Request closed';
+     hint.textContent='Check the order before paying. This request alone is not a payment instruction.';
+     track.remove();return;
+    }
+    head.textContent=mine?'Reserve '+quantity+' for this buyer?':'Waiting for the seller to reserve '+quantity;
+    hint.textContent=mine?'The buyer will pay '+payment+' from their own Ethereum wallet. Reserve only if you can deliver after payment.':'Do not pay yet. Payment instructions appear once the seller reserves your ΦX.';
+    const row=rows(main);
+    const limit=(o.expires-16)*1000;
+    const tooLate=()=>{row.remove();hint.textContent='Too little time to sign. Check My orders before trying again. Do not pay.'};
+    const prepare=async kind=>{
+     if(Date.now()>=limit){tooLate();return}
+     try{await review(kind==='reserve'?{kind,request:o.id,checkpoint:itemStatus.checkpoint}:{kind,request:o.id})}
+     catch(e){if(valid()&&panel.contains(card))live.textContent='Refresh My orders to verify the request. Nothing was submitted.';else throw e}
+    };
+    if(mine&&itemStatus.ready&&itemStatus.checkpoint)primary(button(row,'Review reservation',()=>prepare('reserve')));
+    else if(mine)hint.textContent='Waiting for a verified Ethereum checkpoint before you can reserve.';
+    button(row,mine?'Decline request':'Withdraw request',()=>prepare('dismiss'));
+    if(Date.now()>=limit)tooLate();
+    else{
+     const t=setTimeout(()=>{timers.delete(t);tooLate()},limit-Date.now());timers.add(t);
+    }
+    countdown(main,'Request expires in',o.expires,()=>{
+     row.remove();head.textContent='Request · Expired';track.remove();
+     hint.textContent='Check My orders for a confirmed reservation before paying.';
+    });
+    return;
+   }
+   if(waiting){
+    const verify=()=>{
+     if(step!==5)track.replaceWith(journey(card,5));
+     head.textContent='Waiting for payment verification';
+     const coverage=itemStatus.checkpoint?.anchor?.time;
+     const explain=()=>{
+      hint.textContent='Do not send a new payment. '+(!coverage||coverage<o.payBy?
+       'Waiting for Ethereum to finalize the payment window.':'DueByte observers are checking the payment.')+
+       ' The seller signs the delivery after payment is verified.';
+     };
+     if(Date.now()<o.payBy*1000){
+      hint.textContent='Do not send a new payment. Verification starts after the payment window closes.';
+      countdown(main,'Payment window closes in',o.payBy,explain);
+     }else explain();
+     if(coverage)view.add('Ethereum checked through',utc(coverage));
+    };
+    if(step===5)verify();
+    else if(mine){
+     head.textContent='Waiting for the buyer to pay '+payment;
+     hint.textContent=quantity+' is reserved. Keep it locked until the network verifies payment.';
+     countdown(main,'Payment window closes in',o.payBy,verify);
+    }else{
+     head.textContent='Pay '+payment+' in your Ethereum wallet';
+     hint.textContent='Send exactly '+payment+' once from the listed payer to the recipient on Ethereum mainnet. Allow time for inclusion. If already sent, do not pay again.';
+     const row=rows(main);
+     copyValue(row,'Copy recipient',o.to).className='dx-copy';
+     copyValue(row,'Copy amount',payment.split(' ')[0]);
+     const mark=button(rows(main),'I already paid · track status',()=>{
+      sent.add(o.id);notices?.acknowledge(o.id);update();
+     },true);
+     node(main,'p','This only hides payment instructions in this session. It does not confirm a transfer.').className='hint';
+     function update(){
+      row.remove();mark.parentElement.remove();main.querySelector('.ph-clock')?.remove();main.querySelector('.hint')?.remove();
+      verify();
+     }
+     countdown(main,'Time to send · 1 min safety margin',o.payBy-60,update);
+    }
+   }else if(o.status==='paid'){
+    head.textContent=mine?payment+' received':'Payment verified · '+payment;
+    hint.textContent=mine?'Payment is confirmed. Review the buyer and sign to deliver '+quantity+'.':'The seller must now sign to deliver '+quantity+'. No further payment is needed.';
+    if(mine)primary(button(rows(main),'Review delivery of '+quantity,()=>review({kind:'release',order:o.id})));
+    countdown(main,'Seller delivery due in',o.releaseBy,()=>node(main,'p','Delivery overdue. Check the current order status.'));
+   }else if(closed){
+    head.textContent=mine?quantity+' delivered':quantity+' received';
+    hint.textContent='Exchange complete. '+payment+' verified on Ethereum. No action needed.';
+   }else if(o.status==='expired'){
+    head.textContent='Order expired';hint.textContent='The reservation ended. Do not send a payment.';track.remove();
+   }else{
+    head.textContent='Payment needs review';
+    hint.textContent=(o.reason?o.reason+'. ':'')+'Keep the receipt. Do not send another payment.';
+   }
+   if(['reserved','paid','review'].includes(o.status)&&o.payBy<=Date.now()/1000&&!o.appeals?.[owner]){
+    const other=node(main,'details');node(other,'summary','Report a payment problem');
+    const evidence=field(other,'Evidence digest · 64 hexadecimal characters');
+    button(rows(other),'Review challenge',()=>review({kind:'appeal',order:o.id,evidence:evidence()}));
+   }
   }
   // Recompute from absolute time on every tick, including after sleep.
   function countdown(parent,label,deadline,expired,duration){
    const row=node(parent,'div');row.className='ph-clock';
    const line=node(row,'div');node(line,'span',label);
-   const value=node(line,'strong');value.setAttribute('role','timer');
-   const bar=node(row,'progress');bar.setAttribute('aria-label',label);
-   bar.max=Math.max(1,duration||deadline-Math.floor(Date.now()/1000));
+   const value=node(line,'span');value.setAttribute('role','timer');
+
    const tick=()=>{
     if(!valid()||!panel.contains(row))return;
     const ms=deadline*1000-Date.now();
     if(!(ms>0)){row.remove();expired();return}
     const left=Math.ceil(ms/1000);
-    bar.value=left;
     value.textContent=String(Math.floor(left/60)).padStart(2,'0')+':'+String(left%60).padStart(2,'0');
     const t=setTimeout(()=>{timers.delete(t);tick()},(ms-1)%1000+1);
     timers.add(t);
@@ -3088,59 +3291,97 @@ function mountSettlementDesk(root,api,identity){
    const c=r.action.command;
    if(intent.kind==='request'&&(c.kind!=='request'||c.lot!==intent.lot||c.token!==intent.token||
       c.amount!==String(exchangeUnits(intent.amount,6))||c.due!==expectedDue))throw Error('Quote changed');
-   notices?.listen(null);clear();panel.replaceChildren();
-   live.textContent='Review before signing · '+owner;
-   const titles={offer:'Lock inventory and publish',request:'Request a reservation',reserve:'Reserve for this buyer',dismiss:'Dismiss request',cancel:'Withdraw remaining inventory',release:'Deliver to this buyer',appeal:'Record a challenge'};
-   node(panel,'h3',titles[c.kind]);
-   if(c.kind==='offer'){
-    node(panel,'p','Shared inventory · '+amount(c.total)+' · Order limits '+amount(c.min)+' to '+amount(c.max));
-    for(const [t,p] of Object.entries(c.prices))node(panel,'p',amount(p,t)+' per ΦX');
-    node(panel,'p','Receive at '+c.address+' · Expires '+utc(c.expires));
-   }else if(c.kind==='request'){
-    terms(panel,{...c,seller:r.details.seller,to:r.details.to,from:c.address,buyer:owner});
-    node(panel,'p','The seller has up to 15 minutes from network acceptance, limited by the offer expiry. Wait for a confirmed reservation before paying.');
-   }else if(c.kind==='cancel')node(panel,'p',amount(r.details.remaining)+' will return to your spendable balance.');
-   else terms(panel,r.details);
-   if(c.kind==='release')node(panel,'p','This delivery is final. Payment reference · '+c.payment);
-   if(c.kind==='reserve')node(panel,'p','Request expires '+utc(r.details.expires)+'. Once confirmed, the buyer has 15 minutes for inclusion. Deliver within 30 minutes of confirmed payment.');
-   if(c.kind==='appeal')node(panel,'p','Evidence digest · '+c.evidence);
+   if(c.kind!==intent.kind)throw Error('Unexpected action');
+   const o=c.kind==='request'?{...c,seller:r.details.seller,to:r.details.to,from:c.address,buyer:owner}:
+    c.kind==='offer'?{...c,seller:owner}:r.details;
+   const qty=amount(c.total??(c.kind==='cancel'?o.remaining:o.amount));
+   const pay=o.due?amount(o.due,o.token):'';
+   const short=x=>x.slice(0,6)+'…'+x.slice(-4);
+   const actions={
+    offer:[1,'Publish your offer','Sign and lock '+qty,'You set the price. Your ΦX will be locked while this offer is open.'],
+    request:[2,'Ask the seller to reserve '+qty,'Sign request for '+qty,'No payment yet. Wait for the seller to reserve '+qty+' for '+pay+'.'],
+    reserve:[3,'Reserve '+qty+' for '+pay,'Sign and reserve '+qty,'The buyer has 15 minutes for Ethereum inclusion. Deliver within 30 minutes of verified payment.'],
+    dismiss:[3,'Close this request','Sign and close request','No payment is required.'],
+    cancel:[1,'Withdraw your offer','Sign and withdraw '+qty,qty+' will return to your available balance.'],
+    release:[6,pay+' received','Sign and send '+qty,'Send '+qty+' to buyer '+(o.buyer?short(o.buyer):'')+'. This transfer is final.'],
+    appeal:[5,'Report a payment problem','Sign challenge','Check the evidence digest before signing.']
+   };
+   const [step,title,label,description]=actions[c.kind];
    const cutoff=Math.min(confirmBefore,r.action.until-15,c.kind==='reserve'?r.details.expires-16:Infinity);
    if(!Number.isSafeInteger(cutoff))throw Error('Invalid review deadline');
-   node(panel,'p','Confirm before '+utc(cutoff)+'. Allow time for the network to include the signed action.');
+   notices?.listen(null);clear();panel.replaceChildren();
+   live.textContent='Review before signing · DueByte';
+   const view=split(panel,step,title,description),{main,add}=view;
+   details(view,o);
+   if(c.kind==='cancel'){add('Remaining',qty);add('Offer ID',c.lot)}
+   if(c.kind==='appeal')add('Evidence digest',c.evidence);
+   if(!o.seller&&!o.buyer)add('Signing wallet',owner);
+   add('Sign before',utc(cutoff));
    let proof=()=>null;
    if(r.message){
-    node(panel,'p','Sign this exact message in your Ethereum wallet to prove address control. This step does not send tokens. Never enter a private key or recovery phrase.');
-    const message=node(panel,'textarea');message.readOnly=true;message.rows=7;message.value=r.message;message.setAttribute('aria-label','Address verification message');
-    proof=field(panel,'Ethereum message signature');
+    const note=node(main,'div');note.className='dx-external';
+    node(note,'strong','Ethereum wallet · Verify your address');
+    node(note,'p','Copy the message and sign it in your Ethereum wallet. Paste the signature below. No funds move. Never paste a private key or recovery phrase.');
+    copyValue(rows(note),'Copy message',r.message);
+    const more=node(note,'details');node(more,'summary','View message to sign');
+    const message=node(more,'textarea');message.readOnly=true;message.rows=7;message.value=r.message;message.setAttribute('aria-label','Address verification message');
+    proof=field(note,'Ethereum message signature');
+    node(main,'strong','DueByte · Confirm your choice');
    }
-   const box=rows(panel);
-   button(box,'Back',()=>list(modeSelected),true);
+   const box=rows(main);
    function closeReview(){
     submit.remove();
-    panel.querySelectorAll('input,textarea').forEach(x=>x.disabled=true);
-    live.textContent='Review expired. Go back to check current terms. Nothing was submitted.';
+    main.querySelectorAll('input,textarea').forEach(x=>x.disabled=true);
+    live.textContent='Review expired. Nothing was submitted.';
+    view.head.textContent='This signing window has closed';
+    view.hint.textContent='Go back to check the current order. The signing timer only applies to this review.';
+    if(c.kind==='release')primary(button(box,'Check payment and reopen',()=>review(intent)));
    }
-   const submit=button(box,'Confirm and sign',async()=>{
+   const submit=primary(button(box,label,async()=>{
     if(Date.now()>=cutoff*1000){closeReview();return}
     const sig=proof();
-    if(r.message&&!/^0x[0-9a-fA-F]{130}$/.test(sig)){live.textContent='Enter the signature for the displayed message.';return}
+    if(r.message&&!/^0x[0-9a-fA-F]{130}$/.test(sig)){live.textContent='Enter the signature for the displayed message.';main.querySelector('input')?.focus();return}
     clear();panel.replaceChildren();
     live.textContent='Submitting once…';
     const result=await api('/settlement/confirm',{owner,digest,proof:sig});
     if(!valid())return;
-    live.textContent=(result.status==='submitted'?'Submitted. Check My orders for confirmation.':'Outcome unknown. Check My orders before trying again.')+' Reference · '+result.id;
-   });
-   countdown(panel,'Time to confirm',cutoff,closeReview);
+    live.textContent=result.status==='submitted'?'Submitted once. Check My orders for confirmation.':'Outcome unknown. Check My orders before trying again.';
+    const receipt=split(panel,step,'Waiting for the network','Do not submit again. Open My orders to check the result.');
+    receipt.add('Submission reference',result.id);
+    primary(button(rows(receipt.main),'Check order status',()=>list('inbox'),true));
+    if(result.status==='submitted'){
+     const seq=serial;
+     const t=setTimeout(()=>{
+      timers.delete(t);
+      if(valid()&&seq===serial&&panel.contains(receipt.main)&&!signing)void list('inbox');
+     },15000);
+     timers.add(t);
+    }
+   }));
+   button(box,'Back',()=>list(modeSelected),true);
+   countdown(main,'Time to sign this review',cutoff,closeReview);
+   reveal(main);
   }
   function sell(){
-   node(panel,'h3','Create an offer');
-   node(panel,'p','Set your price in one or more tokens. All prices share the same ΦX balance. Leave unused prices blank.');
-   const grid=node(panel,'div');grid.className='ph-grid';
-   const total=field(grid,'Total to sell · ΦX',true),min=field(grid,'Minimum per order · ΦX',true),max=field(grid,'Maximum per order · ΦX',true);
-   const prices=Object.keys(tokens).map(t=>[t,field(grid,t+' per ΦX',true)]);
-   const address=field(panel,'Receive payment at · Your Ethereum address');
-   node(panel,'p','Review first. Signing and publishing locks the offered ΦX. You choose which requests to reserve and confirm delivery after payment.').className='hint';
-   button(rows(panel),'Review 24-hour offer',()=>review({kind:'offer',address:address(),total:total(),min:min(),max:max(),prices:Object.fromEntries(prices.map(([t,v])=>[t,v()]).filter(([,v])=>v)),expires:Math.floor(Date.now()/1000)+86400}));
+   const view=split(panel,1,'Create an offer','Choose how much to sell and enter a price for each token you accept. Leave unused prices blank.');
+   const {main,add}=view;
+   view.name.textContent='Offer details';
+   add('Network','Ethereum mainnet · Chain 1');
+   add('Seller · DueByte',owner);
+   add('Duration','24 hours');
+   add('Inventory','All prices share one ΦX balance.');
+   const total=field(main,'Total to sell · ΦX',true);
+   const priceGrid=node(main,'div');priceGrid.className='ph-grid';
+   const flexible=node(main,'details');node(flexible,'summary','Allow smaller orders · optional');
+   const bounds=rows(flexible);
+   const min=field(bounds,'Minimum per order · ΦX',true),max=field(bounds,'Maximum per order · ΦX',true);
+   const minimum=()=>flexible.open&&min()?min():total(),maximum=()=>flexible.open&&max()?max():total();
+   node(flexible,'p','Set a minimum for partial sales. Blank limits use the total. Closing this section sells the full lot only.');
+
+   const prices=Object.keys(tokens).map(t=>[t,field(priceGrid,t+' per ΦX',true)]);
+   const address=field(main,'Receive payment at · Your Ethereum address');
+   node(main,'p','Publishing locks the ΦX. You decide which requests to accept.').className='hint';
+   primary(button(rows(main),'Review 24-hour offer',()=>review({kind:'offer',address:address(),total:total(),min:minimum(),max:maximum(),prices:Object.fromEntries(prices.map(([t,v])=>[t,v()]).filter(([,v])=>v)),expires:Math.floor(Date.now()/1000)+86400})));
   }
 function buyer(card,o,min,max){
    if(max<min){
@@ -3253,84 +3494,36 @@ function buyer(card,o,min,max){
    button(tools,'Refresh',()=>list(mode),true);
    if(!ready)node(panel,'p','Waiting for a verified Ethereum checkpoint. New offers and reservations are unavailable. You can still check My orders.');
    if(mode==='status')return;
-   if(mode==='offers')node(panel,'p','Choose a seller and payment token. Request ΦX first. Wait for a confirmed reservation in My orders before paying.').className='hint';
+   
    const feed=status.feed;
    let count=0;
-   for(const {kind,item:o} of feed.items){
+   const priority=({kind,item:o})=>kind==='order'&&['paid','reserved','review'].includes(o.status)?0:
+    kind==='request'&&o.status==='open'&&o.expires*1000>Date.now()?1:kind==='lot'?2:3;
+   const entries=mode==='inbox'?[...feed.items].sort((a,b)=>priority(a)-priority(b)):feed.items;
+   let history;
+   for(const {kind,item:o} of entries){
     const mine=o.seller===owner;
     if(mode==='inbox'&&!mine&&o.buyer!==owner)throw Error('Wallet mismatch');
     if(kind==='lot'&&(o.closed||mode==='offers'&&o.expires<=Date.now()/1000))continue;
     count++;
-    const card=node(panel,'article');card.className='ph-card';
-    if(kind==='lot'){
-     node(card,'strong',amount(o.remaining)+(o.expires>Date.now()/1000?' available':' remaining'));
-     node(card,'p',(o.expires>Date.now()/1000?'Expires ':'Expired ')+utc(o.expires)).className='hint';
-     node(card,'p','Seller · '+o.seller);
-     const min=BigInt(o.min),max=BigInt(o.max)<BigInt(o.remaining)?BigInt(o.max):BigInt(o.remaining);
-     node(card,'p',min===max?'Fixed amount · '+amount(min):'Order limits · '+amount(min)+' to '+amount(max<min?o.max:max));
-     node(card,'p',Object.entries(o.prices).map(([t,p])=>amount(p,t)+' per ΦX').join('  ·  ')).className='ph-data financial-number';
-     if(mine)button(rows(card),'Withdraw remaining inventory',()=>review({kind:'cancel',lot:o.id}));
-     else if(ready)buyer(card,o,min,max);
-    }else{
-     const heading=node(card,'strong',(kind==='request'?'Request':'Order')+' · '+o.status);
-     terms(card,o);
-     if(kind==='request'&&o.status==='open'){
-      const note=node(card,'p');
-      const row=rows(card);
-      const expire=()=>{
-       row.remove();heading.textContent='Request · Expired';
-       note.textContent='Expired '+utc(o.expires)+'. Check My orders for a confirmed reservation before paying.';
-      };
-      if(!(o.expires*1000>Date.now())){expire();continue}
-      note.textContent='Request expires '+utc(o.expires)+(mine?'. Confirm in time for block inclusion.':'. Wait for a confirmed order before payment.');
-      const limit=(o.expires-16)*1000;
-      const tooLate=()=>{
-       row.remove();
-       if(card.contains(note))note.textContent='Too little time for confirmation. Check My orders before trying again. Do not pay.';
-      };
-      const openReview=async kind=>{
-       if(Date.now()>=o.expires*1000){expire();return}
-       if(Date.now()>=limit){tooLate();return}
-       try{
-        await review(kind==='reserve'?{kind,request:o.id,checkpoint:status.checkpoint}:{kind,request:o.id});
-       }catch(err){
-        if(valid()&&panel.contains(card)){
-         live.textContent=Date.now()>=o.expires*1000?'Request expired. No action was submitted.':'Could not verify this request. Refresh My orders to check its status. Nothing was submitted.';
-         return;
-        }
-        throw err;
-       }
-      };
-      button(row,'Dismiss request',()=>openReview('dismiss'));
-      if(mine&&ready)button(row,'Review reservation',()=>openReview('reserve'));
-      else if(mine)node(row,'p','Waiting for a verified Ethereum checkpoint.');
-      const t=setTimeout(()=>{timers.delete(t);tooLate()},Math.max(0,limit-Date.now()));
-      timers.add(t);
-      countdown(card,'Time left on request',o.expires,expire,900);
-      card.append(row);
+    if(kind!=='lot'){
+     if(kind==='request'&&o.status==='reserved'&&entries.some(e=>e.kind==='order'&&e.item.request===o.id)){count--;continue}
+     let container=panel;
+     if(priority({kind,item:o})===3&&entries.some(entry=>priority(entry)<2)){
+      if(!history){history=node(panel,'details');node(history,'summary','Previous orders and requests')}
+      container=history;
      }
-     if(kind==='order'){
-      if(o.status==='reserved'){
-       node(card,'p','Reserved ΦX cannot be spent. Payment must be included before '+utc(o.payBy)+'.');
-       if(!mine&&o.payBy>Date.now()/1000+60){
-        const notice=node(card,'div');
-        node(notice,'p','If you have not already paid, use your own external wallet. Send exactly '+amount(o.due,o.token)+' once from the listed address to the seller. Allow time for inclusion. Gas is paid separately in ETH.');
-        node(notice,'p','Ethereum mainnet · Chain 1 · Token contract '+o.contract);
-        countdown(card,'Time to send with a one-minute margin',o.payBy-60,()=>{notice.textContent='Do not send a new payment. Refresh the order.'},840);
-       }else if(!mine)node(card,'p','Do not send a new payment. Wait for verified evidence.');
-      }
-      if(o.status==='paid'){
-       node(card,'p','Payment confirmed. Seller delivery due by '+utc(o.releaseBy)+'.');
-       countdown(card,'Time to deliver',o.releaseBy,()=>node(card,'p','Delivery overdue. Check the current order status.'),1800);
-       if(mine)button(rows(card),'Review delivery',()=>review({kind:'release',order:o.id}));
-      }
-      if(o.status==='review')node(card,'p','Held for review · '+o.reason);
-      if(['reserved','paid','review'].includes(o.status)&&o.payBy<=Date.now()/1000&&!o.appeals?.[owner]){
-       const evidence=field(card,'Evidence digest · 64 hexadecimal characters');
-       button(rows(card),'Review challenge',()=>review({kind:'appeal',order:o.id,evidence:evidence()}));
-      }
-     }
+     orders(kind,o,mine,status,container);
+     continue;
     }
+    const card=node(panel,'article');card.className='ph-card';
+    const min=BigInt(o.min),max=BigInt(o.max)<BigInt(o.remaining)?BigInt(o.max):BigInt(o.remaining);
+    const view=split(card,mine?1:2,amount(o.remaining)+(o.expires>Date.now()/1000?' available':' remaining'),
+     mine?'Your offer':min===max?'Fixed amount · '+amount(min):'Order limits · '+amount(min)+' to '+amount(max<min?o.max:max));
+    view.name.textContent='Offer details';
+    details(view,o);
+    if(mine)button(rows(view.main),'Withdraw remaining inventory',()=>review({kind:'cancel',lot:o.id}));
+    else if(ready)buyer(view.main,o,min,max);
    }
    if(!count)node(panel,'p',mode==='offers'?'No active offers on this page.':'No orders or open offers on this page.');
    const row=rows(panel);
