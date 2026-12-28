@@ -24,7 +24,7 @@ export async function settlementRead(client,certificate,fn){
 export async function settlementView(client,certificate,owner,mode,page,navigate=false){
  assert(['offers','inbox','status'].includes(mode));
  assert(page===undefined||Number.isSafeInteger(page)&&page>=0);
- return settlementRead(client,certificate,read=>pageSet(read,certificate,owner,mode,page,navigate));
+ return settlementRead(client,certificate,read=>readPage(read,certificate,owner,mode,page));
 }
 
 // Called while the verified wallet and its signer proof still hold the same read lease.
@@ -38,7 +38,7 @@ export async function readLeasedPage(query,certificate,configHash,owner,options,
  };
  // Only internal callers can supply a function. No signing or broadcast under a lease.
  if(typeof options==='function')return options(state,read);
- return pageSet(read,certificate,owner,options.mode,options.page,isListRequest(options)&&options.navigate);
+ return readPage(read,certificate,owner,options.mode,options.page);
 }
 
 async function readPage(read,certificate,owner,mode,page){
@@ -117,7 +117,7 @@ export async function readDesk({wallet,owner,mode,page,cached,valid,remember,nav
 }
 
 // Private read scope. No JSON field can select it on a wallet or payment route.
-const lists=new WeakSet(),projections=new WeakMap(),siblings=new WeakMap();
+const lists=new WeakSet(),projections=new WeakMap();
 function listRequest(mode,page,navigate){
  const request=Object.freeze({mode,page,navigate});
  lists.add(request);
@@ -147,20 +147,6 @@ function checkScope(state,certificate,config,owner){
  assertBoundedServiceView(state,certificate,config);
 }
 
-// Collect the other tab only on unpaged navigation. Never return a different
-// feed if the requested proof fails. No additional data enters the HTTP reply.
-async function pageSet(read,certificate,owner,mode,page,navigate){
- if(!navigate||page!==undefined||mode==='status')return readPage(read,certificate,owner,mode,page);
- const other=mode==='offers'?'inbox':'offers';
- const response=await Promise.allSettled([
-  readPage(read,certificate,owner,mode),
-  read('direct-settlement','feed-'+(other==='offers'?book:inbox(owner)))
- ]);
- if(response[0].status==='rejected')throw response[0].reason;
- const pageResult=response[0].value;
- if(response[1].status==='fulfilled')siblings.set(pageResult,{mode:other,feed:response[1].value});
- return pageResult;
-}
 export function invalidateDesk(wallet){
  desks.delete(wallet);
 }
@@ -189,9 +175,9 @@ export async function backgroundDesk(wallet,epoch){
   projections.set(state,owner);
   checkScope(state,certificate,wallet.client.config,owner);
   const live=new Set();
-  const shared={view,read:async(mode,page,navigate)=>{
+  const shared={view,read:async(mode,page,navigate,source=query)=>{
    assert(desk.shared===shared&&wallet.key.publicKey===owner);
-   const job=readLeasedPage(query,certificate,configHash,owner,listRequest(mode,page,navigate));
+   const job=readLeasedPage(source,certificate,configHash,owner,listRequest(mode,page,navigate));
    live.add(job);
    try{
     const data=await job;
@@ -203,6 +189,38 @@ export async function backgroundDesk(wallet,epoch){
   desk.last={view,checkedAt:Date.now()};
   desk.shared=shared;
   finish();
+  // Warm each feed independently during ordinary authenticated sync.
+  // Share only the observer response under this exact lease. Both
+  // consumers verify it. Manual refresh never joins these requests.
+  const at=Date.now();
+  if(desk.interestedUntil>at&&desks.get(wallet)===desk&&recent(state)){
+   let summary;
+   const source=async(request,root)=>{
+    if(request.type!=='eth-observers'||request.id!=='summary')return query(request,root);
+    assert.equal(root,certificate.appHash);
+    summary??=query(request,root);
+    return structuredClone(await summary);
+   };
+   const warming=desk.warming=new Map();
+   for(const mode of ['offers','inbox']){
+    if([true,false].some(n=>desk.inflight.has(JSON.stringify([mode,undefined,n]))))continue;
+    const job=shared.read(mode,undefined,false,source);
+    warming.set(mode,{view,at,job});
+    job.then(data=>{
+     if(desks.get(wallet)!==desk||wallet.key.publicKey!==owner||
+        desk.warming!==warming||!recent(state)||Date.now()-at>=12000||
+        hash(certificate)!==wallet.client.verifiedServiceCertificate)return;
+     // The verified list includes the complete Sell status for this root.
+     // Preserve the original age and never replace a more recent read.
+     const {feed,...status}=data;
+     for(const [target,value] of [[mode,data],['status',status]]){
+      const previous=desk.pages.get(target);
+      if(!previous||previous.at<at)desk.pages.set(target,{at,data:structuredClone(value)});
+     }
+    }).catch(()=>{/* A failed warmup leaves the foreground proof mandatory. */})
+      .finally(()=>warming.delete(mode));
+   }
+  }
   return async()=>{
    if(desk.shared===shared)delete desk.shared;
    await Promise.allSettled(live);
@@ -218,7 +236,7 @@ export async function loadDesk({wallet,epoch,owner,mode,page,valid,snapshot,excl
  const desk=deskFor(wallet,epoch,owner);
  const guard=()=>assert(valid()&&desks.get(wallet)===desk&&wallet.key.publicKey===owner,'Wallet changed.');
  guard();
- const key=JSON.stringify([mode,page]);
+ const key=JSON.stringify([mode,page,navigate]);
  const current=()=>{
   guard();
   const {view,checkedAt,error}=snapshot();
@@ -235,6 +253,7 @@ export async function loadDesk({wallet,epoch,owner,mode,page,valid,snapshot,excl
  // snapshot and page freshness windows. Refresh, polling and pagination
  // always require a new proof. A lane switch never extends a deadline.
  const first=page===undefined;
+ if(first&&navigate)desk.interestedUntil=Date.now()+45000;
  const reuse=()=>{
   if(!first||!navigate)return;
   const item=desk.pages.get(mode);
@@ -252,36 +271,57 @@ export async function loadDesk({wallet,epoch,owner,mode,page,valid,snapshot,excl
   const {feed,...status}=report;
   store('status',status);
   if(feed)store(mode,report);
-  const extra=siblings.get(report);
-  if(extra)store(extra.mode,{...status,feed:extra.feed});
  };
+ let warmStart;
  const run=async()=>{
   let missed;
   const fast=async()=>{
    if(desk.wait&&!current())await desk.wait;
    const cached=current();
-   if(!cached||cached.certificate.appHash===missed)return;
+   if(!cached||cached===missed)return;
+   missed=cached;
+   const same=pin=>pin&&pin.certificate.appHeight===cached.certificate.appHeight&&
+    pin.certificate.appHash===cached.certificate.appHash&&
+    hash(pin.certificate)===hash(cached.certificate);
+   const warm=desk.warming?.get(mode);
+   if(first&&navigate&&warm&&same(warm.view)&&Date.now()>=warm.at&&Date.now()-warm.at<12000){
+    let result;
+    try{result=await warm.job}catch(e){if(!transient(e))throw e}
+    guard();
+    if(result&&same(current())&&Date.now()>=warm.at&&Date.now()-warm.at<12000&&
+       (!result.checkpoint||Math.floor(Date.now()/1000)-result.checkpoint.anchor.time<1500)){
+     warmStart=warm.at;
+     return result;
+    }
+    if(!same(current()))return;
+   }
    try{
-    const result=desk.shared?.view===cached
+    const result=same(desk.shared?.view)
      ?await desk.shared.read(mode,page,navigate)
      :await cachedPage({wallet,owner,mode,page,cached,valid,navigate});
     guard();
-    if(result&&current()===cached)return result;
+    // Publishing the full account view replaces the projection object.
+    // Only the pinned certificate, scope and freshness matter here.
+    const pin=current();
+    if(result&&same(pin)){
+     checkScope(pin.state,pin.certificate,client.config,owner);
+     return result;
+    }
    }catch(e){
     guard();
     if(!transient(e)&&!(e instanceof CertificateChanged))throw e;
    }
-   missed=cached.certificate.appHash;
   };
-  // A pinned lease is independent of the mutable sync cursor. A concurrent
-  // refresh may replace its certificate, in which case discard the whole read.
   const ready=await fast();
   if(ready)return ready;
-  if(desk.wait){
-   await desk.wait;
+  // The background verifier may already have published and signalled
+  // the next lease during our HTTP call. Recheck before joining the lane.
+  if(desk.wait)await desk.wait;
+  if(current()!==missed){
    const next=await fast();
    if(next)return next;
   }
+
   return exclusive(async()=>{
    guard();
    // The preceding tab may have completed the same group while we waited.
@@ -304,7 +344,7 @@ export async function loadDesk({wallet,epoch,owner,mode,page,valid,snapshot,excl
   const at=Date.now();
   task=run().then(report=>{
    guard();
-   save(report,at);
+   save(report,warmStart??at);
    return report;
   }).finally(()=>desk.inflight.delete(key));
   desk.inflight.set(key,task);
