@@ -27,6 +27,22 @@ const asset=t=>{const a=assets.find(a=>t===a.symbol);assert(a);return a};
 export const output=(id,k)=>hash([registryScope,id,k]);
 export const ticket=(owner,a)=>hash([registryScope,owner,a]);
 const challenge=(owner,address,until,terms)=>['DueByte Ethereum address verification','Ethereum mainnet (1)',registryScope,owner,address,String(until),hash(terms)].join('\n');
+// A route indexes its last reservation, not a permanent ban on the pair.
+// Never infer settlement from elapsed time or accept a caller-supplied status.
+export const paymentRoute=r=>hash([r.token,r.from,r.to,r.due]);
+export function previousReservation(r,last,prior,eventOwner,now){
+ if(last==null)return null;
+ assert(prior&&prior.id===hex(last)&&paymentRoute(prior)===paymentRoute(r),'Payment history unavailable');
+ assert(['released','expired'].includes(prior.status),'A previous payment on this route is still pending.');
+ assert(integer(prior.closedAt,prior.payBy)<=now&&prior.payBy<=now);
+ if(prior.status==='released'){
+  assert(hex(prior.payment)&&eventOwner===last,'Missing prior transfer record');
+ }else{
+  assert(!prior.payment&&prior.closedAt>=prior.expireAt&&hex(prior.certificate),'Missing expiry confirmation');
+ }
+ return last;
+}
+
 export function proofMessage(owner,a){
  const {proof,...terms}=a.command;
  return challenge(owner,terms.address,a.until,{nonce:a.nonce,terms});
@@ -252,6 +268,16 @@ export function executeTrade(s,a,owner,tx,credential){
   assert(BigInt(due)<=BigInt(d.ceiling));
   return due;
  }
+ function linkOffer(d,l,replyId){
+  assert.equal(l.seller,owner);
+  const due=eligible(d,l),link=hash([d.id,l.id]);
+  assert(!read('link',link),'Already linked');
+  limit('respond',48);
+  save('link',link,replyId);
+  save('reply',replyId,{version:1,id:replyId,demand:d.id,lot:l.id,buyer:d.buyer,seller:owner,token:d.token,
+   amount:d.amount,price:l.prices[d.token],due,expires:Math.min(d.expires,l.expires)});
+  for(const who of [owner,d.buyer])publishReference(tx,discovery(who),'reply',replyId,now);
+ }
  switch(c.kind){
  case 'demand':{
   fields(c,'kind version amount token price expires');
@@ -278,20 +304,12 @@ export function executeTrade(s,a,owner,tx,credential){
  }
  case 'respond':{
   fields(c,'kind version demand lot');assert.equal(c.version,1);
-  const d=read('demand',c.demand),l=read('lot',c.lot);
-  assert.equal(l.seller,owner);
-  const due=eligible(d,l),link=hash([d.id,l.id]);
-  assert(!read('link',link),'Already linked');
-  limit('respond',48);
-  save('link',link,id);
-  save('reply',id,{version:1,id,demand:d.id,lot:l.id,buyer:d.buyer,seller:owner,token:d.token,
-   amount:d.amount,price:l.prices[d.token],due,expires:Math.min(d.expires,l.expires)});
-  for(const who of [owner,d.buyer])publishReference(tx,discovery(who),'reply',id,now);
+  linkOffer(read('demand',c.demand),read('lot',c.lot),id);
   break;
  }
-
  case 'offer':{
-  fields(c,'kind total min max prices expires address proof inputs');
+  const answer=Object.hasOwn(c,'demand');
+  fields(c,'kind total min max prices expires address proof inputs'+(answer?' demand':''));
   freshObservers();
   salesAllowed(owner);verifyAddress(owner,a);
   assert(positive(c.min)<=positive(c.max)&&positive(c.max)<=positive(c.total));
@@ -311,7 +329,13 @@ export function executeTrade(s,a,owner,tx,credential){
   put(output(id,'inventory'),owner,positive(c.total),locked);
   put(output(id,'change'),owner,sum-positive(c.total));
   const {address,min,max,total,prices,expires}=c;
-  save('lot',id,{id,address,min,max,total,prices,expires,seller:owner,remaining:total,closed:false});
+  const lot={id,address,min,max,total,prices,expires,seller:owner,remaining:total,closed:false};
+  if(answer){
+   const d=read('demand',hex(c.demand));
+   assert(d.amount===total&&total===min&&total===max&&Object.keys(prices).length===1);
+   linkOffer(d,lot,hash(['funded-reply-v1',id,d.id]));
+  }
+  save('lot',id,lot);
   break;
  }
  case 'cancel':{
@@ -353,7 +377,8 @@ export function executeTrade(s,a,owner,tx,credential){
   r.status='dismissed';if(r.format)r.closedAt=now;save('request',r.id,r);break;
  }
  case 'reserve':{
-  fields(c,'kind request terms checkpoint');
+  const repeat=Object.hasOwn(c,'previous');
+  fields(c,repeat?'kind request terms checkpoint previous':'kind request terms checkpoint');
   const r=read('request',c.request);
   assert(r.seller===owner&&hash(r)===c.terms&&r.status==='open'&&now<r.expires);
   const l=read('lot',r.lot);
@@ -365,8 +390,13 @@ export function executeTrade(s,a,owner,tx,credential){
    d.status='matched';d.closedAt=now;d.order=id;save('demand',d.id,d);
   }
   const left=positive(l.remaining)-positive(r.amount);assert(left>=0n);
-  const route=hash([r.token,r.from,r.to,r.due]);
-  assert(!read('route',route),'Use fresh payment coordinates');
+  const route=paymentRoute(r),last=read('route',route);
+  if(last!=null){
+   // A legacy or stale reserve must never bind to a later use of these coordinates.
+   assert(repeat&&c.previous===last,'Previous reservation changed');
+   const prior=read('order',last);
+   previousReservation(r,last,prior,prior?.payment?read('event',prior.payment):null,now);
+  }else assert(!repeat,'Unexpected prior order');
   const roster=freshObservers();
   const anchor=anchorCheck(roster,c.checkpoint,now);
   const selling=orders('seller',owner),buying=orders('buyer',r.buyer);

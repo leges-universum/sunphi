@@ -5,7 +5,7 @@ import {exact,hash,hex,integer} from './crypto.mjs';
 import {getAddress,verifyMessage} from './ethers-v6.mjs';
 import {units,quote} from './direct-market.mjs';
 import {assets} from './exchange-ethereum.mjs';
-import {trade,proofMessage,ticket} from './indexed-settlement.mjs';
+import {trade,proofMessage,ticket,paymentRoute,previousReservation} from './indexed-settlement.mjs';
 import {spendPolicy} from './spend-protection.mjs';
 import {paymentEnvelope} from './indexed-wallet-payment.mjs';
 
@@ -78,7 +78,8 @@ export async function reviewTrade(owner,state,read,intent,seed){
  }
 
  case 'offer':{
-  fields(intent,'kind address total min max prices expires');
+  const answer=Object.hasOwn(intent,'demand');
+  fields(intent,'kind address total min max prices expires'+(answer?' demand':''));
   const total=units(intent.total,6),min=units(intent.min,6),max=units(intent.max,6);
   assert(BigInt(min)<=BigInt(max)&&BigInt(max)<=BigInt(total),'Check the order limits.');
   const expires=integer(intent.expires,now+900);
@@ -101,7 +102,17 @@ export async function reviewTrade(owner,state,read,intent,seed){
   }
   assert(sum>=BigInt(total),'Insufficient spendable funds in eight eligible outputs.');
   command={kind,total,min,max,prices,expires,address:address(intent.address),inputs:inputs.sort()};
-  details={change:String(sum-BigInt(total))};break;
+  details={change:String(sum-BigInt(total))};
+  if(answer){
+   const d=await openNotice(intent.demand);
+   assert(d.buyer!==owner&&d.amount===total&&min===total&&max===total);
+   assert(Object.keys(prices).length===1&&prices[d.token]);
+   const due=quote({prices},d.token,total);
+   assert(BigInt(due)<=BigInt(d.ceiling));
+   command.demand=d.id;
+   Object.assign(details,{buyer:d.buyer,token:d.token,due,noticeExpires:d.expires});
+  }
+  break;
  }
  case 'request':{
   fields(intent,'kind address amount token lot'+(intent.reply?' reply':''));
@@ -136,7 +147,12 @@ export async function reviewTrade(owner,state,read,intent,seed){
    // Refresh the anchor on initial review only. Confirm exactly what was reviewed.
    const selected=seed?seed.command.checkpoint:checkpoint;
    anchorCheck(roster,selected,now);
-   command={kind,request,terms:hash(r),checkpoint:selected};
+   const lookup=(type,id)=>read('direct-settlement',operation(id,type));
+   const last=await lookup('route',paymentRoute(r));
+   const prior=last==null?null:await get('order',last);
+   const eventOwner=prior?.payment?await lookup('event',prior.payment):null;
+   const previous=previousReservation(r,last,prior,eventOwner,now);
+   command={kind,request,terms:hash(r),checkpoint:selected,...(previous?{previous}:{})};
   }else command={kind,request};
   details=r;break;
  }

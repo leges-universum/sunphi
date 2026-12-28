@@ -39,7 +39,7 @@ export function auditFeed(records,key){
 }
 export function queryTrade(get,id){
  assert(typeof id==='string');
- const match=/^(lot|request|order|seller|buyer|event|roster|feed|journal|demand|reply|evidence)-([a-f0-9]{64})(?:-(0|[1-9][0-9]{0,14}))?$/.exec(id);
+ const match=/^(lot|request|order|seller|buyer|event|roster|feed|journal|demand|reply|evidence|route)-([a-f0-9]{64})(?:-(0|[1-9][0-9]{0,14}))?$/.exec(id);
  assert(match);
  const [,kind,key,p]=match;
  if(kind!=='feed'&&kind!=='journal'){
