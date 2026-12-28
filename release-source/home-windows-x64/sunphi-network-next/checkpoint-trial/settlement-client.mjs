@@ -1,8 +1,9 @@
+import {hex,integer} from './crypto.mjs';
 import assert from 'node:assert/strict';
 import {hash} from './crypto.mjs';
 import {boundedHttpQuery,assertBoundedWalletView,assertBoundedServiceView} from './research/bounded-wallet-view.mjs';
 import {verifyBoundedQuery} from './research/bounded-query.mjs';
-import {book,inbox} from './settlement-feed.mjs';
+import {book,inbox,demands,discovery} from './settlement-feed.mjs';
 export async function settlementRead(client,certificate,fn){
  return readAtRoot(client,certificate,fn,false);
 }
@@ -25,8 +26,8 @@ async function readAtRoot(client,certificate,fn,releaseInBackground){
  },{releaseInBackground});
 }
 export async function settlementView(client,certificate,owner,mode,page,navigate=false){
- assert(['offers','inbox','status'].includes(mode));
- assert(page===undefined||Number.isSafeInteger(page)&&page>=0);
+ assert(['offers','inbox','status','history','responses','demands','receipt'].includes(mode));
+ assert(mode==='receipt'?hex(page):page===undefined||Number.isSafeInteger(page)&&page>=0);
  return readAtRoot(client,certificate,read=>readPage(read,certificate,owner,mode,page),true);
 }
 
@@ -45,13 +46,16 @@ export async function readLeasedPage(query,certificate,configHash,owner,options,
 }
 
 async function readPage(read,certificate,owner,mode,page){
-  assert(['offers','inbox','status'].includes(mode));
-  assert(page===undefined||Number.isSafeInteger(page)&&page>=0);
+  assert(['offers','inbox','status','history','responses','demands','receipt'].includes(mode));
+  assert(mode==='receipt'?hex(page):page===undefined||Number.isSafeInteger(page)&&page>=0);
   const root=certificate.appHash;
   const work=[read('eth-observers','summary')];
   if(mode!=='status'){
+   if(['demands','history','responses','receipt'].includes(mode))work.push(readJournal(read,owner,mode,page));
+   else {
    const key=mode==='offers'?book:inbox(owner);
    work.push(read('direct-settlement','feed-'+key+(page===undefined?'':'-'+page)));
+   }
   }
   const replies=await Promise.allSettled(work);
   for(const reply of replies)if(reply.status==='rejected')throw reply.reason;
@@ -81,8 +85,8 @@ export async function readDesk({wallet,owner,mode,page,cached,valid,remember,nav
  const {client}=wallet;
  const guard=()=>assert(valid()&&owner===wallet.key.publicKey,'Wallet changed.');
  guard();
- assert(['offers','inbox','status'].includes(mode));
- assert(page===undefined||Number.isSafeInteger(page)&&page>=0);
+ assert(['offers','inbox','status','history','responses','demands','receipt'].includes(mode));
+ assert(mode==='receipt'?hex(page):page===undefined||Number.isSafeInteger(page)&&page>=0);
  const verified=({state,certificate})=>{
   guard();
   assert(hash(certificate)===client.verifiedServiceCertificate);
@@ -252,8 +256,8 @@ export async function backgroundDesk(wallet,epoch){
  finally{backgrounds.delete(token);finish()}
 }
 export async function loadDesk({wallet,epoch,owner,mode,page,valid,snapshot,exclusive,navigate=false}){
- assert(['offers','inbox','status'].includes(mode));
- assert(page===undefined||Number.isSafeInteger(page)&&page>=0);
+ assert(['offers','inbox','status','history','responses','demands','receipt'].includes(mode));
+ assert(mode==='receipt'?hex(page):page===undefined||Number.isSafeInteger(page)&&page>=0);
  const client=wallet.client;
  const desk=deskFor(wallet,epoch,owner);
  const guard=()=>assert(valid()&&desks.get(wallet)===desk&&wallet.key.publicKey===owner,'Wallet changed.');
@@ -330,7 +334,7 @@ export async function loadDesk({wallet,epoch,owner,mode,page,valid,snapshot,excl
    // Allow one independent, fully verified foreground proof per desk.
    // Never race submissions, manual refreshes, pagination or signing.
    const navigateRead=async read=>{
-    if(!first||!navigate||mode==='inbox')return untilChange(read);
+    if(!first||!navigate||mode==='history'||mode==='inbox')return untilChange(read);
     let timer;
     const alternate=new Promise((resolve,reject)=>{
      timer=setTimeout(()=>{
@@ -436,4 +440,55 @@ async function cachedPage({wallet,owner,mode,page,cached,valid,navigate}){
  check();
  assert(report.root===certificate.appHash&&report.height===certificate.appHeight);
  if(recent(state))return report;
+}
+
+// Each request is proven against the same certificate. The optional pages are
+// backwards offsets, so an unseen older record can never push a new one out.
+async function readJournal(read,owner,mode,page){
+ const query=id=>read('direct-settlement',id);
+ if(mode==='receipt'){
+  const o=await query('order-'+hex(page));
+  assert(o.id===page&&[o.seller,o.buyer].includes(owner)&&o.status==='released'&&o.format===1);
+  const [packet,roster,order,r,l]=await Promise.all(['evidence-'+o.id,'roster-'+o.roster,'event-'+o.payment,'request-'+o.request,'lot-'+o.lot].map(query));
+  assert(hash(packet)===o.certificate&&hash(roster)===o.roster&&order===o.id);
+  const {checkCertificate}=await import('./settlement-certificate.mjs');
+  const {quote}=await import('./direct-market.mjs');
+  const signatures=checkCertificate(roster,o,packet,o.confirmed,1);
+  const x=packet.body.action;
+  assert(x.kind==='receipt'&&x.finalTime>=o.payBy&&hash([1,x.tx,x.index])===o.payment);
+  assert(r.id===o.request&&r.order===o.id&&r.status==='reserved'&&l.id===o.lot&&l.seller===o.seller&&l.address===o.to);
+  for(const k of ['buyer','seller','amount','due','token','lot','from','to','reply','demand'])assert.equal(o[k],r[k]);
+  assert(o.price===l.prices[o.token]&&o.due===quote(l,o.token,o.amount)&&o.closedAt>=o.confirmed);
+  hex(o.release);
+  return {order:o,transfer:x,signatures};
+ }
+ const meta=await read('wallet-meta',null);
+ const time=meta.money.time;
+ integer(time,1);
+ const stream=mode==='demands'?demands:discovery(owner);
+ const get=(key,n)=>query('journal-'+key+(n===undefined?'':'-'+n));
+ if(mode!=='history')return {...await get(stream,page),time};
+ const offset=page??0;
+ const heads=await Promise.all([get(inbox(owner)),get(stream)]);
+ const latest=Math.max(...heads.map(h=>h.latest));
+ assert(offset<=latest);
+ const sources=[inbox(owner),stream];
+ const items=[];
+ for(let i=offset;i<=Math.min(latest,offset+3);i++){
+  const rows=await Promise.all(heads.map((h,j)=>i>h.latest?null:i===0?h:get(sources[j],h.latest-i)));
+  for(const [j,row] of rows.entries()){
+   if(!row)continue;
+   assert(row.total===heads[j].total&&row.page===heads[j].latest-i);
+   for(const entry of row.items){
+    const o=entry.item;
+    assert([o.buyer,o.seller].includes(owner));
+    assert(j===Number(['reply','demand'].includes(entry.kind)));
+    if(entry.listing)assert(entry.listing.id===o.lot&&entry.listing.seller===o.seller);
+    if(entry.notice)assert(entry.notice.id===o.demand&&entry.notice.buyer===o.buyer);
+    items.push(entry);
+   }
+  }
+ }
+ return {time,network:meta.network.configHash??meta.anchor.configHash,items,total:heads[0].total+heads[1].total,
+  offset,next:offset+4<=latest?offset+4:null};
 }

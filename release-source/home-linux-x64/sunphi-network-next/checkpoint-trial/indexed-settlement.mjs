@@ -1,4 +1,4 @@
-import {book,inbox,reservations,publishReference} from './settlement-feed.mjs';
+import {demands,discovery,book,inbox,reservations,publishReference} from './settlement-feed.mjs';
 // V2 uses the indexed ledger transaction overlay and its authenticated owner outputs.
 // No test-chain configuration, privileged funds, local balance cache or wall clock.
 import assert from 'node:assert/strict';
@@ -79,10 +79,17 @@ export function tradeRecord(records,k){
   assert(verify(v.body,v.sig,v.key));
   return true;
  }
- assert(/^direct\/v2\/(lot|request|order|seller|buyer|roster|event|nonce|route)\/[a-f0-9]{64}$/.test(k));
+ assert(/^direct\/v2\/(lot|request|order|seller|buyer|roster|event|nonce|route|demand|reply|rate|duplicate|link|evidence)\/[a-f0-9]{64}$/.test(k));
  const r=records.get(k);
  assert(r!=null);
- if(['lot','order','request'].includes(k.split('/')[2]))assert(k.endsWith('/'+hex(r.id)));
+ if(k.startsWith(root+'evidence/')){
+  const o=records.get(slot('order',k.split('/')[3]));
+  assert(o?.format===1&&o.certificate===hash(r)&&r.body.action.kind==='receipt');
+  const roster=records.get(slot('roster',o.roster));
+  assert(hash(roster)===o.roster&&records.get(slot('event',o.payment))===o.id);
+  checkCertificate(roster,o,r,o.confirmed,1);
+ }
+ if(['lot','order','request','demand','reply'].includes(k.split('/')[2]))assert(k.endsWith('/'+hex(r.id)));
  if(k.startsWith(root+'roster/'))assert(k.endsWith('/'+hash(r)));
  return true;
 }
@@ -201,6 +208,7 @@ export function executeTrade(s,a,owner,tx,credential){
    const event=hash([1,x.tx,x.index]);
    assert(!read('event',event),'Transfer already used');
    save('event',event,o.id);
+   if(o.format===1)save('evidence',o.id,packet);
    Object.assign(o,{status:'paid',payment:event,confirmed:now,releaseBy:now+1800});
   }else if(x.kind==='absent'){
    fields(x,'kind order chainId contract finalHash finalBlock finalTime coveredFrom');
@@ -224,7 +232,64 @@ export function executeTrade(s,a,owner,tx,credential){
   const p=spendPolicy(s,owner);
   assert(!p?.enabled&&!p?.pending,'Separate protected-wallet consent required');
  }
+ // Signed discovery never spends an output. Only the existing reserve moves inventory.
+ const limit=(key,cap)=>{
+  const k=hash([owner,key]),recent=(read('rate',k)??[]).filter(t=>now-t<86400);
+  assert(recent.length<cap,'Daily notice limit reached');
+  save('rate',k,[...recent,now]);
+ };
+ const pending=d=>{
+  const r=d.selected&&read('request',d.selected);
+  return r&&r.status==='open'&&now<r.expires;
+ };
+ const active=d=>assert(d.status==='open'&&now<d.expires&&!pending(d),'Buy request unavailable');
+ function eligible(d,l){
+  active(d);salesAllowed(l.seller);
+  assert(l.seller!==d.buyer&&!l.closed&&l.expires>now);
+  const n=positive(d.amount);
+  assert(n>=positive(l.min)&&n<=positive(l.max)&&n<=positive(l.remaining));
+  const due=quote(l,d.token,d.amount);
+  assert(BigInt(due)<=BigInt(d.ceiling));
+  return due;
+ }
  switch(c.kind){
+ case 'demand':{
+  fields(c,'kind version amount token price expires');
+  assert.equal(c.version,1);asset(c.token);positive(c.amount);
+  const {amount,token,price,expires}=c;
+  assert(integer(expires,now+86000)<=now+86400);
+  const ceiling=quote({prices:{[token]:price}},token,amount);
+  const terms=hash([owner,amount,token,price]),last=read('duplicate',terms);
+  if(last){
+   const d=read('demand',last);
+   assert(d.status!=='open'||(!pending(d)&&d.expires<=now),'Already published');
+  }
+  limit('demand',12);
+  save('duplicate',terms,id);
+  save('demand',id,{version:1,id,buyer:owner,amount,token,price,ceiling,expires,status:'open'});
+  publishReference(tx,demands,'demand',id,now);
+  publishReference(tx,discovery(owner),'demand',id,now);
+  break;
+ }
+ case 'withdraw':{
+  fields(c,'kind version demand');assert.equal(c.version,1);
+  const d=read('demand',c.demand);active(d);assert.equal(d.buyer,owner);
+  d.status='withdrawn';d.closedAt=now;save('demand',d.id,d);break;
+ }
+ case 'respond':{
+  fields(c,'kind version demand lot');assert.equal(c.version,1);
+  const d=read('demand',c.demand),l=read('lot',c.lot);
+  assert.equal(l.seller,owner);
+  const due=eligible(d,l),link=hash([d.id,l.id]);
+  assert(!read('link',link),'Already linked');
+  limit('respond',48);
+  save('link',link,id);
+  save('reply',id,{version:1,id,demand:d.id,lot:l.id,buyer:d.buyer,seller:owner,token:d.token,
+   amount:d.amount,price:l.prices[d.token],due,expires:Math.min(d.expires,l.expires)});
+  for(const who of [owner,d.buyer])publishReference(tx,discovery(who),'reply',id,now);
+  break;
+ }
+
  case 'offer':{
   fields(c,'kind total min max prices expires address proof inputs');
   freshObservers();
@@ -259,7 +324,10 @@ export function executeTrade(s,a,owner,tx,credential){
  }
  case 'request':{
   const extended=Object.hasOwn(c,'requestSeconds');
-  fields(c,'kind lot token amount due address proof'+(extended?' requestSeconds':''));
+  const modern=Object.hasOwn(c,'format');
+  fields(c,'kind lot token amount due address proof'+(extended?' requestSeconds':'')+(modern?' format':'')+(c.reply?' reply':''));
+  if(modern)assert(c.format===1&&extended);
+  if(c.reply)assert(modern);
   if(extended)assert.equal(c.requestSeconds,900);
   const l=read('lot',c.lot);asset(c.token);verifyAddress(owner,a);
   freshObservers();
@@ -267,14 +335,22 @@ export function executeTrade(s,a,owner,tx,credential){
   salesAllowed(l.seller);
   const n=positive(c.amount);
   assert(n>=positive(l.min)&&n<=positive(l.max)&&n<=positive(l.remaining)&&quote(l,c.token,c.amount)===c.due);
-  save('request',id,{id,lot:l.id,buyer:owner,seller:l.seller,from:c.address,to:l.address,token:c.token,
+  let selection={};
+  if(c.reply){
+   const reply=read('reply',c.reply),d=read('demand',reply.demand);
+   assert(d.buyer===owner&&reply.lot===l.id&&reply.seller===l.seller&&reply.buyer===owner);
+   assert(d.token===c.token&&d.amount===c.amount&&reply.due===c.due&&eligible(d,l)===c.due);
+   d.selected=id;save('demand',d.id,d);
+   selection={demand:d.id,reply:reply.id};
+  }
+  save('request',id,{id,...selection,...(modern?{format:1}:{}),lot:l.id,buyer:owner,seller:l.seller,from:c.address,to:l.address,token:c.token,
    amount:c.amount,due:c.due,expires:Math.min(l.expires,now+(extended?c.requestSeconds:300)),status:'open'});
   break;
  }
  case 'dismiss':{
   fields(c,'kind request');const r=read('request',c.request);
   assert(r.status==='open'&&[r.seller,r.buyer].includes(owner));
-  r.status='dismissed';save('request',r.id,r);break;
+  r.status='dismissed';if(r.format)r.closedAt=now;save('request',r.id,r);break;
  }
  case 'reserve':{
   fields(c,'kind request terms checkpoint');
@@ -283,6 +359,11 @@ export function executeTrade(s,a,owner,tx,credential){
   const l=read('lot',r.lot);
   assert(!l.closed&&l.seller===owner&&l.expires>now&&r.to===l.address&&r.due===quote(l,r.token,r.amount));
   salesAllowed(owner);
+  if(r.demand){
+   const d=read('demand',r.demand);
+   assert(d.status==='open'&&d.selected===r.id);
+   d.status='matched';d.closedAt=now;d.order=id;save('demand',d.id,d);
+  }
   const left=positive(l.remaining)-positive(r.amount);assert(left>=0n);
   const route=hash([r.token,r.from,r.to,r.due]);
   assert(!read('route',route),'Use fresh payment coordinates');
@@ -302,7 +383,7 @@ export function executeTrade(s,a,owner,tx,credential){
   save('seller',hash(owner),[...selling,id]);save('buyer',hash(r.buyer),[...buying,id]);
   const key=hash(roster);
   if(!read('roster',key))save('roster',key,roster);
-  save('order',id,{id,lot:l.id,request:r.id,seller:owner,buyer:r.buyer,from:r.from,to:r.to,token:r.token,
+  save('order',id,{id,...(r.format?{format:1,price:l.prices[r.token]}:{}),...(r.reply?{reply:r.reply,demand:r.demand}:{}),lot:l.id,request:r.id,seller:owner,buyer:r.buyer,from:r.from,to:r.to,token:r.token,
    contract:asset(r.token).token,chainId:1,amount:r.amount,due:r.due,start:now,payBy:now+900,expireAt:now+86400,
    status:'reserved',anchor,roster:key});
   break;
@@ -318,7 +399,7 @@ export function executeTrade(s,a,owner,tx,credential){
   fields(c,'kind order buyer amount payment');
   const o=read('order',c.order);
   assert(o.seller===owner&&o.status==='paid'&&o.buyer===c.buyer&&o.payment===c.payment&&o.amount===c.amount);
-  finish(o,'released',o.buyer);save('order',o.id,o);break;
+  finish(o,'released',o.buyer);if(o.format)o.release=id;save('order',o.id,o);break;
  }
  default:assert.fail('Unknown settlement operation');
  }

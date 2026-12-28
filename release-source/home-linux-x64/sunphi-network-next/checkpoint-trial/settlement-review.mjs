@@ -37,7 +37,46 @@ export async function reviewTrade(owner,state,read,intent,seed){
   return r;
  };
  let command,details;
+ const openNotice=async id=>{
+  const d=await get('demand',id);
+  assert(d.version===1&&d.status==='open'&&now<d.expires);
+  if(d.selected){
+   const prior=await get('request',d.selected);
+   assert(prior.status==='dismissed'||(prior.status==='open'&&now>=prior.expires));
+  }
+  until=Math.min(until,d.expires-1);
+  return d;
+ };
  switch(kind){
+ case 'demand':{
+  fields(intent,'kind amount token price');
+  const {token}=intent,expires=seed?.command.expires??now+86400,asset=assets.find(a=>a.symbol===token);
+  assert(asset&&integer(expires,now+86000)<=now+86400);
+  const amount=units(intent.amount,6),price=units(intent.price,asset.decimals);
+  const ceiling=quote({prices:{[token]:price}},token,amount);
+  command={kind,version:1,amount,token,price,expires};
+  details={buyer:owner,amount,token,price,expires,ceiling};break;
+ }
+ case 'withdraw':{
+  fields(intent,'kind demand');
+  const d=await openNotice(intent.demand);
+  assert.equal(d.buyer,owner);
+  command={kind,version:1,demand:d.id};details=d;break;
+ }
+ case 'respond':{
+  fields(intent,'kind demand lot');
+  const d=await openNotice(intent.demand),l=await get('lot',intent.lot);
+  assert(l.seller===owner&&owner!==d.buyer&&!l.closed&&now<l.expires);
+  const n=BigInt(d.amount);
+  assert(n>=BigInt(l.min)&&n<=BigInt(l.max)&&n<=BigInt(l.remaining));
+  const due=quote(l,d.token,d.amount);
+  assert(BigInt(due)<=BigInt(d.ceiling));
+  until=Math.min(until,l.expires-1);
+  command={kind,version:1,demand:d.id,lot:l.id};
+  details={...d,lot:l.id,seller:owner,due,price:l.prices[d.token],expires:Math.min(l.expires,d.expires)};
+  break;
+ }
+
  case 'offer':{
   fields(intent,'kind address total min max prices expires');
   const total=units(intent.total,6),min=units(intent.min,6),max=units(intent.max,6);
@@ -65,14 +104,21 @@ export async function reviewTrade(owner,state,read,intent,seed){
   details={change:String(sum-BigInt(total))};break;
  }
  case 'request':{
-  fields(intent,'kind address amount token lot');
+  fields(intent,'kind address amount token lot'+(intent.reply?' reply':''));
   const {lot,token}=intent,l=await get('lot',lot),amount=units(intent.amount,6);
   const from=address(intent.address);
   assert(!l.closed&&l.expires>now&&l.seller!==owner&&l.address!==from);
   assert(assets.some(a=>a.symbol===token)&&Object.hasOwn(l.prices,token));
   assert(BigInt(amount)>=BigInt(l.min)&&BigInt(amount)<=BigInt(l.max)&&BigInt(amount)<=BigInt(l.remaining));
-  command={kind,lot,token,amount,requestSeconds:900,due:quote(l,token,amount),address:from};
-  details={seller:l.seller,to:l.address,price:l.prices[token]};break;
+  command={kind,format:1,lot,token,amount,requestSeconds:900,due:quote(l,token,amount),address:from};
+  details={seller:l.seller,to:l.address,price:l.prices[token]};
+  if(intent.reply){
+   const reply=await get('reply',intent.reply),d=await openNotice(reply.demand);
+   assert(d.buyer===owner&&reply.buyer===owner&&reply.lot===lot&&reply.seller===l.seller);
+   assert(d.amount===amount&&d.token===token&&reply.due===command.due&&BigInt(command.due)<=BigInt(d.ceiling));
+   command.reply=reply.id;details.demand=d.id;
+  }
+  break;
  }
  case 'reserve':case 'dismiss':{
   fields(intent,kind==='reserve'?'kind request checkpoint':'kind request');

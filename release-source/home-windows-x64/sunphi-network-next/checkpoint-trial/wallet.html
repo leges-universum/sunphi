@@ -2152,6 +2152,164 @@ function directPanel(request,owner){
  #db-orders-desk .dx-track li{position:absolute;clip-path:inset(50%);height:1px;width:1px;overflow:hidden}
  #db-orders-desk .dx-track::before{content:attr(data-short);color:var(--ink);margin:0;font-size:11.5px}
 }
+#db-orders-desk div.dx-record{
+ display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(125px,auto);
+ gap:10px 18px;align-items:center;padding:10px 4px;
+ border-bottom:1px solid var(--border);font-size:12px;line-height:1.45;overflow-wrap:anywhere;
+ font-variant-numeric:tabular-nums
+}
+#db-orders-desk div.dx-record strong{font-weight:550}
+#db-orders-desk .dx-record small{display:block;color:var(--muted);margin-top:3px}
+#db-orders-desk div.dx-record button{justify-self:end}
+#db-orders-desk .dx-toolbar{display:flex;flex-wrap:wrap;gap:8px}
+#db-orders-desk .dx-toolbar [hidden]{display:none}
+#db-orders-desk>.dx-panel{height:clamp(464px,56vh,540px)}
+#db-orders-desk .dx-journal{
+ display:flex;flex-direction:column;align-items:stretch;gap:12px;
+ padding:16px;border:1px solid var(--border);background:#23282f;
+ min-width:0;min-height:calc(100% - 32px);font-variant-numeric:tabular-nums
+}
+:root[data-theme=light] #db-orders-desk .dx-journal{background:#f0f1f3}
+#db-orders-desk .dx-journal .ph-row{display:flex;align-items:center;gap:8px;margin:0;flex-wrap:wrap}
+#db-orders-desk .dx-journal .dx-filters{display:grid;grid-template-columns:112px 112px 150px;gap:8px;margin-left:auto;max-width:100%}
+#db-orders-desk .dx-journal .dx-filters>div{min-width:0}
+#db-orders-desk .dx-journal .dx-filters label{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+#db-orders-desk .dx-journal .dx-filters :is(.theme-select,input){
+ background:var(--page);color:var(--ink);font-size:12px;width:100%;box-sizing:border-box;height:34px;min-height:34px;min-width:0;margin:0;padding:6px 10px;border-radius:2px
+}
+#db-orders-desk .dx-table-wrap{display:flex;flex-direction:column;gap:12px;flex:1}
+#db-orders-desk .dx-ledger{display:table;border-collapse:collapse;table-layout:fixed;width:100%;margin:0;font-size:13px;line-height:1.4}
+#db-orders-desk .dx-ledger :is(th,td){
+ text-align:left;vertical-align:middle;padding:6px;border:0;border-bottom:1px solid var(--border);
+ font:inherit;overflow-wrap:anywhere;white-space:normal;background:transparent;color:inherit
+}
+#db-orders-desk .dx-ledger thead th{font-size:12px;color:var(--muted);padding-top:0}
+#db-orders-desk .dx-ledger th:first-child{width:20%}
+#db-orders-desk .dx-ledger th:nth-child(2){width:15%}
+#db-orders-desk .dx-ledger th:nth-child(3){width:16%}
+#db-orders-desk .dx-ledger th:nth-child(4){width:18%}
+#db-orders-desk .dx-ledger th:last-child{width:17%}
+#db-orders-desk .dx-ledger tr.dx-record{height:53px}
+#db-orders-desk .dx-journal .dx-filters>div{display:flex;align-items:center;height:34px}
+#db-orders-desk .dx-ledger td:last-child:not([colspan]){text-align:right}
+#db-orders-desk .dx-ledger time{display:block;color:var(--muted);font-size:11px}
+#db-orders-desk .dx-ledger button{min-width:min(100%,100px);max-width:100%}
+#db-orders-desk .dx-ledger td.dx-complete{color:#62d49b}
+:root[data-theme=light] #db-orders-desk .dx-ledger td.dx-complete{color:#146c41}
+#db-orders-desk .dx-ledger td.dx-live{color:var(--dx-db)}
+#db-orders-desk .dx-ledger td.dx-final{color:var(--muted)}
+#db-orders-desk .dx-foot{display:flex;align-items:center;justify-content:space-between;gap:8px 16px;flex-wrap:wrap;margin-top:auto}
+#db-orders-desk .dx-caption{margin:10px 0 0}
+@container(max-width:780px){
+ #db-orders-desk .dx-journal .dx-filters{grid-template-columns:1fr 1fr 1.2fr;width:100%}
+ #db-orders-desk .dx-journal{padding:10px}
+ #db-orders-desk .dx-ledger,#db-orders-desk .dx-ledger tbody{display:block}
+ #db-orders-desk .dx-ledger thead{position:absolute;clip-path:inset(50%);height:1px;width:1px;overflow:hidden}
+ #db-orders-desk .dx-ledger tr.dx-record{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px;height:auto;padding:12px 0;border-bottom:1px solid var(--border)}
+ #db-orders-desk .dx-ledger tr.dx-record :is(th,td){display:block;width:auto;border:0;padding:0}
+ #db-orders-desk .dx-ledger td[data-label]::before{content:attr(data-label);display:block;color:var(--muted);font-size:11px}
+ #db-orders-desk .dx-ledger td:last-child button{width:100%}
+}
+@container(max-width:480px){
+ #db-orders-desk .dx-journal .dx-filters{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #db-orders-desk .dx-filters input{grid-column:1/-1}
+}
+#db-orders-desk :is(.dx-filters,.dx-work) label{display:grid;min-width:0;font-size:12px;color:var(--muted);margin:0 0 7px}
+#db-orders-desk :is(.dx-filters,.dx-work) :is(input,select){min-width:0;max-width:100%;width:100%;font-size:13px}
+#db-orders-desk .dx-panel>.ph-row{gap:8px 12px;margin:8px 0 12px}
+#db-orders-desk .dx-panel button{overflow-wrap:anywhere;white-space:normal}
+#db-orders-desk .dx-track.dx-discovery{white-space:normal;display:block;color:var(--muted);font-size:12px}
+#db-orders-desk .dx-track.dx-discovery:before{content:none}
+dialog.dx-document{border:1px solid var(--border);font-size:13px}
+dialog.dx-document dl{display:grid;grid-template-columns:minmax(115px,1fr) minmax(0,3fr);gap:9px 18px}
+dialog.dx-document dd{margin:0;user-select:text;overflow-wrap:anywhere}
+dialog.dx-document dt{color:var(--muted);font-weight:500}
+@container (max-width:850px){
+ #phi-market #db-orders-desk{grid-template-columns:minmax(0,1fr)}
+ #db-orders-desk>.dx-toolbar,#db-orders-desk>[role=status]{grid-column:1/-1}
+ #db-orders-desk>.dx-toolbar:empty{display:flex}
+ #db-orders-desk>.dx-toolbar{min-height:38px;align-items:center}
+ #db-orders-desk>[role=status]{text-align:left;min-height:38px}
+}
+@container (max-width:610px){
+ #db-orders-desk div.dx-record,#db-orders-desk .dx-filters{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #db-orders-desk div.dx-record button,#db-orders-desk .dx-filters label:last-child{grid-column:1/-1;justify-self:stretch}
+}
+@media(max-width:540px){dialog.dx-document dl{display:block}dialog.dx-document dd{margin-bottom:9px}}
+@media print{
+ dialog.dx-document{font-size:9pt;padding:0}
+ dialog.dx-document dl{display:grid;gap:5px 12px}
+ dialog.dx-document dt{color:black}
+ dialog.dx-document dd{break-inside:avoid}
+}
+#db-orders-desk{--dx-size:34px}
+#phi-market #db-orders-desk>.ph-row{
+ display:grid;grid-template-columns:repeat(3,minmax(88px,1fr));gap:8px
+}
+#phi-market #db-orders-desk :is(.dx-toolbar,.dx-market-switch){
+ display:flex;gap:8px;align-items:center;justify-content:flex-end;flex-wrap:wrap;min-width:0
+}
+#phi-market #db-orders-desk .dx-market-switch{display:grid;grid-template-columns:repeat(2,148px)}
+#phi-market #db-orders-desk .dx-toolbar:has(.dx-market-switch)>:last-child{width:80px}
+#phi-market #db-orders-desk .dx-space{height:34px}
+#phi-market #db-orders-desk :is(.dx-toolbar,.dx-market-switch,.dx-entry,.dx-filters) :is(button,input:not([hidden]),output),
+#phi-market #db-orders-desk>.ph-row button{
+ box-sizing:border-box;min-height:var(--dx-size);height:var(--dx-size);max-height:var(--dx-size);
+ margin-block:0;padding-block:0;line-height:1.3;min-width:0;align-self:center
+}
+#phi-market #db-orders-desk .dx-filters input[type=search]{
+ appearance:none;border-width:1px;height:var(--dx-size)!important;min-height:var(--dx-size)!important;
+ max-height:var(--dx-size)!important;box-sizing:border-box;margin:0!important;padding:0 10px!important
+}
+#db-orders-desk .dx-work{container-type:inline-size;container-name:dx-work}
+#phi-market #db-orders-desk .dx-entry{
+ display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px;
+ align-items:end;margin:12px 0
+}
+#phi-market #db-orders-desk .dx-entry.dx-three{grid-template-columns:repeat(3,minmax(0,1fr))}
+#phi-market #db-orders-desk .dx-entry :is(label,div){display:grid;min-width:0;gap:6px;margin:0}
+#phi-market #db-orders-desk .dx-entry :is(input,button,.dx-amount){width:100%;font-size:13px;padding-inline:10px}
+#db-orders-desk .dx-amount{
+ display:flex;align-items:center;color:var(--ink);background:var(--page);font-variant-numeric:tabular-nums;
+ overflow-x:auto;white-space:nowrap;scrollbar-width:thin;border:1px solid var(--border)
+}
+#db-orders-desk .dx-editor>.ph-row{justify-content:flex-end}
+#db-orders-desk .dx-editor>.ph-row button{min-width:min(100%,180px)}
+#db-orders-desk .dx-editor details summary{margin:8px 0;font-size:12px}
+#db-orders-desk .dx-quotes{margin-top:14px;font-size:12px;font-variant-numeric:tabular-nums}
+#db-orders-desk .dx-pricing{
+ display:grid;align-items:center;grid-template-columns:58px minmax(0,1fr) minmax(0,1.3fr) 158px;
+ gap:10px;min-height:48px;border-bottom:1px solid var(--border);padding-block:6px;overflow-wrap:anywhere
+}
+#db-orders-desk .dx-pricing:last-child{border:none}
+#db-orders-desk .dx-pricing output{min-width:0;font:inherit;color:var(--ink)}
+#db-orders-desk .dx-quotes .dx-price-head{font-size:11.5px;color:var(--muted);min-height:26px}
+#phi-market #db-orders-desk .dx-pricing button{width:100%;min-width:0;height:var(--dx-size);margin:0;padding:0 6px}
+@container dx-work (max-width:440px){
+ #db-orders-desk .dx-pricing{grid-template-columns:46px minmax(0,1fr) 132px;gap:6px}
+ #db-orders-desk .dx-pricing :nth-child(2){display:none}
+ #phi-market #db-orders-desk .dx-entry,#phi-market #db-orders-desk .dx-entry.dx-three{grid-template-columns:minmax(0,1fr)}
+}
+@container dx-work (max-width:310px){
+ #db-orders-desk .dx-pricing{grid-template-columns:50px minmax(0,1fr)}
+ #db-orders-desk .dx-pricing button{grid-column:1/-1}
+ #db-orders-desk .dx-price-head :last-child{display:none}
+}
+@container(max-width:1020px){
+ #phi-market #db-orders-desk{grid-template-columns:minmax(0,1fr) auto}
+ #phi-market #db-orders-desk>.ph-row{grid-column:1/-1}
+ #phi-market #db-orders-desk>[role=status]{text-align:start}
+}
+@container(max-width:850px){
+ #phi-market #db-orders-desk{grid-template-columns:minmax(0,1fr)}
+ #phi-market #db-orders-desk>.dx-toolbar{justify-content:flex-start}
+}
+@container(max-width:520px){
+ #phi-market #db-orders-desk>.ph-row{grid-template-columns:repeat(3,minmax(0,1fr))}
+ #phi-market #db-orders-desk .dx-market-switch{width:100%;grid-template-columns:repeat(2,minmax(0,1fr))}
+ #phi-market #db-orders-desk .dx-market-switch button{padding-inline:3px;font-size:11.5px}
+ #phi-market #db-orders-desk>.dx-toolbar{min-height:76px;align-content:flex-start}
+}
 @media print{#db-orders-desk>.dx-panel{height:auto;overflow:visible}}
 </style>
 <div class="db-orders">
@@ -2609,7 +2767,7 @@ function directPanel(request,owner){
 <div class="deposit-actions"><button type="button" id="collateral-back" autofocus>Back</button>
 <button type="button" id="collateral-confirm" disabled>Confirm deposit</button></div></dialog>
 <dialog id="node-link-dialog" aria-labelledby="node-link-title"><small class="eyebrow">Node connection</small><h2 id="node-link-title">Confirm in two places</h2><p id="node-link-summary" class="address"></p><p class="hint">1. Sign and download this request. 2. Open it with the server approval command and compare the code. 3. Import the server approval here. No private key is shared.</p><p id="node-link-code" class="sunphi-code"></p><p id="node-link-warning" role="status"></p><p id="node-link-error" role="alert"></p><div class="actions"><button id="node-link-confirm" class="primary">Sign &amp; download request</button><button id="node-link-cancel">Back</button></div></dialog>
-</main><footer><span>DueByte · ΦX/ΦD · 0.3.282</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a><span class="pq-signature-label">
+</main><footer><span>DueByte · ΦX/ΦD · 0.3.283</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a><span class="pq-signature-label">
   <svg viewBox="0 0 22 27" aria-hidden="true" focusable="false"><path fill="#eb102a" d="M11 0 22 4.4V11c0 8-5 13-11 16C5 24 0 19 0 11V4.4Z"/><path d="m6.1 13.3 3.6 3.4 6.6-6.9" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
   <span>Post-quantum signatures<br>ML-DSA-44</span>
 </span></footer>
@@ -2907,7 +3065,7 @@ const exchangeNotices=(()=>{
  const storage='duebyte-exchange-notices-v1';
  const seen=new Set(),pages=new Map(),sent=new Set();
  try{for(const k of JSON.parse(localStorage.getItem(storage)||'[]').slice(-512))seen.add(k)}catch{}
- let owner=null,generation=0,next=0,busy=false,cursor,expiry,source,decoded,context,soundSerial=0,listener;
+ let owner=null,generation=0,next=0,busy=false,cursor,replyCursor,expiry,source,decoded,context,soundSerial=0,listener;
  function stop(){
   soundSerial++;
   if(source){try{source.stop()}catch{}source=null}
@@ -2948,18 +3106,21 @@ const exchangeNotices=(()=>{
  function observe(who,status,background=false){
   if(!owner||who!==owner||!Number.isSafeInteger(status.height))return;
   const {page,latest,items}=status.feed;
-  if(!Number.isSafeInteger(page)||page<0||page>latest||pages.get(page)?.height>status.height)return;
+  const slot=status.discovery?-page-1:page;
+  if(!Number.isSafeInteger(page)||page<0||page>latest||pages.get(slot)?.height>status.height)return;
   const actions=[];
-  for(const {kind,item:o} of items){
+  for(const {kind,item:o,listing,notice,selection} of items){
    const seller=o.seller===owner,buyer=o.buyer===owner;
    if(!seller&&!buyer)return;
    let end;
-   if(kind==='request'&&seller&&o.status==='open')end=(o.expires-16)*1000;
+   if(kind==='reply'&&buyer&&notice?.status==='open'&&listing&&!listing.closed&&BigInt(listing.remaining)>=BigInt(o.amount)&&
+      !(selection?.status==='open'&&selection.expires>status.feed.time))end=o.expires*1000;
+   else if(kind==='request'&&seller&&o.status==='open')end=(o.expires-16)*1000;
    else if(kind==='order'&&buyer&&o.status==='reserved'&&!sent.has(o.id))end=(o.payBy-60)*1000;
    else if(kind==='order'&&seller&&o.status==='paid')end=Infinity;
    if(end>Date.now())actions.push({key:o.id+'/'+o.status,end});
   }
-  pages.set(page,{height:status.height,actions});
+  pages.set(slot,{height:status.height,actions});
   draw();
   if(background)listener?.(who,status);
  }
@@ -2983,6 +3144,16 @@ const exchangeNotices=(()=>{
     const older=await read(cursor--);
     if(generation===rev)observe(who,older,true);
    }
+   const replies=async page=>api('/phi-market',{op:'settlement-view',mode:'responses',owner:who,page});
+   if(generation!==rev)return;
+   const head=await replies();
+   if(generation!==rev)return;
+   observe(who,{...head,discovery:true},true);
+   if(head.feed.latest>0){
+    if(replyCursor===undefined||replyCursor<0||replyCursor>=head.feed.latest)replyCursor=head.feed.latest-1;
+    const page=await replies(replyCursor--);
+    if(generation===rev)observe(who,{...page,discovery:true},true);
+   }
   }catch{/* A failed read is not an empty inbox. Keep verified deadlines. */}
   finally{if(generation===rev){busy=false;next=Date.now()+15000}}
  }
@@ -2992,7 +3163,7 @@ const exchangeNotices=(()=>{
  },listen:fn=>{listener=fn},pendingPage:who=>{
   if(owner!==who)return;
   let latest;
-  for(const [page,{actions}] of pages)if(actions.some(a=>a.end>Date.now()))latest=Math.max(page,latest??0);
+  for(const [page,{actions}] of pages)if(actions.some(a=>a.end>Date.now()))latest=Math.max(0,page,latest??0);
   return latest;
  }};
 })();
@@ -3150,9 +3321,10 @@ function mountEthereumPreview(el,call){
 }
 
 function mountSettlementDesk(root,api,identity){
+ let currentDialog,pickers=new AbortController();
  let revision=0;
  const timers=new Set();
- const clear=()=>{for(const t of timers)clearTimeout(t);timers.clear()};
+ const clear=()=>{pickers.abort();pickers=new AbortController();for(const t of timers)clearTimeout(t);timers.clear()};
  const tokens={USDC:6,USDT:6,DAI:18};
  function amount(value,symbol='ΦX'){
   const decimals=symbol==='ΦX'?6:tokens[symbol];
@@ -3167,7 +3339,7 @@ function mountSettlementDesk(root,api,identity){
   parent.append(n);return n;
  };
  const notices=typeof exchangeNotices==='undefined'?null:exchangeNotices;
- const reset=()=>{notices?.listen(null);clear();revision++;root.replaceChildren()};
+ const reset=()=>{currentDialog?.close();currentDialog?.remove();currentDialog=null;notices?.listen(null);clear();revision++;root.replaceChildren()};
  function open(){
   reset();
   const {owner,epoch}=identity(),generation=revision;
@@ -3245,11 +3417,16 @@ function mountSettlementDesk(root,api,identity){
   }
   function details(view,o){
    const {add}=view;
+   if(o.ceiling){
+    add('Quantity',amount(o.amount));add('Maximum total',amount(o.ceiling,o.token));
+    if(!o.due)add('Maximum per ΦX',amount(o.price,o.token));
+   }
+   add('Buy request',o.demand??(o.ceiling?o.id:null));add('Response',o.reply);
    if(o.amount&&o.due)add('Exchange',amount(o.amount)+' for '+amount(o.due,o.token)+' on Ethereum mainnet');
    if(o.prices&&!o.token){
     add('Inventory',amount(o.total??o.remaining));
     add('Order limits',amount(o.min)+' to '+amount(o.max));
-    for(const [token,p] of Object.entries(o.prices))add(token,amount(p,token)+' per ΦX');
+    for(const [token,p] of Object.keys(tokens).filter(t=>Object.hasOwn(o.prices,t)).map(t=>[t,o.prices[t]]))add(token,amount(p,token)+' per ΦX');
    }
    add('Network','Ethereum mainnet · Chain 1');
    add('Payer',o.from);add('Recipient',o.to??o.address);
@@ -3261,7 +3438,7 @@ function mountSettlementDesk(root,api,identity){
    }
    add('Payment reference',o.payment);
    add('Order ID',o.order??(o.payBy?o.id:null));
-   add('Request ID',o.request??(o.buyer&&!o.payBy?o.id:null));
+   add('Request ID',o.request??(o.buyer&&!o.payBy&&!o.ceiling&&!o.demand?o.id:null));
    add('Offer ID',o.lot??(o.prices?o.id:null));
   }
   function copyValue(parent,label,value){
@@ -3277,6 +3454,355 @@ function mountSettlementDesk(root,api,identity){
   function reveal(main){
    main.tabIndex=-1;main.focus({preventScroll:true});
    main.closest('.dx-split').previousElementSibling.scrollIntoView({block:'start'});
+  }
+  let tab='Active',snapshot,listingContext,followUp;
+  const filter=()=>({token:'All tokens',role:'Both sides',query:'',page:0});
+  const filters={Active:filter(),Archive:filter()};
+  const decimal=(n,t)=>amount(n,t).split(' ')[0];
+  const shortId=id=>id.slice(0,8)+'…'+id.slice(-6);
+  const readMarket=(mode,page)=>api('/phi-market',{op:'settlement-view',owner,mode,page});
+  const pending=(entry,time)=>entry.selection?.status==='open'&&entry.selection.expires>time;
+  const openDemand=(entry,time)=>entry.item.status==='open'&&entry.item.expires>time&&!pending(entry,time);
+  function eligible(l,d,time){
+   if(!l||l.closed||l.seller===d.buyer||l.expires<=time||!l.prices[d.token])return false;
+   const n=BigInt(d.amount);
+   if(n<BigInt(l.min)||n>BigInt(l.max)||n>BigInt(l.remaining))return false;
+   try{return BigInt(exchangeTotal(n,BigInt(l.prices[d.token])))<=BigInt(d.ceiling)}catch{return false}
+  }
+  function chooser(parent,label,values,value){
+   const box=node(parent,'div'),caption=node(box,'label',label),select=node(box,'select');
+   select.id='dx-'+label.toLowerCase().replaceAll(' ','-');
+   caption.htmlFor=select.id;
+   for(const v of values)node(select,'option',v).value=v;
+   select.value=value;
+   if(typeof enhanceWalletSelect==='function'){
+
+    enhanceWalletSelect(select,{signal:pickers.signal});
+   }
+   return select;
+  }
+  function pageStart(back){
+   ++serial;notices?.listen(null);clear();tools.replaceChildren();panel.replaceChildren();
+   panel.scrollTop=0;panel.removeAttribute('aria-busy');
+   if(back)button(tools,'Back',back,true);
+   return serial;
+  }
+  function discoveryView(title,hint){
+   const view=split(panel,1,title,hint);
+   view.track.remove();view.name.textContent='Request details';
+   return view;
+  }
+  function compose(d){
+   pageStart();marketTabs(true,true);
+   const card=node(panel,'article');card.className='ph-card';
+   const view=split(card,1,'Create buy request','Choose one token and the most you will pay per coin. Compare funded offers before requesting a reservation.');
+   view.track.classList.add('dx-discovery');view.track.textContent='Buy request → Seller response → Request reservation';
+   view.track.setAttribute('aria-label','Discovery before reservation');view.name.textContent='Request details';
+   const {main,add}=view;
+   main.classList.add('dx-editor');
+   const {size,coin:token,price,value}=startNotice(main,d);
+   node(main,'p','Public for 24 hours. No funds are locked. No Ethereum address is required yet.').className='hint';
+   if(d){size.value=decimal(d.amount);price.value=decimal(d.price,d.token)}
+   add('Buyer',owner);add('Scope','Public · DueByte');add('Fill','Full quantity only');
+   add('Duration','24 hours');
+   add('Funds','No lock or transfer');add('Ethereum','Address proof only after you choose a seller');
+   const publish=primary(button(rows(main),'Review buy request',()=>review({kind:'demand',amount:size.value.trim(),price:price.value.trim(),token:token.value})));
+   function update(){
+    const t=token.value;
+    try{
+     const sum=exchangeTotal(exchangeUnits(size.value.trim(),6),exchangeUnits(price.value.trim(),tokens[t]));
+     value.textContent=amount(sum,t);publish.disabled=false;
+    }catch{publish.disabled=true;value.textContent=size.value&&price.value?'Enter an exact positive total':'—'}
+   }
+   size.oninput=token.onchange=price.oninput=update;update();size.focus();
+  }
+  async function history(seq,progress){
+   for(let retry=0;retry<3;retry++){
+    let page,head,items=[];
+    while(valid()&&seq===serial){
+     const next=await readMarket('history',page);
+     if(!valid()||seq!==serial)return;
+     head??=next;
+     if(head.root!==next.root)break;
+     const part=next.feed;
+     if(part.offset!==(page??0)||part.total!==head.feed.total||part.time!==head.feed.time)throw Error('History changed');
+     items.push(...part.items);
+     progress?.(items.length,part.total);
+     if(part.next===null){
+      if(items.length!==part.total||new Set(items.map(x=>x.item.id)).size!==items.length)throw Error('Incomplete history');
+      return {...head,feed:{...head.feed,items,next:null}};
+     }
+     if(!(part.next>part.offset))throw Error('Bad cursor');
+     page=part.next;
+    }
+   }
+   if(valid()&&seq===serial)throw Error('New snapshot required');
+  }
+  async function browse(page){
+   const seq=pageStart();marketTabs(false,false,()=>browse(page));
+   live.textContent='Checking buy requests…';
+   try{
+    const state=await readMarket('demands',page);
+    if(!valid()||seq!==serial)return;
+    verified(state);
+    const f=state.feed;
+    const sellers=f.items.filter(e=>e.item.buyer!==owner&&openDemand(e,f.time));
+    node(panel,'h3','Buy requests');
+    if(!sellers.length)node(panel,'p','No open buy requests from other wallets on this page.');
+    for(const {item:d} of sellers){
+     const card=node(panel,'article');card.className='ph-card';card.dataset.id=d.id;
+     const view=split(card,1,amount(d.amount)+' requested','Full quantity · Your price must stay within the buyer’s maximum.');
+     view.name.textContent='Request details';details(view,d);
+     view.track.classList.add('dx-discovery');view.track.textContent='Buy request → Seller response → Request reservation';
+     view.track.setAttribute('aria-label','Discovery before reservation');
+     const table=quoteTable(view.main);
+     table.querySelector('.dx-price-head').children[1].textContent='Max per ΦX';
+     const {row,total}=quoteLine(table,d.token,d.price);total.textContent=amount(d.ceiling,d.token);
+     button(row,'Respond with offer',()=>respond(d),true);
+    }
+    const row=rows(panel);
+    if(f.page>0)button(row,'Older',()=>browse(f.page-1),true);
+    if(f.page<f.latest)button(row,'Newer',()=>browse(f.page+1),true);
+   }catch{if(valid()&&seq===serial){live.textContent='Unable to verify requests.';button(tools,'Retry',()=>browse(page),true)}}
+  }
+  async function respond(d){
+   const seq=pageStart(()=>browse());
+   live.textContent='Checking your available inventory…';
+   try{
+    const state=await history(seq);
+    if(!state)return;
+    verified(state);
+    const {items,time}=state.feed;
+    const view=discoveryView('Respond with offer','Choose a funded offer. Other buyers can still request this inventory. No additional ΦX will be locked.');
+    details(view,d);
+    const linked=new Set(items.filter(e=>e.kind==='reply'&&e.item.demand===d.id).map(e=>e.item.lot));
+    const lots=items.filter(e=>e.kind==='lot'&&eligible(e.item,d,time)&&!linked.has(e.item.id));
+    for(const {item:l} of lots){
+     button(rows(view.main),'Review '+amount(l.prices[d.token],d.token)+' per ΦX · '+shortId(l.id),()=>review({kind:'respond',demand:d.id,lot:l.id}));
+    }
+    if(!lots.length)node(view.main,'p','No other matching inventory. Publish an offer first, then sign the response separately.');
+    if(state.ready&&state.checkpoint)button(rows(view.main),'Create matching offer',()=>{
+     pageStart(()=>respond(d));listingContext=d;
+     sell(d)();
+    },true);
+   }catch{if(valid()&&seq===serial)live.textContent='Unable to verify inventory. Return to buy requests and retry.'}
+  }
+  function responses(d,items,time){
+   pageStart(showOrders);
+   const view=discoveryView('Seller responses','Choose one offer. A request does not reserve funds. Wait for the seller before paying.');
+   details(view,d);
+   const replies=items.filter(e=>e.kind==='reply'&&e.item.demand===d.id&&eligible(e.listing,d,time));
+   if(!replies.length)node(view.main,'p','No available offers yet.');
+   const selected=node(view.main,'div');
+   for(const {item:r,listing:l} of replies){
+    const choice=rows(view.main);
+    button(choice,amount(r.price,r.token)+' per ΦX · '+amount(r.due,r.token)+' · '+shortId(r.seller),()=>{
+     selected.replaceChildren();view.main.append(selected);
+     node(selected,'p','Seller · '+r.seller);
+     node(selected,'p','Available · '+amount(l.remaining)+' · Offer '+r.lot);
+     node(selected,'p','Respond before '+utc(r.expires)+'. No payment yet.');
+     const address=field(selected,'Pay from · Ethereum address');
+     primary(button(rows(selected),'Review reservation request',()=>review({kind:'request',amount:decimal(r.amount),token:r.token,lot:r.lot,reply:r.id,address:address()},r.due)));
+    },true);
+   }
+   button(rows(view.main),'Withdraw buy request',()=>review({kind:'withdraw',demand:d.id}));
+  }
+  function line(box,o,title,quantity,total,action,run){
+   const row=node(box,'div');row.className='dx-record';row.dataset.id=o.id;
+   const ref=node(row,'div');node(ref,'strong',title);
+   node(ref,'small',shortId(o.id)).title=o.id;
+   const value=node(row,'div');node(value,'strong',quantity);node(value,'small',total);
+   return button(row,action,run,true);
+  }
+  function journalRows({items,time}){
+   const records=new Map(items.map(e=>[e.item.id,e]));
+   const result=[];
+   for(const entry of items){
+    const {kind,item:o,at,listing:l}=entry;
+    const role=o.seller===owner?'Seller':'Buyer';
+    const seller=role==='Seller';
+    if(!seller&&o.buyer!==owner)throw Error('Other wallet');
+    let archive=false,label,action='Details',priority=2;
+    let quantity=amount(o.amount??(o.closed?o.total:o.remaining)),total=o.due?amount(o.due,o.token):'';
+    if(kind==='demand'){
+     if(o.status==='matched'||pending(entry,time))continue;
+     archive=!openDemand(entry,time);
+     label=o.status==='withdrawn'?'Withdrawn':archive?'Buy request elapsed':'Buy request';
+     total='Up to '+amount(o.ceiling,o.token);
+     if(!archive){
+      const n=items.filter(e=>e.kind==='reply'&&e.item.demand===o.id&&eligible(e.listing,o,time)).length;
+      action='View responses ('+n+')';if(n)priority=1;
+     }
+    }else if(kind==='reply'){
+     if(!seller)continue;
+     archive=entry.notice.status!=='open'||entry.notice.expires<=time||!eligible(l,entry.notice,time);
+     label=archive?'Response closed':pending(entry,time)?'Selection pending':'Offer linked';
+    }else if(kind==='lot'){
+     archive=o.closed;
+     label=archive?'Closed offer':o.expires<=time?'Expired · funds locked':'Sell offer';
+     total=Object.keys(o.prices).join(' / ');
+     if(!archive)action=o.expires<=time?'Return inventory':'Manage offer';
+    }else if(kind==='request'){
+     if(o.status==='reserved'){
+      const order=records.get(o.order)?.item;
+      if(!order||order.request!==o.id||['seller','buyer','lot','token','amount','due','from','to'].some(k=>order[k]!==o[k]))throw Error('Invalid request link');
+      continue;
+     }
+     archive=o.status==='dismissed'||o.expires<=time;
+     label=o.status==='dismissed'?'Dismissed':archive?'Request elapsed':'Reservation requested';
+     if(!archive){action=seller?'Review request':'View request';if(seller)priority=0}
+    }else if(kind==='order'){
+     const r=records.get(o.request)?.item;
+     if(!r||r.order!==o.id||r.status!=='reserved')throw Error('Missing request');
+     archive=['expired','released'].includes(o.status);
+     label=({released:'Completed',reserved:o.payBy<=time?'Checking payment':'Reserved',paid:'Payment confirmed',expired:'Returned',review:'Under review'})[o.status]??'Pending review';
+     if(!archive){
+      action=seller&&o.status==='paid'?'Review delivery':'View order';
+      if(seller&&o.status==='paid'||!seller&&o.status==='reserved'&&o.payBy>time)priority=0;
+     }else if(o.status==='released')action=o.format===1?'Receipt':'Order summary';
+    }else throw Error('Unexpected row');
+    result.push({entry,role,label,action,archive,quantity,total,priority,at:o.closedAt??at});
+   }
+   return result.sort((a,b)=>a.priority-b.priority||b.at-a.at||a.entry.item.id.localeCompare(b.entry.item.id));
+  }
+  function showOrders(){
+   if(!valid()||!snapshot)return;
+   const seq=pageStart();
+   const {state,records}=snapshot;
+   verified(state);
+   const change=button(tools,'Show changes',()=>list('inbox'),true);change.hidden=true;
+   button(tools,'Refresh',()=>list('inbox'),true);
+   notices?.listen((who,fresh)=>{
+    if(!valid()||signing||seq!==serial||who!==owner||fresh.height<=state.height)return;
+    const known=new Map(state.feed.items.map(e=>[e.item.id,e.item]));
+    if(fresh.feed.items.some(e=>JSON.stringify(e.item)!==JSON.stringify(known.get(e.item.id)))||
+       state.feed.items.some(({item:o})=>o.expires>state.feed.time&&o.expires<=Date.now()/1000))change.hidden=false;
+   });
+   const paper=node(panel,'section');paper.className='dx-journal';
+   const bar=rows(paper);bar.classList.add('dx-controls');
+   const active=records.filter(r=>!r.archive),archive=records.filter(r=>r.archive);
+   for(const [name,set] of [['Active',active],['Archive',archive]]){
+    const b=button(bar,name+' ('+set.length+')',()=>{tab=name;showOrders()},true);
+    b.setAttribute('aria-pressed',String(tab===name));
+   }
+   if(followUp){
+    const d=followUp;
+    button(bar,'Finish response',()=>respond(d),true);
+    button(bar,'Dismiss reminder',()=>{followUp=null;showOrders()},true);
+   }
+   if(tab==='Archive'&&active.some(r=>r.priority<2))node(bar,'small','Action needed in Active');
+   const group=tab==='Active'?active:archive;
+   const f=filters[tab],controls=node(bar,'div');controls.className='dx-filters';
+   const token=chooser(controls,'Token',['All tokens',...Object.keys(tokens)],f.token);
+   const role=chooser(controls,'Side',['Both sides','Buyer','Seller'],f.role);
+   const query=node(controls,'input');query.type='search';query.setAttribute('aria-label','Reference or status');
+   query.placeholder='ID or status';query.value=f.query;
+   const body=node(paper,'div');body.className='dx-table-wrap';
+   node(panel,'p',tab==='Archive'?'Open a completed exchange to print its receipt. Cancelled and expired orders keep their history.':'Choose an order to see its next step. Only a confirmed reservation opens payment instructions.').className='hint dx-caption';
+   const draw=()=>{
+    body.replaceChildren();
+    const filtered=group.filter(r=>{
+     const o=r.entry.item;
+     const text=[o.id,o.request,o.lot,o.demand,o.reply,o.status,o.payment,r.label].join(' ').toLowerCase();
+     return (f.token==='All tokens'||o.token===f.token||Object.hasOwn(o.prices??{},f.token))&&
+      (f.role==='Both sides'||r.role===f.role)&&text.includes(f.query.trim().toLowerCase());
+    });
+    const n=filtered.length,pages=Math.ceil(n/5);
+    f.page=Math.max(0,Math.min(f.page,pages-1));
+    const start=f.page*5;
+    const table=node(body,'table');table.className='dx-ledger';
+    table.setAttribute('aria-label',tab+' orders');
+    const header=node(node(table,'thead'),'tr');
+    for(const label of ['Order · UTC','Side','Quantity','Total','Status','']){
+     const th=node(header,'th',label);th.scope='col';if(!label)th.setAttribute('aria-label','Action');
+    }
+    const entries=node(table,'tbody');
+    if(!n)node(node(entries,'tr'),'td','No matching orders.').colSpan=6;
+    for(const record of filtered.slice(start,start+5)){
+     const {entry,role,label,action,quantity,total}=record,{kind,item:o}=entry;
+     const tr=node(entries,'tr');tr.className='dx-record';tr.dataset.id=o.id;
+     const id=node(tr,'th');id.scope='row';
+     node(id,'strong',shortId(o.id)).title=o.id;
+     const stamp=node(id,'time',utc(entry.at).slice(0,10));
+     stamp.dateTime=new Date(entry.at*1000).toISOString();stamp.title=utc(entry.at);
+     for(const [name,value] of [['Side',role==='Seller'?'Sell ΦX':'Buy ΦX'],['Quantity',quantity],['Total',total],['Status',label]]){
+      const cell=node(tr,'td',value);cell.dataset.label=name;
+      if(name==='Status')cell.className=o.status==='released'?'dx-complete':record.archive?'dx-final':'dx-live';
+     }
+     const b=button(node(tr,'td'),action,()=>{
+      if(record.archive||kind==='reply')return documentView(record,b,state,seq);
+      if(kind==='demand')return responses(o,state.feed.items,state.feed.time);
+      pageStart(showOrders);
+      if(kind==='lot'){
+       const view=split(panel,1,label,'Withdrawing returns only the remaining inventory.');
+       details(view,o);view.name.textContent='Offer details';
+       button(rows(view.main),'Withdraw remaining inventory',()=>review({kind:'cancel',lot:o.id}));
+      }else orders(kind,o,role==='Seller',state,panel);
+     },true);
+     b.setAttribute('aria-description',shortId(o.id));
+    }
+    const foot=node(body,'div');foot.className='dx-foot';
+    node(foot,'small',n?(start+1)+'–'+Math.min(n,start+5)+' of '+n:'0 orders').setAttribute('role','status');
+    if(pages>1){
+     const nav=rows(foot);
+     const move=delta=>{f.page+=delta;draw();panel.scrollTop=0};
+     button(nav,'Previous',()=>move(-1),true).disabled=f.page===0;
+     node(nav,'span',(f.page+1)+' / '+pages);
+     button(nav,'Next',()=>move(1),true).disabled=f.page+1===pages;
+    }
+   };
+   token.onchange=role.onchange=query.oninput=()=>{
+    Object.assign(f,{token:token.value,role:role.value,query:query.value,page:0});draw();
+   };
+   draw();
+  }
+  async function documentView(record,trigger,state,seq){
+   const {entry,role,label}=record,{item:o,kind,listing}=entry;
+   const dialog=node(document.body,'dialog');dialog.className='dbreceipt dx-document';
+   currentDialog=dialog;
+   const scroll=panel.scrollTop;
+   const heading=node(dialog,'h2','Order details');heading.id='exchange-document-title';
+   dialog.setAttribute('aria-labelledby',heading.id);
+   const bar=node(dialog,'div');bar.className='dbbar';
+   const close=node(bar,'button','Close');close.type='button';close.onclick=()=>dialog.close();
+   const print=node(bar,'button','Print or save as PDF');print.type='button';print.onclick=()=>window.print();
+   const info=node(dialog,'p',role+' · '+label);
+   const data=node(dialog,'dl');
+   const add=(key,value)=>{
+    if(value==null)return;
+    node(data,'dt',key);node(data,'dd',String(value));
+   };
+   add('DueByte network',state.feed.network);add('Verified at block',state.height);add('State root',state.root);
+   add('Record ID',o.id);add('Created',utc(entry.at));
+   details({add},o);add('Outcome',o.reason);
+   if(listing&&o.token)add('Unit price',amount(listing.prices[o.token],o.token)+' per ΦX');
+   add('Certificate digest',o.certificate);
+   if(kind==='order'&&o.release)add('Release reference',o.release);
+   dialog.onclose=()=>{
+    dialog.remove();if(currentDialog===dialog)currentDialog=null;
+    if(valid()&&seq===serial&&trigger.isConnected){trigger.focus({preventScroll:true});panel.scrollTop=scroll}
+   };
+   if(role==='Buyer'&&record.archive&&!(o.demand&&state.feed.items.some(e=>e.kind==='demand'&&e.item.id===o.demand&&openDemand(e,state.feed.time)))&&(kind==='demand'||['expired','dismissed'].includes(o.status)||kind==='request'&&o.status==='open')){
+    const again=node(bar,'button','Create another buy request');again.type='button';
+    again.onclick=()=>{dialog.close();compose({...o,price:o.price??listing.prices[o.token]})};
+   }
+   dialog.showModal();
+   if(o.status!=='released')return;
+   heading.textContent='Order summary';
+   if(!o.format){info.textContent+=' · Historical record. Original Ethereum evidence unavailable.';return}
+   print.disabled=true;info.textContent='Checking the transfer certificate…';
+   try{
+    const proof=await readMarket('receipt',o.id);
+    if(!valid()||seq!==serial||!dialog.open)return;
+    const {order,transfer:x,signatures}=proof.feed;
+    if(order.id!==o.id||order.release!==o.release||order.certificate!==o.certificate||order.payment!==o.payment)throw Error('Order changed');
+    heading.textContent='Exchange receipt';info.textContent=role+' · Delivered · Seller release verified';
+    add('Verified transfer',amount(x.value,o.token));add('Ethereum transaction','0x'+x.tx);
+    add('Log index',x.index);add('Ethereum block',x.block);add('Block hash','0x'+x.blockHash);
+    add('Included',utc(x.time));add('Finalized block',x.finalBlock);add('Observer signatures',signatures);
+    add('Evidence root',proof.root);
+   }catch{info.textContent='Original evidence could not be verified. This summary is not a receipt.'}
+   finally{print.disabled=false}
   }
   function orders(item,o,mine,itemStatus,container){
    const request=item==='request',closed=o.status==='released';
@@ -3405,6 +3931,9 @@ function mountSettlementDesk(root,api,identity){
    const pay=o.due?amount(o.due,o.token):'';
    const short=x=>x.slice(0,6)+'…'+x.slice(-4);
    const actions={
+    demand:[1,'Publish a buy request','Sign buy request','Public for 24 hours. This notice does not lock funds or authorize payment.'],
+    withdraw:[1,'Withdraw buy request','Sign withdrawal','Close this notice. Existing seller inventory is unchanged.'],
+    respond:[1,'Link your funded offer','Sign response','Your offer stays public. No additional funds are locked. The buyer can ask you to reserve later.'],
     offer:[1,'Publish your offer','Sign and lock '+qty,'You set the price. Your ΦX will be locked while this offer is open.'],
     request:[2,'Ask the seller to reserve '+qty,'Sign request for '+qty,'No payment yet. Wait for the seller to reserve '+qty+' for '+pay+'.'],
     reserve:[3,'Reserve '+qty+' for '+pay,'Sign and reserve '+qty,'The buyer has 15 minutes for Ethereum inclusion. Deliver within 30 minutes of verified payment.'],
@@ -3420,6 +3949,13 @@ function mountSettlementDesk(root,api,identity){
    live.textContent='Review before signing · DueByte';
    const view=split(panel,step,title,description),{main,add}=view;
    details(view,o);
+   if(['demand','respond','withdraw'].includes(c.kind)){
+    view.track.classList.add('dx-discovery');
+    view.track.setAttribute('aria-label','Discovery before reservation');
+    view.track.textContent=c.kind==='respond'?'Buy request → Seller response':'Buy request · DueByte';
+    view.name.textContent='Request details';
+   }
+   if(c.reply){add('Buy request',r.details.demand);add('Selected response',c.reply)}
    if(c.kind==='cancel'){add('Remaining',qty);add('Offer ID',c.lot)}
    if(c.kind==='appeal')add('Evidence digest',c.evidence);
    if(!o.seller&&!o.buyer)add('Signing wallet',owner);
@@ -3453,8 +3989,14 @@ function mountSettlementDesk(root,api,identity){
     const result=await api('/settlement/confirm',{owner,digest,proof:sig});
     if(!valid())return;
     live.textContent=result.status==='submitted'?'Submitted once. Check My orders for confirmation.':'Outcome unknown. Check My orders before trying again.';
+    if(c.kind==='offer'&&listingContext)followUp=listingContext;
+    if(c.kind==='respond')followUp=null;
+    tab=c.kind==='withdraw'||c.kind==='release'||c.kind==='dismiss'||c.kind==='cancel'?'Archive':'Active';
+    filters[tab]=filter();
     const receipt=split(panel,step,'Waiting for the network','Do not submit again. Open My orders to check the result.');
     receipt.add('Submission reference',result.id);
+    if(['demand','respond','withdraw'].includes(c.kind))receipt.track.remove();
+    if(followUp)button(rows(receipt.main),'Finish response',()=>respond(followUp),true);
     primary(button(rows(receipt.main),'Check order status',()=>list('inbox'),true));
     if(result.status==='submitted'){
      const seq=serial;
@@ -3469,28 +4011,92 @@ function mountSettlementDesk(root,api,identity){
    countdown(main,'Time to sign this review',cutoff,closeReview);
    reveal(main);
   }
-  function sell(){
+  function marketTabs(buy,creating,refresh){
+   tools.replaceChildren();
+   const group=node(tools,'div');group.className='dx-market-switch';
+   group.setAttribute('role','group');group.setAttribute('aria-label',buy?'Buying':'Selling');
+   const offers=button(group,buy?'Sell offers':'Buy requests',()=>buy?list('offers'):browse(),true);
+   const create=button(group,buy?'Create buy request':'Create sell offer',()=>buy?compose():list('status'),true);
+   offers.setAttribute('aria-pressed',String(!creating));create.setAttribute('aria-pressed',String(creating));
+   (creating?create:offers).onclick=()=>{};
+   if(refresh)button(tools,'Refresh',refresh,true);
+   else node(tools,'span').className='dx-space';
+  }
+  const formGrid=main=>{const box=node(main,'div');box.className='dx-entry';return box};
+  function quoteTable(main){
+   const table=node(main,'div');table.className='dx-quotes';
+   const header=node(table,'div');header.className='dx-pricing dx-price-head';
+   for(const text of ['Token','Price per ΦX','Total',''])node(header,'span',text);
+   return table;
+  }
+  function quoteLine(table,token,price){
+   const row=node(table,'div');row.className='dx-pricing';
+   node(row,'strong',token);
+   node(row,'span',decimal(price,token)).className='dx-price';
+   const total=node(row,'output');total.className='financial-number';
+   return {row,total};
+  }
+  function startNotice(main,d){
+   const first=formGrid(main);
+   const size=input(first,'Quantity · ΦX',true);
+   const coin=chooser(first,'Payment token',Object.keys(tokens),d?.token??'USDC');
+   const second=formGrid(main);
+   const price=input(second,'Maximum price per ΦX',true);
+   const value=node(node(second,'label','Maximum total'),'output','—');
+   value.className='dx-amount';value.setAttribute('aria-live','polite');
+   return {size,coin,price,value};
+  }
+  function sell(match){
    const card=node(panel,'article');card.className='ph-card';
-   const view=split(card,1,'Create an offer','Choose how much to sell and enter a price for each token you accept. Leave unused prices blank.');
+   const view=split(card,1,'Create sell offer','Set a unit price for each token you accept. Leave unused prices blank.');
    const {main,add}=view;
+   main.classList.add('dx-editor');
    view.name.textContent='Offer details';
    add('Network','Ethereum mainnet · Chain 1');
    add('Seller · DueByte',owner);
    add('Duration','24 hours');
    add('Inventory','All prices share one ΦX balance.');
-   const total=field(main,'Total to sell · ΦX',true);
-   const priceGrid=node(main,'div');priceGrid.className='ph-grid';
+   const first=formGrid(main);
+   const quantity=input(first,'Total to sell · ΦX',true),total=()=>quantity.value.trim();
+   const address=input(first,'Receive at · Ethereum address');address.placeholder='0x…';
+   if(match){
+    quantity.value=decimal(match.amount);quantity.readOnly=true;
+    view.hint.textContent='Set your price up to '+amount(match.price,match.token)+' per ΦX. Publish the offer, then choose Finish response.';
+    add('Buy request',match.id);
+   }
+   const priceGrid=formGrid(main);
+   if(!match)priceGrid.classList.add('dx-three');
+   const prices=(match?[match.token]:Object.keys(tokens)).map(t=>[t,input(priceGrid,t+' per ΦX',true)]);
+   const value=match?node(node(priceGrid,'label','Full total'),'output','—'):null;
+   if(value)value.className='dx-amount';
    const flexible=node(main,'details');node(flexible,'summary','Allow smaller orders · optional');
-   const bounds=rows(flexible);
+   const bounds=formGrid(flexible);
    const min=field(bounds,'Minimum per order · ΦX',true),max=field(bounds,'Maximum per order · ΦX',true);
    const minimum=()=>flexible.open&&min()?min():total(),maximum=()=>flexible.open&&max()?max():total();
-   node(flexible,'p','Set a minimum for partial sales. Blank limits use the total. Closing this section sells the full lot only.');
-
-   const prices=Object.keys(tokens).map(t=>[t,field(priceGrid,t+' per ΦX',true)]);
-   const address=field(main,'Receive payment at · Your Ethereum address');
-   node(main,'p','Publishing locks the ΦX. You decide which requests to accept.').className='hint';
-   // Only the verified continuation can attach the review action.
-   return ()=>primary(button(rows(main),'Review 24-hour offer',()=>review({kind:'offer',address:address(),total:total(),min:minimum(),max:maximum(),prices:Object.fromEntries(prices.map(([t,v])=>[t,v()]).filter(([,v])=>v)),expires:Math.floor(Date.now()/1000)+86400})));
+   node(flexible,'p','Blank limits use the total. Closing this section sells the full lot only.');
+   if(match)flexible.hidden=true;
+   const totals=prices.map(([t])=>add('Full total · '+t,'—'));
+   const hint=node(main,'p');hint.className='hint';
+   const normal='Publishing locks the ΦX. You decide which requests to accept.';
+   function recalc(){
+    hint.textContent=normal;
+    for(const [i,[t,p]] of prices.entries()){
+     let result='—';
+     if(total()&&p.value.trim())try{
+      const price=exchangeUnits(p.value.trim(),tokens[t]);
+      result=amount(exchangeTotal(exchangeUnits(total(),6),price),t);
+      if(match&&price>BigInt(match.price))hint.textContent='This price exceeds the buyer’s maximum.';
+     }catch(e){hint.textContent=e.message}
+     totals[i].textContent=result;
+     if(value)value.textContent=result;
+    }
+   }
+   quantity.oninput=recalc;for(const [,p] of prices)p.oninput=recalc;recalc();
+   return ()=>primary(button(rows(main),'Review 24-hour offer',()=>{
+    if(match&&exchangeUnits(prices[0][1].value.trim(),tokens[match.token])>BigInt(match.price))throw Error('Above ceiling');
+    return review({kind:'offer',address:address.value.trim(),total:total(),min:minimum(),max:maximum(),
+     prices:Object.fromEntries(prices.map(([t,p])=>[t,p.value.trim()]).filter(([,v])=>v)),expires:Math.floor(Date.now()/1000)+86400});
+   }));
   }
 function buyer(card,o,min,max){
    if(max<min){
@@ -3498,18 +4104,17 @@ function buyer(card,o,min,max){
     return;
    }
    const fixed=min===max;
-   const fields=rows(card);
+   const fields=formGrid(card);
    const size=input(fields,'Amount · ΦX',true),address=input(fields,'Pay from · Ethereum address');
    size.value=amount(min).split(' ')[0];
    size.readOnly=fixed;
    address.placeholder='0x…';
    const hint=node(card,'p');
    hint.className='hint';
-   const options=Object.entries(o.prices).map(([token,price])=>{
-    const row=rows(card);
-    row.classList.add('db-quote');
-    const total=node(row,'output');
-    total.className='financial-number';
+   const table=quoteTable(card);
+   const options=Object.keys(tokens).filter(t=>Object.hasOwn(o.prices,t)).map(token=>{
+    const price=o.prices[token];
+    const {row,total}=quoteLine(table,token,price);
     const action=button(row,'',async()=>{
      const current=update();
      const due=current.get(token);
@@ -3539,7 +4144,7 @@ function buyer(card,o,min,max){
      if(!problem)try{
       const due=exchangeTotal(qty,BigInt(price));
       available.set(token,due);
-      message='Total · '+amount(due,token);
+      message=amount(due,token);
      }catch(e){
       message=token+' · '+(fixed?'No exact total is available.':e.message);
      }
@@ -3547,7 +4152,9 @@ function buyer(card,o,min,max){
      total.textContent=message;
      action.toggleAttribute('data-unavailable',!due);
      action.disabled=!due;
-     action.textContent=due?'Request '+amount(qty)+' for '+amount(due,token):'Request with '+token;
+     action.textContent='Request with '+token;
+     action.title=due?'Request '+amount(qty)+' for '+amount(due,token):message;
+     action.setAttribute('aria-description',action.title);
     }
     return available;
    }
@@ -3558,17 +4165,40 @@ function buyer(card,o,min,max){
    timers.add(expiry);
   }
   async function list(mode,page,navigate=false){
-   notices?.listen(null);clear();tools.replaceChildren();panel.replaceChildren();panel.scrollTop=0;modeSelected=mode;
+   notices?.listen(null);clear();tools.replaceChildren();panel.replaceChildren();panel.scrollTop=0;modeSelected=mode;listingContext=null;
    const seq=++serial;
    for(const b of nav.children)b.setAttribute('aria-pressed',String(b.dataset.mode===mode));
    const title={offers:'Offers',inbox:'My orders',status:'Sell ΦX'}[mode];
    delete live.dataset.error;live.textContent='Checking the network…';
    panel.setAttribute('aria-busy','true');
+   if(mode==='status')marketTabs(false,true,()=>list('status'));
    const draft=mode==='status'?sell():null;
    if(!draft)node(panel,'h3',title);
    try{
     const status=await api('/phi-market',{op:'settlement-view',owner,mode,page,...(navigate?{navigate:true}:{})});
     if(!valid()||seq!==serial)return;
+    if(mode==='inbox'){
+     notices?.observe(owner,status);
+     verified(status);
+     panel.replaceChildren();
+     node(panel,'p','Loading history…');
+     // Present a bounded read-only first page until both streams have been checked.
+     for(const {kind,item:o} of status.feed.items.slice(0,5)){
+      if(o.buyer!==owner&&o.seller!==owner)throw Error('Wallet mismatch');
+      const title=kind==='lot'?'Sell offer':kind==='order'?'Order':'Reservation request';
+      node(panel,'p',title+' · '+shortId(o.id)+' · '+(o.token??Object.keys(o.prices).join(' / '))).className='hint';
+     }
+     const state=await history(seq,(n,total)=>{live.textContent='Loading history · '+n+' / '+total});
+     if(!state)return;
+     const records=journalRows(state.feed);
+     if(snapshot&&tab==='Active'){
+      const before=new Set(snapshot.records.filter(r=>!r.archive).map(r=>r.entry.item.id));
+      const moved=records.find(r=>r.archive&&before.has(r.entry.item.id));
+      snapshot={state,records};showOrders();
+      if(moved)button(tools,'View in archive',()=>{tab='Archive';filters.Archive={...filter(),query:moved.entry.item.id};showOrders()},true);
+     }else{snapshot={state,records};showOrders()}
+     return;
+    }
     if(draft&&status.ready&&status.checkpoint){
      verified(status);
      draft();
@@ -3576,21 +4206,6 @@ function buyer(card,o,min,max){
     }
     panel.replaceChildren();
     render(status,mode,title);
-    if(mode==='inbox'&&notices){
-     notices.observe(owner,status);
-     // Refresh only a changed inbox. Never replace a review or an edited field.
-     let shown=status;
-     notices.listen((who,fresh)=>{
-      if(!valid()||signing||seq!==serial||owner!==who||fresh.height<=shown.height)return;
-      if(fresh.feed.page!==(page??fresh.feed.latest))return;
-      if(shown.ready===fresh.ready&&!!shown.checkpoint===!!fresh.checkpoint&&
-         JSON.stringify(shown.feed)===JSON.stringify(fresh.feed))return;
-      if([...panel.querySelectorAll('input')].some(x=>x.value||x===document.activeElement)){
-       live.textContent='Order status changed. Refresh before continuing.';return;
-      }
-      clear();panel.replaceChildren();render(fresh,mode,title);shown=fresh;
-     });
-    }
    }catch(error){
     if(!valid()||seq!==serial)return;
     clear();panel.replaceChildren();live.dataset.error='';
@@ -3607,31 +4222,16 @@ function buyer(card,o,min,max){
    verified(status);
    const ready=status.ready&&!!status.checkpoint;
    tools.replaceChildren();
-   button(tools,'Refresh',()=>list(mode),true);
+   if(mode==='offers')marketTabs(true,false,()=>list(mode));
+   else marketTabs(false,true,()=>list(mode));
    if(!ready)node(panel,'p','Waiting for a verified Ethereum checkpoint. New offers and reservations are unavailable. You can still check My orders.');
    if(mode==='status')return;
    
    const feed=status.feed;
    let count=0;
-   const priority=({kind,item:o})=>kind==='order'&&['paid','reserved','review'].includes(o.status)?0:
-    kind==='request'&&o.status==='open'&&o.expires*1000>Date.now()?1:kind==='lot'?2:3;
-   const entries=mode==='inbox'?[...feed.items].sort((a,b)=>priority(a)-priority(b)):feed.items;
-   let history;
-   for(const {kind,item:o} of entries){
-    const mine=o.seller===owner;
-    if(mode==='inbox'&&!mine&&o.buyer!==owner)throw Error('Wallet mismatch');
-    if(kind==='lot'&&(o.closed||mode==='offers'&&o.expires<=Date.now()/1000))continue;
-    count++;
-    if(kind!=='lot'){
-     if(kind==='request'&&o.status==='reserved'&&entries.some(e=>e.kind==='order'&&e.item.request===o.id)){count--;continue}
-     let container=panel;
-     if(priority({kind,item:o})===3&&entries.some(entry=>priority(entry)<2)){
-      if(!history){history=node(panel,'details');node(history,'summary','Previous orders and requests')}
-      container=history;
-     }
-     orders(kind,o,mine,status,container);
-     continue;
-    }
+   for(const {kind,item:o} of feed.items){
+    if(kind!=='lot'||o.closed||o.expires<=Date.now()/1000)continue;
+    const mine=o.seller===owner;count++;
     const card=node(panel,'article');card.className='ph-card';
     const min=BigInt(o.min),max=BigInt(o.max)<BigInt(o.remaining)?BigInt(o.max):BigInt(o.remaining);
     const view=split(card,mine?1:2,amount(o.remaining)+(o.expires>Date.now()/1000?' available':' remaining'),
@@ -3649,8 +4249,8 @@ function buyer(card,o,min,max){
   for(const [mode,label] of [['offers','Buy ΦX'],['status','Sell ΦX'],['inbox','My orders']]){
    button(nav,label,()=>list(mode,undefined,mode!==modeSelected),true).dataset.mode=mode;
   }
-  const pending=notices?.pendingPage(owner);
-  if(pending===undefined)void list('offers',undefined,true);else void list('inbox',pending);
+  const pendingPage=notices?.pendingPage(owner);
+  if(pendingPage===undefined)void list('offers',undefined,true);else void list('inbox');
  }
  return {open,reset};
 }
