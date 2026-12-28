@@ -10,6 +10,20 @@ import {BOUNDED_DOMAIN} from './bounded-schema.mjs';
 // Only independent HTTP proofs for an already pinned root may overlap.
 // Drain every started request before releasing its lease, including on error.
 const pinnedQueries=new WeakSet();
+// Share only raw metadata within one pinned read. Each consumer verifies its
+// own copy independently. Never memoize a page or an unpinned response.
+export function sharedMetadata(query,root){
+ assert(pinnedQueries.has(query));
+ let meta;
+ const read=async(request,at)=>{
+  assert.equal(at,root);
+  if(request.type!=='wallet-meta'||request.id!==null)return query(request,at);
+  meta??=query(request,at);
+  return structuredClone(await meta);
+ };
+ pinnedQueries.add(read);
+ return read;
+}
 async function accountBatch(ids,query,payment,read,save){
  const width=!payment&&pinnedQueries.has(query)?3:1;
  for(let start=0;start<ids.length;start+=width){

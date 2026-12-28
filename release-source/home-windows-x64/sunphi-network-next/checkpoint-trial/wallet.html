@@ -629,7 +629,7 @@ nav [data-tab="voting"][hidden],#vote-history footer[hidden]{display:none}
 }
 @media (forced-colors:none) {
  :root:not([data-theme=light]) #duebyte-wallet nav[aria-label="Wallet sections"] button[aria-current=page] {
-  border-bottom-color:transparent;box-shadow:none;background:var(--section);
+  border-bottom-color:transparent;box-shadow:none;background:transparent;color:#fff;
  }
 }
 #sync .duebyte-coin { contain:paint; isolation:isolate; }
@@ -645,9 +645,6 @@ nav [data-tab="voting"][hidden],#vote-history footer[hidden]{display:none}
 #db-orders-desk .dx-split .dx-work p{font-size:15px}
 #db-orders-desk .dx-work .dx-external label{display:grid;gap:8px}
 #db-orders-desk .dx-work .dx-external input{width:100%}
-#db-orders-desk .dx-work .dx-external button{color:var(--dx-eth)}
-#phi-market #db-orders-desk .dx-work .dx-copy{background:var(--dx-eth);color:var(--page);border-color:transparent;font-weight:600}
-#phi-market #db-orders-desk .dx-work .dx-copy:hover{background:var(--ink)}
 #db-orders-desk .dx-split .dx-work .hint{font-size:13px}
 #db-orders-desk .dx-track{scroll-margin-top:96px}
 #db-orders-desk .dx-track li:not([aria-current]) span{color:var(--tone)}
@@ -664,9 +661,6 @@ nav [data-tab="voting"][hidden],#vote-history footer[hidden]{display:none}
 #db-orders-desk .dx-external strong{color:var(--dx-eth)}
 #db-orders-desk summary{margin-block:14px;cursor:pointer;font-size:14px;color:var(--muted)}
 #db-orders-desk .dx-work textarea{width:100%;max-width:100%;font-size:13px}
-#phi-market #db-orders-desk button.dx-primary{background:var(--dx-db);color:var(--page);border-color:transparent;font-weight:600;padding:12px 18px;min-height:44px}
-#phi-market #db-orders-desk button.dx-primary:hover:not(:disabled){background:var(--ink)}
-#phi-market #db-orders-desk button[aria-pressed=true]{box-shadow:none;border-color:var(--dx-db);color:var(--dx-db)}
 #db-orders-desk .ph-clock{margin:18px 0;color:var(--muted);font-size:14px}
 #db-orders-desk .ph-clock div{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px}
 #db-orders-desk .ph-clock [role=timer]{font-family:"Segoe UI Variable Display","Segoe UI Light","Segoe UI",system-ui,sans-serif;font-weight:200;font-size:30px;color:var(--ink);letter-spacing:.025em;line-height:1.2;font-variant-numeric:tabular-nums}
@@ -2053,6 +2047,109 @@ function directPanel(request,owner){
  #phi-market .db-orders .ph-grid{grid-template-columns:minmax(0,1fr)}
  #phi-market .db-orders .ph-row>label{flex-basis:100%}
 }
+/* Exchange panels use the wallet's native controls and panel spacing. */
+#phi-market{border:0;padding:0;background:transparent;font-size:12px;line-height:1.45}
+#phi-market>.db-orders,#phi-market>details{
+ margin:0 0 16px;padding:var(--panel-space);min-width:0;
+ background:var(--surface);border:1px solid var(--border)
+}
+#phi-market>details{padding-block:0}
+#phi-market>details[open]{padding-bottom:var(--panel-space)}
+#phi-market>details>summary,#db-providers .financial-statement>summary{
+ padding:13px 0;margin:0;line-height:1.5;font-size:12px;font-weight:550;cursor:pointer
+}
+#db-providers .financial-statement{border-top:0;padding-top:0}
+#db-providers section:has(>.financial-statement){padding-block:0}
+#db-providers section:has(>.financial-statement[open]){padding-bottom:var(--panel-space)}
+#db-providers :is(.financial-statement,.wallet-bank-controls){font-size:12px}
+#phi-market>.db-orders>.ph-top{
+ display:flex;align-items:center;justify-content:space-between;flex-wrap:nowrap;
+ gap:8px;margin:0 0 12px
+}
+#phi-market>.db-orders>.ph-top>.hint{
+ flex:0 0 auto;font-size:11px;line-height:1.4;margin:0 0 0 auto;text-align:right
+}
+#phi-market .ph-top h2{font-size:14px;line-height:1.4}
+#phi-market :is(.hint,small,.ph-info){font-size:11.5px;line-height:1.45}
+#phi-market :is(p,label,details,.ph-data){font-size:12px;line-height:1.45}
+#phi-market button{font-size:12px;line-height:20px;padding:6px 12px;min-height:var(--control-height)}
+#phi-market .ph-fields :is(input,select,textarea){font-size:13px;min-height:var(--control-height);padding:6px 9px}
+#phi-market label{gap:4px}
+#phi-market #db-orders-title{margin:0!important}
+#phi-market #db-orders-desk{
+ display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px
+}
+#db-orders-desk>.ph-row{margin:0;gap:8px}
+#db-orders-desk>[role=status]{margin:0!important;text-align:end;font-size:11px;line-height:1.45;min-height:34px;align-content:center}
+#db-orders-desk .dx-panel>.dx-empty{min-height:90%;display:grid;place-items:center;text-align:center;color:var(--muted)}
+#db-orders-desk>[role=status][data-error]{color:var(--warning)}
+#db-orders-desk>.dx-toolbar:empty{display:none}
+#db-orders-desk>.dx-panel{grid-column:1/-1}
+#db-orders-desk>.dx-panel{
+ height:clamp(410px,53vh,520px);overflow:auto;scrollbar-gutter:stable;
+ scrollbar-width:thin;scroll-padding-block:8px;overflow-anchor:none;min-width:0
+}
+#db-orders-desk>.dx-panel>:first-child{margin-top:0}
+#db-orders-desk>.dx-panel>:last-child{margin-bottom:0}
+#db-orders-desk .ph-card{padding:0;margin:16px 0;background:transparent;border:0}
+#db-orders-desk .dx-panel .dx-split{padding:14px;background:var(--section);border:1px solid var(--border)}
+#db-orders-desk :is(h3,.dx-work h3){font-size:14px;font-weight:600;line-height:1.4;margin:0 0 6px}
+#db-orders-desk .dx-split{gap:16px 28px}
+#db-orders-desk .dx-split .dx-work p{font-size:12px;margin:6px 0 10px;line-height:1.45}
+#db-orders-desk .dx-split .dx-work .hint{font-size:11.5px}
+#db-orders-desk .dx-split .ph-grid{gap:8px 12px}
+#db-orders-desk .dx-split .ph-row{gap:8px 10px}
+#db-orders-desk .dx-track{
+ display:flex;flex-wrap:nowrap;justify-content:start;align-items:baseline;gap:0;
+ margin:0 0 10px;padding:2px 0;cursor:text;white-space:nowrap;line-height:1.45
+}
+#db-orders-desk .dx-track::before{content:attr(data-label);font-size:11px;color:var(--muted);margin-inline-end:18px}
+#db-orders-desk .dx-track li+li::before{content:"→";color:var(--muted);font-size:11px;margin-inline:clamp(8px,1.05cqw,17px)}
+#db-orders-desk .dx-track li{
+ display:flex;align-items:baseline;flex:none;white-space:nowrap;background:none;
+ border-radius:0;padding:0;gap:0;text-align:start;
+ color:var(--muted);font-weight:500;line-height:1.35
+}
+#db-orders-desk .dx-track li[aria-current=step]{background:none;color:var(--ink)}
+#db-orders-desk .dx-track li b{font-size:11.5px;font-weight:500}
+#db-orders-desk .dx-track li span{font-size:11px;font-weight:400;color:var(--tone)}
+#db-orders-desk .dx-track li span::after{content:"·";padding-inline:5px;color:var(--muted)}
+#db-orders-desk .dx-track li[aria-current] span{color:var(--tone)}
+#db-orders-desk .dx-work>details{border:0;padding:0}
+#db-orders-desk .ph-card .ph-row button{margin:0}
+#db-orders-desk .dx-side dt{font-weight:400}
+#db-orders-desk .dx-side{padding:12px 14px;background:color-mix(in srgb,var(--ink) 3%,transparent)}
+#db-orders-desk .dx-side h4{font-size:12px;font-weight:600;margin:0 0 9px}
+#db-orders-desk .dx-side dl{font-size:11px;line-height:1.5;gap:6px 12px}
+#db-orders-desk .dx-side :is(dt,dd){font-size:inherit;overflow-wrap:anywhere}
+#db-orders-desk .dx-external{padding:12px;margin:10px 0}
+#db-orders-desk summary{font-size:12px;margin:0;padding:6px 0}
+#db-orders-desk .ph-clock{margin:10px 0;font-size:12px}
+#db-orders-desk .ph-clock [role=timer]{font-size:24px}
+@container(max-width:850px){
+ #phi-market #db-orders-desk{grid-template-columns:minmax(0,1fr) auto;gap:8px 12px}
+ #db-orders-desk>.ph-row{grid-column:1/-1}
+ #db-orders-desk>[role=status]{min-height:38px;text-align:start}
+ #db-orders-desk>.dx-panel{height:clamp(420px,60vh,630px)}
+ #db-orders-desk .dx-side{padding:10px}
+}
+@container(max-width:520px){
+ #db-orders-desk>.ph-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+ #phi-market :is(#db-orders-desk>.ph-row,#db-market-files>.ph-row) button{padding-inline:3px;height:100%;min-height:38px}
+ #db-orders-desk .dx-side dd{margin-bottom:6px}
+}
+@container(max-width:940px){
+ #db-orders-desk .dx-track li span{font-size:0}
+ #db-orders-desk .dx-track li span::before{content:attr(data-number);font-size:11px}
+ #db-orders-desk .dx-track li span::after{content:none}
+ #db-orders-desk .dx-track li b{margin-inline-start:4px}
+ #db-orders-desk .dx-track li+li::before{margin-inline:6px}
+}
+@container(max-width:720px){
+ #db-orders-desk .dx-track li{position:absolute;clip-path:inset(50%);height:1px;width:1px;overflow:hidden}
+ #db-orders-desk .dx-track::before{content:attr(data-short);color:var(--ink);margin:0;font-size:11.5px}
+}
+@media print{#db-orders-desk>.dx-panel{height:auto;overflow:visible}}
 </style>
 <div class="db-orders">
 <div class="ph-top"><h2 id="db-orders-title">Direct exchange</h2><span class="hint">Ethereum mainnet</span></div>
@@ -2509,7 +2606,7 @@ function directPanel(request,owner){
 <div class="deposit-actions"><button type="button" id="collateral-back" autofocus>Back</button>
 <button type="button" id="collateral-confirm" disabled>Confirm deposit</button></div></dialog>
 <dialog id="node-link-dialog" aria-labelledby="node-link-title"><small class="eyebrow">Node connection</small><h2 id="node-link-title">Confirm in two places</h2><p id="node-link-summary" class="address"></p><p class="hint">1. Sign and download this request. 2. Open it with the server approval command and compare the code. 3. Import the server approval here. No private key is shared.</p><p id="node-link-code" class="sunphi-code"></p><p id="node-link-warning" role="status"></p><p id="node-link-error" role="alert"></p><div class="actions"><button id="node-link-confirm" class="primary">Sign &amp; download request</button><button id="node-link-cancel">Back</button></div></dialog>
-</main><footer><span>DueByte · ΦX/ΦD · 0.3.277</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a><span class="pq-signature-label">
+</main><footer><span>DueByte · ΦX/ΦD · 0.3.278</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a><span class="pq-signature-label">
   <svg viewBox="0 0 22 27" aria-hidden="true" focusable="false"><path fill="#eb102a" d="M11 0 22 4.4V11c0 8-5 13-11 16C5 24 0 19 0 11V4.4Z"/><path d="m6.1 13.3 3.6 3.4 6.6-6.9" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
   <span>Post-quantum signatures<br>ML-DSA-44</span>
 </span></footer>
@@ -3073,7 +3170,8 @@ function mountSettlementDesk(root,api,identity){
   const valid=()=>revision===generation&&identity().owner===owner&&identity().epoch===epoch;
   const nav=node(root,'div');nav.className='ph-row';nav.setAttribute('role','group');nav.setAttribute('aria-label','Exchange view');
   const live=node(root,'p');live.className='hint';live.setAttribute('role','status');
-  const panel=node(root,'div');
+  const tools=node(root,'div');tools.className='dx-toolbar';
+  const panel=node(root,'div');panel.className='dx-panel';
   let serial=0,signing=false,modeSelected;
   function button(parent,text,run,read=false){
    const b=node(parent,'button',text);b.type='button';
@@ -3108,15 +3206,19 @@ function mountSettlementDesk(root,api,identity){
   function journey(parent,step,done=false){
    const track=node(parent,'ol');
    track.className='dx-track';
-   track.setAttribute('aria-label',done?'Exchange complete':'Step '+step+' of 6');
+   track.dataset.label=done?'Exchange complete':'Exchange progress';
+   track.dataset.short=done?'Exchange complete':'Exchange progress · Step '+step+' of 6 → '+steps[step-1];
+   track.setAttribute('aria-label',done?'Exchange complete':'Exchange progress · Step '+step+' of 6');
    steps.forEach((name,i)=>{
     const n=i+1,item=node(track,'li');
     item.dataset.network=n===4?'eth':'db';
     if(done||n<step)item.dataset.done='';
     else if(n===step)item.setAttribute('aria-current','step');
-    node(item,'small','Step '+n+(done||n<step&&(n!==4||step===6)?' ✓':''));
-    node(item,'b',name);
-    node(item,'span',n===4?'Ethereum':'DueByte');
+    const network=n===4?'Ethereum':'DueByte';
+    item.title=network;
+    item.setAttribute('aria-label','Step '+n+' · '+name+' · '+network+(item.hasAttribute('data-done')?' · completed':''));
+    node(item,'span','Step '+n).dataset.number=String(n);
+    node(item,'b',name+(done||n<step&&(n!==4||step===6)?' ✓':''));
    });
    return track;
   }
@@ -3309,7 +3411,7 @@ function mountSettlementDesk(root,api,identity){
    const [step,title,label,description]=actions[c.kind];
    const cutoff=Math.min(confirmBefore,r.action.until-15,c.kind==='reserve'?r.details.expires-16:Infinity);
    if(!Number.isSafeInteger(cutoff))throw Error('Invalid review deadline');
-   notices?.listen(null);clear();panel.replaceChildren();
+   notices?.listen(null);clear();tools.replaceChildren();panel.replaceChildren();panel.scrollTop=0;
    live.textContent='Review before signing · DueByte';
    const view=split(panel,step,title,description),{main,add}=view;
    details(view,o);
@@ -3363,7 +3465,8 @@ function mountSettlementDesk(root,api,identity){
    reveal(main);
   }
   function sell(){
-   const view=split(panel,1,'Create an offer','Choose how much to sell and enter a price for each token you accept. Leave unused prices blank.');
+   const card=node(panel,'article');card.className='ph-card';
+   const view=split(card,1,'Create an offer','Choose how much to sell and enter a price for each token you accept. Leave unused prices blank.');
    const {main,add}=view;
    view.name.textContent='Offer details';
    add('Network','Ethereum mainnet · Chain 1');
@@ -3449,7 +3552,7 @@ function buyer(card,o,min,max){
    timers.add(expiry);
   }
   async function list(mode,page,navigate=false){
-   notices?.listen(null);clear();panel.replaceChildren();modeSelected=mode;
+   notices?.listen(null);clear();tools.replaceChildren();panel.replaceChildren();panel.scrollTop=0;modeSelected=mode;
    const seq=++serial;
    for(const b of nav.children)b.setAttribute('aria-pressed',String(b.dataset.mode===mode));
    const title={offers:'Offers',inbox:'My orders',status:'Sell ΦX'}[mode];
@@ -3489,8 +3592,7 @@ function buyer(card,o,min,max){
    live.textContent='Verified at block '+status.height+' · '+status.count+' of '+status.total+' observers registered · '+status.required+' required';
    const ready=status.ready&&!!status.checkpoint;
    if(mode==='status'&&ready){sell();return}
-   const tools=node(panel,'div');tools.className='ph-top';
-   node(tools,'h3',title);
+   tools.replaceChildren();
    button(tools,'Refresh',()=>list(mode),true);
    if(!ready)node(panel,'p','Waiting for a verified Ethereum checkpoint. New offers and reservations are unavailable. You can still check My orders.');
    if(mode==='status')return;
@@ -3525,7 +3627,7 @@ function buyer(card,o,min,max){
     if(mine)button(rows(view.main),'Withdraw remaining inventory',()=>review({kind:'cancel',lot:o.id}));
     else if(ready)buyer(view.main,o,min,max);
    }
-   if(!count)node(panel,'p',mode==='offers'?'No active offers on this page.':'No orders or open offers on this page.');
+   if(!count)node(panel,'p',mode==='offers'?'No active offers on this page.':'No orders or open offers on this page.').className='dx-empty';
    const row=rows(panel);
    if(feed.page>0)button(row,'Older',()=>list(mode,feed.page-1),true);
    if(feed.page<feed.latest)button(row,'Newer',()=>list(mode,feed.page+1),true);

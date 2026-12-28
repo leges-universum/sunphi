@@ -150,6 +150,28 @@ export class VerifiedClient{
   const result=await recoverPath({binary:this.binary,genesisFile:this.genesisFile,url:historyUrl,file:join(this.home,'candidate-headers.json'),anchor,target:latest,requirements,progress,save,window,onWindow,onProgress,adaptive:true,refreshTarget});
   onProgress({phase:'state',height:result.verified.height,target:result.verified.height});
   const v=result.verified;let state,history,signerProof,linkOffer,desk;
+  let accepted=false;
+  // An authenticated service projection can complete before the owner scan.
+  // Both paths use exactly the same atomic checkpoint and head acceptance.
+  const accept=state=>{
+   assert(!accepted);
+   checkPolicyState(doc,state,this.config,this.policy);
+   // No monetary view is exposed from a partially verified cursor.
+   this.book.accept(doc,{linked:!!retained,commit:db=>{
+    persistHead(db,v,old);
+    if(transition){
+     const current=db.prepare('SELECT terms FROM indexed_transition WHERE id=1').get();
+     assert.equal(current?.terms,pinnedTransition?.terms,'another verifier changed indexed authority; retry');
+     db.prepare('INSERT INTO indexed_transition VALUES(1,?) ON CONFLICT(id) DO UPDATE SET terms=excluded.terms').run(JSON.stringify(transition));
+    }
+    db.prepare('DELETE FROM recovery WHERE id=1').run();
+   }});
+   // The verified tail normally advances beyond the periodic checkpoint. Bind
+   // service reads to that exact consensus-verified result, never to a caller's
+   // claimed root or to the older checkpoint root.
+   this.verifiedServiceCertificate=hash(v);
+   accepted=true;
+  };
   if(transition){
    assert(v.appHeight>=transition.activationHeight,'indexed activation not yet certified');
    const view=await boundedHttpQuery(this.bounded.url).withLease(v.appHash,async query=>{
@@ -160,6 +182,26 @@ export class VerifiedClient{
      projection=isListRequest(settlementPage);
     }
     if(projection)assert(owner&&!service&&!payment&&linkNode===null);
+    const background=settlementPage&&typeof settlementPage==='object'
+     ?(await import('./settlement-client.mjs')).backgroundFor(settlementPage):null;
+    if(background){
+     assert(owner&&!projection&&!service&&!payment&&linkNode===null);
+     const {sharedMetadata}=await import('./research/bounded-wallet-view.mjs');
+     const pinned=sharedMetadata(query,v.appHash);
+     const light=await loadBoundedServiceView(pinned,{root:v.appHash,height:v.appHeight,configHash});
+     assert.equal(light.state.configHash,configHash);
+     verifyBoundedViewAnchor(light.anchor,transition);
+     if(Number.isSafeInteger(signerFromHeight)&&v.appHeight>=signerFromHeight){
+      const request={type:'wallet-signer',id:owner};
+      const proof=verifyBoundedQuery(await pinned(request,v.appHash),request,v.appHash,configHash);
+      assert.equal(proof.height,v.appHeight);assert(!proof.isolatedIssuance);
+      signerProof={owner,root:v.appHash,data:proof.data};
+     }
+     accept(light.state);
+     const drain=background(light.state,v,owner,pinned,configHash);
+     try{return await loadBoundedWalletView(pinned,{root:v.appHash,height:v.appHeight,configHash,owner,requestIds,rewardIds,payment})}
+     finally{await drain()}
+    }
     const view=projection
      ?await (await import('./settlement-client.mjs')).loadListProof(query,v,configHash,owner,settlementPage)
      :await (service?loadBoundedServiceView:loadBoundedWalletView)(query,{root:v.appHash,height:v.appHeight,configHash,owner,requestIds,rewardIds,payment});
@@ -187,21 +229,8 @@ export class VerifiedClient{
    assert.equal(state.height,v.appHeight);assert.equal(stateHash(state,this.config),v.appHash,'snapshot differs from certified state');
    if(state.height===doc.body.appHeight)assert.equal(hash(state),doc.body.snapshotHash);
   }
-  checkPolicyState(doc,state,this.config,this.policy);
-  // No monetary view is exposed from a partially verified cursor.
-  this.book.accept(doc,{linked:!!retained,commit:db=>{
-   persistHead(db,v,old);
-   if(transition){
-    const current=db.prepare('SELECT terms FROM indexed_transition WHERE id=1').get();
-    assert.equal(current?.terms,pinnedTransition?.terms,'another verifier changed indexed authority; retry');
-    db.prepare('INSERT INTO indexed_transition VALUES(1,?) ON CONFLICT(id) DO UPDATE SET terms=excluded.terms').run(JSON.stringify(transition));
-   }
-   db.prepare('DELETE FROM recovery WHERE id=1').run();
-  }});
-  // The verified tail normally advances beyond the periodic checkpoint. Bind
-  // service reads to that exact consensus-verified result, never to a caller's
-  // claimed root or to the older checkpoint root.
-  this.verifiedServiceCertificate=hash(v);
+  if(!accepted)accept(state);
+  else checkPolicyState(doc,state,this.config,this.policy);
   this.#signerProof=signerProof;
   return {state,certificate:v,...(desk?{settlementPage:desk}:{}),...(linkOffer!==undefined?{linkOffer}:{}),checkpointId:hash(doc.body),...(history?{history}:{}),recovery:{windows:result.windows,bytes:result.totalBytes}};
  }

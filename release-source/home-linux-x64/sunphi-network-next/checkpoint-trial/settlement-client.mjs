@@ -66,7 +66,10 @@ async function readPage(read,certificate,owner,mode,page){
 
 }
 
-const transient=e=>e?.retryIndexedRead===true||e?.name==='TimeoutError'||
+// A gateway may reject an expired lease with HTTP 400. Only a fresh,
+ // authenticated list read is eligible. Invalid proofs never reach this branch.
+const transient=e=>e?.retryIndexedRead===true||
+ (e?.indexRead?.status===400&&['direct-settlement','eth-observers','wallet-meta','wallet-signer'].includes(e.indexRead.kind))||e?.name==='TimeoutError'||
  ['ECONNRESET','ETIMEDOUT','ECONNREFUSED','UND_ERR_SOCKET','EPIPE'].includes(e?.cause?.code??e?.code);
 
 // A cached certificate may still be authentic after the gateway has dropped its root.
@@ -161,16 +164,58 @@ async function pageSet(read,certificate,owner,mode,page,navigate){
 export function invalidateDesk(wallet){
  desks.delete(wallet);
 }
-const desks=new WeakMap();
-export async function loadDesk({wallet,epoch,owner,mode,page,valid,snapshot,exclusive,navigate=false}){
- assert(['offers','inbox','status'].includes(mode));
- assert(page===undefined||Number.isSafeInteger(page)&&page>=0);
- const client=wallet.client;
+const desks=new WeakMap(),backgrounds=new WeakMap();
+export const backgroundFor=token=>backgrounds.get(token);
+function deskFor(wallet,epoch,owner){
  let desk=desks.get(wallet);
  if(!desk||desk.epoch!==epoch||desk.owner!==owner){
   desk={epoch,owner,inflight:new Map(),last:null,pages:new Map()};
   desks.set(wallet,desk);
  }
+ return desk;
+}
+
+// Only the ordinary refresh can create this private capability. It is not
+// serializable and never supplies owner balances or authorization to act.
+export async function backgroundDesk(wallet,epoch){
+ const owner=wallet.key.publicKey,desk=deskFor(wallet,epoch,owner);
+ const token=Object.freeze({});
+ let wake;
+ const wait=desk.wait=new Promise(resolve=>{wake=resolve});
+ const finish=()=>{if(desk.wait===wait)delete desk.wait;wake()};
+ backgrounds.set(token,(state,certificate,who,query,configHash)=>{
+  assert.equal(who,owner);
+  const view={state,certificate};
+  projections.set(state,owner);
+  checkScope(state,certificate,wallet.client.config,owner);
+  const live=new Set();
+  const shared={view,read:async(mode,page,navigate)=>{
+   assert(desk.shared===shared&&wallet.key.publicKey===owner);
+   const job=readLeasedPage(query,certificate,configHash,owner,listRequest(mode,page,navigate));
+   live.add(job);
+   try{
+    const data=await job;
+    checkScope(state,certificate,wallet.client.config,owner);
+    assert(data.root===certificate.appHash&&data.height===certificate.appHeight);
+    return data;
+   }finally{live.delete(job)}
+  }};
+  desk.last={view,checkedAt:Date.now()};
+  desk.shared=shared;
+  finish();
+  return async()=>{
+   if(desk.shared===shared)delete desk.shared;
+   await Promise.allSettled(live);
+  };
+ });
+ try{return await wallet.view({settlementPage:token})}
+ finally{backgrounds.delete(token);finish()}
+}
+export async function loadDesk({wallet,epoch,owner,mode,page,valid,snapshot,exclusive,navigate=false}){
+ assert(['offers','inbox','status'].includes(mode));
+ assert(page===undefined||Number.isSafeInteger(page)&&page>=0);
+ const client=wallet.client;
+ const desk=deskFor(wallet,epoch,owner);
  const guard=()=>assert(valid()&&desks.get(wallet)===desk&&wallet.key.publicKey===owner,'Wallet changed.');
  guard();
  const key=JSON.stringify([mode,page]);
@@ -213,10 +258,13 @@ export async function loadDesk({wallet,epoch,owner,mode,page,valid,snapshot,excl
  const run=async()=>{
   let missed;
   const fast=async()=>{
+   if(desk.wait&&!current())await desk.wait;
    const cached=current();
    if(!cached||cached.certificate.appHash===missed)return;
    try{
-    const result=await cachedPage({wallet,owner,mode,page,cached,valid,navigate});
+    const result=desk.shared?.view===cached
+     ?await desk.shared.read(mode,page,navigate)
+     :await cachedPage({wallet,owner,mode,page,cached,valid,navigate});
     guard();
     if(result&&current()===cached)return result;
    }catch(e){
@@ -229,6 +277,11 @@ export async function loadDesk({wallet,epoch,owner,mode,page,valid,snapshot,excl
   // refresh may replace its certificate, in which case discard the whole read.
   const ready=await fast();
   if(ready)return ready;
+  if(desk.wait){
+   await desk.wait;
+   const next=await fast();
+   if(next)return next;
+  }
   return exclusive(async()=>{
    guard();
    // The preceding tab may have completed the same group while we waited.
@@ -246,7 +299,8 @@ export async function loadDesk({wallet,epoch,owner,mode,page,valid,snapshot,excl
   assert(desk.inflight.size<8,'Exchange list queue full.');
   const found=reuse();
   if(found)return found;
-  if(first)desk.pages.clear();
+  // A notification poll cannot invalidate verified offers. The cache key
+  // still requires the identical certificate, owner, epoch and both ages.
   const at=Date.now();
   task=run().then(report=>{
    guard();
