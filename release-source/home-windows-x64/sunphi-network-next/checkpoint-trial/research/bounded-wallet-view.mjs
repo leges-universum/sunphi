@@ -7,6 +7,20 @@ import {verifyBoundedQuery,WALLET_PAGE_SIZE} from './bounded-query.mjs';
 import {parseToken} from '../token-units.mjs';
 import {bindPaidAdmissionView} from '../paid-admission-view.mjs';
 import {BOUNDED_DOMAIN} from './bounded-schema.mjs';
+// Only independent HTTP proofs for an already pinned root may overlap.
+// Drain every started request before releasing its lease, including on error.
+const pinnedQueries=new WeakSet();
+async function accountBatch(ids,query,payment,read,save){
+ const width=!payment&&pinnedQueries.has(query)?3:1;
+ for(let start=0;start<ids.length;start+=width){
+  const group=ids.slice(start,start+width);
+  const results=await Promise.allSettled(group.map(async id=>read(id)));
+  for(const [i,result] of results.entries()){
+   if(result.status==='rejected')throw result.reason;
+   save(group[i],result.value);
+  }
+ }
+}
 const verifiedViews=new WeakMap();
 export function verifiedMissingRequest(state,owner,pid){
  const pin=verifiedViews.get(state);
@@ -89,7 +103,9 @@ export async function loadBoundedWalletView(query,{root,height,configHash,owner,
  }
  // Pairing, collateral and Home classification need only these accounts. A
  // missing worker is proved as absent, never inferred from a partial census.
- for(const id of new Set([...covered,...requested])){hex(id);assert(++records<=maxRecords,'owner view record budget');const n=await read({type:'node',id});if(n)state.money.nodes[id]=n;}
+ const nodeIds=[...new Set([...covered,...requested])];
+ for(const id of nodeIds){hex(id);assert(++records<=maxRecords,'owner view record budget')}
+ await accountBatch(nodeIds,query,payment,id=>read({type:'node',id}),(id,n)=>{if(n)state.money.nodes[id]=n});
  let capacity=null;
  if(payment){
   assert.deepEqual(Object.keys(payment).sort(),['unitScale','value']);const scale=state.money.unitScale??'1';
@@ -134,8 +150,10 @@ export async function loadBoundedWalletView(query,{root,height,configHash,owner,
  const assigned=new Set(Object.values(state.money.requests).filter(r=>r.status==='RESERVED'&&r.intent.sender===owner).flatMap(r=>r.intent.parts.flatMap(p=>p.nodes)));
  for(const id of assigned)if(!Object.hasOwn(state.money.nodes,id)){hex(id);assert(++records<=maxRecords,'owner view record budget');const n=await read({type:'node',id});assert(n,'assigned worker missing');state.money.nodes[id]=n;}
  const payroll={};
- if(configHash==='ea6aaa12fdec2839d93950c9b497fe57a84c428d7db2442f5824e78235e024d3'||state.rewards?.calendarService?.reserve||hasOperatorTariff(state.rewards?.calendarService)||state.rewards?.calendarService?.closedFund?.workRate)for(const id of covered){
-  assert(++records<=maxRecords,'owner view record budget');payroll[id]=await read({type:'reserve-payroll',id});
+ if(configHash==='ea6aaa12fdec2839d93950c9b497fe57a84c428d7db2442f5824e78235e024d3'||state.rewards?.calendarService?.reserve||hasOperatorTariff(state.rewards?.calendarService)||state.rewards?.calendarService?.closedFund?.workRate){
+  records+=covered.size;
+  assert(records<=maxRecords,'owner view record budget');
+  await accountBatch([...covered],query,payment,id=>read({type:'reserve-payroll',id}),(id,n)=>{payroll[id]=n});
  }
  verifiedViews.set(state,{root,configHash,domain:meta.anchor.domain,owner,absences,rewardIds:[...covered],payment:capacity,payroll,digest:hash(state)});
  return {state,anchor:meta.anchor,history};
@@ -170,6 +188,7 @@ export function boundedHttpQuery(endpoint,lease=null){
   if(lease){assert.equal(root,lease.root);u.searchParams.set('lease',lease.token);}
   return readQuery(u);
  };
+ if(lease)pinnedQueries.add(query);
  query.withLease=async(root,read)=>{
   hex(root);const u=new URL('/v1/read-lease',base);u.searchParams.set('root',root);
   // Only read-lease allocation is retried, never a payment mutation. A lost

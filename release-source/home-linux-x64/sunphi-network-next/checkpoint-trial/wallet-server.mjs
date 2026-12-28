@@ -335,18 +335,18 @@ if(req.url==='/phi-market'){
    if(q.op==='settlement-view'){
     assert(Object.keys(q).every(k=>['op','mode','owner','page'].includes(k)));
     assert(bounded&&current&&config.chainId==='duebyte-trial-fresh-20261109-v45'&&!config.directLab);
-    const {readDesk}=await import('./settlement-client.mjs');
+    const {loadDesk}=await import('./settlement-client.mjs');
     const stillHere=()=>{valid();return !res.destroyed};
-    const report=await paymentLane.run({
-     background:true,waitForCurrent:true,busy:()=>working||walletBusy,valid:stillHere,timeoutMs:30000,
-     execute:async()=>{
-      working=true;walletBusy=true;
-      try{
-       const age=Date.now()-checkedAt;
-       const cached=!error&&checkedAt&&age>=0&&age<12000&&view?.certificate?view:null;
-       return await readDesk({wallet:current,owner:q.owner,mode:q.mode,page:q.page,cached,valid:stillHere});
-      }finally{working=false;walletBusy=false}
-     }
+    const report=await loadDesk({
+     wallet:current,epoch:admittedEpoch,owner:q.owner,mode:q.mode,page:q.page,valid:stillHere,
+     snapshot:()=>({view,checkedAt,error}),
+     exclusive:execute=>paymentLane.run({
+      background:true,waitForCurrent:true,busy:()=>working||walletBusy,valid:stillHere,timeoutMs:30000,
+      execute:async()=>{
+       working=true;walletBusy=true;
+       try{return await execute()}finally{working=false;walletBusy=false}
+      }
+     })
     });
     assert(stillHere());
     return res.end(JSON.stringify(report));
