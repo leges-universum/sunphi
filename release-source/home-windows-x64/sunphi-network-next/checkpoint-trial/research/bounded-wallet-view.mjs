@@ -186,6 +186,9 @@ async function readQuery(url,{method='GET',timeout=10000,budget=32*1048576}={}){
   for await(const b of response.body){size+=b.length;assert(size<=budget,'indexed response budget');parts.push(b);}return JSON.parse(Buffer.concat(parts));
  }catch(e){if(attempt||!['ECONNRESET','EPIPE','UND_ERR_SOCKET'].includes(e.cause?.code??e.code))throw e;}
 }
+// Only successful exchange list reads opt in. Bound outstanding cleanup
+// to two requests. Every leased read has already drained before DELETE.
+let pendingReleases=0;
 export function boundedHttpQuery(endpoint,lease=null){
  const base=new URL(endpoint);assert(base.protocol==='http:'&&base.hostname==='127.0.0.1'&&base.pathname==='/'&&!base.username&&!base.password&&!base.search&&!base.hash,'local indexed endpoint required');
  const query=async(request,root)=>{
@@ -203,13 +206,31 @@ export function boundedHttpQuery(endpoint,lease=null){
   return readQuery(u);
  };
  if(lease)pinnedQueries.add(query);
- query.withLease=async(root,read)=>{
+ query.withLease=async(root,read,{releaseInBackground=false}={})=>{
   hex(root);const u=new URL('/v1/read-lease',base);u.searchParams.set('root',root);
   // Only read-lease allocation is retried, never a payment mutation. A lost
   // allocation response can leave one bounded lease until its short TTL expires.
   const session=await readQuery(u,{method:'POST',timeout:5000,budget:1023});
   assert(session.root===root&&/^[a-f0-9]{48}$/.test(session.token),'invalid read lease');
-  try{return await read(boundedHttpQuery(endpoint,session));}finally{const release=new URL('/v1/read-lease',base);release.searchParams.set('lease',session.token);try{await fetch(release,{method:'DELETE',signal:AbortSignal.timeout(2000)});}catch{}}
+  let completed=false;
+  try{
+   const value=await read(boundedHttpQuery(endpoint,session));
+   completed=true;
+   return value;
+  }finally{
+   const release=new URL('/v1/read-lease',base);
+   release.searchParams.set('lease',session.token);
+   const cleanup=async()=>{
+    try{
+     const response=await fetch(release,{method:'DELETE',signal:AbortSignal.timeout(2000)});
+     await response.body?.cancel();
+    }catch{/* Best effort as before. The gateway enforces the lease TTL. */}
+   };
+   if(completed&&releaseInBackground&&pendingReleases<2){
+    pendingReleases++;
+    void cleanup().finally(()=>{pendingReleases--});
+   }else await cleanup();
+  }
  };
  return query;
 }

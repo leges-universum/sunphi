@@ -4,6 +4,9 @@ import {boundedHttpQuery,assertBoundedWalletView,assertBoundedServiceView} from 
 import {verifyBoundedQuery} from './research/bounded-query.mjs';
 import {book,inbox} from './settlement-feed.mjs';
 export async function settlementRead(client,certificate,fn){
+ return readAtRoot(client,certificate,fn,false);
+}
+async function readAtRoot(client,certificate,fn,releaseInBackground){
  const valid=()=>{assert(client.bounded);if(client.verifiedServiceCertificate!==hash(certificate))throw new CertificateChanged('Refresh the verified wallet view')};
  valid();
  const root=certificate.appHash;
@@ -19,12 +22,12 @@ export async function settlementRead(client,certificate,fn){
   };
   const report=await fn(read);
   valid();return report;
- });
+ },{releaseInBackground});
 }
 export async function settlementView(client,certificate,owner,mode,page,navigate=false){
  assert(['offers','inbox','status'].includes(mode));
  assert(page===undefined||Number.isSafeInteger(page)&&page>=0);
- return settlementRead(client,certificate,read=>readPage(read,certificate,owner,mode,page));
+ return readAtRoot(client,certificate,read=>readPage(read,certificate,owner,mode,page),true);
 }
 
 // Called while the verified wallet and its signer proof still hold the same read lease.
@@ -208,7 +211,10 @@ export async function backgroundDesk(wallet,epoch){
     summary??=query(request,root);
     return structuredClone(await summary);
    };
-   for(const mode of ['offers','inbox']){
+   // Sell can finish on the authenticated summary alone. A slow feed
+   // must neither block it nor cause a second summary request.
+   for(const mode of ['offers','inbox','status']){
+    if(mode==='status'&&!summary)continue;
     // A navigation waiting for this lease can join the verified read.
     // Never use a notification poll or manual refresh as a substitute.
     if(warming.has(mode))continue;
@@ -306,10 +312,24 @@ export async function loadDesk({wallet,epoch,owner,mode,page,valid,snapshot,excl
    const same=pin=>pin&&pin.certificate.appHeight===cached.certificate.appHeight&&
     pin.certificate.appHash===cached.certificate.appHash&&
     hash(pin.certificate)===hash(cached.certificate);
+   // An explicit refresh still starts its own proof. If the certificate
+   // advances, abandon waiting for the old root and read the new one.
+   const untilChange=async read=>{
+    if(!first)return read;
+    const listeners=desk.listeners??=new Set();
+    let notify;
+    const changed=new Promise(resolve=>{
+     notify=()=>{if(hash(cached.certificate)!==client.verifiedServiceCertificate)resolve()};
+     listeners.add(notify);
+     notify();
+    });
+    try{return await Promise.race([read,changed])}
+    finally{listeners.delete(notify)}
+   };
    const warm=desk.warming?.get(mode);
    if(first&&navigate&&warm&&same(warm.view)&&Date.now()>=warm.at&&Date.now()-warm.at<12000){
     let result;
-    try{result=await warm.job}catch(e){if(!transient(e))throw e}
+    try{result=await untilChange(warm.job)}catch(e){if(!transient(e))throw e}
     guard();
     if(result&&same(current())&&Date.now()>=warm.at&&Date.now()-warm.at<12000&&
        (!result.checkpoint||Math.floor(Date.now()/1000)-result.checkpoint.anchor.time<1500)){
@@ -322,17 +342,7 @@ export async function loadDesk({wallet,epoch,owner,mode,page,valid,snapshot,excl
     const read=same(desk.shared?.view)
      ?desk.shared.read(mode,page,navigate)
      :cachedPage({wallet,owner,mode,page,cached,valid,navigate});
-    let result;
-    if(first&&navigate){
-     const listeners=desk.listeners??=new Set();
-     let notify;
-     const changed=new Promise(resolve=>{
-      notify=()=>{if(hash(cached.certificate)!==client.verifiedServiceCertificate)resolve()};
-      listeners.add(notify);
-     });
-     try{result=await Promise.race([read,changed])}
-     finally{listeners.delete(notify)}
-    }else result=await read;
+    const result=await untilChange(read);
     guard();
     // Publishing the full account view replaces the projection object.
     // Only the pinned certificate, scope and freshness matter here.

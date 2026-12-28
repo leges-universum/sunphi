@@ -208,16 +208,27 @@ export class VerifiedClient{
      try{return await loadBoundedWalletView(pinned,{root:v.appHash,height:v.appHeight,configHash,owner,requestIds,rewardIds,payment})}
      finally{await drain()}
     }
-    const view=projection
-     ?await (await import('./settlement-client.mjs')).loadListProof(query,v,configHash,owner,settlementPage)
-     :await (service?loadBoundedServiceView:loadBoundedWalletView)(query,{root:v.appHash,height:v.appHeight,configHash,owner,requestIds,rewardIds,payment});
+    // A list projection and its signer proof have the same certified root.
+    // Drain both even on failure. Account and signing paths stay sequential.
+    let view,listSigner;
+    if(projection){
+     const {loadListProof}=await import('./settlement-client.mjs');
+     const parts=await Promise.allSettled([
+      loadListProof(query,v,configHash,owner,settlementPage),
+      Number.isSafeInteger(signerFromHeight)&&v.appHeight>=signerFromHeight
+       ?query({type:'wallet-signer',id:owner},v.appHash):null
+     ]);
+     for(const part of parts)if(part.status==='rejected')throw part.reason;
+     view=parts[0].value;
+     listSigner=parts[1].value;
+    }else view=await (service?loadBoundedServiceView:loadBoundedWalletView)(query,{root:v.appHash,height:v.appHeight,configHash,owner,requestIds,rewardIds,payment});
     if(linkNode!==null){
      assert(owner&&!service&&!payment&&rewardIds.includes(linkNode));
      linkOffer=await verifiedLinkOffer(query,v,configHash,linkNode,view.state.rewards?.nodes[linkNode]);
     }
     if(owner&&Number.isSafeInteger(signerFromHeight)&&v.appHeight>=signerFromHeight){
      const request={type:'wallet-signer',id:owner};
-     const proof=verifyBoundedQuery(await query(request,v.appHash),request,v.appHash,configHash);
+     const proof=verifyBoundedQuery(projection?listSigner:await query(request,v.appHash),request,v.appHash,configHash);
      assert.equal(proof.height,v.appHeight);assert(!proof.isolatedIssuance);
      signerProof={owner,root:v.appHash,data:proof.data};
     }
