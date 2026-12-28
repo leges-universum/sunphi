@@ -91,7 +91,7 @@ export async function loadBoundedHistoryPage(query,{root,height,configHash,owner
  const request={type:'wallet-page',id:{owner,kind:'history',offset,limit,...(through===null?{}:{through})}},result=verifyBoundedQuery(await query(request,root),request,root,configHash);
  assert.equal(result.height,height,'mixed history height');assert(allowIsolated||!result.isolatedIssuance,'isolated issuance view');return result.data;
 }
-export async function loadBoundedWalletView(query,{root,height,configHash,owner,requestIds=[],rewardIds=[],payment=null,allowIsolated=false,maxRecords=100000}){
+export async function loadBoundedWalletView(query,{root,height,configHash,owner,requestIds=[],rewardIds=[],payment=null,allowIsolated=false,maxRecords=100000,backgroundScan=false}){
  hex(root);hex(configHash);walletAddress(owner);assert(Number.isSafeInteger(height)&&height>=0);assert(Number.isSafeInteger(maxRecords)&&maxRecords>0&&maxRecords<=100000);
  assert(Array.isArray(requestIds)&&requestIds.length<=256);for(const id of requestIds)hex(id);assert.equal(new Set(requestIds).size,requestIds.length);
  assert(Array.isArray(rewardIds)&&rewardIds.length<=128&&new Set(rewardIds).size===rewardIds.length);for(const id of rewardIds)hex(id);
@@ -99,11 +99,28 @@ export async function loadBoundedWalletView(query,{root,height,configHash,owner,
  const meta=await read({type:'wallet-meta',id:null}),state={...meta.network,money:{...meta.money,outputs:{},requests:{},nodes:{}}};assert.equal(state.configHash,configHash);let records=0;
  for(const kind of ['outputs','requests']){
   let offset=0,total=null;const seen=new Set();
+  // Prove the count before scheduling any additional offsets. The
+  // background scan holds the shared exchange lease until it completes.
+  // Keep payment, unpinned and interactive reads sequential.
+  const budget=maxRecords-records;
+  const width=backgroundScan&&!payment&&pinnedQueries.has(query)?3:1;
   do{
-   const request={type:'wallet-page',id:{owner,kind,offset,limit:WALLET_PAGE_SIZE}};
-   const page=await read(request);assert.equal(page.offset,offset);total??=page.total;assert.equal(page.total,total);assert(total<=maxRecords,'owner view record budget');
-   for(const item of page.items){assert(!seen.has(item.id),'duplicate owner record');seen.add(item.id);assert(++records<=maxRecords,'owner view record budget');state.money[kind][item.id]=item.value;}
-   offset+=page.items.length;assert.equal(page.next,offset<total?offset:null,'page continuity');assert(offset===total||page.items.length>0,'empty intermediate page');
+   const count=total===null?1:Math.min(width,Math.ceil((total-offset)/WALLET_PAGE_SIZE));
+   const pages=await Promise.allSettled(Array.from({length:count},(_,i)=>
+    read({type:'wallet-page',id:{owner,kind,offset:offset+i*WALLET_PAGE_SIZE,limit:WALLET_PAGE_SIZE}})));
+   for(const result of pages){
+    if(result.status==='rejected')throw result.reason;
+    const page=result.value;
+    assert.equal(page.offset,offset);total??=page.total;assert.equal(page.total,total);
+    assert(total<=budget,'owner view record budget');
+    assert.equal(page.items.length,Math.min(WALLET_PAGE_SIZE,total-offset),'incomplete wallet page');
+    for(const item of page.items){
+     assert(!seen.has(item.id),'duplicate owner record');
+     seen.add(item.id);assert(++records<=maxRecords,'owner view record budget');state.money[kind][item.id]=item.value;
+    }
+    offset+=page.items.length;
+    assert.equal(page.next,offset<total?offset:null,'page continuity');
+   }
   }while(offset<total);
   assert.equal(seen.size,total,'incomplete owner view');
  }

@@ -326,10 +326,33 @@ export async function loadDesk({wallet,epoch,owner,mode,page,valid,snapshot,excl
     try{return await Promise.race([read,changed])}
     finally{listeners.delete(notify)}
    };
+   // A shared preparation can stall even without a certificate change.
+   // Allow one independent, fully verified foreground proof per desk.
+   // Never race submissions, manual refreshes, pagination or signing.
+   const navigateRead=async read=>{
+    if(!first||!navigate||mode==='inbox')return untilChange(read);
+    let timer;
+    const alternate=new Promise((resolve,reject)=>{
+     timer=setTimeout(()=>{
+      try{
+       if(desk.alternate||!same(current()))return;
+       const job=cachedPage({wallet,owner,mode,page,cached,valid,navigate});
+       desk.alternate=job;
+       job.then(resolve,e=>{
+        // A temporary failure of the extra transport need not interrupt
+        // the original read. A proof failure must reach the caller.
+        if(!transient(e))reject(e);
+       }).finally(()=>{if(desk.alternate===job)delete desk.alternate});
+      }catch(e){reject(e)}
+     },750);
+    });
+    try{return await untilChange(Promise.race([read,alternate]))}
+    finally{clearTimeout(timer)}
+   };
    const warm=desk.warming?.get(mode);
    if(first&&navigate&&warm&&same(warm.view)&&Date.now()>=warm.at&&Date.now()-warm.at<12000){
     let result;
-    try{result=await untilChange(warm.job)}catch(e){if(!transient(e))throw e}
+    try{result=await navigateRead(warm.job)}catch(e){if(!transient(e))throw e}
     guard();
     if(result&&same(current())&&Date.now()>=warm.at&&Date.now()-warm.at<12000&&
        (!result.checkpoint||Math.floor(Date.now()/1000)-result.checkpoint.anchor.time<1500)){
@@ -342,7 +365,7 @@ export async function loadDesk({wallet,epoch,owner,mode,page,valid,snapshot,excl
     const read=same(desk.shared?.view)
      ?desk.shared.read(mode,page,navigate)
      :cachedPage({wallet,owner,mode,page,cached,valid,navigate});
-    const result=await untilChange(read);
+    const result=await navigateRead(read);
     guard();
     // Publishing the full account view replaces the projection object.
     // Only the pinned certificate, scope and freshness matter here.

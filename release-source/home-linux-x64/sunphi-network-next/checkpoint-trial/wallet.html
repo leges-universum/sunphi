@@ -2054,6 +2054,7 @@ function directPanel(request,owner){
  background:var(--surface);border:1px solid var(--border)
 }
 #phi-market>details{padding-block:0}
+#db-market-files[hidden]{display:none!important}
 #phi-market>details[open]{padding-bottom:var(--panel-space)}
 #phi-market>details>summary,#db-providers .financial-statement>summary{
  padding:13px 0;margin:0;line-height:1.5;font-size:12px;font-weight:550;cursor:pointer
@@ -2223,7 +2224,7 @@ function directPanel(request,owner){
 </section>
 
 </details>
-<details class="db-extra" id="db-market-files"><summary>Local file exchange</summary>
+<details class="db-extra" id="db-market-files" hidden inert><summary>Local file exchange</summary>
 <p>Use this separate tool to exchange signed files. File offers are kept outside the direct order book.</p>
 <div class="ph-top"><h2 id="phi-heading">Signed files</h2><button type="button" id="ph-refresh">Refresh</button></div>
 <div class="ph-row" aria-label="Market views"><button id="ph-buy" type="button" aria-pressed="true">Buy ΦX</button><button id="ph-sell" type="button" aria-pressed="false">Sell ΦX</button><button id="ph-orders" type="button" aria-pressed="false">My orders</button></div>
@@ -2608,7 +2609,7 @@ function directPanel(request,owner){
 <div class="deposit-actions"><button type="button" id="collateral-back" autofocus>Back</button>
 <button type="button" id="collateral-confirm" disabled>Confirm deposit</button></div></dialog>
 <dialog id="node-link-dialog" aria-labelledby="node-link-title"><small class="eyebrow">Node connection</small><h2 id="node-link-title">Confirm in two places</h2><p id="node-link-summary" class="address"></p><p class="hint">1. Sign and download this request. 2. Open it with the server approval command and compare the code. 3. Import the server approval here. No private key is shared.</p><p id="node-link-code" class="sunphi-code"></p><p id="node-link-warning" role="status"></p><p id="node-link-error" role="alert"></p><div class="actions"><button id="node-link-confirm" class="primary">Sign &amp; download request</button><button id="node-link-cancel">Back</button></div></dialog>
-</main><footer><span>DueByte · ΦX/ΦD · 0.3.281</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a><span class="pq-signature-label">
+</main><footer><span>DueByte · ΦX/ΦD · 0.3.282</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a><span class="pq-signature-label">
   <svg viewBox="0 0 22 27" aria-hidden="true" focusable="false"><path fill="#eb102a" d="M11 0 22 4.4V11c0 8-5 13-11 16C5 24 0 19 0 11V4.4Z"/><path d="m6.1 13.3 3.6 3.4 6.6-6.9" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
   <span>Post-quantum signatures<br>ML-DSA-44</span>
 </span></footer>
@@ -3488,7 +3489,8 @@ function mountSettlementDesk(root,api,identity){
    const prices=Object.keys(tokens).map(t=>[t,field(priceGrid,t+' per ΦX',true)]);
    const address=field(main,'Receive payment at · Your Ethereum address');
    node(main,'p','Publishing locks the ΦX. You decide which requests to accept.').className='hint';
-   primary(button(rows(main),'Review 24-hour offer',()=>review({kind:'offer',address:address(),total:total(),min:minimum(),max:maximum(),prices:Object.fromEntries(prices.map(([t,v])=>[t,v()]).filter(([,v])=>v)),expires:Math.floor(Date.now()/1000)+86400})));
+   // Only the verified continuation can attach the review action.
+   return ()=>primary(button(rows(main),'Review 24-hour offer',()=>review({kind:'offer',address:address(),total:total(),min:minimum(),max:maximum(),prices:Object.fromEntries(prices.map(([t,v])=>[t,v()]).filter(([,v])=>v)),expires:Math.floor(Date.now()/1000)+86400})));
   }
 function buyer(card,o,min,max){
    if(max<min){
@@ -3562,10 +3564,16 @@ function buyer(card,o,min,max){
    const title={offers:'Offers',inbox:'My orders',status:'Sell ΦX'}[mode];
    delete live.dataset.error;live.textContent='Checking the network…';
    panel.setAttribute('aria-busy','true');
-   node(panel,'h3',title);
+   const draft=mode==='status'?sell():null;
+   if(!draft)node(panel,'h3',title);
    try{
     const status=await api('/phi-market',{op:'settlement-view',owner,mode,page,...(navigate?{navigate:true}:{})});
     if(!valid()||seq!==serial)return;
+    if(draft&&status.ready&&status.checkpoint){
+     verified(status);
+     draft();
+     return;
+    }
     panel.replaceChildren();
     render(status,mode,title);
     if(mode==='inbox'&&notices){
@@ -3592,10 +3600,12 @@ function buyer(card,o,min,max){
     button(rows(panel),'Retry',()=>list(mode,page),true);
    }finally{if(valid()&&seq===serial)panel.removeAttribute('aria-busy')}
   }
-  function render(status,mode,title){
+  function verified(status){
    live.textContent='Verified at block '+status.height+' · '+status.count+' of '+status.total+' observers registered · '+status.required+' required';
+  }
+  function render(status,mode,title){
+   verified(status);
    const ready=status.ready&&!!status.checkpoint;
-   if(mode==='status'&&ready){sell();return}
    tools.replaceChildren();
    button(tools,'Refresh',()=>list(mode),true);
    if(!ready)node(panel,'p','Waiting for a verified Ethereum checkpoint. New offers and reservations are unavailable. You can still check My orders.');
@@ -3655,7 +3665,7 @@ function buyer(card,o,min,max){
   const asset=calculator.value;
   showEthereum({id:asset,chainId:1,asset,token:contracts[asset],decimals:asset==='DAI'?18:6});
  };
- files.ontoggle=()=>{if(files.open&&owner&&visible())void run(load)()};
+ // Local signed files do not settle orders. Keep legacy records offline.
  const resetOffers=()=>{ask=null;offerPage=0};
  const status=x=>el('status').textContent=x;
  const call=async(op,data={})=>{
@@ -4132,7 +4142,7 @@ function buyer(card,o,min,max){
  return {visit(name){
   if(name==='exchange'&&owner){settlementDesk.open();calculator.onchange()}
   if(name!=='exchange'){settlementDesk.reset();showEthereum(null);seq++;drop();resetOffers();clearAccounts();el('accounts').hidden=true}
-  else if(owner&&files.open)void run(load)();
+
  },observe(s){
   const who=s.locked?null:s.owner;
   if(owner===who&&walletId===s.activeWallet)return;
@@ -4140,7 +4150,7 @@ function buyer(card,o,min,max){
   clearAccounts();for(const id of ['size','price','min'])el(id).value='';
   clearPickedFile('ph-file');
   for(const id of ['depth','asks','gap','history','totals','route'])el(id).replaceChildren();
-  el('cdetails').open=false;render();if(owner&&files.open&&visible())void run(load)();
+  el('cdetails').open=false;render();
  }};
 })();
 

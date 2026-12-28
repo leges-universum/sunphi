@@ -174,13 +174,11 @@ export class VerifiedClient{
   };
   if(transition){
    assert(v.appHeight>=transition.activationHeight,'indexed activation not yet certified');
+   const listOnly=settlementPage!==null&&typeof settlementPage==='object'&&
+    (await import('./settlement-client.mjs')).isListRequest(settlementPage);
    const view=await boundedHttpQuery(this.bounded.url).withLease(v.appHash,async query=>{
     const configHash=hash(this.config);
-    let projection=false;
-    if(settlementPage!==null&&typeof settlementPage==='object'){
-     const {isListRequest}=await import('./settlement-client.mjs');
-     projection=isListRequest(settlementPage);
-    }
+    const projection=listOnly;
     if(projection)assert(owner&&!service&&!payment&&linkNode===null);
     const background=settlementPage&&typeof settlementPage==='object'
      ?(await import('./settlement-client.mjs')).backgroundFor(settlementPage):null;
@@ -205,7 +203,7 @@ export class VerifiedClient{
      }
      accept(light.state);
      const drain=background(light.state,v,owner,pinned,configHash);
-     try{return await loadBoundedWalletView(pinned,{root:v.appHash,height:v.appHeight,configHash,owner,requestIds,rewardIds,payment})}
+     try{return await loadBoundedWalletView(pinned,{backgroundScan:true,root:v.appHash,height:v.appHeight,configHash,owner,requestIds,rewardIds,payment})}
      finally{await drain()}
     }
     // A list projection and its signer proof have the same certified root.
@@ -239,7 +237,7 @@ export class VerifiedClient{
      desk=await readLeasedPage(query,v,configHash,owner,settlementPage,view.state);
     }
     return view;
-   });
+   },{releaseInBackground:listOnly});
    verifyBoundedViewAnchor(view.anchor,transition);state=view.state;history=view.history;
   }else{
    state=await snapshot(historyUrl,v.appHeight);
