@@ -188,12 +188,19 @@ export async function backgroundDesk(wallet,epoch){
   }};
   desk.last={view,checkedAt:Date.now()};
   desk.shared=shared;
+  // A pending navigation can stop waiting for an obsolete HTTP response.
+  // The old request still checks its proof and drains its original lease.
+  for(const signal of desk.listeners??[])signal();
   finish();
   // Warm each feed independently during ordinary authenticated sync.
   // Share only the observer response under this exact lease. Both
   // consumers verify it. Manual refresh never joins these requests.
-  const at=Date.now();
-  if(desk.interestedUntil>at&&desks.get(wallet)===desk&&recent(state)){
+  const warming=desk.warming=new Map();
+  const prepare=()=>{
+   const at=Date.now();
+   if(!(desk.interestedUntil>at)||desks.get(wallet)!==desk||desk.shared!==shared||
+      wallet.key.publicKey!==owner||!recent(state)||
+      hash(certificate)!==wallet.client.verifiedServiceCertificate)return;
    let summary;
    const source=async(request,root)=>{
     if(request.type!=='eth-observers'||request.id!=='summary')return query(request,root);
@@ -201,9 +208,13 @@ export async function backgroundDesk(wallet,epoch){
     summary??=query(request,root);
     return structuredClone(await summary);
    };
-   const warming=desk.warming=new Map();
    for(const mode of ['offers','inbox']){
-    if([true,false].some(n=>desk.inflight.has(JSON.stringify([mode,undefined,n]))))continue;
+    // A navigation waiting for this lease can join the verified read.
+    // Never use a notification poll or manual refresh as a substitute.
+    if(warming.has(mode))continue;
+    const prior=desk.pages.get(mode);
+    if(prior?.data.root===certificate.appHash&&prior.data.height===certificate.appHeight&&
+       at>=prior.at&&at-prior.at<8000)continue;
     const job=shared.read(mode,undefined,false,source);
     warming.set(mode,{view,at,job});
     job.then(data=>{
@@ -220,8 +231,13 @@ export async function backgroundDesk(wallet,epoch){
     }).catch(()=>{/* A failed warmup leaves the foreground proof mandatory. */})
       .finally(()=>warming.delete(mode));
    }
-  }
+  };
+  prepare();
+  // A slow owner scan can outlive the first pages. Re-read once while
+  // this same verified lease is live. No timer renews a cache timestamp.
+  const renew=setTimeout(prepare,8000);
   return async()=>{
+   clearTimeout(renew);
    if(desk.shared===shared)delete desk.shared;
    await Promise.allSettled(live);
   };
@@ -267,7 +283,11 @@ export async function loadDesk({wallet,epoch,owner,mode,page,valid,snapshot,excl
  };
  const save=(report,at)=>{
   if(!first)return;
-  const store=(target,data)=>desk.pages.set(target,{at,data:structuredClone(data)});
+  const store=(target,data)=>{
+   const prior=desk.pages.get(target);
+   if(!prior||prior.at<=at||prior.data.root!==data.root)
+    desk.pages.set(target,{at,data:structuredClone(data)});
+  };
   const {feed,...status}=report;
   store('status',status);
   if(feed)store(mode,report);
@@ -277,6 +297,9 @@ export async function loadDesk({wallet,epoch,owner,mode,page,valid,snapshot,excl
   let missed;
   const fast=async()=>{
    if(desk.wait&&!current())await desk.wait;
+   // A proof may have arrived while a previous lease was in flight.
+   const prepared=reuse();
+   if(prepared){warmStart=desk.pages.get(mode).at;return prepared}
    const cached=current();
    if(!cached||cached===missed)return;
    missed=cached;
@@ -296,9 +319,20 @@ export async function loadDesk({wallet,epoch,owner,mode,page,valid,snapshot,excl
     if(!same(current()))return;
    }
    try{
-    const result=same(desk.shared?.view)
-     ?await desk.shared.read(mode,page,navigate)
-     :await cachedPage({wallet,owner,mode,page,cached,valid,navigate});
+    const read=same(desk.shared?.view)
+     ?desk.shared.read(mode,page,navigate)
+     :cachedPage({wallet,owner,mode,page,cached,valid,navigate});
+    let result;
+    if(first&&navigate){
+     const listeners=desk.listeners??=new Set();
+     let notify;
+     const changed=new Promise(resolve=>{
+      notify=()=>{if(hash(cached.certificate)!==client.verifiedServiceCertificate)resolve()};
+      listeners.add(notify);
+     });
+     try{result=await Promise.race([read,changed])}
+     finally{listeners.delete(notify)}
+    }else result=await read;
     guard();
     // Publishing the full account view replaces the projection object.
     // Only the pinned certificate, scope and freshness matter here.
@@ -326,7 +360,7 @@ export async function loadDesk({wallet,epoch,owner,mode,page,valid,snapshot,excl
    guard();
    // The preceding tab may have completed the same group while we waited.
    const prepared=reuse();
-   if(prepared)return prepared;
+   if(prepared){warmStart=desk.pages.get(mode).at;return prepared}
    const newer=await fast();
    if(newer)return newer;
    return readDesk({wallet,owner,mode,page,valid,navigate,remember:next=>{
@@ -334,11 +368,12 @@ export async function loadDesk({wallet,epoch,owner,mode,page,valid,snapshot,excl
    }});
   });
  };
+ // A completed verified page wins even when an older request is draining.
+ const hit=reuse();
+ if(hit)return hit;
  let task=desk.inflight.get(key);
  if(!task){
   assert(desk.inflight.size<8,'Exchange list queue full.');
-  const found=reuse();
-  if(found)return found;
   // A notification poll cannot invalidate verified offers. The cache key
   // still requires the identical certificate, owner, epoch and both ages.
   const at=Date.now();

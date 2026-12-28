@@ -188,12 +188,18 @@ export class VerifiedClient{
      assert(owner&&!projection&&!service&&!payment&&linkNode===null);
      const {sharedMetadata}=await import('./research/bounded-wallet-view.mjs');
      const pinned=sharedMetadata(query,v.appHash);
-     const light=await loadBoundedServiceView(pinned,{root:v.appHash,height:v.appHeight,configHash});
+     const needSigner=Number.isSafeInteger(signerFromHeight)&&v.appHeight>=signerFromHeight;
+     const request={type:'wallet-signer',id:owner};
+     const parts=await Promise.allSettled([
+      loadBoundedServiceView(pinned,{root:v.appHash,height:v.appHeight,configHash}),
+      needSigner?pinned(request,v.appHash):null
+     ]);
+     for(const part of parts)if(part.status==='rejected')throw part.reason;
+     const light=parts[0].value;
      assert.equal(light.state.configHash,configHash);
      verifyBoundedViewAnchor(light.anchor,transition);
-     if(Number.isSafeInteger(signerFromHeight)&&v.appHeight>=signerFromHeight){
-      const request={type:'wallet-signer',id:owner};
-      const proof=verifyBoundedQuery(await pinned(request,v.appHash),request,v.appHash,configHash);
+     if(needSigner){
+      const proof=verifyBoundedQuery(parts[1].value,request,v.appHash,configHash);
       assert.equal(proof.height,v.appHeight);assert(!proof.isolatedIssuance);
       signerProof={owner,root:v.appHash,data:proof.data};
      }
