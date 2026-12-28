@@ -2129,6 +2129,21 @@ function directPanel(request,owner){
 #db-orders-desk summary{font-size:12px;margin:0;padding:6px 0}
 #db-orders-desk .ph-clock{margin:10px 0;font-size:12px}
 #db-orders-desk .ph-clock [role=timer]{font-size:24px}
+#db-orders-desk .dx-watch{display:grid;grid-template-columns:24px minmax(0,1fr);gap:4px 10px;align-items:center;margin-block:14px;font-size:12px;line-height:1.5;overflow-wrap:anywhere}
+#db-orders-desk .dx-watch small{grid-column:2;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+#db-orders-desk .dx-signal{display:flex;gap:4px;color:var(--muted)}
+#db-orders-desk .dx-signal i{width:5px;height:5px;border-radius:50%;background:currentColor}
+#db-orders-desk .dx-watch[data-live] .dx-signal{color:#147849}
+:root[data-theme=graphite] #db-orders-desk .dx-watch[data-live] .dx-signal{color:#45cd8b}
+@media(prefers-reduced-motion:no-preference){
+ #db-orders-desk .dx-watch[data-live] .dx-signal i{animation:dx-verify 1.8s ease-in-out infinite}
+ #db-orders-desk .dx-watch[data-live] .dx-signal i:nth-child(2){animation-delay:.22s}
+ #db-orders-desk .dx-watch[data-live] .dx-signal i:nth-child(3){animation-delay:.44s}
+}
+@keyframes dx-verify{0%,65%,100%{opacity:.45;transform:translateY(0)}32%{opacity:1;transform:translateY(-2px)}}
+#db-orders-desk .dx-watch .dx-eta{grid-column:2;color:var(--ink);font-size:12px;font-variant-numeric:tabular-nums}
+#db-orders-desk .dx-watch .dx-eta[hidden]{display:none}
+
 @container(max-width:850px){
  #phi-market #db-orders-desk{grid-template-columns:minmax(0,1fr) auto;gap:8px 12px}
  #db-orders-desk>.ph-row{grid-column:1/-1}
@@ -2216,6 +2231,21 @@ function directPanel(request,owner){
 #db-orders-desk .dx-track.dx-discovery{white-space:normal;display:block;color:var(--muted);font-size:12px}
 #db-orders-desk .dx-track.dx-discovery:before{content:none}
 dialog.dx-document{border:1px solid var(--border);font-size:13px}
+@media screen{
+ #duebyte-wallet>dialog.dbreceipt.dx-document[open]{
+  padding:clamp(14px,2.5vw,18px);font-size:12px;line-height:1.45;scrollbar-gutter:stable;scrollbar-width:thin;border-radius:6px;
+ }
+ #duebyte-wallet>dialog.dbreceipt.dx-document[open] :is(dd,dt,p,dl,button){font-size:12px;line-height:1.45}
+ #duebyte-wallet>dialog.dbreceipt.dx-document[open] :is(h2,h3){font-size:17px;margin:0 0 12px}
+ #duebyte-wallet>dialog.dbreceipt.dx-document[open] dl{grid-template-columns:120px minmax(0,1fr);gap:5px 14px}
+ #duebyte-wallet>dialog.dbreceipt.dx-document[open] dd{font-variant-numeric:tabular-nums;min-width:0;overflow-wrap:anywhere}
+ #duebyte-wallet>dialog.dbreceipt.dx-document[open] .dbbar{margin-block:12px;gap:10px}
+ @media(max-width:647px){
+  #duebyte-wallet>dialog.dbreceipt.dx-document[open] dl{display:block}
+  #duebyte-wallet>dialog.dbreceipt.dx-document[open] dd{margin:2px 0 10px}
+ }
+}
+
 dialog.dx-document dl{display:grid;grid-template-columns:minmax(115px,1fr) minmax(0,3fr);gap:9px 18px}
 dialog.dx-document dd{margin:0;user-select:text;overflow-wrap:anywhere}
 dialog.dx-document dt{color:var(--muted);font-weight:500}
@@ -2816,7 +2846,7 @@ dialog.dx-document dt{color:var(--muted);font-weight:500}
 <div class="deposit-actions"><button type="button" id="collateral-back" autofocus>Back</button>
 <button type="button" id="collateral-confirm" disabled>Confirm deposit</button></div></dialog>
 <dialog id="node-link-dialog" aria-labelledby="node-link-title"><small class="eyebrow">Node connection</small><h2 id="node-link-title">Confirm in two places</h2><p id="node-link-summary" class="address"></p><p class="hint">1. Sign and download this request. 2. Open it with the server approval command and compare the code. 3. Import the server approval here. No private key is shared.</p><p id="node-link-code" class="sunphi-code"></p><p id="node-link-warning" role="status"></p><p id="node-link-error" role="alert"></p><div class="actions"><button id="node-link-confirm" class="primary">Sign &amp; download request</button><button id="node-link-cancel">Back</button></div></dialog>
-</main><footer><span>DueByte · ΦX/ΦD · 0.3.284</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a><span class="pq-signature-label">
+</main><footer><span>DueByte · ΦX/ΦD · 0.3.285</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a><span class="pq-signature-label">
   <svg viewBox="0 0 22 27" aria-hidden="true" focusable="false"><path fill="#eb102a" d="M11 0 22 4.4V11c0 8-5 13-11 16C5 24 0 19 0 11V4.4Z"/><path d="m6.1 13.3 3.6 3.4 6.6-6.9" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
   <span>Post-quantum signatures<br>ML-DSA-44</span>
 </span></footer>
@@ -3903,17 +3933,67 @@ function mountSettlementDesk(root,api,identity){
     const verify=()=>{
      if(step!==5)track.replaceWith(journey(card,5,false,mine));
      head.textContent='Waiting for payment verification';
-     const coverage=itemStatus.checkpoint?.anchor?.time;
-     const explain=()=>{
-      hint.textContent='Do not send a new payment. '+(!coverage||coverage<o.payBy?
-       'Waiting for Ethereum to finalize the payment window.':'DueByte observers are checking the payment.')+
-       ' The seller signs the delivery after payment is verified.';
+     const watch=node(main,'div');watch.className='dx-watch';
+     const signal=node(watch,'span');signal.className='dx-signal';signal.setAttribute('aria-hidden','true');
+     for(let i=0;i<3;i++)node(signal,'i');
+     const phase=node(watch,'span');phase.setAttribute('role','status');
+     const estimate=node(watch,'span');estimate.className='dx-eta';
+     const stamp=node(watch,'small');
+     const checked=view.add('Ethereum checked through','Pending');
+     const seq=serial,signalOptions={signal:pickers.signal};
+     let height=itemStatus.height,coverage=itemStatus.checkpoint?.anchor?.time,changed=false;
+     let last=itemStatus.feed.time*1000,timeout;
+     const refresh=button(tools,'Refresh order',()=>list('inbox'),true);
+     const active=()=>valid()&&serial===seq&&panel.contains(card);
+     // Approximate time to verification only. The seller's signature has no ETA.
+     // A coarse window around the observed checkpoint lag, never a payment deadline.
+     function remaining(now){
+      const elapsed=now/1000-o.payBy;
+      if(elapsed>=1800)return 'Taking longer than estimated';
+      if(!coverage||coverage>now/1000+15||now/1000-coverage>=1500)return 'Estimate unavailable';
+      if(coverage>=o.payBy)return 'Final checks · timing varies';
+      const minutes=Math.floor(elapsed/60);
+      const low=15-minutes,high=30-minutes;
+      return low>0?'Estimated wait · '+low+'–'+high+' min':'Estimated wait · about '+high+' min or less';
+     }
+     const paint=()=>{
+      if(!active())return;
+      const now=Date.now(),before=now<o.payBy*1000;
+      const recent=Number.isFinite(last)&&last<=now+15000&&now-last<60000;
+      const running=recent&&navigator.onLine&&!changed;
+      watch.toggleAttribute('data-live',running);
+      refresh.hidden=running;
+      const message=changed?'Order updated. Refresh to see the next step.':
+       !navigator.onLine?'Offline. Reconnect to check the order.':
+       !recent?'No recent network update. Refresh the order.':
+       before?'Waiting for the payment window to close':
+       !coverage||coverage<o.payBy?'Waiting for Ethereum finality':'Waiting for DueByte verification';
+      if(phase.textContent!==message)phase.textContent=message;
+      estimate.hidden=!running;
+      estimate.textContent=running?remaining(now):'';
+      stamp.textContent='Last verified block '+height+(Number.isFinite(last)?' · '+utc(Math.floor(last/1000)).slice(11):'');
+      checked.textContent=coverage?utc(coverage):'Pending';
+      hint.textContent=mine?'Do not deliver ΦX until DueByte verifies the payment.':
+       'Do not send another payment. The seller signs the delivery after verification.';
+      if(timeout!==undefined){clearTimeout(timeout);timers.delete(timeout)}
+      if(!changed&&recent){
+       timeout=setTimeout(paint,Math.max(1,Math.min(last+60000-now,60000-((now-o.payBy*1000)%60000+60000)%60000)));timers.add(timeout);
+      }
      };
-     if(Date.now()<o.payBy*1000){
-      hint.textContent='Do not send a new payment. Verification starts after the payment window closes.';
-      countdown(main,'Payment window closes in',o.payBy,explain);
-     }else explain();
-     if(coverage)view.add('Ethereum checked through',utc(coverage));
+     notices?.listen((who,fresh)=>{
+      if(!active()||changed||signing||who!==owner||fresh.discovery||fresh.height<=height)return;
+      const entry=fresh.feed.items.find(e=>e.kind==='order'&&e.item.id===o.id);
+      if(entry&&entry.item.status!=='reserved')changed=true;
+      height=fresh.height;last=Date.now();
+      const next=fresh.checkpoint?.anchor?.time;
+      if(next&&(!coverage||next>coverage))coverage=next;
+      paint();
+     });
+     window.addEventListener('offline',paint,signalOptions);
+     window.addEventListener('online',paint,signalOptions);
+     document.addEventListener('visibilitychange',paint,signalOptions);
+     if(Date.now()<o.payBy*1000)countdown(main,'Payment window closes in',o.payBy,paint);
+     paint();
     };
     if(step===5)verify();
     else if(mine){
