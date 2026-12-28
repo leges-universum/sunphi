@@ -74,6 +74,18 @@ export function service({ledger,id,queue,index,seat,pool,clock=()=>Math.floor(Da
    }
    try{
         const source=selected??await choose(now);
+    // Preserve the shared baseline used by older observers. Only extend an
+    // already committed bucket when its finalized tail covers this window.
+    // Publish the checkpoint alone. Payment still needs a new committed read.
+    const tail=source.final;
+    if(expected.time<order.payBy&&order.payBy<=tail.time&&
+       expected.height===Math.floor(tail.height/16)*16&&tail.height>expected.height&&
+       tail.time>=expected.time+60&&tail.time<now&&now-tail.time<=1500){
+     const proposal=await worker(async()=>source)({orderId:null,expected:tail});
+     assert(proposal.result.body.roster===hash(roster));
+     await publish(proposal.result);
+    }
+
     // During the payment window, index already finalized data independently
     // of the time our checkpoint proposal spends waiting for other votes.
     // Never attest to this speculative target. The signing path below uses
