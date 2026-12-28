@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {hash} from './crypto.mjs';
-import {boundedHttpQuery} from './research/bounded-wallet-view.mjs';
+import {boundedHttpQuery,assertBoundedWalletView,assertBoundedServiceView} from './research/bounded-wallet-view.mjs';
 import {verifyBoundedQuery} from './research/bounded-query.mjs';
 import {book,inbox} from './settlement-feed.mjs';
 export async function settlementRead(client,certificate,fn){
@@ -21,10 +21,10 @@ export async function settlementRead(client,certificate,fn){
   valid();return report;
  });
 }
-export async function settlementView(client,certificate,owner,mode,page){
+export async function settlementView(client,certificate,owner,mode,page,navigate=false){
  assert(['offers','inbox','status'].includes(mode));
  assert(page===undefined||Number.isSafeInteger(page)&&page>=0);
- return settlementRead(client,certificate,read=>readPage(read,certificate,owner,mode,page));
+ return settlementRead(client,certificate,read=>pageSet(read,certificate,owner,mode,page,navigate));
 }
 
 // Called while the verified wallet and its signer proof still hold the same read lease.
@@ -38,7 +38,7 @@ export async function readLeasedPage(query,certificate,configHash,owner,options,
  };
  // Only internal callers can supply a function. No signing or broadcast under a lease.
  if(typeof options==='function')return options(state,read);
- return readPage(read,certificate,owner,options.mode,options.page);
+ return pageSet(read,certificate,owner,options.mode,options.page,isListRequest(options)&&options.navigate);
 }
 
 async function readPage(read,certificate,owner,mode,page){
@@ -71,8 +71,7 @@ const transient=e=>e?.retryIndexedRead===true||e?.name==='TimeoutError'||
 
 // A cached certificate may still be authentic after the gateway has dropped its root.
 // Never apply this retry loop to a review, signature, payment, or broadcast.
-export async function readDesk({wallet,owner,mode,page,cached,valid,remember,pause=ms=>new Promise(r=>setTimeout(r,ms))}){
- const {assertBoundedWalletView}=await import('./research/bounded-wallet-view.mjs');
+export async function readDesk({wallet,owner,mode,page,cached,valid,remember,navigate=false,pause=ms=>new Promise(r=>setTimeout(r,ms))}){
  const {client}=wallet;
  const guard=()=>assert(valid()&&owner===wallet.key.publicKey,'Wallet changed.');
  guard();
@@ -81,7 +80,7 @@ export async function readDesk({wallet,owner,mode,page,cached,valid,remember,pau
  const verified=({state,certificate})=>{
   guard();
   assert(hash(certificate)===client.verifiedServiceCertificate);
-  assertBoundedWalletView(state,certificate,client.config,owner);
+  checkScope(state,certificate,client.config,owner);
  };
 
  const finish=({state,certificate},report)=>{
@@ -101,7 +100,7 @@ export async function readDesk({wallet,owner,mode,page,cached,valid,remember,pau
  for(let attempt=0;;attempt++){
   guard();
   try{
-   const next=await wallet.view({settlementPage:{mode,page}});
+   const next=await wallet.view({settlementPage:listRequest(mode,page,navigate)});
    verified(next);
    const report=finish(next,next.settlementPage);
    remember?.(next);
@@ -114,16 +113,62 @@ export async function readDesk({wallet,owner,mode,page,cached,valid,remember,pau
  }
 }
 
-// Only deduplicate in-flight reads. A refresh always verifies a new proof.
-// Neither this snapshot nor this queue is used for review or confirmation.
+// Private read scope. No JSON field can select it on a wallet or payment route.
+const lists=new WeakSet(),projections=new WeakMap(),siblings=new WeakMap();
+function listRequest(mode,page,navigate){
+ const request=Object.freeze({mode,page,navigate});
+ lists.add(request);
+ return request;
+}
+export const isListRequest=request=>lists.has(request);
+
+// The caller authenticates the consensus path, policy, transition and signer as
+// usual. The service view is never registered as a spendable owner view.
+export async function loadListProof(query,certificate,configHash,owner,options){
+ assert(isListRequest(options));
+ const {loadBoundedServiceView}=await import('./research/bounded-wallet-view.mjs');
+ const root=certificate.appHash,height=certificate.appHeight;
+ const results=await Promise.allSettled([
+  loadBoundedServiceView(query,{root,height,configHash}),
+  readLeasedPage(query,certificate,configHash,owner,options)
+ ]);
+ for(const result of results)if(result.status==='rejected')throw result.reason;
+ const view=results[0].value;
+ assert.equal(view.state.configHash,configHash);
+ projections.set(view.state,owner);
+ return {...view,settlementPage:results[1].value};
+}
+function checkScope(state,certificate,config,owner){
+ if(!projections.has(state))return assertBoundedWalletView(state,certificate,config,owner);
+ assert.equal(projections.get(state),owner);
+ assertBoundedServiceView(state,certificate,config);
+}
+
+// Collect the other tab only on unpaged navigation. Never return a different
+// feed if the requested proof fails. No additional data enters the HTTP reply.
+async function pageSet(read,certificate,owner,mode,page,navigate){
+ if(!navigate||page!==undefined||mode==='status')return readPage(read,certificate,owner,mode,page);
+ const other=mode==='offers'?'inbox':'offers';
+ const response=await Promise.allSettled([
+  readPage(read,certificate,owner,mode),
+  read('direct-settlement','feed-'+(other==='offers'?book:inbox(owner)))
+ ]);
+ if(response[0].status==='rejected')throw response[0].reason;
+ const pageResult=response[0].value;
+ if(response[1].status==='fulfilled')siblings.set(pageResult,{mode:other,feed:response[1].value});
+ return pageResult;
+}
+export function invalidateDesk(wallet){
+ desks.delete(wallet);
+}
 const desks=new WeakMap();
-export async function loadDesk({wallet,epoch,owner,mode,page,valid,snapshot,exclusive}){
+export async function loadDesk({wallet,epoch,owner,mode,page,valid,snapshot,exclusive,navigate=false}){
  assert(['offers','inbox','status'].includes(mode));
  assert(page===undefined||Number.isSafeInteger(page)&&page>=0);
  const client=wallet.client;
  let desk=desks.get(wallet);
  if(!desk||desk.epoch!==epoch||desk.owner!==owner){
-  desk={epoch,owner,inflight:new Map(),last:null};
+  desk={epoch,owner,inflight:new Map(),last:null,pages:new Map()};
   desks.set(wallet,desk);
  }
  const guard=()=>assert(valid()&&desks.get(wallet)===desk&&wallet.key.publicKey===owner,'Wallet changed.');
@@ -141,13 +186,37 @@ export async function loadDesk({wallet,epoch,owner,mode,page,valid,snapshot,excl
   }
   return null;
  };
+ // Reuse only verified first pages at this exact root, within both the
+ // snapshot and page freshness windows. Refresh, polling and pagination
+ // always require a new proof. A lane switch never extends a deadline.
+ const first=page===undefined;
+ const reuse=()=>{
+  if(!first||!navigate)return;
+  const item=desk.pages.get(mode);
+  if(!item)return;
+  const pin=current();
+  if(!pin||pin.certificate.appHash!==item.data.root||pin.certificate.appHeight!==item.data.height||
+     item.at>Date.now()||Date.now()-item.at>=12000)return;
+  if(item.data.checkpoint&&Math.floor(Date.now()/1000)-item.data.checkpoint.anchor.time>=1500)return;
+  checkScope(pin.state,pin.certificate,client.config,owner);
+  return structuredClone(item.data);
+ };
+ const save=(report,at)=>{
+  if(!first)return;
+  const store=(target,data)=>desk.pages.set(target,{at,data:structuredClone(data)});
+  const {feed,...status}=report;
+  store('status',status);
+  if(feed)store(mode,report);
+  const extra=siblings.get(report);
+  if(extra)store(extra.mode,{...status,feed:extra.feed});
+ };
  const run=async()=>{
   let missed;
   const fast=async()=>{
    const cached=current();
    if(!cached||cached.certificate.appHash===missed)return;
    try{
-    const result=await cachedPage({wallet,owner,mode,page,cached,valid});
+    const result=await cachedPage({wallet,owner,mode,page,cached,valid,navigate});
     guard();
     if(result&&current()===cached)return result;
    }catch(e){
@@ -162,9 +231,12 @@ export async function loadDesk({wallet,epoch,owner,mode,page,valid,snapshot,excl
   if(ready)return ready;
   return exclusive(async()=>{
    guard();
+   // The preceding tab may have completed the same group while we waited.
+   const prepared=reuse();
+   if(prepared)return prepared;
    const newer=await fast();
    if(newer)return newer;
-   return readDesk({wallet,owner,mode,page,valid,remember:next=>{
+   return readDesk({wallet,owner,mode,page,valid,navigate,remember:next=>{
     desk.last={view:{state:next.state,certificate:next.certificate},checkedAt:Date.now()};
    }});
   });
@@ -172,27 +244,33 @@ export async function loadDesk({wallet,epoch,owner,mode,page,valid,snapshot,excl
  let task=desk.inflight.get(key);
  if(!task){
   assert(desk.inflight.size<8,'Exchange list queue full.');
-  task=run().finally(()=>desk.inflight.delete(key));
+  const found=reuse();
+  if(found)return found;
+  if(first)desk.pages.clear();
+  const at=Date.now();
+  task=run().then(report=>{
+   guard();
+   save(report,at);
+   return report;
+  }).finally(()=>desk.inflight.delete(key));
   desk.inflight.set(key,task);
  }
  const report=await task;
  guard();
  return report;
 }
-
 const recent=state=>Math.abs(Date.now()/1000-state.money.time)<60;
 class CertificateChanged extends Error {}
-async function cachedPage({wallet,owner,mode,page,cached,valid}){
+async function cachedPage({wallet,owner,mode,page,cached,valid,navigate}){
  const {client}=wallet;
- const {assertBoundedWalletView}=await import('./research/bounded-wallet-view.mjs');
  const {state,certificate}=cached;
  const check=()=>{
   assert(valid()&&owner===wallet.key.publicKey,'Wallet changed.');
   if(hash(certificate)!==client.verifiedServiceCertificate)throw new CertificateChanged();
-  assertBoundedWalletView(state,certificate,client.config,owner);
+  checkScope(state,certificate,client.config,owner);
  };
  check();
- const report=await settlementView(client,certificate,owner,mode,page);
+ const report=await settlementView(client,certificate,owner,mode,page,navigate);
  check();
  assert(report.root===certificate.appHash&&report.height===certificate.appHeight);
  if(recent(state))return report;

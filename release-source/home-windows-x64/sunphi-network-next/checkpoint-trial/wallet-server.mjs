@@ -333,12 +333,13 @@ if(req.url==='/phi-market'){
   res.setHeader('Content-Type','application/json');
   try{
    if(q.op==='settlement-view'){
-    assert(Object.keys(q).every(k=>['op','mode','owner','page'].includes(k)));
+    assert(Object.keys(q).every(k=>['op','mode','owner','page','navigate'].includes(k)));
+    assert(q.navigate===undefined||typeof q.navigate==='boolean');
     assert(bounded&&current&&config.chainId==='duebyte-trial-fresh-20261109-v45'&&!config.directLab);
     const {loadDesk}=await import('./settlement-client.mjs');
     const stillHere=()=>{valid();return !res.destroyed};
     const report=await loadDesk({
-     wallet:current,epoch:admittedEpoch,owner:q.owner,mode:q.mode,page:q.page,valid:stillHere,
+     wallet:current,epoch:admittedEpoch,owner:q.owner,mode:q.mode,page:q.page,valid:stillHere,navigate:q.navigate===true,
      snapshot:()=>({view,checkedAt,error}),
      exclusive:execute=>paymentLane.run({
       background:true,waitForCurrent:true,busy:()=>working||walletBusy,valid:stillHere,timeoutMs:30000,
@@ -716,6 +717,7 @@ if(req.url==='/escrow-desk'){
   working=true;walletBusy=true;
   try{
    const {reviewTrade,signReviewed}=await import('./settlement-review.mjs');
+   const {invalidateDesk}=await import('./settlement-client.mjs');
    const {assertBoundedWalletView}=await import('./research/bounded-wallet-view.mjs');
    const intent=confirm?item.intent:q.intent;
    const {certificate,state,settlementPage:fresh}=await active.view({
@@ -731,6 +733,8 @@ if(req.url==='/escrow-desk'){
     return {review:fresh,digest:hash(fresh),confirmBefore};
    }
    assert(item.expires>Date.now()&&Date.now()/1000<fresh.action.until);
+
+   invalidateDesk(active);
    const {wire,id}=signReviewed(active.key,config,item.review,fresh,q.proof);
    assert(valid());
    try{

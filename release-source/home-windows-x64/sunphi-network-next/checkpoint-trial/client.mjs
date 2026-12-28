@@ -154,7 +154,15 @@ export class VerifiedClient{
    assert(v.appHeight>=transition.activationHeight,'indexed activation not yet certified');
    const view=await boundedHttpQuery(this.bounded.url).withLease(v.appHash,async query=>{
     const configHash=hash(this.config);
-    const view=await (service?loadBoundedServiceView:loadBoundedWalletView)(query,{root:v.appHash,height:v.appHeight,configHash,owner,requestIds,rewardIds,payment});
+    let projection=false;
+    if(settlementPage!==null&&typeof settlementPage==='object'){
+     const {isListRequest}=await import('./settlement-client.mjs');
+     projection=isListRequest(settlementPage);
+    }
+    if(projection)assert(owner&&!service&&!payment&&linkNode===null);
+    const view=projection
+     ?await (await import('./settlement-client.mjs')).loadListProof(query,v,configHash,owner,settlementPage)
+     :await (service?loadBoundedServiceView:loadBoundedWalletView)(query,{root:v.appHash,height:v.appHeight,configHash,owner,requestIds,rewardIds,payment});
     if(linkNode!==null){
      assert(owner&&!service&&!payment&&rewardIds.includes(linkNode));
      linkOffer=await verifiedLinkOffer(query,v,configHash,linkNode,view.state.rewards?.nodes[linkNode]);
@@ -165,7 +173,8 @@ export class VerifiedClient{
      assert.equal(proof.height,v.appHeight);assert(!proof.isolatedIssuance);
      signerProof={owner,root:v.appHash,data:proof.data};
     }
-    if(settlementPage!==null){
+    if(projection)desk=view.settlementPage;
+    else if(settlementPage!==null){
      assert(owner&&!service&&!payment&&linkNode===null);
      const {readLeasedPage}=await import('./settlement-client.mjs');
      desk=await readLeasedPage(query,v,configHash,owner,settlementPage,view.state);
