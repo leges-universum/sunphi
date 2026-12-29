@@ -4,7 +4,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {hash,verify,exact,integer,hex} from './crypto.mjs';
-import {reference,seal} from './request-wire.mjs';
+import {reference,seal,retryRead,checkService} from './request-wire.mjs';
 import {policy as root} from './request-policy.mjs';
 const day=86400000;
 export let policy=null;
@@ -104,6 +104,7 @@ async function readPublic(url,limit){
  const u=new URL(url);
  assert(u.protocol==='https:'&&!u.username&&!u.password&&!u.search&&!u.hash);
  const r=await fetch(u,{cache:'no-store',redirect:'error',credentials:'omit',signal:AbortSignal.timeout(5000)});
+ checkService(r);
  assert(r.ok&&r.body);
  let size=0;const chunks=[];
  for await(const data of r.body){
@@ -124,7 +125,7 @@ export async function synchronize(folder,server=false){
   try{
    assert(new URL(root.feed).origin!==new URL(root.witness).origin);
    assert(new URL(root.endpoint).origin!==new URL(root.witness).origin);
-   const [doc,proof]=await Promise.all([readPublic(root.feed,1048576),readPublic(root.witness,2048)]);
+   const [doc,proof]=await Promise.all([retryRead(()=>readPublic(root.feed,1048576)),retryRead(()=>readPublic(root.witness,2048))]);
    exact(proof,['revision','digest','revocations']);
    assert(proof.digest===hash(doc.body)&&proof.revision===doc.body.revision&&proof.revocations===hash(doc.body.revoked));
    assert(proof.revision>=integer(root.floor,1));

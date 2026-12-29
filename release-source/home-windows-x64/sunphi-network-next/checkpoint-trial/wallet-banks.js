@@ -88,7 +88,7 @@
     b.onclick=async()=>{if(b.disabled)return;b.disabled=true;const who=current();try{await fn();}catch(e){if(who===current())message(e.message);}finally{b.disabled=false;}};return b;
   }
   const current=()=>lastStatus?.locked===false?lastStatus.owner:null;
-  let state=null,who=null,generation=0,pending=null,bankWallet=null;
+  let state=null,who=null,generation=0,pending=null,bankWallet=null,bankNetwork=null,bankError=false;
   const currency={};
   function message(text){(dialog.open?error:$('notice')).textContent=text;}
   function issuingBankRecord(parent){
@@ -116,7 +116,7 @@
   const bank=document.createDocumentFragment();
   function showDollarBalance(row,amount=null){
     const cell=row.querySelector('.asset-amount');
-    const value=el('span',amount??'0.000000','asset-value');
+    const value=el('span',amount??'—','asset-value');
     if(amount===null)value.setAttribute('aria-busy','true');
     cell.replaceChildren(value);
   }
@@ -164,16 +164,36 @@
   const postingDate=new Intl.DateTimeFormat('en-US',{timeZone:'UTC',year:'numeric',month:'2-digit',day:'2-digit'});
   const postingTime=new Intl.DateTimeFormat('en-US',{timeZone:'UTC',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
   let companyView=null,companyPage=1,companyThrough=null,companyEpoch=0,companyRefreshing=false,companyRetry;
-  let balanceCheckedAt;
+  let balanceCheckedAt,scope=null,previous=null,userBusy=false,queued=false,needsProof=true;
+  // Display only. Never restore a failed reserve view or use a remembered amount in a quote.
+  const balanceScope=()=>current()?JSON.stringify([lastStatus.network,lastStatus.activeWallet,current()]):null;
+  function resetScope(){
+    const key=balanceScope();
+    if(scope===key)return;
+    scope=key;previous=null;userBusy=false;queued=false;needsProof=true;
+    userBalanceRequest++;userBalanceCents=null;userBalanceAt=undefined;
+    companyEpoch++;companyView=null;companyRefreshing=false;balanceCheckedAt=undefined;
+    clearTimeout(companyRetry);
+  }
+  function paintDollar(row,amount,status){
+    const cell=row.querySelector('.asset-amount'),label=row.querySelector('.asset-status');
+    if(!cell.firstChild||cell.textContent!==(amount??'—'))showDollarBalance(row,amount);
+    if(label.textContent!==status)label.textContent=status;
+  }
   let userBalanceOwner=null,userBalanceAt,userBalanceCents=null,userBalanceRequest=0;
   function drawCompanyBalance(){
     const row=$('asset-cards').querySelector('[data-asset=DBUSD]');
     const owner=current();
-    if(!row||!owner||lastStatus.network!=='duebyte-trial-fresh-20261109-v45')return;
+    if(!row||scope!==balanceScope())return;
+    if(!owner||lastStatus.network!=='duebyte-trial-fresh-20261109-v45'){
+      paintDollar(row,null,'Awaiting verified balance');return;
+    }
     const cents=owner===companyAddress?companyView?.balanceCents:userBalanceOwner===owner?userBalanceCents:null;
-    const verified=!lastStatus.error&&Number.isSafeInteger(cents)&&cents>=0;
-    showDollarBalance(row,verified?cash(cents):null);
-    row.querySelector('.asset-status').textContent=verified?'Verified by DueByte':'Awaiting verified balance';
+    if(lastStatus.error)needsProof=true;
+    const verified=!needsProof&&!lastStatus.error&&Number.isSafeInteger(cents)&&cents>=0;
+    if(verified)previous=cash(cents);
+    paintDollar(row,previous,verified?'Verified by DueByte':
+      previous===null?'Awaiting verified balance':'Last verified · awaiting update');
     quote.textContent=verified?'Available balance · '+cash(cents)+' ΦD':'Checking available ΦD.';
   }
   const cash=c=>(c/100).toFixed(2),available=d=>d.cents-d.used;
@@ -211,7 +231,9 @@
     clearTimeout(companyRetry);
     const epoch=companyEpoch;companyRefreshing=true;
     try{
-      const view=await companyCall('view');companyView=view;
+      const view=await companyCall('view');
+      if(epoch!==companyEpoch||scope!==balanceScope())return;
+      companyView=view;needsProof=!!lastStatus.error;
       drawCompanyBalance();
       companyStatus.textContent='Declared reserve: '+cash(view.head.reservedCents)+' USD · Issued: '+cash(view.head.issuedCents)+' ΦD';
       const receipt=view.confirmed?.find(row=>row.kind==='issue')?.ref;
@@ -235,7 +257,10 @@
       step.textContent=waiting?'Checking the signed instruction.':'Waiting for verified reserve data.';
       if(waiting||/Waiting for a fresh verified network block|indexed query failed/i.test(e.message))companyRetry=setTimeout(refreshCompany,5000);
     }}
-    finally{if(epoch===companyEpoch)companyRefreshing=false;}
+    finally{if(epoch===companyEpoch){
+      companyRefreshing=false;
+      if(queued||balanceCheckedAt!==lastStatus?.checkedAt)drawCompany.recheck();
+    }}
   }
   async function showCompanyReceipt(ref){
     const fields=await companyCall('receipt',{ref});modal('ΦD issuance receipt',fields);
@@ -340,19 +365,26 @@
   const refreshBtn=el('div',null,'wallet-bank-actions');button(refreshBtn,'Refresh reserve',refreshCompany);
   companyPanel.append(companyStatus,step,refreshBtn,depositForm,issueStep,history);
   function drawCompany(){
+    resetScope();
     const owner=current(),working=lastStatus?.network==='duebyte-trial-fresh-20261109-v45';
     const user=working&&owner!==companyAddress?owner:null;
     if(user!==userBalanceOwner){
       userBalanceOwner=user;userBalanceAt=undefined;userBalanceCents=null;userBalanceRequest++;
     }
-    if(user&&!lastStatus.error&&userBalanceAt!==(lastStatus.checkedAt??null)){
+    if(user&&!userBusy&&!lastStatus.error&&userBalanceAt!==(lastStatus.checkedAt??null)){
       userBalanceAt=lastStatus.checkedAt??null;
-      const request=++userBalanceRequest;
+      const request=++userBalanceRequest;userBusy=true;
       void call('company-usdb/balance').then(result=>{
-        if(request===userBalanceRequest&&current()===user&&result.owner===user){
-          userBalanceCents=result.balanceCents;drawCompanyBalance();
+        if(request===userBalanceRequest&&scope===balanceScope()&&current()===user){
+          userBalanceCents=result.owner===user?result.balanceCents:null;
+          needsProof=!!lastStatus.error;
+          drawCompanyBalance();
         }
-      }).catch(()=>{if(request===userBalanceRequest){userBalanceCents=null;drawCompanyBalance();}});
+      }).catch(()=>{if(request===userBalanceRequest){userBalanceCents=null;drawCompanyBalance();}})
+        .finally(()=>{if(request===userBalanceRequest){
+          userBusy=false;
+          if(queued||userBalanceAt!==(lastStatus?.checkedAt??null))drawCompany.recheck();
+        }});
     }
     drawCompanyBalance();
     if(current()===companyAddress&&lastStatus.network==='duebyte-trial-fresh-20261109-v45'){
@@ -370,6 +402,14 @@
     }
   }
 
+  drawCompany.recheck=()=>{
+    if(!current()||lastStatus.error)return;
+    if(userBusy||companyRefreshing){queued=true;return}
+    queued=false;
+    balanceCheckedAt=userBalanceAt=undefined;
+    drawCompany();
+  };
+  $('asset-refresh').addEventListener('click',drawCompany.recheck);
 return drawCompany;
 })();
   const management=el('details',null,'exchange-management'),operator=el('div');
@@ -1751,7 +1791,7 @@ return drawCompany;
       wrap.append(el('p',null,'address'),copy);cell.append(wrap);row.append(name,el('td',null,'asset-amount'),el('td','Awaiting verified balance','asset-status'),cell);native.after(row);
     }
     receiveCopy.hidden=!current();
-    if(row){showDollarBalance(row);row.querySelector('.asset-status').textContent='Awaiting verified balance';row.querySelector('.address').textContent=current()||'—';row.querySelector('.asset-copy').hidden=!current();}
+    if(row){row.querySelector('.address').textContent=current()||'—';row.querySelector('.asset-copy').hidden=!current();}
     drawCompany();
     lastDirectPayment.hidden=lastStatus?.network!=='duebyte-trial-fresh-20261109-v45';
     quote.textContent=lastDirectPayment.hidden?'No issuing bank is connected.':row?.querySelector('.asset-status')?.textContent==='Verified by DueByte'?'Available balance · '+row.querySelector('.asset-amount').textContent+' ΦD':'Checking available ΦD.';
@@ -1769,14 +1809,21 @@ return drawCompany;
     }
   }
   async function refresh(){const gen=++generation,owner=current();if(!owner)return;try{const s=await call('state');if(gen===generation&&owner===current()){state=s;draw();}}catch(e){if(gen===generation&&owner===current()){state=null;draw();message(e.message);}}}
-  window.walletBankStatus=()=>{syncRoleTabs();window.scheduleExchangePicker?.();const owner=current(),wallet=lastStatus?.activeWallet;if(owner!==who||bankWallet!==wallet){who=owner;bankWallet=wallet;generation++;invalidate();state=null;
+  window.walletBankStatus=()=>{syncRoleTabs();window.scheduleExchangePicker?.();const owner=current(),wallet=lastStatus?.activeWallet;if(owner!==who||bankWallet!==wallet||bankNetwork!==lastStatus?.network){who=owner;bankWallet=wallet;bankNetwork=lastStatus?.network;generation++;invalidate();state=null;
     management.open=false;management.hidden=true;operator.replaceChildren();providerFingerprint='';
     for(const n of [holder,bankName,routing,number,iban,bic,withdrawal,payment,funding,search,to,sale])n.value='';
 
     for(const s of Object.values(currency))choose(s,'DUBYT');
     switchPayment(false,true);searchDrafts.clear();alignSearch(false);draw();if(owner)void refresh();}
-    else{drawExchanges();if(owner&&!lastStatus.error&&lastStatus.checkedAt!==lastVerification)void refresh();}
-    lastVerification=lastStatus?.checkedAt;};
+    else{
+      drawExchanges();
+      if(owner&&bankError!==!!lastStatus.error){
+        if(lastStatus.error)drawCompany();
+        else drawCompany.recheck();
+      }
+      if(owner&&!lastStatus.error&&(bankError||lastStatus.checkedAt!==lastVerification))void refresh();
+    }
+    bankError=!!lastStatus?.error;lastVerification=lastStatus?.checkedAt;};
   new MutationObserver(()=>{if(!$('asset-cards').querySelector('[data-asset=DBUSD]'))draw();}).observe($('asset-cards'),{childList:true});
   new MutationObserver(()=>{drawRewards();drawExchanges();}).observe($('nodes-list'),{childList:true});
   document.addEventListener('click',e=>{if(current()&&e.target.closest('[data-tab],[data-go]'))void refresh();});

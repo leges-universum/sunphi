@@ -496,6 +496,8 @@ async function handle(c,op,d){
   }
   if(['track','sync','fetchInbox'].includes(op)){
    if(protectedInbox(c))set(c,'replyHold',{hold:true,at:Date.now()});
+  // Expose the verified local history and settings warning. Never try a relay without current policy.
+  if(op==='fetchInbox'&&protectedInbox(c)&&!online(c))return;
   if(manager(c)){
    const k=channel(c);
    try{
