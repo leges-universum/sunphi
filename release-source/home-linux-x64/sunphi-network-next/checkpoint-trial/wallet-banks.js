@@ -124,7 +124,7 @@
   const companyPanel=el('section',null,'wallet-bank-controls'),companyAddress='dbq1_HxoKwFy3xcjo5AMx3miEC75vWBLFdvcTb4HPSeTu-es';
   companyPanel.classList.add('company-issue');
   css.append('.company-issue{padding:16px}.company-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:12px 16px}.company-issue details{padding:12px 16px}.company-issue summary{cursor:pointer}.company-issue input:focus-visible{outline:1px solid var(--accent);outline-offset:1px}.company-issue .wallet-bank-actions{align-items:end;margin:12px 0}.company-issue .wallet-bank-actions label{flex:1 1 10rem}');
-  companyPanel.append(el('h2','Credit ΦD from company reserves'));
+  companyPanel.append(el('h2','ΦD issuance and receipts'));
   const companyStatus=el('p'),step=el('p'),depositForm=el('details'),form=el('div',null,'company-form');
   step.setAttribute('role','status');
   depositForm.append(el('summary','1. Declare USD held in reserve'),form);
@@ -776,7 +776,7 @@ return drawCompany;
     const treasuryRead=el('button','Read reserve balances and postings'),older=el('button','Earlier Ethereum transfers');
     older.hidden=true;
     treasuryPanel.append(el('h2','Reserve balances and ΦD allocations'),treasuryRead,treasuryStatus,older);
-    screen('networkManagement').append(treasuryPanel);
+    treasuryPanel.id='company-treasury';screen('networkManagement').append(treasuryPanel);
     let historyCursor=null,treasuryGeneration=0;
     async function readTreasury(past){
       if(!companyAccess())return;
@@ -787,6 +787,7 @@ return drawCompany;
       function line(s){if(active())treasuryStatus.append(el('p',s));}
       try{
         if(!past){
+          intake.remove();intake.open=false;
           try{
             const balance=await api('/reserve/purchases',{scope:'balances'});
             for(const row of balance.balances)line(row.asset+' · '+decimals(row.units,6)+' · '+row.account+' · Ethereum block '+balance.height);
@@ -795,7 +796,7 @@ return drawCompany;
           do{
             if(!active())return;
             const data=await api('/reserve/purchases',{scope:'company',after});
-            if(!data.active)line('No new protected purchases are available.');
+            if(!data.active&&!data.lots?.length)break;
             else if(!after&&!data.lots.length)line('No confirmed reserve postings.');
             for(const lot of data.lots){
               line(lot.posting+' · '+decimals(lot.netUnits,lot.asset==='USD'?2:6)+' '+lot.asset+' · From '+(lot.sender||'unidentified source')+' to '+lot.reserveAccount+
@@ -804,6 +805,8 @@ return drawCompany;
             }
             after=data.next;
           }while(after);
+          if(!active())return;
+          try{await showInbox(active);}catch{line('Archived requests could not be checked.');}
         }
         if(!active())return;
         const data=await api('/reserve/purchases',{scope:'incoming',...(past?{through:historyCursor}:{})});
@@ -816,7 +819,7 @@ return drawCompany;
       finally{if(gen===treasuryGeneration)treasuryRead.disabled=older.disabled=false;}
     }
     treasuryRead.onclick=()=>void readTreasury(false);older.onclick=()=>void readTreasury(true);
-    function clearTreasury(){++treasuryGeneration;treasuryRead.disabled=older.disabled=false;older.hidden=true;historyCursor=null;treasuryStatus.replaceChildren();}
+    function clearTreasury(){intake.remove();intakeStatus.replaceChildren();++treasuryGeneration;treasuryRead.disabled=older.disabled=false;older.hidden=true;historyCursor=null;treasuryStatus.replaceChildren();}
     new MutationObserver(()=>{if(screen('networkManagement').hidden)clearTreasury();}).observe(screen('networkManagement'),{attributes:true,attributeFilter:['hidden']});
     const buyBox=el('details',null,'wallet-bank-controls');
     buyBox.append(el('summary','Past purchase requests'));
@@ -840,20 +843,20 @@ return drawCompany;
     buyBox.append(el('p','New protected purchases are closed. Existing records remain available.'),buyHistory);
     hub.after(ordinaryBox,buyBox);
     const intake=el('details',null,'wallet-bank-controls'),intakeStatus=el('div');
-    intake.append(el('summary','Past company requests'),intakeStatus);screen('networkManagement').append(intake);
-    async function showInbox(){
+    intake.append(el('summary','Archived purchase requests'),intakeStatus);
+    async function showInbox(active){
       const who=current(),epoch=buyEpoch;if(!companyAccess())return;
       const data=await api('/reserve/buy/inbox',{});
-      if(epoch!==buyEpoch||who!==current()||!companyAccess())return;
+      if(!active()||epoch!==buyEpoch||who!==current()||!companyAccess())return;
       intakeStatus.replaceChildren();for(const {intent:i} of data.requests){
         const expired=i.expires<=Date.now()/1000;
         intakeStatus.append(el('p',i.id+' · '+decimals(i.quantityMicro,6)+' ΦX · up to '+
           decimals(i.maxDebitUnits,i.asset==='USD'?2:6)+' '+i.asset+' · '+i.wallet+' · '+(expired?'Expired':'Archived')));
         
       }
-      if(!data.requests.length)intakeStatus.textContent='No requests received.';
+      if(data.requests.length)treasuryPanel.append(intake);
     }
-    intake.ontoggle=()=>{if(intake.open)void showInbox().catch(()=>{});};
+    
     let buyEpoch=0;
     function clearBuyForm(){++buyEpoch;buyHistory.replaceChildren();intakeStatus.replaceChildren();}
     function downloadBuyFile(data,name){
@@ -1781,24 +1784,24 @@ return drawCompany;
     const company='dbq1_HxoKwFy3xcjo5AMx3miEC75vWBLFdvcTb4HPSeTu-es';
     const panel=el('section',null,'wallet-bank-controls');
     panel.hidden=true;screen('networkManagement').append(panel);
-    panel.append(el('h2','Financial operator admissions'));
+    panel.id='company-admissions';panel.append(el('h2','Financial operator admissions'));
     const status=el('p');status.setAttribute('role','status');panel.append(status);
-    const form=el('div',null,'wallet-bank-controls');panel.append(form);
-    const operator=field(form,'Operator wallet address',input('text'));
+    const form=el('div',null,'wallet-bank-controls company-admission-fields');panel.append(form);
+    const operator=field(form,'Operator wallet address',input('text','Operator’s DueByte address'));
     const scope=field(form,'Scope',select(['Operator','Payout direction','Deposit direction']));
     const currency=field(form,'Fiat currency code',input('text','PHP'));
-    const origin=field(form,'Tested payment service (HTTPS origin)',input('url','https://'));
+    const origin=field(form,'Tested payment service (HTTPS origin)',input('url','https://payments.example.com'));
     const action=field(form,'Decision',select(['Connect','Disconnect']));
     const expiry=field(form,'Admission valid until (UTC, inclusive)',input('date'));
-    const evidence=label=>field(form,label,input('file'));
+    const evidence=label=>{const f=field(form,label,input('file'));enhanceFileField(f);return f;};
     const licence=evidence('Verified licence record'),test=evidence('Passed sandbox test report'),reason=evidence('Violation case record');
     form.insertBefore(action.parentElement,currency.parentElement);
     function visible(){
       const connecting=action.value==='Connect';
       currency.parentElement.hidden=scope.value==='Operator';
       origin.parentElement.hidden=!connecting||scope.value==='Operator';
-      for(const c of [expiry,licence,test])c.parentElement.hidden=!connecting;
-      reason.parentElement.hidden=connecting;
+      for(const c of [expiry,licence,test])c.closest('label').hidden=!connecting;
+      reason.closest('label').hidden=connecting;
     }
     scope.onchange=action.onchange=visible;visible();
     const dialog=el('dialog',null,'wallet-bank-dialog');document.body.append(dialog);
@@ -1820,7 +1823,7 @@ return drawCompany;
         ['Payment service',d.serviceOrigin],['Licence evidence',d.licenceDigest],['Sandbox evidence',d.testDigest],['Violation record',d.reasonDigest]])if(v)lines.append(el('dt',k),el('dd',v));
       dialog.replaceChildren(el('h2','Review operator decision'),lines);
       if(!connecting)dialog.append(el('p',direction==='operator'?'This closes all directions for new orders. Existing obligations remain on record.':'This closes this direction for new orders. Existing obligations remain on record.'));
-      const password=field(dialog,'Management wallet password',input('password'));
+      const password=field(dialog,'Management wallet password',input('password','Enter your Home wallet password'));
       const feedback=el('p');feedback.setAttribute('role','status');dialog.append(feedback);
       const actions=el('div',null,'wallet-bank-actions');dialog.append(actions);
       const submit=button(actions,connecting?'Sign admission':'Sign disconnection',async()=>{
@@ -1840,7 +1843,7 @@ return drawCompany;
       if(panel.hidden){if(dialog.open)dialog.close();return;}
       form.hidden=true;
       try{const r=await manage('status',{});if(ticket!==seq||current()!==company)return;
-        form.hidden=!r.configured;status.textContent=r.configured?'':'The financial operator register is not connected.';}
+        panel.hidden=form.hidden=!r.configured;status.textContent='';}
       catch(e){if(ticket===seq)status.textContent=e.message;}
     }
     new MutationObserver(update).observe(screen('networkManagement'),{attributes:true,attributeFilter:['hidden']});

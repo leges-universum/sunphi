@@ -1623,6 +1623,65 @@ html:root body:not(.consumer) #nodes-list .host-resources p { margin: 0 }
 @media(forced-colors:active){#collateral-review-dialog .deposit-actions button:focus-visible {outline:1px solid Highlight}}
 @media(max-width:460px){#collateral-review-dialog .deposit-actions {grid-template-columns:1fr}}
 
+</style><style>
+/* Management uses the wallet's own theme and a single aligned section grid. */
+html:root[data-theme] body:not(.consumer) [data-screen="networkManagement"] {
+  grid-template-columns:minmax(0,1fr);
+  gap:16px;
+  --management-inset:clamp(14px,2vw,24px);
+}
+html:root[data-theme] body:not(.consumer) [data-screen="networkManagement"] > section {
+  box-sizing:border-box;
+  margin:0;
+  width:100%;
+  min-width:0;
+  max-width:none;
+  padding:var(--management-inset);
+  background:var(--surface);
+  border:1px solid var(--border);
+  border-radius:8px;
+  overflow-wrap:anywhere;
+}
+[data-screen="networkManagement"] :is(h2,h3,p,dl,dd,details,table){margin:0}
+[data-screen="networkManagement"] :is(h2,h3){font-size:1rem;line-height:1.4;font-weight:600}
+[data-screen="networkManagement"] > section:not([hidden]){display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
+[data-screen="networkManagement"] :is([role="status"],.dbbar,div):empty:not([aria-busy]){display:none}
+[data-screen="networkManagement"] .dbbar{display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap}
+#escrow-directory .dbbar h2{margin-right:auto}
+#escrow-directory .company-recovery{display:grid;gap:10px}
+#company-network-counts.issuer-record{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+#company-network-counts > div{display:flex;flex-direction:column;justify-content:space-between;gap:5px}
+#company-network-counts dt{color:var(--muted);font-size:13px}
+#company-network-counts dd{font-size:18px;line-height:1.35;font-variant-numeric:tabular-nums}
+#company-network-counts :is(dt,dd){border:0;padding:0;margin:0}
+#escrow-directory details.dbbox,#escrow-directory > details{border:0;border-top:1px solid var(--border);border-radius:0;margin:0;padding:0;background:transparent}
+#escrow-directory details.dbbox>summary,#escrow-directory > details>summary{padding:12px 0 0;font-size:13px;line-height:1.45;font-weight:600}
+#escrow-directory details[open] > .dbbar{margin-top:12px}
+#company-metrics .statement-scroll,[data-screen="networkManagement"] .statement-scroll{overflow-x:auto;max-width:100%;min-width:0}
+#company-metrics #verification-activity{margin:0;padding:14px 0 0;border:0;border-top:1px solid var(--border);min-width:0}
+#company-metrics .plot-heading{margin-top:14px}
+#company-admissions .company-admission-fields:not([hidden]){margin:0;grid-template-columns:repeat(2,minmax(0,1fr));align-items:end;gap:12px 16px}
+#company-admissions :is(label,input,select,button){box-sizing:border-box;min-width:0;max-width:100%}
+#company-admissions .company-admission-fields > button{grid-column:1/-1}
+#company-admissions .company-admission-fields > :is(label,.bank-select-field):not([hidden]){display:grid;grid-template-rows:auto 40px;gap:6px;margin:0;padding:0;align-items:end}
+#company-admissions .company-admission-fields :is(input,.theme-select,.file-picker){box-sizing:border-box;margin:0;height:40px;min-height:40px;max-width:100%;width:100%}
+#company-admissions .bank-select-field label{margin:0;padding:0}
+#company-admissions .company-admission-fields .file-picker{min-width:0;padding-block:0}
+#company-admissions .company-admission-fields :is(label,.bank-select-field)[hidden]{display:none}
+#db-company input::placeholder,#company-admissions input::placeholder{color:var(--muted);opacity:1;font-weight:400}
+#db-answers.dbgrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+#db-answers.dbgrid,#db-company .dbgrid{align-items:end}
+#db-answers .request-category{display:grid;min-width:0;gap:8px}
+#db-answers .request-category .theme-select{margin:0;width:100%;min-height:40px}
+#db-answers .request-category label{margin:0;padding:0}
+@media(max-width:720px){
+  #company-network-counts.issuer-record,#company-admissions .company-admission-fields:not([hidden]),#db-answers.dbgrid{grid-template-columns:minmax(0,1fr)}
+  #company-network-counts>div{flex-direction:row;align-items:baseline;gap:12px}
+  #company-network-counts dd{white-space:nowrap;font-size:15px}
+  #escrow-directory .dbbar h2{flex-basis:100%}
+  [data-screen="networkManagement"] button{max-width:100%;white-space:normal}
+}
+
 </style></head><body id="duebyte-wallet"><dialog id="rent-update-dialog" aria-labelledby="rent-update-dialog-title" aria-describedby="rent-update-dialog-message"><p class="eyebrow">SOFTWARE UPDATE</p><h2 id="rent-update-dialog-title">Checking for updates</h2><p id="rent-update-dialog-version" class="fine"></p><div id="rent-update-dialog-progress" role="progressbar" aria-label="Update in progress"></div><ol id="rent-update-dialog-steps" aria-label="Update stages"><li>Check release</li><li>Prepare package</li><li>Verify restart</li></ol><p id="rent-update-dialog-message" role="status" aria-live="polite">Checking the signed release catalog…</p><p class="fine update-retention">Keep Home open during the update. Your wallet keys stay on this computer.</p><button id="rent-update-confirm" type="button" hidden>Update Server</button><button id="rent-update-dialog-close" type="button" autofocus>Continue in background</button></dialog><template id="db-contact-template"><div class="contact-modal-overlay" role="dialog" aria-modal="true" aria-labelledby="contact-modal-title"><div class="contact-modal"><div class="contact-modal-header"><div id="contact-modal-title" class="contact-modal-title"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-mail h-4 w-4"><rect width="20" height="16" x="2" y="4" rx="2"></rect><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path></svg>Contact DueByte</div><button type="button" class="contact-modal-close" aria-label="Close contact options"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-x h-4 w-4"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg></button></div><div class="contact-modal-body"><p class="contact-modal-note">Choose a mail service.</p><div class="contact-destination-list" role="radiogroup" aria-label="Email address"><button type="button" class="contact-destination-button is-selected" role="radio" aria-checked="true"><span class="contact-destination-label">Management company</span><span class="contact-destination-email">partnerships@duebyte.com</span></button></div><div class="contact-options"><button type="button" class="contact-option"><span class="contact-option-label">Gmail</span><span class="contact-option-description">Open Google Mail compose</span></button><button type="button" class="contact-option"><span class="contact-option-label">Outlook</span><span class="contact-option-description">Open Outlook web compose</span></button><button type="button" class="contact-option"><span class="contact-option-label">Yahoo Mail</span><span class="contact-option-description">Open Yahoo compose</span></button><button type="button" class="contact-option"><span class="contact-option-label">Default mail app</span><span class="contact-option-description">Open the mail application configured on this device</span></button></div></div><div class="contact-modal-footer"><button type="button" class="contact-copy-button"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-copy h-4 w-4"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"></rect><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path></svg>Copy email</button><button type="button" class="contact-copy-button">Cancel</button></div></div></div></template>
 <header><span class="duebyte-logo" role="img" aria-label="DueByte ΦX/ΦD"><span class="duebyte-mark"></span></span><div class="wallet-header-actions"><button id="theme" type="button" aria-label="Switch to light theme" title="Switch to light theme"><svg class="theme-sun" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><svg class="theme-moon" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 13.2A8.5 8.5 0 0 1 10.8 3.5 8.5 8.5 0 1 0 20.5 13.2Z"/></svg></button></div></header>
 <main><div id="entry-layout"><div id="entry-intro"><p class="eyebrow">YOUR KEYS. YOUR INSTRUCTIONS.</p><h1>Welcome to DueByte Wallet</h1><p class="lead">Open your wallet, create a new one or restore an encrypted backup.</p><p class="hint">Each wallet has its own address and password. Keep an encrypted backup and its password safe; both are needed for recovery.</p><section class="connection-status"><div id="sync" class="sync" data-health="connecting"><span class="duebyte-coin duebyte-coin-solid" aria-hidden="true"><span class="duebyte-coin-body"><i class="duebyte-coin-rim" style="--facet:0"></i><i class="duebyte-coin-rim" style="--facet:1"></i><i class="duebyte-coin-rim" style="--facet:2"></i><i class="duebyte-coin-rim" style="--facet:3"></i><i class="duebyte-coin-rim" style="--facet:4"></i><i class="duebyte-coin-rim" style="--facet:5"></i><i class="duebyte-coin-rim" style="--facet:6"></i><i class="duebyte-coin-rim" style="--facet:7"></i><i class="duebyte-coin-rim" style="--facet:8"></i><i class="duebyte-coin-rim" style="--facet:9"></i><i class="duebyte-coin-rim" style="--facet:10"></i><i class="duebyte-coin-rim" style="--facet:11"></i><i class="duebyte-coin-rim" style="--facet:12"></i><i class="duebyte-coin-rim" style="--facet:13"></i><i class="duebyte-coin-rim" style="--facet:14"></i><i class="duebyte-coin-rim" style="--facet:15"></i><i class="duebyte-coin-rim" style="--facet:16"></i><i class="duebyte-coin-rim" style="--facet:17"></i><i class="duebyte-coin-rim" style="--facet:18"></i><i class="duebyte-coin-rim" style="--facet:19"></i><i class="duebyte-coin-rim" style="--facet:20"></i><i class="duebyte-coin-rim" style="--facet:21"></i><i class="duebyte-coin-rim" style="--facet:22"></i><i class="duebyte-coin-rim" style="--facet:23"></i><i class="duebyte-coin-rim" style="--facet:24"></i><i class="duebyte-coin-rim" style="--facet:25"></i><i class="duebyte-coin-rim" style="--facet:26"></i><i class="duebyte-coin-rim" style="--facet:27"></i><i class="duebyte-coin-rim" style="--facet:28"></i><i class="duebyte-coin-rim" style="--facet:29"></i><i class="duebyte-coin-rim" style="--facet:30"></i><i class="duebyte-coin-rim" style="--facet:31"></i></span></span><div><strong role="status"><span class="connection-dot" aria-hidden="true"></span><span id="phase">Verifying data</span></strong><small id="connection-help">Please wait for the first verification to finish.</small><small id="explain" hidden>Last successful check: <button id="check-time" type="button" class="check-value" aria-describedby="check-time-local" aria-expanded="false"></button><span id="check-time-local" role="tooltip" hidden></span> · block <span id="check-height" class="check-value"></span></small></div></div><p id="message" role="status"></p></section>
@@ -1647,17 +1706,17 @@ html:root body:not(.consumer) #nodes-list .host-resources p { margin: 0 }
 <div class="screen screen-grid" data-screen="overview"><section><small class="eyebrow">Available balance · <svg class="phi-sign" viewBox="0 0 100 100" width="1em" height="1em" fill="currentColor" aria-hidden="true" focusable="false"><ellipse cx="50" cy="50" rx="36" ry="28" fill="none" stroke="currentColor" stroke-width="8.5"/><path d="M37 2H45V98H37ZM55 2H63V98H55Z"/></svg> ΦX</small><div class="value" id="available">—</div><p id="held"></p><div class="actions"><button data-go="send" class="primary">Send payment</button><button data-go="receive">Receive</button><button data-go="activity">View activity</button></div><p class="section-help">Only verified balances are shown. Reserved and recipient-locked amounts cannot be spent.</p></section><section><h2>Your wallet</h2><p class="eyebrow">Public address</p><p id="owner"></p><p class="hint">This address receives payments on the DueByte network. Your private key stays encrypted on this computer.</p><button data-go="security">Backup &amp; security</button></section><details id="wallet-rewards"><summary>Rewards</summary><dl aria-label="Rewards in ΦX"><div><dt>Accrued · ΦX</dt><dd aria-label="Accrued amount unavailable">—</dd></div><div><dt>Awaiting payment</dt><dd aria-label="Pending amount unavailable">—</dd></div><div><dt>Paid · ΦX</dt><dd aria-label="Paid amount unavailable">—</dd></div></dl><p class="hint">No confirmed reward statement is available for this wallet yet. Amounts are unavailable, not zero.</p></details><details class="dbdesk dbbox" id="db-company" style="grid-column:1/-1;min-width:0">
  <summary>Requests to the management company</summary>
  <div class="dbbody">
-  <label>Request type<select id="db-type" aria-label="Request type"></select></label>
+  <label>What would you like to request?<select id="db-type" aria-label="What would you like to request?"></select></label>
   <div class="dbband"><b id="db-to"></b><span id="db-text"></span></div>
   <div class="dbgrid">
-   <label>Country<select id="db-location" aria-label="Country"></select></label>
-   <label>Backup email (optional)<input id="db-reply" type="email" maxlength="200" autocomplete="off"></label>
+   <label><span id="db-location-label">Country for this request</span><select id="db-location" aria-label="Country"></select></label>
+   <label>Email for replies (optional)<input id="db-reply" placeholder="name@example.com" type="email" maxlength="200" autocomplete="off"></label>
   </div>
   <div id="db-answers" class="dbgrid"></div>
-  <label>Supporting documents<input id="db-files" type="file" multiple accept=".pdf,.png,.jpg,.jpeg"></label>
+  <label>Documents supporting your request (optional)<input id="db-files" type="file" multiple accept=".pdf,.png,.jpg,.jpeg"></label>
   <p>Up to five PDF, PNG or JPEG files, 8 MiB in total. Include only necessary copies. Never attach wallet backups, passwords, private keys or recovery phrases.</p>
   <div id="db-compose">
-   <label>Wallet password to sign the request<input type="password" id="db-sign-password" autocomplete="off" maxlength="1024"></label>
+   <label>Home wallet password for signing<input type="password" id="db-sign-password" placeholder="Enter your Home wallet password" autocomplete="off" maxlength="1024"></label>
    <p>Home signs the request on this device. Your password stays here. Review the fields above before signing.</p>
    <div class="dbbar"><button id="db-letter" class="primary">Sign and prepare request</button><button id="db-clear">Clear form</button></div>
   </div>
@@ -2800,7 +2859,7 @@ dialog.dx-document dt{color:var(--muted);font-weight:500}
 <div class="screen screen-grid" data-screen="networkManagement" hidden><section><h2>Network overview</h2>
 <dl id="company-network-counts" class="issuer-record"></dl>
 <details><summary>Monitored servers and replica locations</summary>
-<div class="statement-scroll"><table class="analytics-table"><thead><tr><th>Server ID</th><th>Recorded location</th><th>Observation</th><th>Last report (UTC)</th></tr></thead><tbody id="company-fleet"></tbody></table></div></details></section><section id="escrow-directory" hidden></section><section id="wallet-fund-control" hidden></section><section id="reserve-statement" aria-labelledby="reserve-title"><h2 id="reserve-title">Historical fund balances</h2><p id="reserve-as-of" class="hint"></p><div id="reserve-values"></div></section><h2>Network activity</h2><table id="network-metrics" class="analytics-table" aria-label="Verified network metrics"></table><details class="verification-details"><summary>Verification details</summary><p id="analytics-scope" class="hint">Waiting for a verified network snapshot.</p><p id="verified-hash" class="address"></p><p class="section-help">The block hash and checkpoint identify the snapshot verified by this wallet.</p></details></div>
+<div class="statement-scroll"><table class="analytics-table"><thead><tr><th>Server ID</th><th>Recorded location</th><th>Observation</th><th>Last report (UTC)</th></tr></thead><tbody id="company-fleet"></tbody></table></div></details></section><section id="escrow-directory" hidden></section><section hidden id="reserve-statement" aria-labelledby="reserve-title"><h2 id="reserve-title">Historical fund balances</h2><p id="reserve-as-of" class="hint"></p><div id="reserve-values"></div></section><section id="company-metrics"><h2>Network activity</h2><div class="statement-scroll"><table id="network-metrics" class="analytics-table" aria-label="Verified network metrics"></table></div><details class="verification-details"><summary>Verification details</summary><p id="analytics-scope" class="hint">Waiting for a verified network snapshot.</p><p id="verified-hash" class="address"></p><p class="section-help">The block hash and checkpoint identify the snapshot verified by this wallet.</p></details></section></div>
 <div class="screen screen-grid" data-screen="financialOperations" hidden></div>
 <div class="screen screen-grid" data-screen="security" hidden>
 <section id="corporate-account" hidden><h2>Corporate account and representatives</h2>
@@ -2857,7 +2916,7 @@ dialog.dx-document dt{color:var(--muted);font-weight:500}
 <div class="deposit-actions"><button type="button" id="collateral-back" autofocus>Back</button>
 <button type="button" id="collateral-confirm" disabled>Confirm deposit</button></div></dialog>
 <dialog id="node-link-dialog" aria-labelledby="node-link-title"><small class="eyebrow">Node connection</small><h2 id="node-link-title">Confirm in two places</h2><p id="node-link-summary" class="address"></p><p class="hint">1. Sign and download this request. 2. Open it with the server approval command and compare the code. 3. Import the server approval here. No private key is shared.</p><p id="node-link-code" class="sunphi-code"></p><p id="node-link-warning" role="status"></p><p id="node-link-error" role="alert"></p><div class="actions"><button id="node-link-confirm" class="primary">Sign &amp; download request</button><button id="node-link-cancel">Back</button></div></dialog>
-</main><footer><span>DueByte · ΦX/ΦD · 0.3.287</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a><span class="pq-signature-label">
+</main><footer><span>DueByte · ΦX/ΦD · 0.3.288</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a><span class="pq-signature-label">
   <svg viewBox="0 0 22 27" aria-hidden="true" focusable="false"><path fill="#eb102a" d="M11 0 22 4.4V11c0 8-5 13-11 16C5 24 0 19 0 11V4.4Z"/><path d="m6.1 13.3 3.6 3.4 6.6-6.9" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
   <span>Post-quantum signatures<br>ML-DSA-44</span>
 </span></footer>
@@ -2873,7 +2932,8 @@ const newSession=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.
 let token=sessionStorage.getItem('duebyte-session')||newSession();sessionStorage.setItem('duebyte-session',token);
 const $=id=>document.getElementById(id);let creating=false,entryMode='open',submitting=false,lastStatus=null,feedback='';
 // The native input handles selection and keyboard access. The wallet supplies its English caption.
-for(const file of document.querySelectorAll('input[type=file]')){
+for(const file of document.querySelectorAll('input[type=file]'))enhanceFileField(file);
+function enhanceFileField(file){
  const picker=document.createElement('div'),name=element('span','No file selected','file-picker-name');
  picker.className='file-picker';
  name.setAttribute('aria-hidden','true');
@@ -4994,14 +5054,14 @@ $('key-change-form').onsubmit=async e=>{
   finally{button.disabled=false;}
 };
 
-let updateFundPanel;import("/home-fund-panel.js").then(({fundPanel})=>{updateFundPanel=fundPanel(api);if(lastStatus)updateFundPanel(lastStatus);});
+
 function paint(s){
  fundsOffline=false;
  if(s.locked||lastStatus&&s.activeWallet!==lastStatus.activeWallet){
    settlements.clear();
    if(!$('escrow-panel').hidden)selectTab('overview');
  }
- updateFundPanel?.(s);paintKeyChange(s);if(lastStatus&&(s.locked||s.activeWallet!==lastStatus.activeWallet))remoteSetup.reset();if(lastStatus&&(s.locked||s.activeWallet!==lastStatus.activeWallet))$('invoice-file-result').replaceChildren();paintCorporateAccount(s);if(lastStatus&&(s.owner!==lastStatus.owner||s.locked!==lastStatus.locked))clearCompanyLookup(true);incomingPaymentSound(s);void exchangeNotices.poll(s);renderPaymentTariff(s);const wasLocked=lastStatus?.locked;deliveryNotice(lastStatus,s);lastStatus=s;observeInvitations(s);queueMicrotask(()=>window.walletBankStatus?.());connectionHealth(s.error?'attention':s.checkedAt?'verified':'connecting');$('explain').hidden=!s.checkedAt;if(!s.checkedAt)showLocalTime(false);if(s.checkedAt){const time=checkTime(s.checkedAt),height=String(s.height??'—');if($('check-time').textContent!==time.utc)$('check-time').textContent=time.utc;if($('check-time-local').textContent!==time.local)$('check-time-local').textContent=time.local;if($('check-height').textContent!==height)$('check-height').textContent=height;}const recovering=s.recovery&&(!s.checkedAt||s.error||Date.now()-s.checkedAt>90000);if(recovering){connectionHealth('connecting');$('phase').textContent=s.recovery.title;$('connection-help').textContent=s.recovery.detail;}$('message').textContent=feedback||(recovering?'':s.error)||s.paymentNotice||'';$('message').classList.toggle('wait-indicator',!!s.paymentNotice&&!feedback&&!s.error);
+ paintKeyChange(s);if(lastStatus&&(s.locked||s.activeWallet!==lastStatus.activeWallet))remoteSetup.reset();if(lastStatus&&(s.locked||s.activeWallet!==lastStatus.activeWallet))$('invoice-file-result').replaceChildren();paintCorporateAccount(s);if(lastStatus&&(s.owner!==lastStatus.owner||s.locked!==lastStatus.locked))clearCompanyLookup(true);incomingPaymentSound(s);void exchangeNotices.poll(s);renderPaymentTariff(s);const wasLocked=lastStatus?.locked;deliveryNotice(lastStatus,s);lastStatus=s;observeInvitations(s);queueMicrotask(()=>window.walletBankStatus?.());connectionHealth(s.error?'attention':s.checkedAt?'verified':'connecting');$('explain').hidden=!s.checkedAt;if(!s.checkedAt)showLocalTime(false);if(s.checkedAt){const time=checkTime(s.checkedAt),height=String(s.height??'—');if($('check-time').textContent!==time.utc)$('check-time').textContent=time.utc;if($('check-time-local').textContent!==time.local)$('check-time-local').textContent=time.local;if($('check-height').textContent!==height)$('check-height').textContent=height;}const recovering=s.recovery&&(!s.checkedAt||s.error||Date.now()-s.checkedAt>90000);if(recovering){connectionHealth('connecting');$('phase').textContent=s.recovery.title;$('connection-help').textContent=s.recovery.detail;}$('message').textContent=feedback||(recovering?'':s.error)||s.paymentNotice||'';$('message').classList.toggle('wait-indicator',!!s.paymentNotice&&!feedback&&!s.error);
  settlements.observe(s);
  if(/*DIRECT_PROFILE*/false){
   const who=s.locked?null:s.owner;
@@ -5077,7 +5137,7 @@ for(const id of ['password','confirm-password','restore-password']){const input=
 for(const id of ['password','confirm-password'])$(id).oninput=()=>{$(id).removeAttribute('aria-invalid');$('form-message').textContent='';};
 $('switch-wallet').title='Lock this wallet and choose another saved wallet';$('lock').onclick=()=>action('/lock',{});$('switch-wallet').onclick=async()=>{if(await action('/lock',{}))setEntryMode('open');};
 const screens={escrow:['Conditional Settlement','Review invitations and manage your appointments.'],international:['International payments','Prepare a transfer, agree on a Settlement Verifier and track your requests.'],
-financialOperations:['Operator desk','Review fiat payouts, deposits and approved exchange directions.'],networkManagement:['Network management','Manage operator admissions and the company reserve.'],overview:['Wallet overview','Check your available balance, then send or receive a payment.'],send:['Send payment','Enter the recipient and amount, review the total, then confirm.'],receive:['Receive','Share your public address. Your password and private key stay private.'],activity:['Wallet activity','Find an operation and open its receipt.'],exchange:['Exchange','Trade ΦX directly with another wallet. Payments use USDC, USDT or DAI on Ethereum mainnet.'],security:['Security','Protect access to your wallet and understand each payment option.']};
+financialOperations:['Operator desk','Review fiat payouts, deposits and approved exchange directions.'],networkManagement:['Network management','Monitor nodes, review applications and manage reserves.'],overview:['Wallet overview','Check your available balance, then send or receive a payment.'],send:['Send payment','Enter the recipient and amount, review the total, then confirm.'],receive:['Receive','Share your public address. Your password and private key stay private.'],activity:['Wallet activity','Find an operation and open its receipt.'],exchange:['Exchange','Trade ΦX directly with another wallet. Payments use USDC, USDT or DAI on Ethereum mainnet.'],security:['Security','Protect access to your wallet and understand each payment option.']};
 screens.collateral=['My nodes','Install a server, connect it to this wallet and check your nodes, collateral and rewards.'];
 const collateralTab=document.createElement('button');collateralTab.dataset.tab='collateral';collateralTab.textContent='My nodes';document.querySelector('[data-tab=security]').before(collateralTab);
 screens.voting=['Discussion & voting','Questions awaiting your vote or review.'];
@@ -6616,7 +6676,7 @@ if(select.options.length&&x.reviewFloor&&window.ethereum?.request&&((x.chain>=31
  const message=t=>setText('feedback',t);
  function fileNames(){
   const name=el('files').previousElementSibling;
-  if(name?.classList.contains('file-picker-name'))name.textContent=[...el('files').files].map(x=>x.name).join(', ')||'No documents selected';
+  if(name?.classList.contains('file-picker-name'))name.textContent=[...el('files').files].map(x=>x.name).join(', ')||'Choose a PDF, PNG or JPEG';
  }
  el('files').onchange=fileNames;
  let revision=0,prepared=null,nextUpdate=0,rotation=0;
@@ -6861,9 +6921,11 @@ if(select.options.length&&x.reviewFloor&&window.ethereum?.request&&((x.chain>=31
   el('company').querySelector('summary').textContent='Requests to the management company'+(s.unread?' · '+s.unread+' unread':'');
   const options=node('details',''),head=node('summary','Private delivery and recovery');
   options.className='dbbox';const actions=bar();
-  actions.append(button(s.card?'Save delivery address':'Create delivery address',()=>secure('address','Signed delivery address',{},'address.json')),
-   button('Import contact',()=>loadFile(doc=>run('contact',doc,()=>info('Signed contact verified.')))),
-   button('Back up correspondence',()=>secure('backup','Back up correspondence',{},'private-backup.json')),
+  const offlineCompany=s.manager&&!s.connected&&!s.card&&!s.textPilot;
+  if(offlineCompany)head.textContent='Backup and recovery';
+  else actions.append(button(s.card?'Save delivery address':'Create delivery address',()=>secure('address','Signed delivery address',{},'address.json')),
+   button('Import contact',()=>loadFile(doc=>run('contact',doc,()=>info('Signed contact verified.')))));
+  actions.append(button('Back up correspondence',()=>secure('backup','Back up correspondence',{},'private-backup.json')),
    button('Restore correspondence',()=>loadFile(f=>secure('restore','Restore correspondence',{},null,f),true)));
   if(s.card)actions.append(button(s.manager?'Prepare address rotation':'Rotate address',()=>secure('address','Rotate delivery address',{rotate:true},'address.json')));
   if(s.unpublished)actions.append(node('p','Directory update pending. Refresh to retry publication.'));
@@ -6891,14 +6953,17 @@ if(select.options.length&&x.reviewFloor&&window.ethereum?.request&&((x.chain>=31
    if(!err.hold&&Date.now()-err.at>=30*86400000)actions.append(button('Remove unreadable message · '+date,()=>secure('discardQuarantine','Permanently remove unreadable message · '+date,{token:err.token})));
   }
   const body=node('div','');body.className='dbbody';
-  body.append(node('p','Exchange signed public delivery addresses with your contacts. Keep your private backup safe. The company does not receive your conditional settlement messages.'),actions);
+  if(offlineCompany)body.append(actions);
+  else body.append(node('p','Exchange signed public delivery addresses with your contacts. Keep your private backup safe. The company does not receive your conditional settlement messages.'),actions);
   options.open=!!target.querySelector('details[open]');options.append(head,body);
   if(s.connected||s.lastSync)actions.append(node('p','Last successful sync · '+(s.lastSync?new Date(s.lastSync).toUTCString():'Pending')+' · Receipts waiting · '+s.waiting));
   if(s.manager&&s.monitor){
    const h=s.monitor;
    actions.append(node('p',h.failed?'Recovery storage needs attention. Check the relay before continuing.':'At '+new Date(h.at).toUTCString()+' · Queue '+h.count+' · Oldest '+Math.floor(h.age/60000)+' min · Capacity used '+Math.ceil(h.bytes*100/h.capacity)+'% · Encrypted copies '+h.copies+' · Last copy '+(h.lastCopy?new Date(h.lastCopy).toUTCString():'None')+' · Scanner '+(h.scanner===null?'Off':h.scanner?'Ready':'Unavailable')));
   }
-  target.replaceChildren(node('p',s.unread+' unread · '+s.pending.length+' pending · '+s.errors.length+' delivery exceptions'),options);
+  target.replaceChildren(options);
+  if(!s.manager||s.connected||s.unread||s.pending.length||s.errors.length)
+   target.prepend(node('p',s.unread+' unread · '+s.pending.length+' pending · '+s.errors.length+' delivery exceptions'));
   if(s.protection){
    const p=s.protection;
    const notice=node('p',p.hold?'Recovery hold. Verify journal copies and refresh before taking action.':'Protected replies · '+p.seq+' · Last verified '+new Date(p.at).toUTCString());
@@ -6915,14 +6980,75 @@ if(select.options.length&&x.reviewFloor&&window.ethereum?.request&&((x.chain>=31
   return lines([['To',b.delivery?'DueByte management company':b.to],['Wallet',b.owner],['Request ID',b.id],['Request',b.message],['Country',country(b.country)],['Backup email',b.reply],...Object.entries(b.fields),
    ...b.attachments.map(a=>['Document',a.name+' · '+a.size+' bytes'])]);
  }
- function rebuild(){
-  invalidate();holder.replaceChildren();el('files').value='';fileNames();
-  const [text,...fields]=state.templates[field('type')]||['Choose a request to see the standard text.'];
-  setText('text',text);
-  for(const title of fields){const [label,f]=input(title);f.dataset.question=title;f.maxLength=260;holder.append(label)}
+// Presentation only. The signed field names come from the original templates.
+ const countryLabels={
+  'Escrow validator application':'Country where you will verify agreements',
+  'Exchange office application':'Country where the exchange office will operate',
+  'Node operator registration':'Country of the node operator',
+  'Update registration details':'Country of the existing registration',
+  'Suspend a service':'Country where the service is registered',
+  'Payment or escrow enquiry':'Country related to the payment',
+  'Technical support':'Country where you use Home'
+ };
+ const requestFields={
+  'Public name or organisation':['Name to display in the verifier directory','Your name or organisation name'],
+  'Professional capacity':['Your professional role','For example, notary or auditor'],
+  'Type of agreement':['Which agreements will you verify?','Choose one category'],
+  'Authority or professional register':['Licensing authority or professional register','Name and registration number'],
+  'Organisation':['Registered name of the exchange office operator','Full legal name of the business'],
+  'Currency pairs':['Currencies you plan to exchange','For example, EUR/USD or USD/PHP'],
+  'Settlement methods':['How will customers pay and receive funds?','For example, bank transfers'],
+  'Licensing status and authority':['Licence status and issuing authority','Status and name of the regulator'],
+  'Name or organisation':['Name of the node operator','Your name or organisation name'],
+  'Node reference':['DueByte node ID','Copy the ID from Node details'],
+  'Registration reference':['Registration number or original request ID','ID of the registration concerned'],
+  'Requested change':['What registration details should change?','Give the old and new values'],
+  'Service':['Which service should we suspend?','Name of the registered service'],
+  'Reason':['Why do you want to suspend this service?','Briefly explain the reason'],
+  'Reference':['Payment ID or agreement ID','Copy the ID from your records'],
+  'Issue':['What happened with the payment?','Describe the problem or question'],
+  'Home version':['Installed DueByte Home version','See the version at the bottom of Home']
+ };
+ function requestField(type,key){
+  if(type==='Technical support'&&key==='Issue')
+   return ['What went wrong in Home?','Steps to reproduce and any error'];
+  return requestFields[key]||[key,'Enter a value'];
  }
+ let categoryLifetime;
+ function clearAnswers(){
+  categoryLifetime?.abort();categoryLifetime=null;
+  holder.replaceChildren();
+ }
+ function buildAnswer(key){
+  const [caption,hint]=requestField(field('type'),key);
+  if(key!=='Type of agreement'){
+   const [label,f]=input(caption);
+   f.dataset.question=key;f.maxLength=260;f.placeholder=hint;
+   holder.append(label);
+   return;
+  }
+  const group=node('div',''),label=node('label',caption),select=node('select','');
+  group.className='request-category';
+  label.htmlFor=select.id='db-verification-scope';
+  select.dataset.question=key;
+  const names={Goods:'Goods · supply agreements',Works:'Works · project contracts',Services:'Services · service agreements'};
+  select.append(new Option(hint,''),...state.kinds.map(k=>new Option(names[k]||k,k)));
+  group.append(label,select);holder.append(group);
+  categoryLifetime=new AbortController();
+  enhanceWalletSelect(select,{signal:categoryLifetime.signal});
+ }
+ function rebuild(){
+  invalidate();clearAnswers();el('files').value='';fileNames();
+  const type=field('type'),location=countryLabels[type]||'Country for this request';
+  setText('location-label',location);
+  for(const id of ['location','location-picker'])el(id)?.setAttribute('aria-label',location);
+  const [text,...fields]=state.templates[type]||['Choose a request to see the standard text.'];
+  setText('text',text);
+  for(const key of fields)buildAnswer(key);
+ }
+
  function reset(){
-  invalidate();holder.replaceChildren();el('files').value='';setValue('type','');el('reply').value='';setValue('location','');
+  invalidate();clearAnswers();el('files').value='';setValue('type','');el('reply').value='';setValue('location','');
   el('company').querySelector('summary').textContent='Requests to the management company';
   el('sent').replaceChildren();setText('text','');message('');fileNames();rotation=0;nextUpdate=0;
  }
@@ -6939,7 +7065,7 @@ if(select.options.length&&x.reviewFloor&&window.ethereum?.request&&((x.chain>=31
    return;
   }
   const same=field('type')===type;
-  const answers=[...holder.querySelectorAll('input')];
+  const answers=[...holder.querySelectorAll('[data-question]')];
   if(prepared||((!same||d)&&(el('files').files.length||answers.some(f=>f.value.trim())))){
    message('Your current request is still here. Finish or clear it before opening another application.');
    return;
@@ -6951,8 +7077,10 @@ if(select.options.length&&x.reviewFloor&&window.ethereum?.request&&((x.chain>=31
   if(d){
    invalidate();
    setValue('location',d.country);
-   const inputs=holder.querySelectorAll('input');
+   const inputs=holder.querySelectorAll('[data-question]');
    [d.name,d.profession,d.service].forEach((v,i)=>inputs[i].value=v||'');
+   if(!state.kinds.includes(d.service))inputs[2].value='';
+   inputs[2].dispatchEvent(new Event('change'));
   }
  }
  el('prepare').onclick=event=>{event.preventDefault();apply()};
@@ -6983,12 +7111,14 @@ if(select.options.length&&x.reviewFloor&&window.ethereum?.request&&((x.chain>=31
     }catch{if(epoch===generation)feedback.textContent='Select the signed request JSON sent with the email.'}
    };f.click();
   });
-  panel.replaceChildren(bar(node('h2','Company inbox'),button('Refresh inbox',s.connected?refreshInbox:null),upload),node('p',s.connected?'Encrypted requests arrive here. Use Import signed request for email only.':'Private delivery is unavailable. Import the signed JSON attachment from the company mailbox.'),feedback,records);
+  panel.replaceChildren(bar(node('h2','Company inbox'),...(s.connected?[button('Refresh inbox',refreshInbox)]:[]),upload),node('p',s.connected?'Encrypted requests arrive here. Use Import signed request for email only.':'Import a signed JSON request from the company mailbox.'),feedback,records);
   const tools=node('div','');tools.className='dbbar';
-  tools.append(button('Sign directory',()=>secure('issueDirectory','Sign directory',{},'directory.json')),button('Publish directory',s.connected&&s.card?()=>secure('publish','Publish current signed directory'):null));
+  tools.append(button('Sign directory',()=>secure('issueDirectory','Sign directory',{},'directory.json')),...(s.connected&&s.card?[button('Publish directory',()=>secure('publish','Publish current signed directory'))]:[]));
   for(const e of s.office.entries)if(e.status!=='Revoked')for(const status of ['Suspended','Revoked'])tools.append(button(status+' · '+e.name,()=>secure('restrict',status+' · '+e.name,{agent:e.agent,status})));
-  panel.insertBefore(recovery,records);
-  panel.insertBefore(tools,records);
+  const directory=node('details','');
+  directory.open=!!s.soon||!!s.unpublished;
+  directory.append(node('summary','Settlement Verifier directory'),tools);
+  panel.append(directory,recovery);
   history(records,s.inbox,true);
  }
  async function readFiles(files){
@@ -7058,7 +7188,9 @@ if(select.options.length&&x.reviewFloor&&window.ethereum?.request&&((x.chain>=31
   const epoch=generation,id=++revision;
   try{
    const type=field('type'),reply=field('reply'),region=field('location');
-   const fields=Object.fromEntries([...holder.querySelectorAll('input')].map(f=>[f.dataset.question,f.value.trim()]));
+   const fields=Object.fromEntries([...holder.querySelectorAll('[data-question]')].map(f=>[f.dataset.question,f.value.trim()]));
+   if(type==='Escrow validator application'&&!state?.kinds?.includes(fields['Type of agreement']))
+    throw Error('Choose one agreement category to verify.');
    if(!state||!type||!region||!el('reply').checkValidity()||Object.values(fields).some(x=>!x))throw Error('Complete the request fields and check the optional email address.');
    const preview=state.templates[type]?.[0];
    if(!preview)throw Error('Choose a request type again.');
@@ -7617,7 +7749,7 @@ function renderDelayAvailability(s){const enabled=!!s.features?.delayedPayments&
 function utc(seconds){return checkTime(seconds*1000).utc;}
 const chartPanel=document.createElement('section');
 chartPanel.id='verification-activity';
-chartPanel.innerHTML=`<h2>Network activity</h2><p id="history-summary" class="hint" aria-live="off"></p>
+chartPanel.innerHTML=`<p id="history-summary" class="hint" aria-live="off"></p>
 <p class="plot-heading">Observed block rate <strong id="block-rate"></strong></p>
 <svg id="history-chart" class="history-plot" role="img"></svg>
 <p class="plot-heading">Five-interval average <strong id="block-average"></strong></p>
@@ -7625,7 +7757,10 @@ chartPanel.innerHTML=`<h2>Network activity</h2><p id="history-summary" class="hi
 <p class="plot-heading">My node traffic <strong id="transfer-rate"></strong></p>
 <svg id="wallet-traffic" class="history-plot" role="img"></svg>
 <p class="hint"><span class="bar-label">— Incoming</span> · <span class="trend-label">┄ Outgoing</span><br><span id="traffic-scope"></span></p>`;
-$('network-metrics').after(chartPanel);
+const plots=document.createElement('details');
+plots.append(element('summary','Block production and local traffic'),chartPanel);
+$('company-metrics').append(plots);
+plots.addEventListener('toggle',()=>{if(plots.open&&lastStatus)historySample(lastStatus)});
 let plottedActivity='';
 function historySample(s){
  if(!chartPanel.clientWidth)return;
@@ -7759,21 +7894,28 @@ function renderReserveStatement(statement,analytics,stale){
 }
 function renderCompanyOverview(s){
  const list=$('company-network-counts'),body=$('company-fleet'),info=s.companyOverview;
- if(!info||s.locked){list.replaceChildren();body.replaceChildren();return;}
+ const fleet=body.closest('details');
+ if(!info||s.locked){list.replaceChildren();body.replaceChildren();fleet.hidden=true;
+  if(!s.locked)list.append(element('dt','Network observations'),element('dd','Waiting for verified data…'));return;}
+ fleet.hidden=!info.servers?.length;
  const stamp=ms=>new Date(ms).toISOString().slice(0,19).replace('T',' '),now=Date.now();
  const rows=info.servers||[],state=r=>now-r.checkedAt>=900000?'Stale report':r.responding?'Responding':'No current response';
  const reporting=rows.filter(r=>state(r)==='Responding').length;
  const facts=[['Monitored nodes responding within 15 minutes',info.servers?reporting+' of '+rows.length:'Unavailable'],
    ['Registered home nodes',info.registeredHomes??'Unavailable'],['Validators with voting power',info.validators??'Unavailable'],
-   ['Wallets currently online','Wallet sessions are not counted by the network.']];
+   ];
  const key=JSON.stringify([facts,rows]);if(list.dataset.snapshot===key&&list.childElementCount)return;list.dataset.snapshot=key;
- list.replaceChildren();for(const [k,v] of facts)list.append(element('dt',k),element('dd',String(v)));
+ list.replaceChildren();for(const [k,v] of facts){
+  const cell=element('div');cell.append(element('dt',k),element('dd',String(v)));list.append(cell);
+ }
  body.replaceChildren();
  for(const r of rows){const tr=document.createElement('tr'),id=element('td',r.id);id.style.overflowWrap='anywhere';if(r.number!=null){id.replaceChildren(element('strong','Node '+r.number),element('br'),document.createTextNode(r.id));}
    tr.append(id,element('td',r.location||'Unreported'),element('td',state(r)+' · '+r.source),element('td',stamp(r.checkedAt)));body.append(tr);}
  if(!rows.length){const tr=body.insertRow(),cell=tr.insertCell();cell.colSpan=4;cell.textContent='No server observations available.';}
 }
-function renderAnalytics(s){renderCompanyOverview(s);historySample(s);const a=s.analytics,k=JSON.stringify([a,!!s.error]);if(k===analyticsKey)return;analyticsKey=k;renderReserveStatement(a?.networkReserve,a,s.error);$('network-metrics').replaceChildren();if(!a){$('analytics-scope').textContent='Waiting for a verified network snapshot.';$('verified-hash').textContent='';return;}const head=document.createElement('thead'),tr=document.createElement('tr');for(const label of ['Metric','Value','Description'])tr.append(element('th',label));head.append(tr);const body=document.createElement('tbody');$('network-metrics').append(head,body);for(const [label,value,hint] of [['Verified block',a.height,'Confirmed consensus header'],['State block',a.appHeight,'State certified by that header'],['Confirmed payments',a.settled,'Payments settled across the network'],['Confirmed volume',a.volume,'ΦX transferred across the network'],['Reserved payments',a.reserved,'Awaiting finalization or expiry'],['Live outputs',a.outputs,'Unspent balance records'],['Issued supply',a.supply,'ΦX in the verified state']]){const row=element('tr','','metric'),name=element('th',a.scope==='owner'&&['Reserved payments','Live outputs'].includes(label)?'Your '+label.toLowerCase():label);name.scope='row';row.append(name,element('td',value==null?(a.networkStatus==='retry'?'Retrying…':'Updating…'):label==='Confirmed volume'?moneyText(a,'volume'):label==='Issued supply'?moneyText(a,'supply'):BigInt(value).toLocaleString('en-US'),'numeric'),element('td',hint,'description'));body.append(row);}$('analytics-scope').textContent=(s.error?'Last verified snapshot; current verification is unavailable. ':'')+(a.scope==='owner'?'Reserved payments and live outputs cover this wallet. The other figures cover the verified network.':'Counts describe retained verified records, not a complete lifetime archive. Updated after successful verification.');$('verified-hash').textContent='Block hash: '+a.blockHash+'\nCheckpoint: '+a.checkpoint;}
+function renderAnalytics(s){renderCompanyOverview(s);historySample(s);const a=s.analytics,k=JSON.stringify([a,!!s.error]);if(k===analyticsKey)return;analyticsKey=k;const reserve=a?.networkReserve;
+ $('reserve-statement').hidden=!reserve||reserve.mode==='CLOSED';
+ renderReserveStatement($('reserve-statement').hidden?null:reserve,a,s.error);$('network-metrics').replaceChildren();if(!a){$('analytics-scope').textContent='Waiting for a verified network snapshot.';$('verified-hash').textContent='';return;}const head=document.createElement('thead'),tr=document.createElement('tr');for(const label of ['Metric','Value','Description'])tr.append(element('th',label));head.append(tr);const body=document.createElement('tbody');$('network-metrics').append(head,body);for(const [label,value,hint] of [['Verified block',a.height,'Confirmed consensus header'],['State block',a.appHeight,'State certified by that header'],['Confirmed payments',a.settled,'Payments settled across the network'],['Confirmed volume',a.volume,'ΦX transferred across the network'],['Reserved payments',a.reserved,'Awaiting finalization or expiry'],['Live outputs',a.outputs,'Unspent balance records'],['Issued supply',a.supply,'ΦX in the verified state']]){const row=element('tr','','metric'),name=element('th',a.scope==='owner'&&['Reserved payments','Live outputs'].includes(label)?'Your '+label.toLowerCase():label);name.scope='row';row.append(name,element('td',value==null?(a.networkStatus==='retry'?'Retrying…':'Updating…'):label==='Confirmed volume'?moneyText(a,'volume'):label==='Issued supply'?moneyText(a,'supply'):BigInt(value).toLocaleString('en-US'),'numeric'),element('td',hint,'description'));body.append(row);}$('analytics-scope').textContent=(s.error?'Last verified snapshot; current verification is unavailable. ':'')+(a.scope==='owner'?'Reserved payments and live outputs cover this wallet. The other figures cover the verified network.':'Counts describe retained verified records, not a complete lifetime archive. Updated after successful verification.');$('verified-hash').textContent='Block hash: '+a.blockHash+'\nCheckpoint: '+a.checkpoint;}
 async function copyPublicText(address){
  if(typeof address!=='string'||!/^[A-Za-z0-9_-]{14,196}$/.test(address))throw Error('Invalid public address');
  if(window.sunphiNode?.request){const result=await window.sunphiNode.request('copy-public-address',{address});if(!result?.ok)throw Error(result?.error||'Copy unavailable');return;}
