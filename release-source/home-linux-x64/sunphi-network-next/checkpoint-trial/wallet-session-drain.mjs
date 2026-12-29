@@ -9,19 +9,18 @@ export class WalletPaymentLane {
  queue=[];
  get pending(){return !!this.active||this.queue.length>0;}
  get readsOnly(){return (!this.active||this.active.background)&&this.queue.every(t=>t.background);}
- // Wait outside the payment queue. The caller must recheck the normal
- // admission guard after this await. Never claim a payment or lock slot.
- async waitForInbox(valid,now=()=>performance.now(),pause=ms=>new Promise(r=>setTimeout(r,ms))){
-  const end=now()+5000;
-  while(this.pending&&this.readsOnly&&now()<end){
-   assert(valid(),'Wallet session changed.');
-   await pause(50);
-  }
-  assert(valid(),'Wallet session changed.');
+ // Only explicitly classified verifiers can overlap private correspondence.
+ // A waiting foreground ticket takes precedence even while a read is active.
+ get inboxReaders(){
+  if(!this.pending||!this.readsOnly)return null;
+  const entries=this.active?[this.active,...this.queue]:this.queue;
+  const names=entries.map(t=>t.reader);
+  if(!names.every(n=>['vote-notices','ballots','server-receipt','exchange-inbox','exchange-responses','exchange-view'].includes(n)))return null;
+  return [...new Set(names)];
  }
- async run({busy,valid,execute,waitForCurrent=false,background=false,payment=false,timeoutMs=10000,timeoutMessage='Verification is still finishing. No new payment was created. Try again shortly.',pause=ms=>new Promise(r=>setTimeout(r,ms)),now=Date.now}){
+ async run({busy,valid,execute,waitForCurrent=false,background=false,reader=null,payment=false,timeoutMs=10000,timeoutMessage='Verification is still finishing. No new payment was created. Try again shortly.',pause=ms=>new Promise(r=>setTimeout(r,ms)),now=Date.now}){
   const end=now()+timeoutMs;
-  const ticket={background};
+  const ticket={background,reader};
   const check=()=>{
    assert(valid(),'Wallet session or confirmation changed. Review again.');
    if(now()>=end)throw new WalletLaneTimeout(timeoutMessage);

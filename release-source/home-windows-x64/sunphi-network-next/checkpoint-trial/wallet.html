@@ -1187,7 +1187,9 @@ html:root #duebyte-wallet .venue-rate-editor button:not(:disabled):is(:hover,:fo
 .dbdesk .dbrow>button{margin:0}
 .dbdesk .dbnotice:not(:empty){position:sticky;bottom:8px;padding:12px;background:var(--section);border:1px solid var(--strong);z-index:2}
 #db-prepare{color:var(--ink);text-underline-offset:3px;line-height:1.6}
-[data-tab="networkManagement"][data-requests]::after{content:attr(data-requests);background:#d05e12;color:white;border-radius:1em;padding:1px 6px;margin-inline-start:6px;font-size:12px}
+:root{--company-notice:#d05e12}
+:root[data-theme=graphite] nav :is([data-tab=voting],[data-tab=exchange]) .vote-count:not([hidden]){background:var(--company-notice)}
+[data-tab="networkManagement"][data-requests]::after{content:attr(data-requests);background:var(--company-notice);color:white;border-radius:1em;padding:1px 6px;margin-inline-start:6px;font-size:12px}
 #db-check-scanner[hidden],#db-direct[hidden],#db-submit[hidden],#db-route:empty{display:none!important}
 #db-company{background:var(--surface);border:1px solid var(--border);padding:0;margin:0}
 #db-company>summary{padding:18px 24px;font-weight:600;cursor:pointer}
@@ -3011,7 +3013,7 @@ dialog.dx-document dt{color:var(--muted);font-weight:500}
 <div class="deposit-actions"><button type="button" id="collateral-back" autofocus>Back</button>
 <button type="button" id="collateral-confirm" disabled>Confirm deposit</button></div></dialog>
 <dialog id="node-link-dialog" aria-labelledby="node-link-title"><small class="eyebrow">Node connection</small><h2 id="node-link-title">Confirm in two places</h2><p id="node-link-summary" class="address"></p><p class="hint">1. Sign and download this request. 2. Open it with the server approval command and compare the code. 3. Import the server approval here. No private key is shared.</p><p id="node-link-code" class="sunphi-code"></p><p id="node-link-warning" role="status"></p><p id="node-link-error" role="alert"></p><div class="actions"><button id="node-link-confirm" class="primary">Sign &amp; download request</button><button id="node-link-cancel">Back</button></div></dialog>
-</main><footer><span>DueByte · ΦX/ΦD · 0.3.292</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a><span class="pq-signature-label">
+</main><footer><span>DueByte · ΦX/ΦD · 0.3.293</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a><span class="pq-signature-label">
   <svg viewBox="0 0 22 27" aria-hidden="true" focusable="false"><path fill="#eb102a" d="M11 0 22 4.4V11c0 8-5 13-11 16C5 24 0 19 0 11V4.4Z"/><path d="m6.1 13.3 3.6 3.4 6.6-6.9" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
   <span>Post-quantum signatures<br>ML-DSA-44</span>
 </span></footer>
@@ -6825,7 +6827,10 @@ if(select.options.length&&x.reviewFloor&&window.ethereum?.request&&((x.chain>=31
   return s.replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
  }
  // Background fetch never replaces dialog contents or writes into a form.
- let pollRetry=null,misses=0,lastDelay='';
+ let pollRetry=null,misses=0,lastDelay='',lastParallel='';
+ const readerNames=new Map([['vote-notices','Voting notices'],['ballots','Ballot list'],
+  ['server-receipt','Server receipt'],['exchange-inbox','Exchange orders'],
+  ['exchange-responses','Exchange responses'],['exchange-view','Exchange view']]);
  const inboxStages=new Map([['wallet','Wallet verification'],['settings','Delivery settings'],
   ['health','Relay health'],['journal','Reply journal'],['messages','Incoming messages'],
   ['directory','Directory refresh'],['local','Local history'],['render','Wallet display']]);
@@ -6838,6 +6843,10 @@ if(select.options.length&&x.reviewFloor&&window.ethereum?.request&&((x.chain>=31
   incomingTask=api('/escrow-desk',{op:'fetchInbox',owner:who,data:null}).then(value=>{
    if(epoch!==generation)return;
    rendering=true;
+   if(value.manager&&Array.isArray(value.inboxReaders)){
+    const labels=value.inboxReaders.map(k=>readerNames.get(k)).filter(Boolean);
+    if(labels.length)lastParallel=labels.join(', ')+' · '+new Date().toUTCString();
+   }
    const id=modal.dataset.inboxId;
    const revisionOf=s=>s.inbox.find(b=>b.id===id)?.delivery?.log?.at(-1)?.head;
    const changed=id&&revisionOf(value)!==revisionOf(state);
@@ -7171,6 +7180,7 @@ if(select.options.length&&x.reviewFloor&&window.ethereum?.request&&((x.chain>=31
   else body.append(node('p',s.automatic?'Keep your private correspondence backup safe. Delivery is limited to Leges Universum and its replies.':'Exchange signed public delivery addresses with your contacts. Keep your private backup safe. The company does not receive your conditional settlement messages.'),actions);
   options.open=!!target.querySelector('details[open]');options.append(head,body);
   if(s.connected||s.lastSync)actions.append(node('p','Last successful sync · '+(s.lastSync?new Date(s.lastSync).toUTCString():'Pending')+' · Receipts waiting · '+s.waiting));
+  if(s.manager&&lastParallel)actions.append(node('p','Last parallel inbox check · '+lastParallel));
   if(s.manager&&lastDelay)actions.append(node('p','Last interrupted check · '+lastDelay));
   if(s.manager&&s.monitor){
    const h=s.monitor;
@@ -7263,7 +7273,7 @@ if(select.options.length&&x.reviewFloor&&window.ethereum?.request&&((x.chain>=31
  }
 
  function reset(){
-  clearTimeout(pollRetry);misses=0;lastDelay='';
+  clearTimeout(pollRetry);misses=0;lastDelay='';lastParallel='';
   positions.clear();inboxIndicator(null);signing=false;invalidate();clearAnswers();el('files').value='';setValue('type','');el('reply').value='';setValue('location','');
   el('company').querySelector('summary').textContent='Requests to the management company';
   el('sent').replaceChildren();setText('text','');message('');fileNames();rotation=0;nextUpdate=0;

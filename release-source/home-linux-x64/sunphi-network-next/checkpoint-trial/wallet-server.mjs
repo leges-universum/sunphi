@@ -271,22 +271,22 @@ const server=createServer(async(req,res)=>{let beforeSend=req.url==='/send';try{
  // payment facing exclusively read-only work can reserve the next turn.
  const nativePayment=req.url==='/quote'||req.url==='/send'||(req.url==='/authorize-action'&&q?.path==='/send');
  const marketRead=req.url==='/phi-market'&&['settlement-view','ethereum-contracts'].includes(q.op);
- // Incoming private mail has a separate store. Wait for transient read
- // contention before admission, never bypass the existing exclusivity guard.
+ // fetchInbox has its own per-profile serialization and private store. It
+ // never uses the ledger client, payment queue or the shared verified view.
+ let inboxReaders=null;
  if(req.url==='/escrow-desk'&&q.op==='fetchInbox'&&paymentLane.pending){
-  const current=wallet;
-  const valid=()=>!!current&&wallet===current&&owner===q.owner&&current.key.publicKey===owner&&
-   token===sessionToken&&admittedEpoch===sessionEpoch&&!sessionDrain.pending&&!res.destroyed&&
-   req.headers.origin==='http://127.0.0.1:'+port&&Date.now()>=updateDrainUntil;
-  await paymentLane.waitForInbox(valid);
-  assert(valid(),'Wallet session changed.');
-  if(paymentLane.pending){
+  assert(wallet&&wallet.key.publicKey===owner&&owner===q.owner&&q.data===null&&
+   Object.keys(q).length===3&&token===sessionToken&&admittedEpoch===sessionEpoch&&
+   !sessionDrain.pending&&!res.destroyed&&req.headers.origin==='http://127.0.0.1:'+port&&
+   Date.now()>=updateDrainUntil,'Wallet session changed.');
+  inboxReaders=paymentLane.inboxReaders;
+  if(!inboxReaders){
    res.writeHead(409,{'Content-Type':'application/json','Cache-Control':'no-store'});
-   res.end(JSON.stringify({error:'Wallet verification in progress.',inboxStage:'wallet'}));
+   res.end(JSON.stringify({error:'Wallet operation in progress.',inboxStage:'wallet'}));
    return;
   }
  }
- assert(!paymentLane.pending||(marketRead&&paymentLane.readsOnly)||((nativePayment||connectionRequest||req.url==='/settlement/review'||req.url==='/settlement/confirm'||(req.url==='/authorize-action'&&q?.path==='/settlement/confirm'))&&paymentLane.readsOnly)||exchangeRequest||corporateRequest||proposalRead||voteSubmission||portfolioAction||['/lock','/select-wallet','/assets'].includes(req.url),'A wallet operation is already in progress.');
+ assert(!paymentLane.pending||inboxReaders!==null||(marketRead&&paymentLane.readsOnly)||((nativePayment||connectionRequest||req.url==='/settlement/review'||req.url==='/settlement/confirm'||(req.url==='/authorize-action'&&q?.path==='/settlement/confirm'))&&paymentLane.readsOnly)||exchangeRequest||corporateRequest||proposalRead||voteSubmission||portfolioAction||['/lock','/select-wallet','/assets'].includes(req.url),'A wallet operation is already in progress.');
  assert(Date.now()>=updateDrainUntil,'The node is installing an update. Please reopen the wallet after it restarts.');
  if(wallet && token !== sessionToken) throw new Error('Wallet is open in another session. Lock it there first.');
  if(!wallet)assert(['/status','/unlock','/create','/restore','/select-wallet','/lock'].includes(req.url),'unlock your wallet first');
@@ -358,7 +358,8 @@ if(req.url==='/phi-market'){
      wallet:current,epoch:admittedEpoch,owner:q.owner,mode:q.mode,page:q.page,valid:stillHere,navigate:q.navigate===true,
      snapshot:()=>({view,checkedAt,error}),
      exclusive:execute=>paymentLane.run({
-      background:true,waitForCurrent:true,busy:()=>working||walletBusy,valid:stillHere,timeoutMs:30000,
+      background:true,reader:q.mode==='inbox'?'exchange-inbox':q.mode==='responses'?'exchange-responses':'exchange-view',
+      waitForCurrent:true,busy:()=>working||walletBusy,valid:stillHere,timeoutMs:30000,
       execute:async()=>{
        working=true;walletBusy=true;
        try{return await execute()}finally{working=false;walletBusy=false}
@@ -456,6 +457,7 @@ if(req.url==='/escrow-desk'){
     
     issuer:hash(config)===dashboardPolicy.configHash?dashboardPolicy.company:null,
     unlock:password=>store.openVault(store.vault(activeId),password)},q);
+   if(inboxReaders)result.inboxReaders=inboxReaders;
    res.end(JSON.stringify(result));
   }catch(err){
    res.statusCode=400;
@@ -981,7 +983,7 @@ if(req.url==='/nodes/invitations'){
  if(['/voting/list','/voting/submit','/voting/candidacy'].includes(req.url)){
   const active=wallet;assert(active,'Unlock your wallet to view proposals.');
   const valid=()=>active===wallet&&sessionEpoch===admittedEpoch&&!sessionDrain.pending&&!res.destroyed&&(actionExpires===null||Date.now()<=actionExpires);
-  const result=await paymentLane.run({busy:()=>working||walletBusy,valid,background:req.url==='/voting/list',waitForCurrent:proposalRead||voteSubmission,timeoutMs:25000,timeoutMessage:'Network verification is busy. Try again shortly.',execute:async()=>{
+  const result=await paymentLane.run({busy:()=>working||walletBusy,valid,background:req.url==='/voting/list',reader:'ballots',waitForCurrent:proposalRead||voteSubmission,timeoutMs:25000,timeoutMessage:'Network verification is busy. Try again shortly.',execute:async()=>{
    working=true;walletBusy=true;
    try{const {certificate,state}=await active.view(),data=await active.client.operatorBallots(certificate,active.key.publicKey);
     if(req.url==='/voting/list'){
@@ -1055,7 +1057,7 @@ if(req.url==='/nodes/invitations'){
   assert(active,'Unlock the wallet to review a server.');
   const sessionValid=()=>wallet===active&&sessionEpoch===admittedEpoch&&!sessionDrain.pending&&!res.destroyed;
   const valid=()=>sessionValid()&&(actionExpires===null||Date.now()<=actionExpires);
-  const result=await paymentLane.run({busy:()=>working||walletBusy,valid,background:req.url==='/nodes/vote-notices'||receiptRead,waitForCurrent:connectionRequest||proposalRead||voteSubmission,timeoutMs:60000,
+  const result=await paymentLane.run({busy:()=>working||walletBusy,valid,background:req.url==='/nodes/vote-notices'||receiptRead,reader:receiptRead?'server-receipt':'vote-notices',waitForCurrent:connectionRequest||proposalRead||voteSubmission,timeoutMs:60000,
    timeoutMessage:connectionRequest?'Verification is still running. Check the invitation again.':proposalRead?'The wallet is still busy. Check signing eligibility again when the current operation finishes.':'Wallet verification is still running. Check Network, then select Review server again.',
    execute:async()=>{
     if(nodeLinks?.wallet!==active){nodeLinks?.clear();nodeLinks=new WalletNodeLinks(active);}
