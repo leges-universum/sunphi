@@ -270,7 +270,7 @@ const server=createServer(async(req,res)=>{let beforeSend=req.url==='/send';try{
  // Permit creation binds the reviewed action but never submits it. Only a
  // payment facing exclusively read-only work can reserve the next turn.
  const nativePayment=req.url==='/quote'||req.url==='/send'||(req.url==='/authorize-action'&&q?.path==='/send');
- const marketRead=req.url==='/phi-market'&&['settlement-view','ethereum-contracts'].includes(q.op);
+ const marketRead=req.url==='/phi-market'&&['settlement-view','ethereum-contracts','screen-review','screen-payment'].includes(q.op);
  // fetchInbox has its own per-profile serialization and private store. It
  // never uses the ledger client, payment queue or the shared verified view.
  let inboxReaders=null;
@@ -332,6 +332,34 @@ if(req.url==='/phi-market'){
   const current=wallet,snap=view;
   const valid=()=>assert(wallet&&wallet===current&&owner===q.owner&&owner===wallet.key.publicKey&&activeId&&sessionToken===token&&admittedEpoch===sessionEpoch&&!sessionDrain.pending&&req.headers.origin==='http://127.0.0.1:'+port,'Wallet changed.');
   valid();
+  if(q.op==='screen-review'||q.op==='screen-payment'){
+   assert(bounded&&config.chainId==='duebyte-trial-fresh-20261109-v45'&&!config.directLab);
+   const {screenTerms,screenAddresses}=await import('./exchange-ethereum.mjs');
+   valid();
+   let item,terms;
+   if(q.op==='screen-review'){
+    exact(q,['op','owner','digest']);
+    item=settlementReviews.get(current);
+    assert(item&&item.expires>Date.now()&&item.epoch===admittedEpoch&&hash(item.review)===q.digest&&!item.checking);
+    terms=screenTerms(item.review);assert(terms);
+    item.checking=true;delete item.screen;
+   }else{
+    exact(q,['op','owner','from','to','token']);
+    assert(typeof q.from==='string'&&typeof q.to==='string');
+    terms={from:q.from,to:q.to,symbols:[q.token]};
+   }
+   try{
+    const result=await screenAddresses(terms);
+    valid();assert(!res.destroyed);
+    if(item){
+     assert(settlementReviews.get(current)===item&&item.expires>Date.now());
+     item.digest=q.digest;item.screen=result;
+    }
+    res.setHeader('Content-Type','application/json');res.setHeader('Cache-Control','no-store');
+    return res.end(JSON.stringify(result));
+   }finally{if(item)item.checking=false}
+  }
+
   if(q.op==='ethereum-contracts'){
    assert(Object.keys(q).sort().join(',')==='op,owner');
    assert(config.chainId==='duebyte-trial-fresh-20261109-v45'&&!config.directLab);
@@ -367,6 +395,13 @@ if(req.url==='/phi-market'){
      })
     });
     assert(stillHere());
+    if(q.mode==='receipt'){
+     const {receiptCheck}=await import('./exchange-ethereum.mjs');
+     assert(stillHere());
+     let localCheck=null;
+     try{localCheck=receiptCheck(current.db,config.chainId,owner,report.feed.order)}catch{}
+     return res.end(JSON.stringify({...report,localCheck}));
+    }
     return res.end(JSON.stringify(report));
    }
    if(q.op==='resume'){
@@ -753,8 +788,13 @@ if(req.url==='/escrow-desk'){
    }
    assert(item.expires>Date.now()&&Date.now()/1000<fresh.action.until);
 
+   const {checkCurrent,screenTerms}=await import('./exchange-ethereum.mjs');
+   if(screenTerms(fresh))assert(checkCurrent(item.screen)&&item.digest===q.digest,'Refresh the address checks.');
    invalidateDesk(active);
    const {wire,id}=signReviewed(active.key,config,item.review,fresh,q.proof);
+   const {keepAddressCheck}=await import('./exchange-ethereum.mjs');
+   assert(valid());
+   keepAddressCheck(active.db,config.chainId,item.review,id,item.screen);
    assert(valid());
    try{
     const ack=await active.broadcast(wire);

@@ -2600,6 +2600,17 @@ dialog.dx-document dt{color:var(--muted);font-weight:500}
  #db-orders-desk .dx-journal .dx-filters .theme-select{padding-inline:6px}
 }
 .theme-options:is([id^=dx-],#eth-token-options) [role=option]{white-space:nowrap;font-size:12px;list-style:none}
+#phi-market .dx-screen{margin-top:12px;padding-top:10px;border-top:1px solid var(--line);font-size:12px;line-height:1.45;overflow-wrap:anywhere}
+#phi-market .dx-screen h4{margin:0 0 6px;font-size:13px}
+#phi-market .dx-screen p{font-size:inherit;margin:3px 0}
+#phi-market .dx-screen>p,#phi-market .dx-screen [data-state=time]{color:var(--muted)}
+#phi-market .dx-screen button{margin-top:7px;font-size:12px}
+#phi-market .dx-screen [data-state=clear]{color:#096646}
+#phi-market .dx-screen :is([data-state=restricted],[data-state=review],[data-state=incomplete]){color:#983417}
+[data-theme=graphite] #phi-market .dx-screen [data-state=clear]{color:#6cdda2}
+[data-theme=graphite] #phi-market .dx-screen :is([data-state=restricted],[data-state=review],[data-state=incomplete]){color:#f4bf80}
+#phi-market .dx-work .ph-row[hidden]{display:none}
+
 #phi-market #eth-preview .eth-grid label{
  display:flex;flex-direction:column;justify-content:flex-end;gap:6px;margin:0;font-size:12px;line-height:1.4
 }
@@ -3013,7 +3024,7 @@ dialog.dx-document dt{color:var(--muted);font-weight:500}
 <div class="deposit-actions"><button type="button" id="collateral-back" autofocus>Back</button>
 <button type="button" id="collateral-confirm" disabled>Confirm deposit</button></div></dialog>
 <dialog id="node-link-dialog" aria-labelledby="node-link-title"><small class="eyebrow">Node connection</small><h2 id="node-link-title">Confirm in two places</h2><p id="node-link-summary" class="address"></p><p class="hint">1. Sign and download this request. 2. Open it with the server approval command and compare the code. 3. Import the server approval here. No private key is shared.</p><p id="node-link-code" class="sunphi-code"></p><p id="node-link-warning" role="status"></p><p id="node-link-error" role="alert"></p><div class="actions"><button id="node-link-confirm" class="primary">Sign &amp; download request</button><button id="node-link-cancel">Back</button></div></dialog>
-</main><footer><span>DueByte · ΦX/ΦD · 0.3.293</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a><span class="pq-signature-label">
+</main><footer><span>DueByte · ΦX/ΦD · 0.3.294</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a><span class="pq-signature-label">
   <svg viewBox="0 0 22 27" aria-hidden="true" focusable="false"><path fill="#eb102a" d="M11 0 22 4.4V11c0 8-5 13-11 16C5 24 0 19 0 11V4.4Z"/><path d="m6.1 13.3 3.6 3.4 6.6-6.9" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
   <span>Post-quantum signatures<br>ML-DSA-44</span>
 </span></footer>
@@ -4063,6 +4074,9 @@ function mountSettlementDesk(root,api,identity){
     add('Log index',x.index);add('Ethereum block',x.block);add('Block hash','0x'+x.blockHash);
     add('Included',utc(x.time));add('Finalized block',x.finalBlock);add('Observer signatures',signatures);
     add('Evidence root',proof.root);
+    const local=proof.localCheck;
+    add('Address check · local',local?.status==='clear'&&Number.isSafeInteger(local.at)&&local.at>0&&local.at<=Date.now()
+     ?'Payer and recipient · No matches · '+utc(Math.floor(local.at/1000)):'No saved check on this device');
    }catch{info.textContent='Original evidence could not be verified. This summary is not a receipt.'}
    finally{print.disabled=false}
   }
@@ -4177,17 +4191,22 @@ function mountSettlementDesk(root,api,identity){
      hint.textContent=quantity+' is reserved. Check your Ethereum wallet for the exact token, sender and amount. Wait for network verification before delivery.';
      countdown(main,'Payment window closes in',o.payBy,verify);
     }else{
-     head.textContent='Pay '+payment+' in your Ethereum wallet';
-     hint.textContent='Send exactly '+payment+' once from the listed payer to the recipient on Ethereum mainnet. Allow time for inclusion. If already sent, do not pay again.';
+     head.textContent='Checking payment addresses';
+     hint.textContent='Do not pay until the address checks finish. If already sent, do not pay again.';
      const row=rows(main);
      copyValue(row,'Copy recipient',o.to).className='dx-copy';
      copyValue(row,'Copy amount',payment.split(' ')[0]);
+     screenPanel(view,{op:'screen-payment',from:o.from,to:o.to,token:o.token},[...row.children],()=>canSend()&&row.isConnected,ok=>{
+      row.hidden=!ok;
+      head.textContent=ok?'Pay '+payment+' in your Ethereum wallet':'Payment instructions on hold';
+      hint.textContent=ok?'Send exactly '+payment+' once from the listed payer to the recipient on Ethereum mainnet. If already sent, do not pay again.':'Do not send funds. Check both addresses in Payment details. If already sent, track status only.';
+     });
      const mark=button(rows(main),'I already paid · track status',()=>{
       sent.add(o.id);notices?.acknowledge(o.id);update();
      },true);
      node(main,'p','This only hides payment instructions in this session. It does not confirm a transfer.').className='hint';
      function update(){
-      row.remove();mark.parentElement.remove();main.querySelector('.ph-clock')?.remove();main.querySelector('.hint')?.remove();
+      view.name.parentElement.querySelector(".dx-screen")?.remove();row.remove();mark.parentElement.remove();main.querySelector('.ph-clock')?.remove();main.querySelector('.hint')?.remove();
       verify();
      }
      countdown(main,'Time to send · 1 min safety margin',o.payBy-60,update);
@@ -4229,6 +4248,52 @@ function mountSettlementDesk(root,api,identity){
    };
    tick();
   }
+  function screenPanel(view,params,actions,active,onReady=()=>{}){
+   const block=node(view.name.parentElement,'section');block.className='dx-screen';
+   node(block,'h4','Address checks');
+   const report=node(block,'div');report.setAttribute('role','status');
+   const note=node(block,'p','OFAC SDN · FBI Bybit notice (2025) · USDC / USDT restrictions via public Ethereum RPC. DAI has no issuer check. This does not verify the source of funds.');
+   const retry=button(block,'Check again',()=>run(),true);
+   const current=()=>valid()&&block.isConnected&&active();
+   let timer,busy=false;
+   function gate(ok){
+    for(const a of actions){a.disabled=!ok;a.toggleAttribute('data-unavailable',!ok)}
+    onReady(ok);
+   }
+   const messages={clear:'No matches found',restricted:'Address restricted',review:'Review needed',incomplete:'Check incomplete'};
+   function line(label,state){
+    const p=node(report,'p',label);p.dataset.state=state;
+   }
+   async function run(){
+    if(busy||!current())return;
+    busy=true;clearTimeout(timer);timers.delete(timer);
+    retry.disabled=true;gate(false);report.replaceChildren();line('Checking addresses…','pending');
+    try{
+     const r=await api('/phi-market',{owner,...params});
+     if(!current())return;
+     report.replaceChildren();
+     for(const c of r.checks){
+      const sources=[c.ofac?'OFAC SDN':c.ofac===null?'OFAC unavailable':'',c.ic3?'FBI Bybit notice':'',
+       c.restricted===null?'Ethereum unavailable':c.restricted.join(' / ')].filter(Boolean);
+      line((c.role==='payer'?'Payer':'Recipient')+' · '+messages[c.status]+(sources.length?' · '+sources.join(', '):''),c.status);
+     }
+     line('Checked '+utc(Math.floor(r.at/1000))+(r.published?' · SDN '+r.published:'')+(r.height?' · Block '+r.height:''),'time');
+     if(!r.ok){line('Do not proceed. Check the source or retry.','review');return}
+     const remaining=Math.min(r.started+120000,r.fetched+3600000)-Date.now();
+     if(!(remaining>0)||!r.checks.length||!r.checks.every(x=>x.status==='clear'))throw Error();
+     gate(true);
+     timer=setTimeout(()=>{
+      timers.delete(timer);
+      if(current()){gate(false);report.replaceChildren();line('Checks expired. Check again before continuing.','review')}
+     },remaining);
+     timers.add(timer);
+    }catch{
+     if(current()){gate(false);report.replaceChildren();line('Check incomplete. Do not proceed. Retry or reopen the review.','incomplete')}
+    }finally{busy=false;retry.disabled=false}
+   }
+   gate(false);void run();
+  }
+
   async function review(intent,expectedDue){
    const {review:r,digest,confirmBefore}=await api('/settlement/review',{owner,intent});
    if(!valid())return;
@@ -4321,6 +4386,9 @@ function mountSettlementDesk(root,api,identity){
      timers.add(t);
     }
    }));
+   if(['offer','request','reserve'].includes(c.kind)){
+    screenPanel(view,{op:'screen-review',digest},[submit],()=>Date.now()<cutoff*1000);
+   }
    button(box,'Back',()=>list(modeSelected),true);
    countdown(main,'Time to sign this review',cutoff,closeReview);
    reveal(main);
