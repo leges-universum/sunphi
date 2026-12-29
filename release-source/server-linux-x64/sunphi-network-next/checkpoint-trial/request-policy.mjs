@@ -1,4 +1,1 @@
-// Only release-pinned values. Mailbox credentials never enable ledger actions.
-// Transport pins: configHash, issuer, relay, endpoint, company (signed contact),
-// readers, revoked, counsel, feeAuthority and intake. No runtime UI overrides.
-export const policy=null;
+export const policy=Object.freeze({"issuer":"dbq1_HxoKwFy3xcjo5AMx3miEC75vWBLFdvcTb4HPSeTu-es","configHash":"5a6af5048049049bee003078f845ccea883140f291897f950007c5ba113a807c","authority":"dbq1_UFf-ofNh8tgufLFRJY5tRuZ2lakx7lUGfHobwREHIRU","endpoint":"https://delivery.duebyte.com/requests","feed":"https://delivery.duebyte.com/company/v2.json","witness":"https://duebyte-delivery-witness.emailme-vz.workers.dev/company/v2.json","floor":3,"scanPort":3310,"mode":"company-v2","role":"relay","vaultFile":"/var/lib/duebyte-delivery-recovery/vault.sqlite","certFile":"/etc/duebyte-delivery/fullchain.pem","tlsKeyFile":"/etc/duebyte-delivery/tls.key"});

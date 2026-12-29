@@ -12,14 +12,20 @@ export let policy=null;
 export function qualify(pin,b){
  const host=new URL(b.endpoint).hostname;
  const local=host==='127.0.0.1'||host.endsWith('.invalid');
- if(local&&!pin.pilotRoutes&&!pin.clientPilot)return null;
+ if(local&&pin.mode!=='company-v2'&&!pin.pilotRoutes&&!pin.clientPilot)return null;
  if(!local){
   assert(b.endpoint==='https://delivery.duebyte.com/requests');
   const feed=new URL(pin.feed),witness=new URL(pin.witness);
   for(const u of [feed,witness])assert(u.protocol==='https:'&&!u.username&&!u.password&&!u.hash&&!u.search&&u.port==='');
   assert(![feed.hostname,host].includes(witness.hostname));
  }
- assert(b.revision>=integer(pin.floor,1)&&b.documents===false&&b.peers===false);
+ assert(b.revision>=integer(pin.floor,1)&&b.peers===false);
+ if(pin.mode==='company-v2'){
+  assert(['relay','home'].includes(pin.role)&&!pin.clientPilot&&!pin.pilotRoutes);
+  assert(pin.feed&&pin.witness&&b.counsel.length===0);
+  return null;
+ }
+ assert(b.documents===false);
  if(pin.clientPilot===true){assert(!pin.pilotRoutes);return Object.freeze([])}
  const routes=pin.pilotRoutes;
  assert(Array.isArray(routes)&&routes.length>=1&&routes.length<=12&&new Set(routes).size===routes.length);
@@ -31,7 +37,7 @@ export function acceptSettings(pin,doc,file,now=Date.now()){
  exact(doc,['body','signature']);
  const b=doc.body;
  exact(b,['domain','revision','issued','expires','configHash','issuer','endpoint','relay','intake','documents','peers','company','previous','readers','revoked','counsel']);
- assert(b.domain==='DueByte/private-settings/v1'&&verify(b,doc.signature,pin.authority));
+ assert(b.domain===(pin.mode==='company-v2'?'DueByte/company-settings/v2':'DueByte/private-settings/v1')&&verify(b,doc.signature,pin.authority));
  assert(hex(b.configHash)===pin.configHash&&b.issuer===pin.issuer&&b.endpoint===pin.endpoint);
  const pilotRoutes=qualify(pin,b);
   const u=new URL(b.endpoint);
@@ -68,7 +74,7 @@ export function acceptSettings(pin,doc,file,now=Date.now()){
   db.exec('COMMIT');
  }finally{db.close()}
  // Never accept local paths, credentials or fee switches from an update.
- return Object.freeze({...structuredClone(b),pilotRoutes,feesEnabled:false,scanPort:pin.scanPort});
+ return Object.freeze({...structuredClone(b),pilotRoutes,companyIntake:pin.mode==='company-v2',feesEnabled:false,scanPort:pin.scanPort});
 }
 let until=0,location=null;
 export function refresh(folder,server=false){
@@ -109,6 +115,7 @@ async function readPublic(url,limit){
 // including cumulative revocations. No profile, case or wallet data in either GET.
 export async function synchronize(folder,server=false){
  if(!root?.feed){refresh(folder,server);return}
+ if(root.mode==='company-v2')assert(root.role===(server?'relay':'home'));
  const target=join(folder,'private-settings.sqlite');
  while(flight)await flight;
  if(location===target&&Date.now()<nextAttempt&&(!policy||validSettings()))return;

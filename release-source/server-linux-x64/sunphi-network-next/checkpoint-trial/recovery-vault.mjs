@@ -71,7 +71,7 @@ export function recoveryVault(file,path,network,separate=true){
       assert(p.network===network);
       let box=p.outgoing;
       if(p.replySeq!==null){
-       assert(outbound.includes(p.route)&&!p.follow);
+       assert((outbound===null?!inbound.includes(p.route):outbound.includes(p.route))&&!p.follow);
        const record=JSON.parse(db.prepare('SELECT body FROM journal WHERE network=? AND seq=?').get(network,p.replySeq).body);
        assert(record.token===p.token&&record.seq===p.replySeq&&digest(record)===record.head);
        const prev=main.prepare('SELECT head FROM replies WHERE seq=?').get(record.seq-1);

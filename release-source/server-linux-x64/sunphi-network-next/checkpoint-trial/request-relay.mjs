@@ -24,7 +24,7 @@ function editions(doc){
  return all;
 }
 export function createRelay({file,key,config,tls,vaultFile=local?.vaultFile,isolated=false}){
- assert(!local?.clientPilot,'The client trust bundle cannot authorize a relay.');
+ assert(!local?.clientPilot&&(!local?.mode||local.role==='relay'),'The client trust bundle cannot authorize a relay.');
  refresh(dirname(file),true);
  assert(validSettings()&&policy.configHash===hash(config)&&policy.relay===key.publicKey&&policy.issuer!==key.publicKey);
  const challenge={domain:'DueByte/relay/key-check/v1',network:policy.configHash,relay:policy.relay};
@@ -58,7 +58,7 @@ export function createRelay({file,key,config,tls,vaultFile=local?.vaultFile,isol
   assert(db.prepare('SELECT COUNT(*) AS n FROM replies').get().n===(last?.seq??0));
   vault.checkJournal(last);
  }
- if(policy.pilotRoutes){
+ if(policy.pilotRoutes||policy.companyIntake){
   try{
    vault.reconcile(db,[policy.company,...policy.previous].map(x=>x.body.route),policy.pilotRoutes,digest);
    let n=0,prev='0'.repeat(64);
@@ -78,9 +78,12 @@ export function createRelay({file,key,config,tls,vaultFile=local?.vaultFile,isol
   assert(validSettings()&&policy.relay===key.publicKey&&policy.configHash===hash(config));
   const {key:sender,op,id}=check(policy,msg),now=Date.now();
   let {data}=msg,record;
-  const approved=policy.pilotRoutes;
-  if(approved&&!staff(sender))assert(approved.includes(reference(policy.configHash,sender)));
+  const approved=policy.pilotRoutes||policy.companyIntake;
+  // Every envelope already proves control of its reader key. Only the issuer may reply.
+  // The company wallet verifies applicant identity and document hashes after decryption.
+  if(policy.pilotRoutes&&!staff(sender))assert(policy.pilotRoutes.includes(reference(policy.configHash,sender)));
   assert(!policy.revoked.includes(sender));
+  if(policy.companyIntake&&!staff(sender)&&op==='submit'&&!quota('new/'+sender,12))throw Error('limit');
   if(!quota(sender,staff(sender)?240:48))throw Error('limit');
   if(op==='access'){
    assert(policy.peers===true&&data===null);
@@ -131,7 +134,7 @@ export function createRelay({file,key,config,tls,vaultFile=local?.vaultFile,isol
    data=envelope;
   }
   if(op==='submit'||op==='follow'||op==='protected'){
-   if(approved)assert(staff(sender)?record&&approved.includes(data.route):companyRoutes().includes(data.route));
+   if(approved)assert(staff(sender)?record&&(policy.companyIntake?!companyRoutes().includes(data.route):approved.includes(data.route)):companyRoutes().includes(data.route));
    exact(data,['route','box']);hex(data.route);
    assert(decode(data.box).length>1116&&id===hash(data));
    const old=db.prepare('SELECT * FROM mail WHERE token=?').get(id);
@@ -232,7 +235,7 @@ export async function restoreRelay(source,target){
  try{
   assert(input.prepare('PRAGMA integrity_check').get().integrity_check==='ok');
   input.prepare('SELECT route,holder,until FROM leases LIMIT 0').all();
-  if(policy.pilotRoutes){
+  if(policy.pilotRoutes||policy.companyIntake){
     let seq=0,head='0'.repeat(64);
     for(const row of input.prepare('SELECT * FROM replies ORDER BY seq').iterate()){
      assert(row.seq===++seq&&row.prev===head);
@@ -266,7 +269,7 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  await synchronize(dirname(file),true);
  setInterval(()=>void synchronize(dirname(file),true),20000).unref();
  assert(policy&&new URL(policy.endpoint).protocol==='https:');
- const {server,stats,snapshot}=createRelay({config:read(configPath),key:read(keyPath),file,
+ const {server,stats,snapshot,needsRestart}=createRelay({config:read(configPath),key:read(keyPath),file,
   tls:{cert:readFileSync(local.certFile),key:readFileSync(local.tlsKeyFile)}});
  let busy=false;
  process.on('SIGUSR2',async()=>{
@@ -274,6 +277,8 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   try{await snapshot(file+'.'+Date.now()+'.backup');console.log('Snapshot verified')}
   catch{console.error('Snapshot failed')}finally{busy=false}
  });
+ // Stop the writer after an uncertain two-store commit. Startup reconciles the mirror.
+ setInterval(()=>{if(needsRestart()){server.close();server.closeAllConnections();process.exitCode=1;setTimeout(()=>process.exit(1),2000)}},2000).unref();
  server.listen(Number(port),local.bind??'127.0.0.1');
  setInterval(()=>console.log(JSON.stringify(stats())),60000).unref();
  }
