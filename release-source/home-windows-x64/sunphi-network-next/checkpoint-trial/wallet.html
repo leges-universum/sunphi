@@ -1187,6 +1187,8 @@ html:root #duebyte-wallet .venue-rate-editor button:not(:disabled):is(:hover,:fo
 .dbdesk .dbrow>button{margin:0}
 .dbdesk .dbnotice:not(:empty){position:sticky;bottom:8px;padding:12px;background:var(--section);border:1px solid var(--strong);z-index:2}
 #db-prepare{color:var(--ink);text-underline-offset:3px;line-height:1.6}
+[data-tab="networkManagement"][data-requests]::after{content:attr(data-requests);background:#d05e12;color:white;border-radius:1em;padding:1px 6px;margin-inline-start:6px;font-size:12px}
+#db-check-scanner[hidden],#db-direct[hidden],#db-submit[hidden],#db-route:empty{display:none!important}
 #db-company{background:var(--surface);border:1px solid var(--border);padding:0;margin:0}
 #db-company>summary{padding:18px 24px;font-weight:600;cursor:pointer}
 #db-company .dbbody{background:var(--section);border-top:1px solid var(--border)}
@@ -1715,13 +1717,13 @@ html:root[data-theme] body:not(.consumer) [data-screen="networkManagement"] > se
   <div id="db-answers" class="dbgrid"></div>
   <label>Documents supporting your request (optional)<input id="db-files" type="file" multiple accept=".pdf,.png,.jpg,.jpeg"></label>
   <p>Up to five PDF, PNG or JPEG files, 8 MiB in total. Include only necessary copies. Never attach wallet backups, passwords, private keys or recovery phrases.</p>
-  <div id="db-compose">
+  <div id="db-compose"><p id="db-route" role="status"></p><button id="db-check-scanner" type="button" hidden>Check scanner again</button>
    <label>Home wallet password for signing<input type="password" id="db-sign-password" placeholder="Enter your Home wallet password" autocomplete="off" maxlength="1024"></label>
    <p>Home signs the request on this device. Your password stays here. Review the fields above before signing.</p>
-   <div class="dbbar"><button id="db-letter" class="primary">Sign and prepare request</button><button id="db-clear">Clear form</button></div>
+   <div class="dbbar"><button id="db-direct" class="primary" hidden>Sign and send</button><button id="db-letter" class="primary">Sign and prepare request</button><button id="db-clear">Clear form</button></div>
   </div>
   <div id="db-ready" class="dbband" hidden>
-   <b>Signed request ready</b>
+   <b id="db-result">Signed request ready</b>
    <p id="db-channel"></p>
    <div class="dbbar"><button class="primary" id="db-submit">Submit request</button><button id="db-new">New request</button></div>
    <details id="db-backup"><summary>Email backup</summary>
@@ -2916,7 +2918,7 @@ dialog.dx-document dt{color:var(--muted);font-weight:500}
 <div class="deposit-actions"><button type="button" id="collateral-back" autofocus>Back</button>
 <button type="button" id="collateral-confirm" disabled>Confirm deposit</button></div></dialog>
 <dialog id="node-link-dialog" aria-labelledby="node-link-title"><small class="eyebrow">Node connection</small><h2 id="node-link-title">Confirm in two places</h2><p id="node-link-summary" class="address"></p><p class="hint">1. Sign and download this request. 2. Open it with the server approval command and compare the code. 3. Import the server approval here. No private key is shared.</p><p id="node-link-code" class="sunphi-code"></p><p id="node-link-warning" role="status"></p><p id="node-link-error" role="alert"></p><div class="actions"><button id="node-link-confirm" class="primary">Sign &amp; download request</button><button id="node-link-cancel">Back</button></div></dialog>
-</main><footer><span>DueByte · ΦX/ΦD · 0.3.288</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a><span class="pq-signature-label">
+</main><footer><span>DueByte · ΦX/ΦD · 0.3.289</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a><span class="pq-signature-label">
   <svg viewBox="0 0 22 27" aria-hidden="true" focusable="false"><path fill="#eb102a" d="M11 0 22 4.4V11c0 8-5 13-11 16C5 24 0 19 0 11V4.4Z"/><path d="m6.1 13.3 3.6 3.4 6.6-6.9" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
   <span>Post-quantum signatures<br>ML-DSA-44</span>
 </span></footer>
@@ -5271,7 +5273,7 @@ const settlements=(()=>{
    const value=await api('/escrow-desk',{op,owner:who,data});
    if(epoch!==generation)return;
    const first=!state;state=value;
-   if(op!=='list')close();
+   if(!['list','sync','fetchInbox'].includes(op))close();
    render(first);
    done?.(value);
   }catch(e){if(epoch===generation)info(e.message)}
@@ -6678,8 +6680,32 @@ if(select.options.length&&x.reviewFloor&&window.ethereum?.request&&((x.chain>=31
   const name=el('files').previousElementSibling;
   if(name?.classList.contains('file-picker-name'))name.textContent=[...el('files').files].map(x=>x.name).join(', ')||'Choose a PDF, PNG or JPEG';
  }
- el('files').onchange=fileNames;
- let revision=0,prepared=null,nextUpdate=0,rotation=0;
+ el('files').onchange=()=>{fileNames();route(state)};
+ let revision=0,prepared=null,nextUpdate=0,rotation=0,previousUnread=null,signing=false;
+ const management=document.querySelector('[data-tab="networkManagement"]');
+ function inboxIndicator(s){
+  if(!management)return;
+  const unread=new Set(s?.manager?s.inbox.filter(b=>b.delivery?.unread&&!b.delivery.archived).map(b=>b.id):[]);
+  if(previousUnread&&[...unread].some(id=>!previousUnread.has(id)))void playReceiptSound();
+  previousUnread=s?.manager?unread:null;
+  if(unread.size){
+   management.dataset.requests=String(unread.size);
+   management.setAttribute('aria-label','Network management, '+unread.size+' unread requests');
+  }else{delete management.dataset.requests;management.removeAttribute('aria-label')}
+ }
+ function route(s){
+  const available=s?.automatic&&s.connected&&s.intake&&!s.manager;
+  const files=el('files').files.length;
+  el('check-scanner').hidden=!(available&&files&&s.documents&&s.scannerReady===false);
+  el('direct').hidden=!available;
+  el('direct').disabled=!!(signing||files&&(!s?.documents||s.scannerReady===false));
+  el('letter').textContent=available?'Sign for manual delivery':'Sign and prepare request';
+  el('letter').classList.toggle('primary',!available);
+  setText('route',available?(files&&!s.documents?'Document delivery is paused. Your files will not be omitted.':
+    files&&s.scannerReady===false?'Attachments require a local ClamAV scanner with current definitions. Start or update it, then check again. No files have been sent.':
+    'Leges Universum · Sign and send encrypts your request and attachments. '+(!s.card?'Home will also create your private reply address. ':'')+'Back up correspondence to keep replies recoverable.'):
+    s?.automatic&&!s.manager?'Direct delivery unavailable. A signed file stays on this device until you send it.':'');
+ }
  function b64(bytes){
   let s='';
   for(let i=0;i<bytes.length;i+=32766)s+=btoa(String.fromCharCode(...bytes.subarray(i,i+32766)));
@@ -6695,11 +6721,11 @@ if(select.options.length&&x.reviewFloor&&window.ethereum?.request&&((x.chain>=31
  }
  el('refresh').onclick=refresh;
  function tick(){
-  if(!state||(!state.connected&&!state.enrolled)||document.hidden||modal.open||busy||Date.now()<nextUpdate)return;
-  nextUpdate=Date.now()+(state.catchup?5000:60000);
+  if(!state||signing||document.querySelector('dialog.dbreceipt[open]')||(!state.connected&&!state.enrolled)||(document.hidden&&!state.automatic)||modal.open||busy||Date.now()<nextUpdate)return;
+  nextUpdate=Date.now()+(state.catchup?5000:state.automatic&&(state.manager||state.pending.length)?15000:60000);
   if(!state.connected){refresh();return}
-  if(state.manager)refreshInbox();
-  else if(state.card)refresh();
+  if(state.manager&&state.card)refreshInbox();
+  else if(state.card||state.automatic)refresh();
  }
  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&state?.enrolled){nextUpdate=0;tick()}});
  function invalidate(){
@@ -6735,12 +6761,19 @@ if(select.options.length&&x.reviewFloor&&window.ethereum?.request&&((x.chain>=31
   const error=node('p','');error.setAttribute('role','alert');body.append(error);
   modal.append(ui);modal.showModal();modal.scrollTop=0;
  }
- const history=(host,allRecords,received,page=0,archive=false)=>{
+ const positions=new Map();
+ const history=(host,allRecords,received,page,archive)=>{
+  const saved=positions.get(received);
+  if(page===undefined){page=saved?.page??0;archive=saved?.archive??false}
+  if(!allRecords.some(b=>b.delivery?.archived))archive=false;
+  const count=allRecords.filter(b=>!!b.delivery?.archived===archive).length;
+  page=Math.min(page,Math.max(0,Math.ceil(count/5)-1));
+  positions.set(received,{page,archive});
   host.replaceChildren();
   const records=allRecords.filter(x=>!!x.delivery?.archived===archive);
   const archived=allRecords.filter(x=>x.delivery?.archived);
   if(archived.length){
-   host.append(bar(button('Active',archive?()=>history(host,allRecords,received):null),button('Archive · '+archived.length,archive?null:()=>history(host,allRecords,received,0,true))));
+   host.append(bar(button('Active',archive?()=>history(host,allRecords,received,0,false):null),button('Archive · '+archived.length,archive?null:()=>history(host,allRecords,received,0,true))));
   }
   if(!records.length){host.append(node('p',received?'No active requests.':'No active requests on this device.'));return}
   for(const b of records.slice(5*page,5*page+5)){
@@ -6921,16 +6954,20 @@ if(select.options.length&&x.reviewFloor&&window.ethereum?.request&&((x.chain>=31
   el('company').querySelector('summary').textContent='Requests to the management company'+(s.unread?' · '+s.unread+' unread':'');
   const options=node('details',''),head=node('summary','Private delivery and recovery');
   options.className='dbbox';const actions=bar();
-  const offlineCompany=s.manager&&!s.connected&&!s.card&&!s.textPilot;
+  const offlineCompany=s.manager&&!s.connected&&!s.card&&!s.textPilot&&!s.automatic;
   if(offlineCompany)head.textContent='Backup and recovery';
   else actions.append(button(s.card?'Save delivery address':'Create delivery address',()=>secure('address','Signed delivery address',{},'address.json')),
    button('Import contact',()=>loadFile(doc=>run('contact',doc,()=>info('Signed contact verified.')))));
   actions.append(button('Back up correspondence',()=>secure('backup','Back up correspondence',{},'private-backup.json')),
    button('Restore correspondence',()=>loadFile(f=>secure('restore','Restore correspondence',{},null,f),true)));
+  if(s.automatic&&s.manager&&!s.card)actions.append(node('p','First setup only. Create a signed delivery address and back up correspondence. For an existing inbox, restore its backup instead. Intake requires the matching address in verified settings.'));
   if(s.card)actions.append(button(s.manager?'Prepare address rotation':'Rotate address',()=>secure('address','Rotate delivery address',{rotate:true},'address.json')));
   if(s.unpublished)actions.append(node('p','Directory update pending. Refresh to retry publication.'));
   if(s.awaiting)actions.append(node('p',s.awaiting+' agreement updates queued. Check delivery addresses and refresh.'));
-  if(s.textPilot){
+  if(s.automatic&&s.connected){
+   actions.append(node('p',s.manager?'Incoming requests are checked while this wallet is unlocked.':'Delivery and replies are checked while this wallet is unlocked.'));
+   if(!s.intake)actions.append(node('p','New requests are paused. Existing correspondence remains available.'));
+  }else if(s.textPilot){
    const status=!s.connected?'Settings unavailable. Refresh before sending.':!s.card?'Create a signed delivery address first.':
      !s.authorized?'Refresh to verify this address with the relay. Use email backup if access is unavailable.':
      !s.intake?'New requests are paused. Keep the signed request or use email backup.':
@@ -6954,7 +6991,7 @@ if(select.options.length&&x.reviewFloor&&window.ethereum?.request&&((x.chain>=31
   }
   const body=node('div','');body.className='dbbody';
   if(offlineCompany)body.append(actions);
-  else body.append(node('p','Exchange signed public delivery addresses with your contacts. Keep your private backup safe. The company does not receive your conditional settlement messages.'),actions);
+  else body.append(node('p',s.automatic?'Keep your private correspondence backup safe. Delivery is limited to Leges Universum and its replies.':'Exchange signed public delivery addresses with your contacts. Keep your private backup safe. The company does not receive your conditional settlement messages.'),actions);
   options.open=!!target.querySelector('details[open]');options.append(head,body);
   if(s.connected||s.lastSync)actions.append(node('p','Last successful sync · '+(s.lastSync?new Date(s.lastSync).toUTCString():'Pending')+' · Receipts waiting · '+s.waiting));
   if(s.manager&&s.monitor){
@@ -7048,7 +7085,7 @@ if(select.options.length&&x.reviewFloor&&window.ethereum?.request&&((x.chain>=31
  }
 
  function reset(){
-  invalidate();clearAnswers();el('files').value='';setValue('type','');el('reply').value='';setValue('location','');
+  positions.clear();inboxIndicator(null);signing=false;invalidate();clearAnswers();el('files').value='';setValue('type','');el('reply').value='';setValue('location','');
   el('company').querySelector('summary').textContent='Requests to the management company';
   el('sent').replaceChildren();setText('text','');message('');fileNames();rotation=0;nextUpdate=0;
  }
@@ -7091,10 +7128,17 @@ if(select.options.length&&x.reviewFloor&&window.ethereum?.request&&((x.chain>=31
    setText('to','DueByte management company');
    choices('type','Choose a request',Object.keys(s.templates).map(v=>[v,v]));rebuild();
   }
+  inboxIndicator(s);route(s);
   history(el('sent'),s.prepared,false);
   const sent=prepared&&s.prepared.find(r=>r.id===prepared.doc.body.id)?.delivery;
   el('submit').disabled=!s.intake||!s.card||!!sent||s.manager||!!(prepared?.files.length&&!s.documents);
-  setText('channel',sent?'See Request history for delivery and replies.':s.connected?s.textPilot&&!s.intake?'New direct requests are unavailable. Keep your signed request or use email backup.':s.card?'Only the company can read the encrypted application. Submission does not authorise payment.':'Create your signed delivery address below or use email backup.':'Private delivery is unavailable. Use the email backup below.');
+  setText('channel',s.automatic&&prepared&&!prepared.direct?'For manual delivery only. This signed file was not sent.':sent?'See Request history for delivery and replies.':s.connected?s.textPilot&&!s.intake?'New direct requests are unavailable. Keep your signed request or use email backup.':s.card?'Only the company can read the encrypted application. Submission does not authorise payment.':'Create your signed delivery address below or use email backup.':'Private delivery is unavailable. Use the email backup below.');
+  if(prepared?.direct&&sent){
+   setText('result',sent.status==='Submitted'?'Accepted by the relay':sent.status);
+   setText('channel',sent.status==='Delivery pending'?'Saved on this device. Home will retry automatically. Do not sign again.':
+    sent.status==='Submitted'?'Waiting for Leges Universum to save the request. See Request history for updates.':'See Request history for the company receipt and replies.');
+  }else setText('result','Signed request ready');
+  el('submit').hidden=s.automatic||!!sent||!s.connected||s.manager;
   const recovery=mailTools(s);
   panel.hidden=!s.manager;
   if(!s.manager)return;
@@ -7111,7 +7155,8 @@ if(select.options.length&&x.reviewFloor&&window.ethereum?.request&&((x.chain>=31
     }catch{if(epoch===generation)feedback.textContent='Select the signed request JSON sent with the email.'}
    };f.click();
   });
-  panel.replaceChildren(bar(node('h2','Company inbox'),...(s.connected?[button('Refresh inbox',refreshInbox)]:[]),upload),node('p',s.connected?'Encrypted requests arrive here. Use Import signed request for email only.':'Import a signed JSON request from the company mailbox.'),feedback,records);
+  panel.replaceChildren(bar(node('h2','Company inbox'),...(s.connected?[button('Refresh inbox',refreshInbox)]:[]),upload),node('p',s.connected?(s.card?'Encrypted requests arrive automatically while this wallet is unlocked.':'Restore the verified Leges Universum delivery address to receive requests.'):'Import a signed JSON request from the company mailbox.'),feedback,records);
+  if(s.deferred)feedback.textContent=s.deferred==='capacity'?'Archive completed requests to resume delivery. New arrivals are queued.':'Document delivery is waiting for the scanner or updated definitions. Requests remain queued.';
   const tools=node('div','');tools.className='dbbar';
   tools.append(button('Sign directory',()=>secure('issueDirectory','Sign directory',{},'directory.json')),...(s.connected&&s.card?[button('Publish directory',()=>secure('publish','Publish current signed directory'))]:[]));
   for(const e of s.office.entries)if(e.status!=='Revoked')for(const status of ['Suspended','Revoked'])tools.append(button(status+' · '+e.name,()=>secure('restrict',status+' · '+e.name,{agent:e.agent,status})));
@@ -7183,8 +7228,14 @@ if(select.options.length&&x.reviewFloor&&window.ethereum?.request&&((x.chain>=31
    if(current===prepared)message('Message copied. Paste it into your email and attach the listed files.');
   }catch{if(current===prepared)message('Unable to copy. Use Save email with attachments.')}
  };
- el('letter').onclick=async()=>{
-  if(busy||prepared)return;
+ el('letter').onclick=()=>signRequest(false);
+ el('check-scanner').onclick=()=>{if(!busy&&!signing)void run('list',null)};
+ el('direct').onclick=()=>signRequest(true);
+ async function signRequest(send){
+  if(busy||prepared||signing)return;
+  if(send&&(!state?.automatic||!state.intake||state.manager))return;
+  if(send)message('Checking your documents and saving the signed request. Please wait.');
+  signing=true;el('direct').disabled=el('letter').disabled=true;
   const epoch=generation,id=++revision;
   try{
    const type=field('type'),reply=field('reply'),region=field('location');
@@ -7203,11 +7254,13 @@ if(select.options.length&&x.reviewFloor&&window.ethereum?.request&&((x.chain>=31
    if(epoch!==generation||id!==revision||view!=='overview'||!el('company').open)return;
    const password=el('sign-password').value;el('sign-password').value='';
    const data={type,reply,country:region,fields,attachments:files.map(({name,size,digest})=>({name,size,digest}))};
-   await run('prepare',{...data,password},result=>{
+   if(busy)throw Error('A refresh is in progress. Please try again.');
+   const form={...data,password};
+   await run(send?'sendApplication':'prepare',send?{form,files:files.map(f=>b64(f.bytes))}:form,result=>{
     if(id!==revision||epoch!==generation)return;
     const doc=result.download,filename='DueByte-'+doc.body.id+'.json';
-    prepared={doc,filename,files};
-    el('backup').open=!state.connected;
+    positions.delete(false);prepared={doc,filename,files,direct:send};
+    el('backup').open=!send||!state.connected;
     el('submit').disabled=!state.intake||!state.card||!!(files.length&&!state.documents);
     render(state,false);
     setText('instructions','Email attachments are unencrypted. Save the signed JSON, then open mail. Check the recipient is '+doc.body.to+'. If the subject or message is blank, use “DueByte - Signed request” and Copy message. Attach '+(files.length?'these files':'this file')+' before sending.');
@@ -7216,7 +7269,9 @@ if(select.options.length&&x.reviewFloor&&window.ethereum?.request&&((x.chain>=31
     if(view==='overview')el('ready').scrollIntoView({block:'nearest'});
    });
   }catch(e){if(epoch===generation&&id===revision){el('sign-password').value='';message(e.message)}}
- };
+  finally{if(epoch===generation){signing=false;el('letter').disabled=false;route(state)}}
+ }
+ setInterval(tick,5000);
  return {reset,render,apply,tick};
 })();
 
