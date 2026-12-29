@@ -111,18 +111,25 @@ function view(c){
   s.protection=protectedInbox(c)?{...anchor(c),...(get(c,'replyHold')??{hold:true})}:null;
  if(textPilot()&&!manager(c))s.intake=!!(s.intake&&s.authorized);
  s.errors=get(c,'errors')??[];s.unread=0;
+ // Read each event and its receipt from the same snapshot, including on large inboxes.
+ session(c,({read:lookup})=>{
  for(const [incoming,rows] of [[false,s.prepared],[true,s.inbox]])for(const row of rows){
-  const r=read(c,row.id);
-  if(!r.events.length)continue;
+  const r=lookup(thread(row.id));
+  if(!r?.events.length)continue;
   if(row.type==='Escrow validator application'){
    const registered=s.active.find(x=>x.agent===row.owner);
    row.admission=registered?'Active validator':s.office.cases.find(x=>x.caseId===row.id)?.stage??r.events.filter(e=>stages.includes(e.status)).at(-1)?.status??'Registration pending';
   }
   const last=r.events.at(-1);
   if(r.unread)s.unread++;
+  const rev=incoming?2:1;
+  const evidence=r.events[0].status==='Submitted'&&(!incoming||r.events[1]?.status==='Delivered')
+   ?lookup('ack/'+row.id+'/'+rev):null;
+  const relayAt=evidence?.data?.id&&Number.isSafeInteger(evidence.body?.at)?evidence.body.at:undefined;
   row.delivery={id:row.id,mirrored:r.ack?.data?.mirrored===true,status:r.pending?'Delivery pending':last.status,at:last.at,note:last.note,
-   hold:held(r),holdUntil:r.holdUntil??null,exportCount:r.exportCount??0,purged:r.purged,log:r.events,unread:r.unread,archived:r.archived,accepted:r.ack?.body.at,deadline:r.deadline};
+   hold:held(r),holdUntil:r.holdUntil??null,exportCount:r.exportCount??0,purged:r.purged,log:r.events,unread:r.unread,archived:r.archived,accepted:incoming?undefined:relayAt,receiptAccepted:incoming?relayAt:undefined,deadline:r.deadline};
  }
+ });
  s.pending=get(c,'sending')??[];
  s.messages=get(c,'notices')??[];
  return s;
