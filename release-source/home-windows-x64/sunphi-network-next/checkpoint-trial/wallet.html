@@ -1186,6 +1186,7 @@ html:root #duebyte-wallet .venue-rate-editor button:not(:disabled):is(:hover,:fo
 .dbdesk .dbrow b{font-size:14px}
 .dbdesk .dbrow>button{margin:0}
 .dbdesk .dbnotice:not(:empty){position:sticky;bottom:8px;padding:12px;background:var(--section);border:1px solid var(--strong);z-index:2}
+#db-prepare{color:var(--ink);text-underline-offset:3px;line-height:1.6}
 #db-company{background:var(--surface);border:1px solid var(--border);padding:0;margin:0}
 #db-company>summary{padding:18px 24px;font-weight:600;cursor:pointer}
 #db-company .dbbody{background:var(--section);border-top:1px solid var(--border)}
@@ -1756,16 +1757,7 @@ html:root body:not(.consumer) #nodes-list .host-resources p { margin: 0 }
   <div id="db-private-tools"></div>
  </div></section>
  <details class="dbbox" id="db-apply"><summary>Apply to be a Settlement Verifier</summary>
-  <div class="dbbody">
-   <div class="dbgrid">
-    <label>Public name or organisation<input id="db-applicant" maxlength="100" autocomplete="off"></label>
-    <label>Professional capacity<input id="db-profession" maxlength="100" autocomplete="off" placeholder="Your regulated role"></label>
-    <label>Country of authority<select id="db-region" data-always-search aria-label="Country of authority"></select></label>
-    <label>Type of agreement<select id="db-scope" aria-label="Service"></select></label>
-   </div>
-   <p>Company counsel must verify your professional authority and scope. Listing requires separate approval and a connection fee. Fee collection is unavailable.</p>
-   <div class="dbbar"><button id="db-apply-save">Save application draft</button><button id="db-prepare">Prepare company request</button></div>
-  </div>
+  <div class="dbbody"><a id="db-prepare" href="#db-company">Open Settlement Verifier application in Overview</a></div>
  </details>
  <div class="dbnotice" id="db-status" role="status"></div>
 </div>
@@ -2233,17 +2225,36 @@ function directPanel(request,owner){
 dialog.dx-document{border:1px solid var(--border);font-size:13px}
 @media screen{
  #duebyte-wallet>dialog.dbreceipt.dx-document[open]{
-  padding:clamp(14px,2.5vw,18px);font-size:12px;line-height:1.45;scrollbar-gutter:stable;scrollbar-width:thin;border-radius:6px;
+  padding:16px 16px 16px clamp(16px,4vw,22px);font-size:11px;line-height:1.45;scrollbar-gutter:stable;scrollbar-width:thin;border-radius:6px;
  }
- #duebyte-wallet>dialog.dbreceipt.dx-document[open] :is(dd,dt,p,dl,button){font-size:12px;line-height:1.45}
- #duebyte-wallet>dialog.dbreceipt.dx-document[open] :is(h2,h3){font-size:17px;margin:0 0 12px}
- #duebyte-wallet>dialog.dbreceipt.dx-document[open] dl{grid-template-columns:120px minmax(0,1fr);gap:5px 14px}
+ #duebyte-wallet>dialog.dbreceipt.dx-document[open] :is(dd,dt,p,dl,button){font-size:11px;line-height:1.45}
+ #duebyte-wallet>dialog.dbreceipt.dx-document[open] :is(h2,h3){font-size:15px;margin:0 0 12px}
+ #duebyte-wallet>dialog.dbreceipt.dx-document[open] dl{grid-template-columns:114px minmax(0,1fr);gap:4px 10px}
  #duebyte-wallet>dialog.dbreceipt.dx-document[open] dd{font-variant-numeric:tabular-nums;min-width:0;overflow-wrap:anywhere}
  #duebyte-wallet>dialog.dbreceipt.dx-document[open] .dbbar{margin-block:12px;gap:10px}
+ #duebyte-wallet>dialog.dbreceipt.dx-document[open] dd.dx-reference{
+  font:11px/1.45 Consolas,"Liberation Mono",monospace;letter-spacing:normal;font-variant-ligatures:none;
+ }
  @media(max-width:647px){
   #duebyte-wallet>dialog.dbreceipt.dx-document[open] dl{display:block}
   #duebyte-wallet>dialog.dbreceipt.dx-document[open] dd{margin:2px 0 10px}
  }
+}
+@media print{
+ html:has(#duebyte-wallet>dialog.dx-document[open]),
+ #duebyte-wallet:has(>dialog.dx-document[open]){
+  display:block;height:auto;min-height:0;overflow:visible;background:white;
+ }
+ #duebyte-wallet>dialog.dbreceipt.dx-document[open]{
+  margin:0;padding:0;max-width:none;box-shadow:none;border-radius:0;
+  font:9pt/1.35 Inter,system-ui,sans-serif;
+ }
+ #duebyte-wallet>dialog.dx-document[open] h2{margin:0 0 6pt;font-size:13pt}
+ #duebyte-wallet>dialog.dx-document[open] p{margin:0 0 9pt;color:black}
+ #duebyte-wallet>dialog.dx-document[open] dl{margin:0;display:grid;grid-template-columns:100pt minmax(0,1fr);gap:4pt 8pt}
+ #duebyte-wallet>dialog.dx-document[open] :is(dd,dt,p){font-size:9pt;line-height:1.35}
+ #duebyte-wallet>dialog.dx-document[open] dd{min-width:0;margin:0}
+ #duebyte-wallet>dialog.dx-document[open] dd.dx-reference{font:8.5pt/1.4 Consolas,"Liberation Mono",monospace;letter-spacing:normal}
 }
 
 dialog.dx-document dl{display:grid;grid-template-columns:minmax(115px,1fr) minmax(0,3fr);gap:9px 18px}
@@ -2846,7 +2857,7 @@ dialog.dx-document dt{color:var(--muted);font-weight:500}
 <div class="deposit-actions"><button type="button" id="collateral-back" autofocus>Back</button>
 <button type="button" id="collateral-confirm" disabled>Confirm deposit</button></div></dialog>
 <dialog id="node-link-dialog" aria-labelledby="node-link-title"><small class="eyebrow">Node connection</small><h2 id="node-link-title">Confirm in two places</h2><p id="node-link-summary" class="address"></p><p class="hint">1. Sign and download this request. 2. Open it with the server approval command and compare the code. 3. Import the server approval here. No private key is shared.</p><p id="node-link-code" class="sunphi-code"></p><p id="node-link-warning" role="status"></p><p id="node-link-error" role="alert"></p><div class="actions"><button id="node-link-confirm" class="primary">Sign &amp; download request</button><button id="node-link-cancel">Back</button></div></dialog>
-</main><footer><span>DueByte · ΦX/ΦD · 0.3.285</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a><span class="pq-signature-label">
+</main><footer><span>DueByte · ΦX/ΦD · 0.3.286</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a><span class="pq-signature-label">
   <svg viewBox="0 0 22 27" aria-hidden="true" focusable="false"><path fill="#eb102a" d="M11 0 22 4.4V11c0 8-5 13-11 16C5 24 0 19 0 11V4.4Z"/><path d="m6.1 13.3 3.6 3.4 6.6-6.9" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
   <span>Post-quantum signatures<br>ML-DSA-44</span>
 </span></footer>
@@ -3856,7 +3867,9 @@ function mountSettlementDesk(root,api,identity){
    const data=node(dialog,'dl');
    const add=(key,value)=>{
     if(value==null)return;
-    node(data,'dt',key);node(data,'dd',String(value));
+    node(data,'dt',key);
+    const cell=node(data,'dd',String(value));
+    if(/^[a-zA-Z0-9_-]{40,}$/.test(cell.textContent))cell.className='dx-reference';
    };
    add('DueByte network',state.feed.network);add('Verified at block',state.height);add('State root',state.root);
    add('Record ID',o.id);add('Created',utc(entry.at));
@@ -5140,7 +5153,7 @@ function syncRoleTabs(){
   }
 }
 const settlements=(()=>{
- const serviceLabel=value=>value==='Escrow'?'Conditional Settlement':value==='Escrow validator application'?'Settlement Verifier application':value;
+ const serviceLabel=value=>value==='Payment or escrow enquiry'?'Payment or Conditional Settlement enquiry':value==='Escrow'?'Conditional Settlement':value==='Escrow validator application'?'Settlement Verifier application':value;
  const el=id=>$('db-'+id),nav=document.querySelector('[data-tab=escrow]'),modal=el('dialog'),box=el('content');
  let who='',generation=0,state=null,busy=false,direct=false,alarm,view='',pages={},catalogUntil=0;
  const names=new Intl.DisplayNames('en',{type:'region'});
@@ -5284,8 +5297,8 @@ function renderPayees(){
   renderPayees();
   if(first){
    const countries=state.countries.map(c=>[c,country(c)]).sort((a,b)=>a[1].localeCompare(b[1],'en'));
-   for(const id of ['country','region','destination','location'])choices(id,'Choose country',countries);
-   for(const id of ['service','scope'])choices(id,'Choose service',state.kinds.map(k=>[k,k]));
+   for(const id of ['country','destination','location'])choices(id,'Choose country',countries);
+   choices('service','Choose service',state.kinds.map(k=>[k,k]));
    choices('asset','Choose currency',state.assets.map(k=>[k,k]));
   }
   filter();nav.hidden=!allowed();
@@ -5710,9 +5723,7 @@ const rails=[
  }
  function fill(d){
   if(d.type==='Application'){
-   el('apply').open=true;
-   for(const [k,v] of Object.entries({applicant:d.name,profession:d.profession,scope:d.service,region:d.country}))setValue(k,v);
-   el('applicant').focus();return;
+   companyForms.apply(d);return;
   }
   el('transfer').open=true;
   for(const k of ['recipient','reference','asset','amount'])setValue(k,d[k]);
@@ -6600,7 +6611,6 @@ if(select.options.length&&x.reviewFloor&&window.ethereum?.request&&((x.chain>=31
  el('reset-filter').onclick=()=>{setValue('country','');setValue('service','');setValue('name','');filter()};
  el('country').onchange=el('service').onchange=filter;
  el('save').onclick=()=>capture(true);el('plain').onclick=()=>capture(false);
- el('apply-save').onclick=()=>{pages.requests=0;void run('save',{type:'Application',country:field('region'),name:field('applicant'),profession:field('profession'),service:field('scope')},()=>info('Draft saved. Open My agreements to prepare your request.'))};
  const companyForms=(()=>{
  const panel=$('escrow-directory'),holder=el('answers');
  const message=t=>setText('feedback',t);
@@ -6917,12 +6927,35 @@ if(select.options.length&&x.reviewFloor&&window.ethereum?.request&&((x.chain>=31
   el('sent').replaceChildren();setText('text','');message('');fileNames();rotation=0;nextUpdate=0;
  }
  function apply(d){
-  selectTab('overview');el('company').open=true;setValue('type','Escrow validator application');rebuild();
-  setValue('location',d.country);
-  [d.name,d.profession,d.service].forEach((v,i)=>holder.querySelectorAll('input')[i].value=v);
-  el('company').scrollIntoView({block:'start'});el('reply').focus();
+  const type='Escrow validator application';
+  const section=el('company');
+  section.open=true;
+  // Open while Overview is hidden so the accordion has its full height when scrolling.
+  selectTab('overview');
+  section.querySelector('summary').focus({preventScroll:true});
+  section.scrollIntoView({block:'start'});
+  if(!state?.templates?.[type]){
+   message('Wait for request types to load, then choose Settlement Verifier application.');
+   return;
+  }
+  const same=field('type')===type;
+  const answers=[...holder.querySelectorAll('input')];
+  if(prepared||((!same||d)&&(el('files').files.length||answers.some(f=>f.value.trim())))){
+   message('Your current request is still here. Finish or clear it before opening another application.');
+   return;
+  }
+  if(!same){
+   setValue('type',type);
+   rebuild();
+  }
+  if(d){
+   invalidate();
+   setValue('location',d.country);
+   const inputs=holder.querySelectorAll('input');
+   [d.name,d.profession,d.service].forEach((v,i)=>inputs[i].value=v||'');
+  }
  }
- el('prepare').onclick=()=>apply({country:field('region'),name:field('applicant'),profession:field('profession'),service:field('scope')});
+ el('prepare').onclick=event=>{event.preventDefault();apply()};
  el('clear').onclick=()=>{reset();render(state,true)};
  el('type').onchange=rebuild;
  function render(s,first){
