@@ -1735,6 +1735,43 @@ html:root[data-theme] body:not(.consumer) [data-screen=overview]>:is(#wallet-rew
 #db-dialog.request-details .message-actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-start;margin:0}
 #db-dialog.request-details .message-actions button{flex:1 1 125px;min-width:0}
 #db-dialog.request-details #db-error:empty{display:none}
+/* Keep the original signed text. This layout applies only to correspondence. */
+#db-company[hidden],#db-apply[hidden]{display:none!important}
+#db-dialog.request-details{
+ width:min(680px,calc(100vw - 28px));font-size:12px;line-height:1.38;
+ font-variant-numeric:tabular-nums;
+}
+#db-dialog.request-details .dbbody{padding:clamp(14px,2vw,20px);gap:10px}
+#db-dialog.request-details #db-title{font-size:15px;line-height:1.3;overflow-wrap:anywhere}
+#db-dialog.request-details #db-content{gap:8px}
+#db-dialog.request-details #db-content :is(p,dl,dt,dd,label,button,input,textarea,small),
+#db-dialog.request-details :is(#db-close,#db-error){
+ font-size:12px;line-height:1.38;letter-spacing:normal;min-width:0
+}
+#db-dialog.request-details #db-content .document-heading{
+ margin:4px 0 0;padding:8px 0 0;border-top:1px solid var(--border);
+ color:var(--muted);font-size:11px;line-height:1.4;letter-spacing:.075em;
+ text-transform:uppercase;font-weight:650
+}
+#db-dialog.request-details #db-content .document-heading:first-child{margin-top:0}
+#db-dialog.request-details #db-content>div:has(dl){border:0;padding:0}
+#db-dialog.request-details #db-content dl{gap:4px 14px;margin:0}
+#db-dialog.request-details #db-content dt{font-weight:500;color:var(--muted)}
+#db-dialog.request-details #db-content dd{margin:0;white-space:pre-wrap}
+#db-dialog.request-details #db-content p{color:var(--muted)}
+#db-dialog.request-details #db-content label{display:grid;gap:4px}
+#db-dialog.request-details #db-content input{box-sizing:border-box;width:100%;margin:0;padding:7px 9px}
+#db-dialog.request-details #db-content .dbbar{gap:8px}
+@media(min-width:521px){
+ #db-dialog.request-details #db-content dl{grid-template-columns:minmax(130px,29%) minmax(0,1fr)}
+ #db-dialog.request-details button{min-height:32px;padding:6px 10px}
+}
+@media(max-width:520px){
+ #db-dialog.request-details #db-content dl{gap:2px}
+ #db-dialog.request-details #db-content dd+dt{margin-top:6px}
+ #db-dialog.request-details #db-content .message-actions button{flex-basis:100%}
+}
+
 @media(max-width:520px){
  #db-dialog.request-details dl{grid-template-columns:minmax(0,1fr);gap:2px}
  #db-dialog.request-details dd{margin-bottom:6px}
@@ -2974,7 +3011,7 @@ dialog.dx-document dt{color:var(--muted);font-weight:500}
 <div class="deposit-actions"><button type="button" id="collateral-back" autofocus>Back</button>
 <button type="button" id="collateral-confirm" disabled>Confirm deposit</button></div></dialog>
 <dialog id="node-link-dialog" aria-labelledby="node-link-title"><small class="eyebrow">Node connection</small><h2 id="node-link-title">Confirm in two places</h2><p id="node-link-summary" class="address"></p><p class="hint">1. Sign and download this request. 2. Open it with the server approval command and compare the code. 3. Import the server approval here. No private key is shared.</p><p id="node-link-code" class="sunphi-code"></p><p id="node-link-warning" role="status"></p><p id="node-link-error" role="alert"></p><div class="actions"><button id="node-link-confirm" class="primary">Sign &amp; download request</button><button id="node-link-cancel">Back</button></div></dialog>
-</main><footer><span>DueByte · ΦX/ΦD · 0.3.291</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a><span class="pq-signature-label">
+</main><footer><span>DueByte · ΦX/ΦD · 0.3.292</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a><span class="pq-signature-label">
   <svg viewBox="0 0 22 27" aria-hidden="true" focusable="false"><path fill="#eb102a" d="M11 0 22 4.4V11c0 8-5 13-11 16C5 24 0 19 0 11V4.4Z"/><path d="m6.1 13.3 3.6 3.4 6.6-6.9" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
   <span>Post-quantum signatures<br>ML-DSA-44</span>
 </span></footer>
@@ -5029,7 +5066,9 @@ function buyer(card,o,min,max){
  }};
 })();
 
-async function api(path,data){const pending=Symbol();if(!(path==='/phi-market'&&data?.op==='settlement-view')&&!['/seller/status','/direct-test','/server-setup','/status','/activity','/escrow-desk','/authorize-action','/external/prices','/external/receipt','/nodes/vote-access','/nodes/vote-notices','/nodes/server-versions','/nodes/invitations','/collateral/options'].includes(path)){pendingOperations.set(pending,operationLabel(path));renderWaiting();}try{const headers={'X-Duebyte-Token':token,'Content-Type':'application/json'};if(path==='/status'&&companyAccess()&&!document.querySelector('[data-screen="networkManagement"]').hidden)headers['X-DueByte-Analytics']='1';if(['/settlement/confirm','/company/account','/voting/candidacy','/voting/submit','/collateral/pay','/send','/cancel-payment','/bond/confirm','/collateral/confirm','/collateral/retry','/collateral/cancel','/nodes/confirm','/nodes/rule-confirm','/node-alerts/confirm','/node-alerts/activate','/node-alerts/stop','/exchange/confirm','/exchange/resume','/exchange/refund','/exchange/confirmAsk','/exchange/retryAsk','/exchange/confirmSeries','/exchange/retrySeries','/exchange/confirmLoan','/exchange/retryLoan','/broker/confirm','/broker/fund','/seller/start'].includes(path)){try{headers['X-Duebyte-Action']=(await api('/authorize-action',{path,data})).permit;}catch(e){if(path==='/send')e.paymentOutcome='not_created';throw e;}}const r=await fetch(path,{method:data?'POST':'GET',headers,body:data?JSON.stringify(data):undefined});const v=await r.json();if(!r.ok){const e=Error(v.error);if(v.paymentOutcome==='not_created'){e.paymentOutcome=v.paymentOutcome;e.code=v.code;}throw e;}if(path==='/lock'||path==='/select-wallet'){token=newSession();sessionStorage.setItem('duebyte-session',token);}return v;}finally{pendingOperations.delete(pending);renderWaiting();}}
+async function api(path,data){const pending=Symbol();if(!(path==='/phi-market'&&data?.op==='settlement-view')&&!['/seller/status','/direct-test','/server-setup','/status','/activity','/escrow-desk','/authorize-action','/external/prices','/external/receipt','/nodes/vote-access','/nodes/vote-notices','/nodes/server-versions','/nodes/invitations','/collateral/options'].includes(path)){pendingOperations.set(pending,operationLabel(path));renderWaiting();}try{const headers={'X-Duebyte-Token':token,'Content-Type':'application/json'};if(path==='/status'&&companyAccess()&&!document.querySelector('[data-screen="networkManagement"]').hidden)headers['X-DueByte-Analytics']='1';if(['/settlement/confirm','/company/account','/voting/candidacy','/voting/submit','/collateral/pay','/send','/cancel-payment','/bond/confirm','/collateral/confirm','/collateral/retry','/collateral/cancel','/nodes/confirm','/nodes/rule-confirm','/node-alerts/confirm','/node-alerts/activate','/node-alerts/stop','/exchange/confirm','/exchange/resume','/exchange/refund','/exchange/confirmAsk','/exchange/retryAsk','/exchange/confirmSeries','/exchange/retrySeries','/exchange/confirmLoan','/exchange/retryLoan','/broker/confirm','/broker/fund','/seller/start'].includes(path)){try{headers['X-Duebyte-Action']=(await api('/authorize-action',{path,data})).permit;}catch(e){if(path==='/send')e.paymentOutcome='not_created';throw e;}}const r=await fetch(path,{method:data?'POST':'GET',headers,body:data?JSON.stringify(data):undefined});const v=await r.json();if(!r.ok){const e=Error(v.error);
+ if(path==='/escrow-desk'&&data?.op==='fetchInbox')e.inboxStage=v.inboxStage;
+ if(v.paymentOutcome==='not_created'){e.paymentOutcome=v.paymentOutcome;e.code=v.code;}throw e;}if(path==='/lock'||path==='/select-wallet'){token=newSession();sessionStorage.setItem('duebyte-session',token);}return v;}finally{pendingOperations.delete(pending);renderWaiting();}}
 function renderPaymentTariff(s){const t=s.paymentTariff,p=t?.active,fmt=n=>(Number(n)/1000000).toFixed(6).replace(/0+$/,'').replace(/\.$/,'');let text=!t?'Waiting for the verified network tariff.':!p?'Current legacy network fee: 3%, rounded up to the smallest supported unit.':p.version==='DUEBYTE_PAYMENT_FEE_006_V2'?'Network fee: 0.06% of the payment, with a minimum of '+fmt(p.baseMicro)+' ΦX. The larger amount applies; there is no upper fee cap or extra fee for coverage parts. Amounts round up to 0.000001 ΦX. The initial minimum uses $1 per ΦX as a planning reference, not a promised exchange rate. On expiry or cancellation, '+fmt(String(Math.ceil(Number(p.baseMicro)/10)))+' ΦX of the quoted fee is retained; the remaining quoted fee is released.':'Legacy network fee: 0.001%, minimum '+fmt(p.baseMicro)+', base-fee cap '+fmt(p.capMicro)+' ΦX, plus '+fmt(p.additionalPartMicro)+' ΦX per additional coverage part.';if(t?.pending)text+=' A new tariff is scheduled for '+checkTime(t.pending.activation*1000).utc+'.';$('fee-help').textContent=text+' Review the exact total before signing.';}
 function moneyText(record,key){return record?.display?.[key]??((record?.unitScale??'1')==='1'?record?.[key]:'—');}
 function connectionHealth(health){const verified=health==='verified',text=verified?'Data verified':health==='attention'?'Data not verified':'Verifying data',help=health==='attention'?'Check the node connection. Verification will retry automatically.':'Please wait for the first verification to finish.';if($('sync').dataset.health!==health)$('sync').dataset.health=health;if($('phase').textContent!==text)$('phase').textContent=text;if($('connection-help').hidden!==verified)$('connection-help').hidden=verified;if(!verified&&$('connection-help').textContent!==help)$('connection-help').textContent=help;}
@@ -5271,6 +5310,12 @@ function operatorAccess(){return lastStatus?.locked===false && !!admittedOperato
   admittedOperator.network===lastStatus.network && admittedOperator.expires>Date.now()/1000;}
 
 function syncRoleTabs(){
+  const company=companyAccess();
+  for(const id of ['db-company','db-apply']){
+   const section=$(id);
+   if(company)section.open=false;
+   section.hidden=company;
+  }
   for(const [name,allowed] of [['networkManagement',companyAccess()],['financialOperations',operatorAccess()]]){
     const tab=document.querySelector('nav [data-tab="'+name+'"]');tab.hidden=!allowed;
     if(!allowed && tab.hasAttribute('aria-current'))selectTab('overview');
@@ -6640,7 +6685,7 @@ if(select.options.length&&x.reviewFloor&&window.ethereum?.request&&((x.chain>=31
   };
   if(!r.status){
    if(d.agent)permit('Nominate','Confirm Settlement Verifier');
-   if(d.type==='Application')controls.append(button('Prepare company request',()=>{close();companyForms.apply(d)}));
+   if(d.type==='Application'&&!companyAccess())controls.append(button('Prepare company request',()=>{close();companyForms.apply(d)}));
    controls.append(button('Use as template',()=>{close();fill(d)}),button('Remove draft',()=>{if(confirm('Remove this saved draft?'))void run('remove',r.id)}));
   }else{
    if(!r.eligible)box.append(node('p','The selected registration cannot be verified. Further approval is blocked.'));
@@ -6780,13 +6825,19 @@ if(select.options.length&&x.reviewFloor&&window.ethereum?.request&&((x.chain>=31
   return s.replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
  }
  // Background fetch never replaces dialog contents or writes into a form.
- let pollRetry=null,misses=0;
+ let pollRetry=null,misses=0,lastDelay='';
+ const inboxStages=new Map([['wallet','Wallet verification'],['settings','Delivery settings'],
+  ['health','Relay health'],['journal','Reply journal'],['messages','Incoming messages'],
+  ['directory','Directory refresh'],['local','Local history'],['render','Wallet display']]);
  function pollCompany(){
   if(incomingTask||busy||!who)return;
   const epoch=generation;
   clearTimeout(pollRetry);
+  const started=performance.now();
+  let rendering=false;
   incomingTask=api('/escrow-desk',{op:'fetchInbox',owner:who,data:null}).then(value=>{
    if(epoch!==generation)return;
+   rendering=true;
    const id=modal.dataset.inboxId;
    const revisionOf=s=>s.inbox.find(b=>b.id===id)?.delivery?.log?.at(-1)?.head;
    const changed=id&&revisionOf(value)!==revisionOf(state);
@@ -6798,14 +6849,17 @@ if(select.options.length&&x.reviewFloor&&window.ethereum?.request&&((x.chain>=31
     for(const b of box.querySelectorAll('button'))b.disabled=true;
     setText('error','This request has changed. Keep a copy of your draft and reopen Details before continuing.');
    }
-  }).catch(()=>{
+  }).catch(err=>{
    if(epoch!==generation)return;
-   if(el('company-status'))setText('company-status','Inbox refresh delayed. Home will retry automatically.');
-   // One early recheck per outage, then normal cadence. Never repeat a user action.
-   if(++misses===1){
-    nextUpdate=Date.now()+2000;
-    pollRetry=setTimeout(()=>{if(epoch===generation)tick()},2010);
-   }else nextUpdate=Date.now()+15000;
+   const stage=inboxStages.get(rendering?'render':err?.inboxStage)||'Local request';
+   // Session only. Never retain exception text, payloads, filenames or identities.
+   lastDelay=stage+' · '+Math.round(performance.now()-started)+' ms · '+new Date().toUTCString();
+   if(el('company-status'))setText('company-status','Inbox refresh delayed. '+stage+' · Home will retry automatically.');
+   // Two bounded rechecks cover faults spanning the first retry. User actions
+   // are never replayed. A persistent failure returns to the normal interval.
+   const wait=[2000,3000][misses++]??15000;
+   nextUpdate=Date.now()+wait;
+   pollRetry=setTimeout(()=>{if(epoch===generation)tick()},wait+10);
   }).finally(()=>{if(epoch===generation)incomingTask=null});
  }
  function refreshInbox(){
@@ -6890,12 +6944,13 @@ if(select.options.length&&x.reviewFloor&&window.ethereum?.request&&((x.chain>=31
    title.append(node('b',serviceLabel(b.type)),node('small',status+' · '+(eventAt?stamp(eventAt):'Created '+stamp(b.at))),node('small',b.owner));
    if(d)title.append(node('small',d.archived?'Archived':d.unread?'New update':'Private correspondence'));
    row.append(title,button('Details',()=>{
-    dialog(serviceLabel(b.type),summary(b));
+    const heading=text=>{const h=node('h3',text);h.className='document-heading';return h};
+    dialog(serviceLabel(b.type),heading('Request details'),summary(b));
     modal.classList.add('request-details');
     if(received&&state.manager)modal.dataset.inboxId=b.id;
     modal.scrollTop=0;
     if(d){
-     box.append(lines([['Status',d.status],['Created',stamp(b.at)],
+     box.append(heading('Delivery'),lines([['Status',d.status],['Created',stamp(b.at)],
       ['Request accepted by relay',!received&&d.accepted?stamp(d.accepted):null],
       ['Receipt accepted by relay',received&&d.receiptAccepted?stamp(d.receiptAccepted):null],['Check delivery by',d.status==='Submitted'&&d.deadline?new Date(d.deadline).toUTCString():null]]));
      if(d.status==='Delivery pending')box.append(node('p','Queued on this device. Retry this request to avoid duplicates.'));
@@ -6912,7 +6967,7 @@ if(select.options.length&&x.reviewFloor&&window.ethereum?.request&&((x.chain>=31
       }
       if(all.length>5)log.append(bar(button('Previous',page?()=>showHistory(page-1):null),node('span',(page+1)+' / '+Math.ceil(all.length/5)),button('Next',page*5+5<all.length?()=>showHistory(page+1):null)));
      }
-     showHistory(0);box.append(log);
+     showHistory(0);box.append(heading('Correspondence'),log);
      if(b.admission)box.append(lines([['Professional registration',b.admission]]));
      if(state.manager&&received&&!d.purged){
       box.append(button(d.hold?'Lift retention hold':'Place retention hold',()=>secure('retention',d.hold?'Lift retention hold':'Place retention hold',{id:b.id,hold:!d.hold})));
@@ -6928,7 +6983,7 @@ if(select.options.length&&x.reviewFloor&&window.ethereum?.request&&((x.chain>=31
       else box.append(button('Refresh status',()=>run('track',{id:b.id,incoming:received})));
      }
      if(received){
-      box.append(node('p','The signature verifies the wallet. Review professional authority separately. Approval does not activate services or charge a fee.'));
+      box.append(heading('Company review'),node('p','The signature verifies the wallet. Review professional authority separately. Approval does not activate services or charge a fee.'));
       if(state.connected&&['Delivered','Under review','Documents supplied','Legal review','Awaiting company approval','Legal review declined'].includes(d.status)){
        const [reason,note]=input('Response or reason'),[auth,password]=input('Wallet password','password');
        note.maxLength=1000;
@@ -7116,6 +7171,7 @@ if(select.options.length&&x.reviewFloor&&window.ethereum?.request&&((x.chain>=31
   else body.append(node('p',s.automatic?'Keep your private correspondence backup safe. Delivery is limited to Leges Universum and its replies.':'Exchange signed public delivery addresses with your contacts. Keep your private backup safe. The company does not receive your conditional settlement messages.'),actions);
   options.open=!!target.querySelector('details[open]');options.append(head,body);
   if(s.connected||s.lastSync)actions.append(node('p','Last successful sync · '+(s.lastSync?new Date(s.lastSync).toUTCString():'Pending')+' · Receipts waiting · '+s.waiting));
+  if(s.manager&&lastDelay)actions.append(node('p','Last interrupted check · '+lastDelay));
   if(s.manager&&s.monitor){
    const h=s.monitor;
    actions.append(node('p',h.failed?'Recovery storage needs attention. Check the relay before continuing.':'At '+new Date(h.at).toUTCString()+' · Queue '+h.count+' · Oldest '+Math.floor(h.age/60000)+' min · Capacity used '+Math.ceil(h.bytes*100/h.capacity)+'% · Encrypted copies '+h.copies+' · Last copy '+(h.lastCopy?new Date(h.lastCopy).toUTCString():'None')+' · Scanner '+(h.scanner===null?'Off':h.scanner?'Ready':'Unavailable')));
@@ -7207,12 +7263,13 @@ if(select.options.length&&x.reviewFloor&&window.ethereum?.request&&((x.chain>=31
  }
 
  function reset(){
-  clearTimeout(pollRetry);misses=0;
+  clearTimeout(pollRetry);misses=0;lastDelay='';
   positions.clear();inboxIndicator(null);signing=false;invalidate();clearAnswers();el('files').value='';setValue('type','');el('reply').value='';setValue('location','');
   el('company').querySelector('summary').textContent='Requests to the management company';
   el('sent').replaceChildren();setText('text','');message('');fileNames();rotation=0;nextUpdate=0;
  }
  function apply(d){
+  if(companyAccess())return;
   const type='Escrow validator application';
   const section=el('company');
   section.open=true;

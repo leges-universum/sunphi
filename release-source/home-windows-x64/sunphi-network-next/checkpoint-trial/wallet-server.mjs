@@ -271,6 +271,21 @@ const server=createServer(async(req,res)=>{let beforeSend=req.url==='/send';try{
  // payment facing exclusively read-only work can reserve the next turn.
  const nativePayment=req.url==='/quote'||req.url==='/send'||(req.url==='/authorize-action'&&q?.path==='/send');
  const marketRead=req.url==='/phi-market'&&['settlement-view','ethereum-contracts'].includes(q.op);
+ // Incoming private mail has a separate store. Wait for transient read
+ // contention before admission, never bypass the existing exclusivity guard.
+ if(req.url==='/escrow-desk'&&q.op==='fetchInbox'&&paymentLane.pending){
+  const current=wallet;
+  const valid=()=>!!current&&wallet===current&&owner===q.owner&&current.key.publicKey===owner&&
+   token===sessionToken&&admittedEpoch===sessionEpoch&&!sessionDrain.pending&&!res.destroyed&&
+   req.headers.origin==='http://127.0.0.1:'+port&&Date.now()>=updateDrainUntil;
+  await paymentLane.waitForInbox(valid);
+  assert(valid(),'Wallet session changed.');
+  if(paymentLane.pending){
+   res.writeHead(409,{'Content-Type':'application/json','Cache-Control':'no-store'});
+   res.end(JSON.stringify({error:'Wallet verification in progress.',inboxStage:'wallet'}));
+   return;
+  }
+ }
  assert(!paymentLane.pending||(marketRead&&paymentLane.readsOnly)||((nativePayment||connectionRequest||req.url==='/settlement/review'||req.url==='/settlement/confirm'||(req.url==='/authorize-action'&&q?.path==='/settlement/confirm'))&&paymentLane.readsOnly)||exchangeRequest||corporateRequest||proposalRead||voteSubmission||portfolioAction||['/lock','/select-wallet','/assets'].includes(req.url),'A wallet operation is already in progress.');
  assert(Date.now()>=updateDrainUntil,'The node is installing an update. Please reopen the wallet after it restarts.');
  if(wallet && token !== sessionToken) throw new Error('Wallet is open in another session. Lock it there first.');
@@ -430,12 +445,13 @@ if(req.url==='/phi-market'){
 }
 
 if(req.url==='/escrow-desk'){
+  const trace={stage:'settings'};
   assert(wallet&&wallet.key.publicKey===owner&&q.owner===owner&&sessionToken===token&&activeId&&
     admittedEpoch===sessionEpoch&&!sessionDrain.pending&&req.headers.origin==='http://127.0.0.1:'+port);
   res.setHeader('Content-Type','application/json');
   try{
    const currentWallet=wallet;
-   const result=await handleDesk({folder:store.directory(activeId),network:config.chainId,key:wallet.key,configHash:hash(config),
+   const result=await handleDesk({inboxTrace:q.op==='fetchInbox'?trace:null,folder:store.directory(activeId),network:config.chainId,key:wallet.key,configHash:hash(config),
     valid:()=>wallet===currentWallet&&sessionToken===token&&admittedEpoch===sessionEpoch&&!sessionDrain.pending,
     
     issuer:hash(config)===dashboardPolicy.configHash?dashboardPolicy.company:null,
@@ -443,7 +459,7 @@ if(req.url==='/escrow-desk'){
    res.end(JSON.stringify(result));
   }catch(err){
    res.statusCode=400;
-   res.end(JSON.stringify({error:err.name==='DeskError'?err.message:'Unable to verify this request. Check the file, wallet and current agreement.'}));
+   res.end(JSON.stringify({...(q.op==='fetchInbox'?{inboxStage:trace.stage}:{}),error:err.name==='DeskError'?err.message:'Unable to verify this request. Check the file, wallet and current agreement.'}));
   }
   return;
  }

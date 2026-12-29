@@ -497,6 +497,7 @@ async function handle(c,op,d){
   if(['track','sync','fetchInbox'].includes(op)){
    if(protectedInbox(c))set(c,'replyHold',{hold:true,at:Date.now()});
   // Expose the verified local history and settings warning. Never try a relay without current policy.
+  if(c.inboxTrace)c.inboxTrace.stage='health';
   if(op==='fetchInbox'&&protectedInbox(c)&&!online(c))return;
   if(manager(c)){
    const k=channel(c);
@@ -511,9 +512,11 @@ async function handle(c,op,d){
   }
   if(protectedInbox(c)){
     need(Number.isInteger(get(c,'monitor')?.copies),holdText);
+    if(c.inboxTrace)c.inboxTrace.stage='journal';
     await compareInbox(c);
    }
-   await sync(c);
+   if(c.inboxTrace)c.inboxTrace.stage='messages';
+  await sync(c);
   if(manager(c)){
    const renewed=renew(c,desk(c));
    if(renewed)desk(c,'catalog',renewed);
@@ -521,6 +524,7 @@ async function handle(c,op,d){
   if(manager(c)&&get(c,'office')?.unpublished){
    try{await publish()}catch{assert(c.valid())}
   }
+  if(c.inboxTrace)c.inboxTrace.stage='directory';
   await refreshDirectory(c);await dispatch(c);assert(c.valid());set(c,'lastSync',Date.now());return;
  }
  if(op==='reportBoth'||op==='retiredNotice'){
@@ -630,6 +634,7 @@ export async function handleDesk(c,q){
   await synchronize(c.folder);assert(c.valid());promoteCard(c);
   const download=await handle(c,q.op,q.data);assert(c.valid());
   if(q.op==='restorePart')return {loaded:true};
+  if(c.inboxTrace)c.inboxTrace.stage='local';
   const snapshot=view(c);
   if(automatic&&!snapshot.manager&&snapshot.intake&&snapshot.documents&&['list','sync'].includes(q.op)){
    snapshot.scannerReady=await scannerReady();
