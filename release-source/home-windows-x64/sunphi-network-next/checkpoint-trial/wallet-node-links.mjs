@@ -88,6 +88,7 @@ export function walletNodeOverview(s,owner){
  const voters=s.authority?.bondedAdmission?.activeValidators;
  const weights=Array.isArray(voters)?new Map(voters.map(v=>[v.node,v.power])):null;
  for(const n of nodes)if(n.kind==='server'){
+  if(!s.rewards?.nodes?.[n.id])Object.assign(n.display,{earned:null,paid:null,pending:null});
   n.votingPower=weights?(weights.get(n.id)??0):null;
   n.votingBondNotice=votingBondNotice(s,n.id,owner,bondSchedule);
   n.participation=validatorParticipation(s,n.id,bondSchedule);

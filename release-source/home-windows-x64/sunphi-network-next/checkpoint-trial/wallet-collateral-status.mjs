@@ -4,7 +4,7 @@ import {full,stake,effectiveLevels,presentation,scheduleAt} from './full-stake.m
 import {formatToken} from './token-units.mjs';
 import {V3_BALLOT,NOTICE_SECONDS,ordinaryIssueTarget,nextMinimum} from './bonded-schedule-v3.mjs';
 import {lockedSupport} from './support-accounting.mjs';
-import {availableWorkingStake,outsideCollateralPilot,preparedVotingMinimum} from './worker-collateral.mjs';
+import {principalLimit,outsideCollateralPilot,preparedVotingMinimum} from './worker-collateral.mjs';
 export {outsideCollateralPilot};
 const min=(a,b)=>a<b?a:b,max=(a,b)=>a>b?a:b;
 const bondedNetwork='5a6af5048049049bee003078f845ccea883140f291897f950007c5ba113a807c';
@@ -65,9 +65,11 @@ export function nodeCollateralStatus(s,id,owner){
  const a=s.workerFunding?.accounts[id],owned=!!a&&a.owner===owner,tracked=owned&&Object.hasOwn(a,'initialStakeMicro');
  const stake=BigInt(n.stake),support=lockedSupport(s,id),deposited=owned?BigInt(a.depositedMicro):0n,withdrawn=owned?BigInt(a.withdrawnMicro??'0'):0n;
  const remaining=tracked?min(deposited-withdrawn,max(0n,stake-support-BigInt(a.initialStakeMicro))):owned?null:0n;
- const raw={total:stake,support,deposited,withdrawn,remaining,consensus:BigInt(n.consensusHeld),tasks:BigInt(n.taskHeld),capacity:max(0n,stake-BigInt(n.consensusHeld)-BigInt(n.taskHeld))};
- const display=Object.fromEntries(Object.entries(raw).map(([k,v])=>[k,v===null?null:formatToken(String(v),s.money.unitScale??'1')]));
- if(tracked)display.working= formatToken(String(availableWorkingStake(s,id)),s.money.unitScale??'1');
+ const fmt=x=>formatToken(String(x),s.money.unitScale??'1');
+ const display={total:fmt(stake)};
+ if(!full(s))display.remaining=remaining===null?null:fmt(remaining);
+ const principal=tracked?principalLimit(s,id):null;
+ if(principal!==null){display.requestable=fmt(principal);display.minimum=fmt(s.authority.bondedAdmission.minimumMicro);}
  const minimum=preparedVotingMinimum(s);
  const reviewVotingBond=Boolean(minimum && tracked && !a.release && (full(s)?stake:remaining)>=BigInt(minimum));
  const payouts=s.rewards?.nodes?.[id]?.payouts;
@@ -77,12 +79,13 @@ export function nodeCollateralStatus(s,id,owner){
 }
 export function walletCollateralSummary(s,owner){
  const ids=Object.keys(s.workerFunding?.accounts??{}).filter(id=>s.workerFunding.accounts[id].owner===owner);
- let deposited=0n,withdrawn=0n,remaining=0n,complete=true;
- for(const id of ids){const a=s.workerFunding.accounts[id],n=s.money.nodes[id];deposited+=BigInt(a.depositedMicro);withdrawn+=BigInt(a.withdrawnMicro??'0');
-  if(!n||!Object.hasOwn(a,'initialStakeMicro')){complete=false;continue;}
-  remaining+=min(BigInt(a.depositedMicro)-BigInt(a.withdrawnMicro),max(0n,BigInt(n.stake)-lockedSupport(s,id)-BigInt(a.initialStakeMicro)));
+ let total=0n,complete=true;
+ for(const id of ids){
+  const n=s.money.nodes[id];
+  if(!n||n.stake==null){complete=false;continue;}
+  total+=BigInt(n.stake);
  }
  const fmt=v=>formatToken(String(v),s.money.unitScale??'1'),f=s.centuryFunds?.manifest?.founder,x=s.centuryFunds?.execution;
  const founder=f?.recipient===owner?{total:fmt(f.totalMicro),released:fmt(x?.founderReleasedMicro??'0'),remaining:fmt(BigInt(f.totalMicro)-BigInt(x?.founderReleasedMicro??'0')),fullyIssued:!!x&&!x.partialWarmupMicro}:null;
- return {nodes:ids.length,deposited:fmt(deposited),withdrawn:fmt(withdrawn),remaining:complete?fmt(remaining):null,founder};
+ return {nodes:ids.length,total:complete?fmt(total):null,founder};
 }

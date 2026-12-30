@@ -130,7 +130,15 @@ function companyPlacements(){
    return data.nodes;
  }catch{return {};}
 }
-let fleetRows=null,fleetCheck=0,fleetPending=null;
+import {reporter,privateHomes} from './presence.mjs';
+let fleetRows=null,fleetCheck=0,fleetPending=null,fleetSession=-1,homeFeed=null;
+const pinnedRoots=()=>{
+ try{
+  const p=JSON.parse(readFileSync(join(import.meta.dirname,'../../connection-profile.json'),'utf8'));
+  return [...new Set([connection.rpc,...p.rpcServers])].slice(0,2);
+ }catch{return [connection.rpc];}
+};
+const pingHome=reporter(rewardWorker.identity,dashboardPolicy.configHash,pinnedRoots(),'0.3.296',process.platform==='win32'?'Windows':'Linux');
 async function readCompanyFleet(){
  const profile=JSON.parse(readFileSync(join(import.meta.dirname,'../../connection-profile.json'),'utf8'));
  const responses=await Promise.allSettled([...new Set([connection.rpc,...profile.rpcServers])].slice(0,2).map(async url=>{
@@ -150,19 +158,33 @@ async function readCompanyFleet(){
    const live=Number.isSafeInteger(obs?.checkedAt)&&obs.checkedAt>0&&obs.checkedAt<=now+30000&&typeof obs.responding==='boolean';
    const number=Number.isSafeInteger(item?.number)&&item.number>=0?item.number:null;
    const location=typeof item?.location==='string'&&item.location.length<=180?item.location:placements.get(id)||null;
-   rows.push({id,number,location,responding:live?obs.responding:r.state!=='unreachable',
+   rows.push({id,number,location,version:/^\d{1,5}\.\d{1,5}\.\d{1,5}$/.test(r.version)?r.version:null,
+     height:live&&Number.isSafeInteger(obs.height)&&obs.height>0?obs.height:null,responding:live?obs.responding:r.state!=='unreachable',
      source:live?'Replica RPC':'Server agent',checkedAt:live?obs.checkedAt:r.checkedAt});
+ }
+ for(const [id,item] of Object.entries(inventory)){
+   if(!/^[a-f0-9]{64}$/.test(id)||rows.some(r=>r.id===id))continue;
+   rows.push({id,number:Number.isSafeInteger(item?.number)?item.number:null,location:typeof item?.location==='string'?item.location.slice(0,180):null,checkedAt:null,responding:false});
  }
  return rows.length?rows.sort((a,b)=>(a.number??Infinity)-(b.number??Infinity)||a.id.localeCompare(b.id)):null;
 }
 function companyOverview(snapshot){
- if(!fleetPending&&Date.now()-fleetCheck>=60000){
+ const epoch=sessionEpoch;
+ if(fleetSession!==epoch){fleetSession=epoch;fleetCheck=0;fleetRows=null;homeFeed=null;fleetPending=null;}
+ if(!fleetPending&&Date.now()-fleetCheck>=15000){
    fleetCheck=Date.now();
-   fleetPending=readCompanyFleet().then(rows=>{fleetRows=rows;},()=>{fleetRows=null;}).finally(()=>{fleetPending=null;});
+   const authorize=q=>{
+    assert(epoch===sessionEpoch&&diskSection()==='networkManagement');
+    return sign(q,wallet.key.privateKey);
+   };
+   fleetPending=Promise.allSettled([readCompanyFleet(),privateHomes(pinnedRoots(),dashboardPolicy.configHash,authorize)]).then(([a,b])=>{
+    if(epoch!==sessionEpoch||diskSection()!=='networkManagement')return;
+    fleetRows=a.value??null;homeFeed=b.value??null;
+   }).finally(()=>{if(fleetSession===epoch)fleetPending=null;});
  }
  const roster=snapshot.state.authority?.bondedAdmission?.activeValidators;
  const homes=snapshot.state.rewards?.homeRegistry?.count;
- return {servers:fleetRows,validators:Array.isArray(roster)?roster.filter(v=>v.power>0).length:null,
+ return {servers:fleetRows,homes:homeFeed?.homes??null,sources:homeFeed?.sources??0,validators:Array.isArray(roster)?roster.filter(v=>v.power>0).length:null,
    registeredHomes:Number.isSafeInteger(homes)&&homes>=0?homes:null};
 }
 let analyticsRead=null,analyticsCache=null;
@@ -202,6 +224,7 @@ async function refresh(){if(working||sessionDrain.pending||paymentLane.pending)r
    await registerFundedSigner(active,next);
    if(epoch!==sessionEpoch)return;
   }
+  if(hash(config)===dashboardPolicy.configHash)void pingHome(next.certificate.appHeight);
   if(active||!bounded)view=next;verifiedHeight=next.certificate.height;checkedAt=Date.now();error=null;
  if(bounded){
   const verification=homeVerification(next,config.chainId);

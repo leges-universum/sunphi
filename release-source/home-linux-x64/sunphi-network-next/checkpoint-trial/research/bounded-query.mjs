@@ -107,8 +107,10 @@ else if(typeof request.id==='string'&&request.id.startsWith('author-')){
   hex(request.id);const network=decodeSection(get,'meta/network'),money=decodeSection(get,'meta/money'),n=get(rewardAccountKey(request.id));
   if(!n)data=null;
   else{auditRewardAccount(request.id,n);const calendar=network.rewards?.calendarService;
-   const work=serviceWorkView(get,{configHash:anchor.configHash,node:request.id,kind:n.kind,time:money.time,reserve:!!calendar?.reserve||hasOperatorTariff(calendar)||openValidatorsActive(calendar)});
-   const at=work?.anchor?.openedAt??money.time,assigned=calendar?.closedFund?.workRate&&get('service-rewards/days/'+(Math.floor(money.time/86400)*86400))?.payroll?.nodes?.includes(request.id);
+   const programme=network.centuryFunds?.mainProgramme;
+   const revision=!!programme?.revision3&&!!programme.activation;
+   const work=serviceWorkView(get,{configHash:anchor.configHash,node:request.id,kind:n.kind,time:money.time,revision,reserve:!!calendar?.reserve||hasOperatorTariff(calendar)||openValidatorsActive(calendar)});
+   const at=work?.anchor?.openedAt??money.time,assigned=revision?!!get('issuance-v3/node/'+(Math.floor(money.time/86400)*86400)+'/'+request.id):calendar?.closedFund?.workRate&&get('service-rewards/days/'+(Math.floor(money.time/86400)*86400))?.payroll?.nodes?.includes(request.id);
    const admitted=assigned||admissionAt(get,request.id,at)?.kind===n.kind&&admissionAt(get,request.id,money.time)?.kind===n.kind;
    const worker=n.kind==='worker'?get('nodes/'+request.id):null;
    data={node:request.id,publicKey:n.key,kind:n.kind,time:money.time,admitted:admitted&&(n.kind!=='worker'||!!worker&&amount(worker.stake)>0n),work};

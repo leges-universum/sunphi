@@ -235,7 +235,7 @@ async requireRoute(node){
    const b=r.consent.body,bodyId=hash(b),a=s.workerFunding?.accounts[b.node];
    const withdrawal=r.consent.type===QUEUE_RELEASE;
    if(withdrawal&&a?.owner===b.owner&&a.lastRelease?.sequence===b.sequence){
-    r.status='COMMITTED';r.verifiedHeight=certificate.appHeight;r.message='Returned to your wallet.';this.save(r);return this.present(r);
+    r.status='COMMITTED';r.verifiedHeight=certificate.appHeight;r.message='Returned to your wallet: '+formatToken(a.lastRelease.valueMicro,'1000000')+' ΦX.';this.save(r);return this.present(r);
    }
    if(a?.owner===b.owner&&a.sequence===b.sequence&&a.lastBodyHash===bodyId){
     if(withdrawal){

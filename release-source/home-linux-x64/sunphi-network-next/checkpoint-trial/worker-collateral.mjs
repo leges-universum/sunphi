@@ -138,6 +138,29 @@ export function fundWorker(s,a,author,increaseVoting,signer=null){
 }
 // Reserve pre-existing stake conservatively. Losses consume the newly funded
 // portion first; cumulative deposits are never proof that slashed money exists.
+// Same approval record on all clients. Activation is an authenticated ledger fact.
+export const unifiedWording='1aa34c88630409436a4167652af17e1eedaffbfe966c3004290343ec17eba3fc';
+export function unifiedCollateral(s){
+ const u=s.workerFunding?.unified;
+ return full(s)&&u?.wording===unifiedWording&&Number.isSafeInteger(u.height)&&u.height<=s.height;
+}
+// The minimum is a floor, not another deduction on top of existing holds.
+export function principalLimit(s,node){
+ if(!unifiedCollateral(s))return null;
+ const f=s.workerFunding.accounts[node],n=s.money.nodes[node];
+ if(!f||!n||f.initialStakeMicro===undefined)return 0n;
+ const p=s.centuryFunds?.mainProgramme?.warmupGrant?.positions?.[node];
+ if(p?.retirement||f.closed)return 0n;
+ const minimum=amount(s.authority.bondedAdmission.minimumMicro);
+ assert(minimum>0n,'verified minimum required');
+ const independent=lockedSupport(s,node)+amount(f.initialStakeMicro)+amount(p?.remaining??'0');
+ const reserved=independent+amount(n.consensusHeld)+amount(n.taskHeld);
+ const floor=reserved>minimum?reserved:minimum;
+ const stake=amount(n.stake),available=stake>floor?stake-floor:0n;
+ const net=amount(f.depositedMicro)-amount(f.withdrawnMicro);
+ return available<net?available:net;
+}
+
 export function releasableCollateral(s,node){
  const a=s.workerFunding?.accounts[node],n=s.money.nodes[node];assert(a&&n&&Object.hasOwn(a,'initialStakeMicro'),'tracked funding provenance required');
  const held=amount(n.consensusHeld)+amount(n.taskHeld),protectedStake=amount(a.initialStakeMicro)+lockedSupport(s,node),floor=protectedStake>held?protectedStake:held;
