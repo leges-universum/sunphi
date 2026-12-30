@@ -279,9 +279,14 @@ html:root body:not(.consumer) .panel-band .section-help{margin:0 0 20px;padding:
 .nodes-overview,.node-notices{grid-column:1/-1}
 html:root body:not(.consumer) .nodes-workspace .panel-head>.eyebrow{color:var(--accent);font-family:ui-monospace,Consolas,monospace}
 #nodes-list .node-eligibility{display:grid;gap:8px;padding:12px 0;min-width:0}
-#nodes-list .node-eligibility>div{display:flex;justify-content:space-between;flex-wrap:wrap;align-items:baseline;gap:4px 16px;color:var(--muted);overflow-wrap:anywhere}
+#nodes-list .node-eligibility>div:not(.node-check){display:flex;justify-content:space-between;flex-wrap:wrap;align-items:baseline;gap:4px 16px;color:var(--muted);overflow-wrap:anywhere}
 #nodes-list .node-eligibility strong{font-variant-numeric:tabular-nums;color:inherit;margin-left:auto}
 #nodes-list .reward-timing{display:block;line-height:1.5;overflow-wrap:anywhere;font-size:12px}
+#nodes-list .node-check{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;min-width:0}
+#nodes-list .node-check [role=status]{margin:0;padding:0;border:0;color:var(--muted);flex:1 1 215px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+#nodes-list .node-check [role=status]:empty{display:none}
+#nodes-list .node-check [data-state=verified]{color:var(--success)}
+#nodes-list .node-check [data-state=error],#nodes-list .node-check [data-state=absent]{color:var(--warning)}
 #nodes-list .node-eligibility button{justify-self:start;max-width:100%}
 #nodes-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch;gap:12px;margin-top:16px}
 html:root body:not(.consumer) #nodes-list>section{padding:14px 16px;margin:0;background:var(--section);border-radius:4px;font-size:12px;line-height:1.45}
@@ -2922,7 +2927,7 @@ dialog.dx-document dt{color:var(--muted);font-weight:500}
 <p class="hint">The existing voting procedure applies until all five founding members are elected. The proposed Council threshold does not change operator votes.</p>
 <div id="ph-totals" role="status"></div><button type="button" id="ph-check">Check collateral</button></details></section>
 
-<section id="voting-bond-notices" aria-labelledby="voting-bond-heading" hidden><h2 id="voting-bond-heading">Voting collateral to add</h2><div id="voting-bond-amounts" aria-live="polite"></div></section>
+<section id="voting-bond-notices" aria-labelledby="voting-bond-heading" hidden><h2 id="voting-bond-heading">Additional collateral required</h2><div id="voting-bond-amounts" aria-live="polite"></div></section>
 
 <details id="node-votes" class="panel"><summary>Node voting</summary><div class="panel-body">
 <details id="issuance-terms" name="financial-proposal" class="panel"><summary id="issuance-heading">Earlier vote · Service calendar</summary>
@@ -2976,19 +2981,19 @@ dialog.dx-document dt{color:var(--muted);font-weight:500}
 <div class="panel-band"><p class="section-help">Changing the payout wallet does not transfer previously earned rewards or collateral. Settle existing reward obligations before changing a connection. Unlinking payouts does not shut down the server or withdraw its collateral.</p>
 <label for="node-link-approval">Server approval file</label><input type="file" id="node-link-approval" accept="application/json,.json"><p class="hint">Import the approval after confirming the matching code on your server. This candidate checks both signatures; network submission is not enabled yet.</p>
 </div></section>
-<details class="panel node-collateral" id="collateral-editor"><summary class="panel-head">Add collateral to a server</summary><div class="panel-body">
-<p class="hint">Set a separate amount for each server. A wallet on your home computer can fund several servers; the home node does not automatically receive collateral. Use confirmed ΦX received directly or through an exchange.</p>
+<details class="panel node-collateral" id="collateral-editor"><summary class="panel-head" id="collateral-title">Add collateral to a server</summary><div class="panel-body">
+<p id="collateral-intro" class="hint">Set a separate amount for each server. A wallet on your home computer can fund several servers; the home node does not automatically receive collateral. Use confirmed ΦX received directly or through an exchange.</p>
 <p id="collateral-status" role="status"></p>
 <div class="funds-line">
   <div class="funds-total"><span id="funds-heading">Available for collateral</span><strong id="collateral-available" role="status">Checking…</strong></div>
-  <div class="actions"><button id="collateral-refresh" type="button" aria-label="Refresh available funds and server connection">Refresh</button><button data-go="exchange">Purchase options</button></div>
+  <div class="actions"><button id="collateral-refresh" type="button" aria-label="Refresh available funds and server connection">Refresh</button><button id="collateral-purchase" data-go="exchange">Purchase options</button></div>
 </div>
 
 
 <form id="collateral-form" novalidate>
 <label>Registered server</label><details id="collateral-picker"><summary id="collateral-selected">Choose a server</summary><div id="collateral-nodes" class="collateral-nodes"></div></details>
 <p id="collateral-node-id" class="address"></p>
-<label for="collateral-operation">Action</label><select id="collateral-operation"><option value="deposit">Add collateral</option><option value="vote-bond" hidden>Increase voting bond</option><option value="withdraw">Return collateral to my wallet</option></select>
+<label for="collateral-operation">Action</label><select id="collateral-operation"><option value="deposit">Add collateral</option><option value="withdraw">Return collateral to my wallet</option></select>
 <label for="collateral-amount">Amount for this server &middot; ΦX</label><input id="collateral-amount" inputmode="decimal" autocomplete="off" placeholder="0.000000" aria-describedby="collateral-available funds-check collateral-action-help">
 <p class="hint" id="collateral-action-help">Choose the amount to sign.</p>
 <div id="funding-action">
@@ -3006,9 +3011,9 @@ dialog.dx-document dt{color:var(--muted);font-weight:500}
 <label for="node-alert-approval">Enable notices with server approval</label><input type="file" id="node-alert-approval" accept="application/json,.json"><p id="node-alert-message" class="hint" role="status">Choose a node above and connect your account in Messenger settings. Enabling requires your wallet signature and the server matching code.</p>
 </div></details>
 <footer id="voting-bond-schedule" aria-labelledby="voting-schedule-heading" hidden>
-<strong id="voting-schedule-heading">Voting collateral schedule</strong>
+<strong id="voting-schedule-heading">Minimum collateral schedule</strong>
 <p id="voting-schedule-status"></p>
-<p id="voting-schedule-rule" class="hint">Voting collateral starts at 100 ΦX and levels off at 10,000 ΦX as ordinary rewards are issued. Each increase is limited to both 3% and 15 ΦX, with at least 30 full days of notice.</p>
+<p id="voting-schedule-rule" class="hint">The validator minimum starts at 100 ΦX and levels off at 10,000 ΦX as ordinary rewards are issued. Each increase is limited to both 3% and 15 ΦX, with at least 30 full days of notice.</p>
 </footer>
 </div>
 <div class="screen screen-grid" data-screen="networkManagement" hidden><section><h2>Network overview</h2>
@@ -3087,7 +3092,7 @@ dialog.dx-document dt{color:var(--muted);font-weight:500}
 <div class="deposit-actions"><button type="button" id="collateral-back" autofocus>Back</button>
 <button type="button" id="collateral-confirm" disabled>Confirm deposit</button></div></dialog>
 <dialog id="node-link-dialog" aria-labelledby="node-link-title"><small class="eyebrow">Node connection</small><h2 id="node-link-title">Confirm in two places</h2><p id="node-link-summary" class="address"></p><p class="hint">1. Sign and download this request. 2. Open it with the server approval command and compare the code. 3. Import the server approval here. No private key is shared.</p><p id="node-link-code" class="sunphi-code"></p><p id="node-link-warning" role="status"></p><p id="node-link-error" role="alert"></p><div class="actions"><button id="node-link-confirm" class="primary">Sign &amp; download request</button><button id="node-link-cancel">Back</button></div></dialog>
-</main><footer><span>DueByte · ΦX/ΦD · 0.3.296</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a><span class="pq-signature-label">
+</main><footer><span>DueByte · ΦX/ΦD · 0.3.297</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a><span class="pq-signature-label">
   <svg viewBox="0 0 22 27" aria-hidden="true" focusable="false"><path fill="#eb102a" d="M11 0 22 4.4V11c0 8-5 13-11 16C5 24 0 19 0 11V4.4Z"/><path d="m6.1 13.3 3.6 3.4 6.6-6.9" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
   <span>Post-quantum signatures<br>ML-DSA-44</span>
 </span></footer>
@@ -5199,7 +5204,7 @@ function buyer(card,o,min,max){
  }};
 })();
 
-async function api(path,data){if(path==='/lock'||path==='/select-wallet')walletDisk.reset();const pending=Symbol();if(!(path==='/phi-market'&&data?.op==='settlement-view')&&!['/owner-storage','/seller/status','/direct-test','/server-setup','/status','/activity','/escrow-desk','/authorize-action','/external/prices','/external/receipt','/nodes/vote-access','/nodes/vote-notices','/nodes/server-versions','/nodes/invitations','/collateral/options'].includes(path)){pendingOperations.set(pending,operationLabel(path));renderWaiting();}try{const headers={'X-Duebyte-Token':token,'Content-Type':'application/json'};if(path==='/status'&&companyAccess()&&!document.querySelector('[data-screen="networkManagement"]').hidden)headers['X-DueByte-Analytics']='1';if(['/settlement/confirm','/company/account','/voting/candidacy','/voting/submit','/collateral/pay','/send','/cancel-payment','/bond/confirm','/collateral/confirm','/collateral/retry','/collateral/cancel','/nodes/confirm','/nodes/rule-confirm','/node-alerts/confirm','/node-alerts/activate','/node-alerts/stop','/exchange/confirm','/exchange/resume','/exchange/refund','/exchange/confirmAsk','/exchange/retryAsk','/exchange/confirmSeries','/exchange/retrySeries','/exchange/confirmLoan','/exchange/retryLoan','/broker/confirm','/broker/fund','/seller/start'].includes(path)){try{headers['X-Duebyte-Action']=(await api('/authorize-action',{path,data})).permit;}catch(e){if(path==='/send')e.paymentOutcome='not_created';throw e;}}const r=await fetch(path,{method:data?'POST':'GET',headers,body:data?JSON.stringify(data):undefined});const v=await r.json();if(!r.ok){const e=Error(v.error);
+async function api(path,data){if(path==='/lock'||path==='/select-wallet')walletDisk.reset();const pending=Symbol();if(!(path==='/nodes/block-votes'&&data?.node)&&!(path==='/phi-market'&&data?.op==='settlement-view')&&!['/owner-storage','/seller/status','/direct-test','/server-setup','/status','/activity','/escrow-desk','/authorize-action','/external/prices','/external/receipt','/nodes/vote-access','/nodes/vote-notices','/nodes/server-versions','/nodes/invitations','/collateral/options'].includes(path)){pendingOperations.set(pending,operationLabel(path));renderWaiting();}try{const headers={'X-Duebyte-Token':token,'Content-Type':'application/json'};if(path==='/status'&&companyAccess()&&!document.querySelector('[data-screen="networkManagement"]').hidden)headers['X-DueByte-Analytics']='1';if(['/settlement/confirm','/company/account','/voting/candidacy','/voting/submit','/collateral/pay','/send','/cancel-payment','/bond/confirm','/collateral/confirm','/collateral/retry','/collateral/cancel','/nodes/confirm','/nodes/rule-confirm','/node-alerts/confirm','/node-alerts/activate','/node-alerts/stop','/exchange/confirm','/exchange/resume','/exchange/refund','/exchange/confirmAsk','/exchange/retryAsk','/exchange/confirmSeries','/exchange/retrySeries','/exchange/confirmLoan','/exchange/retryLoan','/broker/confirm','/broker/fund','/seller/start'].includes(path)){try{headers['X-Duebyte-Action']=(await api('/authorize-action',{path,data})).permit;}catch(e){if(path==='/send')e.paymentOutcome='not_created';throw e;}}const r=await fetch(path,{method:data?'POST':'GET',headers,body:data?JSON.stringify(data):undefined});const v=await r.json();if(!r.ok){const e=Error(v.error);
  if(path==='/escrow-desk'&&data?.op==='fetchInbox')e.inboxStage=v.inboxStage;
  if(v.paymentOutcome==='not_created'){e.paymentOutcome=v.paymentOutcome;e.code=v.code;}throw e;}if(path==='/lock'||path==='/select-wallet'){token=newSession();sessionStorage.setItem('duebyte-session',token);}return v;}finally{pendingOperations.delete(pending);renderWaiting();}}
 function renderPaymentTariff(s){const t=s.paymentTariff,p=t?.active,fmt=n=>(Number(n)/1000000).toFixed(6).replace(/0+$/,'').replace(/\.$/,'');let text=!t?'Waiting for the verified network tariff.':!p?'Current legacy network fee: 3%, rounded up to the smallest supported unit.':p.version==='DUEBYTE_PAYMENT_FEE_006_V2'?'Network fee: 0.06% of the payment, with a minimum of '+fmt(p.baseMicro)+' ΦX. The larger amount applies; there is no upper fee cap or extra fee for coverage parts. Amounts round up to 0.000001 ΦX. The initial minimum uses $1 per ΦX as a planning reference, not a promised exchange rate. On expiry or cancellation, '+fmt(String(Math.ceil(Number(p.baseMicro)/10)))+' ΦX of the quoted fee is retained; the remaining quoted fee is released.':'Legacy network fee: 0.001%, minimum '+fmt(p.baseMicro)+', base-fee cap '+fmt(p.capMicro)+' ΦX, plus '+fmt(p.additionalPartMicro)+' ΦX per additional coverage part.';if(t?.pending)text+=' A new tariff is scheduled for '+checkTime(t.pending.activation*1000).utc+'.';$('fee-help').textContent=text+' Review the exact total before signing.';}
@@ -5405,6 +5410,7 @@ function paint(s){
    if(!$('escrow-panel').hidden)selectTab('overview');
  }
  paintKeyChange(s);if(lastStatus&&(s.locked||s.activeWallet!==lastStatus.activeWallet))remoteSetup.reset();if(lastStatus&&(s.locked||s.activeWallet!==lastStatus.activeWallet))$('invoice-file-result').replaceChildren();paintCorporateAccount(s);if(lastStatus&&(s.owner!==lastStatus.owner||s.locked!==lastStatus.locked))clearCompanyLookup(true);incomingPaymentSound(s);void exchangeNotices.poll(s);renderPaymentTariff(s);if(lastStatus&&(lastStatus.owner!==s.owner||lastStatus.activeWallet!==s.activeWallet||s.locked!==lastStatus.locked)){
+ nodeChecks.clear();
  $('block-votes-list').replaceChildren();$('block-votes-status').textContent='';
  $('nodes-list').replaceChildren();$('nodes-status').textContent='';nodesSignature='';
  $('company-network-counts').replaceChildren();resetRegister();
@@ -7814,7 +7820,7 @@ async function loadBallots(openedId=null){
      fact('Total eligible weight at opening',formatVotingWeight(r.total)+' ΦX');
      fact('For / Against',formatVotingWeight(r.yes)+' / '+formatVotingWeight(r.no)+' ΦX');
      fact('Automatic close','More than 50% of all eligible weight for either option. Exactly 50% keeps voting open.');
-     fact('Eligibility','Serving validators, including those awaiting a turn, must each meet the minimum and have a valid voting bond. Weights are fixed at opening.');
+     fact('Eligibility','Serving validators, including those awaiting a turn, must each meet the minimum and be authorized to validate. Weights are fixed at opening.');
     }
     if(r.ends)fact('Scheduled close',utc(r.ends));
     if(!r.closurePolicy&&(r.earlyCloseConsents||data.earlyCloseOffers?.[r.id]))fact('Owners consenting to early closure',(r.consentCount??Object.keys(r.earlyCloseConsents??{}).length)+' of '+(r.openingWeights?.count??Object.keys(r.weights).length));
@@ -7861,7 +7867,7 @@ async function loadBallots(openedId=null){
     };
    };
    if(r.votes?.[lastStatus.owner])result.textContent='Your recorded vote: '+(r.votes[lastStatus.owner]==='yes'?'For.':'Against.');
-   else if(r.status==='open'&&data.blockTime<r.ends&&weight==='0')result.textContent=r.closurePolicy?'No eligible validator at opening. Each serving validator needed '+formatVotingWeight(r.minimumAtOpening)+' ΦX in qualifying collateral and a valid voting bond. A confirmed top-up can restore eligibility for future votes.':'This wallet had no voting collateral at the opening block.';
+   else if(r.status==='open'&&data.blockTime<r.ends&&weight==='0')result.textContent=r.closurePolicy?'No eligible validator at opening. Each serving validator needed '+formatVotingWeight(r.minimumAtOpening)+' ΦX in qualifying collateral and valid authorization to validate. A confirmed top-up can restore eligibility for future votes.':'This wallet had no eligible collateral at the opening block.';
    if(r.status==='open'&&data.blockTime<r.ends&&weight!=='0'&&!r.votes[lastStatus.owner])for(const [label,choice] of [['Vote for','yes'],['Vote against','no']])button(label,()=>({type:'CAST_OPERATOR_BALLOT_V1',id:r.id,choice}));
    if(data.earlyCloseOffers?.[r.id])button('Consent to early closure',()=>data.earlyCloseOffers[r.id]);
    if(r.status==='draft'&&data.blockTime<r.expires&&!data.proposals.some(other=>other.status==='open')){
@@ -8798,6 +8804,62 @@ $('bond-dialog').onclose=()=>{++bondSequence;bondNode=null;resetBondReview();cle
 
 function collateralLine(label,value){return element('p',label+': '+(value===null?'Not verified':value+' ΦX'),'hint');}
 function nodeAmount(value){const amount=element('strong',value==null?'Not verified':value);if(value!=null)amount.append(document.createTextNode(' '),element('span','ΦX','amount-unit'));return amount;}
+// Results belong to one wallet session and a particular server, even if a
+// background refresh replaces the node card while the request is in flight.
+const nodeChecks=new Map();
+function renderNodeCheck(box,id){
+ const check=nodeChecks.get(id),button=box.querySelector('button'),status=box.querySelector('[role=status]');
+ button.disabled=check?.state==='pending';
+ status.dataset.state=check?.state??'';
+ status.textContent=check?.message??'';
+}
+function nodeCheck(id){
+ const box=element('div','','node-check'),button=element('button','Check recent signatures');
+ const status=element('span','','hint');
+ button.type='button';
+ status.setAttribute('role','status');status.setAttribute('aria-atomic','true');
+ status.id='signature-'+id;button.setAttribute('aria-describedby',status.id);
+ box.append(button,status);
+ renderNodeCheck(box,id);
+ button.onclick=async()=>{
+  if(!box.isConnected||lastStatus?.locked||nodeChecks.get(id)?.state==='pending')return;
+  const current=noticeContext(),check={state:'pending',message:'Checking the latest verified block…'};
+  nodeChecks.set(id,check);renderNodeCheck(box,id);
+  try{
+   const r=await api('/nodes/block-votes',{node:id});
+   if(r.node!==id||!Number.isSafeInteger(r.height)||r.height<=0||!['verified','absent','inactive','incomplete'].includes(r.outcome))throw Error();
+   check.state=r.outcome;
+   check.message='Block '+r.height+' · '+(r.outcome==='verified'?'Signature verified for this server.':
+    r.outcome==='incomplete'?'Signature list not final. Check again after the next block.':
+    r.outcome==='inactive'?'This server was not an active validator.':'No verified signature from this server for this block.');
+  }catch{
+   check.state='error';check.message='Could not verify the signature. Check the connection and try again.';
+  }
+  if(!current()||nodeChecks.get(id)!==check)return;
+  const live=$('signature-'+id);
+  if(live)renderNodeCheck(live.parentElement,id);
+ };
+ return box;
+}
+function collateralLabels(operation){
+ const withdraw=operation==='withdraw';
+ const heading=withdraw?'Withdraw collateral':'Add collateral to a server';
+ const hint=withdraw?'Return available collateral from the selected server to this wallet.':depositHint;
+ if($('collateral-title').textContent!==heading)$('collateral-title').textContent=heading;
+ if($('collateral-intro').textContent!==hint)$('collateral-intro').textContent=hint;
+ $('collateral-purchase').hidden=withdraw;
+}
+function selectFundingAction(operation){
+ const field=$('collateral-operation');
+ field.value=operation;
+ // A property assignment does not notify the custom dropdown.
+ field.dispatchEvent(new Event('input'));
+}
+function resetFundingAmount(){
+ $('collateral-amount').value='';
+ if(!collateralPaymentBusy){fundingAttempt=null;fundingError=null;}
+}
+const depositHint=$('collateral-intro').textContent;
 let nodesSignature='';
 let votingNoticeSignature='';
 function renderVotingNotices(data){
@@ -8808,11 +8870,11 @@ function renderVotingNotices(data){
  $('voting-bond-notices').hidden=!notices.length;
  $('voting-bond-amounts').replaceChildren(...notices.map(n=>{
   const notice=n.votingBondNotice,row=element('p',''),amount=element('strong',notice.amount,'bond-shortfall');
-  row.append(amount,' ΦX to add for server '+n.id.slice(0,12)+(notice.effectiveAt?' by '+utc(notice.effectiveAt):' to meet the current voting minimum')+'.');
+  row.append(amount,' ΦX to add for server '+n.id.slice(0,12)+(notice.effectiveAt?' by '+utc(notice.effectiveAt):' to meet the current validator minimum')+'.');
   if(n.collateral?.display?.total!=null)row.append(' Total collateral: '+n.collateral.display.total+' ΦX.');
   row.append(' '+(notice.effectiveAt?'Minimum on that date: '+schedule.next.minimum:'Current minimum: '+schedule.minimum)+' ΦX.');
-  const add=element('button','Add '+notice.amount+' ΦX to voting bond');add.type='button';
-  add.onclick=()=>openCollateral(n.id,'vote-bond',notice.amount);
+  const add=element('button','Add '+notice.amount+' ΦX in collateral');add.type='button';
+  add.onclick=()=>openCollateral(n.id,'deposit',notice.amount);
   const group=element('div','');group.append(row,add);return group;
  }));
  $('voting-bond-schedule').hidden=!schedule;
@@ -8820,7 +8882,7 @@ function renderVotingNotices(data){
  $('voting-schedule-rule').hidden=schedule.status==='unavailable'||!!schedule.fullStake;
  $('voting-schedule-status').textContent=schedule.status==='proposed'?'The quorum approved a starting minimum of 100 ΦX. Network activation is pending. To fund your wallet, open Receive and copy your ΦX address.':
   schedule.fullStake?'Full node collateral counts toward the '+schedule.minimum+' ΦX minimum. '+(schedule.deferred?'An increase is waiting for network readiness.':schedule.next?'Next minimum '+schedule.next.minimum+' ΦX from '+utc(schedule.next.effectiveAt)+'.':'Final level reached.'):
-  schedule.status==='active'?'Current minimum: '+schedule.minimum+' ΦX. Target at verified ordinary issuance: '+schedule.target+' ΦX. '+(schedule.next?'Next minimum: '+schedule.next.minimum+' ΦX from '+utc(schedule.next.effectiveAt)+'. Announced '+utc(schedule.next.announcedAt)+'.':schedule.deferred==='ROSTER_CHANGING'?'Increase deferred while the validator set changes.':schedule.deferred==='QUORUM_NOT_READY'?'Increase deferred until more than two thirds of voting power is ready.':'No increase announced.'):'The current voting collateral schedule could not be verified.';
+  schedule.status==='active'?'Current minimum: '+schedule.minimum+' ΦX. Target at verified ordinary issuance: '+schedule.target+' ΦX. '+(schedule.next?'Next minimum: '+schedule.next.minimum+' ΦX from '+utc(schedule.next.effectiveAt)+'. Announced '+utc(schedule.next.announcedAt)+'.':schedule.deferred==='ROSTER_CHANGING'?'Increase deferred while the validator set changes.':schedule.deferred==='QUORUM_NOT_READY'?'Increase deferred until more than two thirds of voting power is ready.':'No increase announced.'):'The current collateral schedule could not be verified.';
 }
 function renderCollateralSummary(c){const box=$('collateral-summary'),extra=$('collateral-history');box.replaceChildren();extra.replaceChildren();box.hidden=!c;if(!c)return;
  const totals=element('div','','nodes-totals'),held=element('div','Total collateral','hint'),count=element('div','Servers funded by this wallet','hint');
@@ -8925,14 +8987,14 @@ function renderMyNodes(data){if(!data)return;
  if(n.participation&&(!enrollment||c?.progressive)){
   const p=n.participation;
   const row=element('p','','validator-status');row.dataset.state=p.status;row.setAttribute('aria-live','polite');
-  if(p.status==='active')row.append(element('strong','Node participates in consensus'),document.createTextNode(' · Bond confirmed. In the active validator set at block '+p.height+'.'));
+  if(p.status==='active')row.append(element('strong','Node participates in consensus'),document.createTextNode(' · Collateral confirmed. In the active validator set at block '+p.height+'.'));
   else if(p.status==='awaitingAdmission'&&c?.progressive)row.textContent=c.enrollment?'Collateral sufficient. Review validator authorization.':'Collateral sufficient. Waiting for a confirmed validator seat.';
-  else if(p.status==='awaitingAdmission')row.textContent='Bond confirmed. Awaiting inclusion in the active validator set.';
+  else if(p.status==='awaitingAdmission')row.textContent='Collateral confirmed. Awaiting inclusion in the active validator set.';
   else{
-   row.append(element('strong',p.gap+' ΦX','bond-shortfall'),document.createTextNode(' still to bond for consensus participation.'));
+   row.append(element('strong',p.gap+' ΦX','bond-shortfall'),document.createTextNode(' in additional collateral needed to validate blocks.'));
    const balance=lastStatus?.balance?.display?.available;
    if(typeof balance==='string')row.append(document.createTextNode(' Available in wallet: '+balance+' ΦX.'));
-   if(p.status==='beforeActivation')row.textContent='Consensus bond · Bonding opens when the network activates this rule.';
+   if(p.status==='beforeActivation')row.textContent='Validator enrollment opens when the network activates this rule.';
   }
   panel.append(row);
  }
@@ -8951,14 +9013,7 @@ function renderMyNodes(data){if(!data)return;
   if(BigInt(p.shortfall)>0n)metric('Additional collateral needed',money(p.shortfall)+' ΦX');
   if(p.next)metric(p.deferred?'Next minimum · awaiting quorum':'Next minimum · '+new Date(p.next.effectiveAt*1000).toISOString().slice(0,10)+' UTC',money(p.next.minimumMicro)+' ΦX');
   box.append(element('p','Full collateral counts once. Rewards depend on verified work and the shared daily budget.','hint'));
-  const signature=element('button','Check recent signatures');
-  signature.type='button';
-  signature.addEventListener('click',()=>{
-   const check=$('check-block-votes');
-   for(let parent=check.parentElement;parent;parent=parent.parentElement)if(parent.tagName==='DETAILS')parent.open=true;
-   check.scrollIntoView({block:'center'});check.focus();check.click();
-  });
-  box.append(signature);info.append(box);
+  box.append(nodeCheck(n.id));info.append(box);
  }
 
  if(n.kind==='home')info.append(element('p','Home has no server collateral.','hint'));
@@ -8967,7 +9022,7 @@ function renderMyNodes(data){if(!data)return;
  }
  if(n.kind==='server'&&c?.enrollment&&c.reviewVotingBond&&(!enrollment||enrollment.status==='expired')){
   const amount=Number(c.enrollment.bond)/1000000;
-  info.append(element('p','Use '+amount+' ΦX of your existing collateral for validation. Network penalties can reduce this bond.','hint'));
+  info.append(element('p','Use '+amount+' ΦX of your existing collateral for validation. Network penalties can reduce your collateral.','hint'));
   const start=element('button','Start validating');start.type='button';
   const result=element('p','','hint');result.setAttribute('role','status');
   const requestId=crypto.randomUUID().replaceAll('-','')+crypto.randomUUID().replaceAll('-','');
@@ -8979,8 +9034,8 @@ function renderMyNodes(data){if(!data)return;
    }catch(e){result.textContent=e.message;start.disabled=false;}
   };
   info.append(start,result);
- }else if(n.kind==='server'&&!c?.enrollment&&c?.owned&&!enrollment&&(c.reviewVotingBond??(d.consensus!=='0'))&&!c.canIncreaseVotingBond){
-  const review=element('button','Review validator bond');review.type='button';
+ }else if(n.kind==='server'&&!c?.enrollment&&c?.owned&&!enrollment&&(c.reviewVotingBond??(d.consensus!=='0'))&&!c.validatorAuthorized){
+  const review=element('button','Review validator authorization');review.type='button';
   review.onclick=()=>openBond(n.id);info.append(review);
  }
  if(n.reservePayroll){
@@ -9016,8 +9071,9 @@ function renderMyNodes(data){if(!data)return;
 async function loadNodeConnections(){if(lastStatus?.locked)return;if(lastStatus?.nodesSnapshot){renderMyNodes(lastStatus.nodesSnapshot);return;}if(submitting)return;const current=noticeContext();try{const data=await api('/nodes/options',{});if(current())renderMyNodes(data);}catch(e){if(current()){$('nodes-status').textContent=e.message;$('nodes-refresh').hidden=false;}}}
 function openCollateral(node,operation='deposit',amount=null){
  if(lastStatus?.locked)return;
+ if(collateralChoice!==node||$('collateral-operation').value!==operation)resetFundingAmount();
  collateralChoice=node;
- $('collateral-operation').value=operation;
+ selectFundingAction(operation);
  if(amount!==null){$('collateral-amount').value=amount;fundingAttempt=null;fundingError=null;}
  const wasOpen=$('collateral-editor').open;
  $('collateral-editor').open=true;$('collateral-selected').textContent='Server '+node.slice(0,12);$('collateral-node-id').textContent=node;
@@ -9423,7 +9479,7 @@ function activation(s){
   return show(job.status==='reserved'?'Waiting for a validator seat':'Activation in progress',job.message);
  }
  if(server.participation?.status==='active')return show('Validator active','Active at block '+view.verifiedHeight+'.');
- if(server.participation?.status==='awaitingAdmission')return show('Bond confirmed','Waiting for admission. Keep the server online.');
+ if(server.participation?.status==='awaitingAdmission')return show('Collateral confirmed','Waiting for admission. Keep the server online.');
  if(request?.status==='COMMITTED'&&(!Number.isSafeInteger(request.verifiedHeight)||request.verifiedHeight>view.verifiedHeight))
   return show('Collateral confirmed','Refreshing the server balance…');
  if(!c.enrollment||c.outsidePilot||c.release||s.unitScale!=='1000000'||!/^\d+$/.test(c.enrollment.bond))
@@ -9434,11 +9490,11 @@ function activation(s){
  const [whole,fraction='']=remaining.split('.');
  const minimum=BigInt(c.enrollment.bond);
  const gap=minimum-BigInt(whole)*1000000n-BigInt(fraction.padEnd(6,'0'));
- if(gap<=0n)return show('Collateral available','Review the existing bond in the server card. No new deposit is needed.');
+ if(gap<=0n)return show('Collateral available','Review validator authorization in the server card. No new deposit is needed.');
  const format=x=>(x/1000000n)+('.'+String(x%1000000n).padStart(6,'0')).replace(/0+$/,'').replace(/\.$/,'');
  const amount=format(gap);
  const next=gap===minimum?'Add '+amount+' ΦX or more to start validation.':'Add '+amount+' ΦX to reach the '+format(minimum)+' ΦX validator minimum.';
- show('Wallet connected',next+' Once the deposit is confirmed, the server applies automatically. Network penalties can reduce your bond.',amount);
+ show('Wallet connected',next+' Once the deposit is confirmed, the server applies automatically. Network penalties can reduce your collateral.',amount);
 }
 
  function connected(node,height){
@@ -9861,10 +9917,9 @@ function renderCollateralState(s){
  const signature=s.locked?'':JSON.stringify((s.collateralRequests??[]).map(r=>[r.id,r.status]));if(signature!==fundingSignature){fundingSignature=signature;if(!s.locked&&(s.collateralRequests??[]).some(r=>r.status==='COMMITTED')&&!submitting&&!s.working&&!document.querySelector('[data-screen=collateral]').hidden)void loadCollateral();}
  if(s.locked||collateralOwner!==s.owner){if($('bond-dialog').open)$('bond-dialog').close();nodeLinkReview=null;nodeAlertStatus=null;$('node-alert-stop').disabled=true;$('node-link-dialog').close();nodesSignature='';renderCollateralSummary(null);$('nodes-list').replaceChildren();$('node-link-id').value='';$('nodes-status').textContent='Loading verified nodes and collateral…';$('node-alert-message').textContent='Choose a node above and connect your account in Messenger settings.';}
  if(s.error&&nodeLinkReview){nodeLinkReview=null;$('node-link-confirm').disabled=true;$('node-link-error').textContent='Network verification changed. Close and review again.';}
- if(s.locked||collateralOwner!==s.owner){collateralOwner=s.locked?null:s.owner;collateralChoice=null;collateralData=null;collateralReview=null;$('collateral-review-dialog').close();$('collateral-nodes').replaceChildren();$('collateral-selected').textContent='Choose a server';$('collateral-node-id').textContent='';$('collateral-amount').value='';resetFunds();$('collateral-status').textContent='';}
+ if(s.locked||collateralOwner!==s.owner){selectFundingAction('deposit');collateralOwner=s.locked?null:s.owner;collateralChoice=null;collateralData=null;collateralReview=null;$('collateral-review-dialog').close();$('collateral-nodes').replaceChildren();$('collateral-selected').textContent='Choose a server';$('collateral-node-id').textContent='';$('collateral-amount').value='';resetFunds();$('collateral-status').textContent='';}
+ collateralLabels($('collateral-operation').value);
  const choice=s.nodesSnapshot?.nodes.find(n=>n.id===collateralChoice);
- const option=$('collateral-operation').querySelector('[value="vote-bond"]');
- option.hidden=!choice?.collateral?.canIncreaseVotingBond;
  const value=$('collateral-amount').value.trim(),withdraw=$('collateral-operation').value==='withdraw';
  const receipt=safeFundingRow(collateralChoice),feedback=$('funding-feedback');
  if(!s.locked&&receipt?.canRetry&&!collateralPaymentBusy&&fundingAttempt?.id!==receipt.id)fundingAttempt={owner:s.owner,node:receipt.node,amount:receipt.amount,operation:receipt.operation,id:receipt.id};
@@ -9872,13 +9927,12 @@ function renderCollateralState(s){
  const matching=receipt&&(attempt?.id===receipt.id||(!attempt&&receipt.canRetry))?receipt:null;
  const failure=!s.locked&&fundingError?.owner===s.owner&&fundingError?.node===collateralChoice?fundingError:null;
  const removing=(matching?.operation??attempt?.operation)==='withdraw';
- const voting=(matching?.operation??attempt?.operation)==='vote-bond';
- const progress=voting?'Increasing voting bond…':removing?'Withdrawing collateral…':'Adding collateral…';
+ const progress=removing?'Withdrawing collateral…':'Adding collateral…';
  let message='';
  if(attempt&&collateralPaymentBusy)message=progress;
  else if(failure)message=failure.message;
  else if(matching?.status==='COMMITTED'){
-  message=voting?'Voting bond increased by '+matching.amount+' ΦX.':removing?'Collateral returned to your wallet.':'Collateral added successfully.';
+  message=removing?'Collateral returned to your wallet.':'Collateral added successfully.';
   if(attempt&&value===attempt.amount)$('collateral-amount').value='';
  }else if(matching?.status==='COOLDOWN')message=matching.message||'Withdrawal queued.';
  else if(matching?.status==='RECONCILE_REQUIRED')message=matching.message||'Checking the previous transaction.';
@@ -9893,8 +9947,8 @@ function renderCollateralState(s){
  $('collateral-review-button').hidden=!!message&&!failure&&(collateralPaymentBusy||matching?.canRetry===true||matching?.status==='COMMITTED');
  const ready=showFunds(s,value,withdraw);
  $('collateral-review-button').disabled=!ready||collateralPaymentBusy||receipt?.canRetry===true||s.locked||!collateralChoice||!(/^(0|[1-9]\d*)(\.\d{1,6})?$/.test(value)&&/[1-9]/.test(value));
- $('collateral-review-button').textContent=collateralPaymentBusy?'Processing…':withdraw?'Withdraw to my wallet':$('collateral-operation').value==='vote-bond'?'Confirm voting bond increase':'Review deposit';
- $('collateral-action-help').textContent=$('collateral-operation').value==='vote-bond'?'This amount moves from your wallet into the selected server’s voting bond.':withdraw?(choice?.collateral?.display?.requestable!=null?('Withdraw up to '+choice.collateral.display.requestable+' ΦX. Minimum to keep on this node: '+choice.collateral.display.minimum+' ΦX. Funds return to this wallet after at least 24 hours. Only permanent closure releases the minimum.'):'The network checks the withdrawal limit separately. An accepted request pauses new assignments for at least 24 hours.'):'Review the amount and server before confirming. If your balance comes from many receipts, Home can combine them in your wallet without a fee before submitting one deposit.';
+ $('collateral-review-button').textContent=collateralPaymentBusy?'Processing…':withdraw?'Withdraw to my wallet':'Review deposit';
+ $('collateral-action-help').textContent=withdraw?(choice?.collateral?.display?.requestable!=null?('Withdraw up to '+choice.collateral.display.requestable+' ΦX. Minimum to keep on this node: '+choice.collateral.display.minimum+' ΦX. Funds return to this wallet after at least 24 hours. Only permanent closure releases the minimum.'):'The network checks the withdrawal limit separately. An accepted request pauses new assignments for at least 24 hours.'):'Review the amount and server before confirming. If your balance comes from many receipts, Home can combine them in your wallet without a fee before submitting one deposit.';
  if($('collateral-operation').value==='deposit'&&choice?.collateral?.enrollment){
   const amount=Number(choice.collateral.enrollment.bond)/1000000;
   const total=choice.collateral.progressive?choice.collateral.display.total:choice.collateral.display.remaining;
@@ -9902,7 +9956,7 @@ function renderCollateralState(s){
   if(/^\d+(\.\d{1,6})?$/.test(value)&&total!=null&&micro(value)+micro(total)<BigInt(choice.collateral.enrollment.bond)){
    $('collateral-action-help').textContent='This deposit alone will not start validation. The minimum qualifying collateral is '+amount+' ΦX.';
   }else
-  $('collateral-action-help').textContent='At '+amount+' ΦX of qualifying collateral, this deposit also authorizes a '+amount+' ΦX validator bond. Network penalties can reduce the bond. Your server applies automatically.';
+  $('collateral-action-help').textContent='At '+amount+' ΦX of total collateral, this deposit authorizes automatic validator enrollment. Network penalties can reduce your collateral.';
  }
  $('collateral-refresh').disabled=readingCollateral||collateralPaymentBusy||submitting||s.locked||s.foregroundBusy;
  checkDepositReview(s);
@@ -9991,7 +10045,7 @@ async function loadCollateral(){
    const b=element('button','Server '+n.id.slice(0,12)+(n.releasePending?' - release pending':''));
    b.type='button';b.disabled=n.releasePending||n.connected===false;b.title=n.id;
    b.onclick=()=>{
-    if(collateralChoice!==n.id&&$('collateral-operation').value==='vote-bond')$('collateral-operation').value='deposit';
+    if(collateralChoice!==n.id)resetFundingAmount();
     collateralChoice=n.id;$('collateral-selected').textContent='Server '+n.id.slice(0,12);
     $('collateral-node-id').textContent=n.id;$('collateral-picker').open=false;void loadCollateral();
    };return b;
@@ -10007,7 +10061,8 @@ async function loadCollateral(){
 }
 $('collateral-refresh').onclick=()=>{if(!readingCollateral)void loadCollateral();};
 let collateralPaymentBusy=false,fundingAttempt=null;
-$('collateral-amount').oninput=$('collateral-operation').onchange=()=>{
+$('collateral-amount').oninput=$('collateral-operation').onchange=e=>{
+ if(e?.target===$('collateral-operation'))resetFundingAmount();
  if(!collateralPaymentBusy&&!safeFundingRow(collateralChoice)?.canRetry){fundingAttempt=null;fundingError=null;}
  renderCollateralState(lastStatus);
 };
@@ -10065,7 +10120,7 @@ function reviewDeposit(draft){
   const units=BigInt(bond),tail=String(units%1000000n).padStart(6,'0').replace(/0+$/,'');
   const value=display(String(units/1000000n))+(tail?'.'+tail:'')+' ΦX';
   terms=draft.enrollment
-   ? 'This also authorizes a '+value+' validator bond from your collateral. The server applies automatically. '+terms
+   ? 'This authorizes automatic validator enrollment using '+value+' of your total collateral. '+terms
    : 'This deposit leaves you below the '+value+' validator minimum. '+terms;
  }
  $('collateral-review-message').textContent=terms;
@@ -10086,7 +10141,7 @@ $('collateral-form').onsubmit=e=>{
  if(!readyToReview(lastStatus))return;
  const draft=fundingDraft(lastStatus);
  if(draft.operation==='deposit')reviewDeposit(draft);
- else if(['withdraw','vote-bond'].includes(draft.operation))void submitFunding(draft,noticeContext());
+ else if(draft.operation==='withdraw')void submitFunding(draft,noticeContext());
 };
 $('collateral-confirm').onclick=e=>{
  if(!e.isTrusted||e.detail>1||!depositDialog.open||!collateralReview)return;

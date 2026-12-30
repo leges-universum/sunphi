@@ -44,6 +44,41 @@ export async function recentBlockSignatures(wallet,project){
  const {state,certificate}=await wallet.view(),authority=state.authority;
  const keys=authority?.posSlashing?.voting?.validators??authority?.validators??wallet.client.config.control.validators;
  const reply=await rpc(wallet.url,'commit',{height:String(certificate.height)});
- const result=readBlockSignatures(wallet.client.config.chainId,certificate,await handover.walletVoteKeys(wallet.client.config.chainId,certificate.height,keys,key=>wallet.client.bondedVotingKey(certificate.appHash,key)),reply);
- return project(result,state);
+ const chain=wallet.client.config.chainId,url=wallet.url;
+ const validators=await handover.walletVoteKeys(chain,certificate.height,keys,key=>wallet.client.bondedVotingKey(certificate.appHash,key));
+ const result=readBlockSignatures(chain,certificate,validators,reply);
+ return project(result,state,{canonical:reply.canonical,chain,url,certificate,validators});
+}
+
+// Match only a linked server in the same authenticated view used to check the commit.
+export async function recentNodeSignature(wallet,node,overview){
+ assert(typeof node==='string'&&/^[a-f0-9]{64}$/.test(node),'Invalid server ID.');
+ return recentBlockSignatures(wallet,(result,state,proof)=>{
+  const linked=overview(state,wallet.key.publicKey).nodes.some(n=>n.kind==='server'&&n.id===node);
+  assert(linked,'Server not linked to this wallet.');
+  const roster=state.authority?.bondedAdmission?.activeValidators;
+  assert(Array.isArray(roster),'Validator list unavailable.');
+  const voter=roster.find(v=>v.node===node&&v.power>0);
+  if(!voter)return {node,height:result.height,outcome:'inactive'};
+  return nodeSignatureResult(node,voter.key,result,proof);
+ });
+}
+
+// At the tip a gateway can still be collecting votes. Only report absence
+// for the canonical commit. Retry once outside the wallet lane, pinned to
+// the original verified height, hash and validator keys.
+function nodeSignatureResult(node,key,result,{canonical,chain,url,certificate,validators}){
+ const height=result.height;
+ const classify=(rows,final)=>({node,height,outcome:rows.some(row=>row.validator===key)
+  ?'verified':final===true?'absent':'incomplete'});
+ const initial=classify(result.rows,canonical);
+ if(initial.outcome!=='incomplete')return initial;
+ return async valid=>{
+  assert(valid(),'Wallet session changed.');
+  await new Promise(resolve=>setTimeout(resolve,12000));
+  assert(valid(),'Wallet session changed.');
+  const reply=await rpc(url,'commit',{height:String(height)});
+  assert(valid(),'Wallet session changed.');
+  return classify(readBlockSignatures(chain,certificate,validators,reply).rows,reply.canonical);
+ };
 }

@@ -17,18 +17,12 @@ export function collateralOptions(s,owner){
  const protection=spendPolicy(s,owner),reason=(s.money.unitScale??'1')!=='1000000'||!s.centuryFees?'Collateral funding awaits the compatible network activation.':protection?.enabled||protection?.pending?'Separate collateral approval is not yet available for this protected wallet.':!nodes.length?'No linked or funded server worker is available in this wallet.':null;
  return {enabled:!reason,reason,nodes,available:formatToken(String(available(s,owner).reduce((a,[,o])=>a+BigInt(o.value),0n)),s.money.unitScale??'1'),mode:'CONSENT_ONLY',broadcastEnabled:false};
 }
-function depositTerms(s,q){
- if(q.operation!=='vote-bond')return q;
- const {operation,...terms}=q,validator=s.workerFunding?.accounts[q.node]?.votingBond?.validator;
- assert(validator,'No voting bond is registered for this server.');
- return {...terms,votingValidator:validator};
-}
 export function plan(s,owner,q,allowConsolidation=false){
  if(q.operation==='withdraw'){
   exact(q,['operation','node','amount','unitScale']);assert.equal(q.unitScale,s.money.unitScale);
   return prepareReleaseReview(s,{node:q.node,owner,valueMicro:parseToken(q.amount,q.unitScale)});
  }
- exact(q,['node','amount','unitScale',...(q.operation==='vote-bond'?['operation']:[])]);q=depositTerms(s,q);assert(!outsideCollateralPilot(s,q.node),'Deposits are limited to servers in the current collateral pilot.');assert(collateralOptions(s,owner).enabled,collateralOptions(s,owner).reason);
+ exact(q,['node','amount','unitScale']);assert(!outsideCollateralPilot(s,q.node),'Deposits are limited to servers in the current collateral pilot.');assert(collateralOptions(s,owner).enabled,collateralOptions(s,owner).reason);
  const need=BigInt(parseToken(q.amount,q.unitScale)),inputs=[];let sum=0n;
  assert(need>0n,'Enter a positive collateral amount.');
  const outputs=available(s,owner).sort(([a,x],[b,y])=>BigInt(x.value)===BigInt(y.value)?a<b?-1:1:BigInt(x.value)>BigInt(y.value)?-1:1);
@@ -64,7 +58,7 @@ export class WalletCollateral{
   if(p.q.operation==='withdraw')fresh=plan(state,owner,p.q);
   else{
    assert(!outsideCollateralPilot(state,b.node),'The server can no longer accept collateral.');
-   fresh=prepareCollateralReview(state,{...depositTerms(state,p.q),owner,inputs:b.inputs});
+   fresh=prepareCollateralReview(state,{...p.q,owner,inputs:b.inputs});
   }
   assert(state.money.time>=b.issuedAt&&state.money.time<b.expires,'Collateral consent expired. Review again.');
   assert.equal(state.money.nodes[b.node].key,p.workerKey,'Worker key changed. Review again.');

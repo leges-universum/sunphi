@@ -58,7 +58,7 @@ export function validatorParticipation(s,id,schedule){
  const roster=s.authority?.bondedAdmission?.activeValidators;
  const included=Array.isArray(roster)&&typeof bond?.validator==='string'&&roster.some(v=>v.node===id&&v.key===bond.validator&&v.power===1);
  const status=schedule.status==='proposed'?'beforeActivation':gap>0n?'shortfall':included?'active':'awaitingAdmission';
- return {status,gap:formatToken(String(gap),'1000000'),held:formatToken(held,'1000000'),height:s.height};
+ return {status,gap:formatToken(String(gap),'1000000'),held:formatToken(full(s)?String(stake(s,id)):held,'1000000'),height:s.height};
 }
 export function nodeCollateralStatus(s,id,owner){
  const n=s.money.nodes[id];if(!n)return null;
@@ -75,7 +75,7 @@ export function nodeCollateralStatus(s,id,owner){
  const payouts=s.rewards?.nodes?.[id]?.payouts;
  const linked=payouts?.length===1&&payouts[0].wallet===owner&&payouts[0].weight===1;
  const enrollment=linked&&minimum&&!a?.votingBond&&!a?.release&&(!a||owned)?{bond:minimum,policyHash:s.authority.posSlashing.policyHash}:null;
- return {owned,tracked,display,...(full(s)?{progressive:presentation(s,id)}:{}),...(enrollment?{enrollment}:{}),...(owned&&a.votingBond&&s.authority?.bondedAdmission?.boundary?{canIncreaseVotingBond:true}:{}),...(minimum?{reviewVotingBond}:{}),outsidePilot:outsideCollateralPilot(s,id),release:owned&&a.release?{amount:formatToken(a.release.valueMicro,s.money.unitScale??'1'),readyAt:a.release.readyAt}:null};
+ return {owned,tracked,display,...(full(s)?{progressive:presentation(s,id)}:{}),...(enrollment?{enrollment}:{}),...(owned&&a.votingBond&&s.authority?.bondedAdmission?.boundary?{validatorAuthorized:true}:{}),...(minimum?{reviewVotingBond}:{}),outsidePilot:outsideCollateralPilot(s,id),release:owned&&a.release?{amount:formatToken(a.release.valueMicro,s.money.unitScale??'1'),readyAt:a.release.readyAt}:null};
 }
 export function walletCollateralSummary(s,owner){
  const ids=Object.keys(s.workerFunding?.accounts??{}).filter(id=>s.workerFunding.accounts[id].owner===owner);

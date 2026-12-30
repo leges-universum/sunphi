@@ -61,7 +61,7 @@ import {FUND_VALIDATOR_WORK} from './research/validator-payroll.mjs';
 import {PREPARE_CLOSED_RESERVE} from './research/closed-network-reserve.mjs';
 const cutoverReviews=new WeakMap();
 import {WalletRuleReviews,linkedFinancialServers} from './wallet-rule-review.mjs';
-import {recentBlockSignatures} from './wallet-block-votes.mjs';
+import {recentBlockSignatures,recentNodeSignature} from './wallet-block-votes.mjs';
 let collateral=null;
 import {WalletNodeLinks,walletNodeOverview,discoverInvitations} from './wallet-node-links.mjs';
 let nodeLinks=null;
@@ -138,7 +138,7 @@ const pinnedRoots=()=>{
   return [...new Set([connection.rpc,...p.rpcServers])].slice(0,2);
  }catch{return [connection.rpc];}
 };
-const pingHome=reporter(rewardWorker.identity,dashboardPolicy.configHash,pinnedRoots(),'0.3.296',process.platform==='win32'?'Windows':'Linux');
+const pingHome=reporter(rewardWorker.identity,dashboardPolicy.configHash,pinnedRoots(),'0.3.297',process.platform==='win32'?'Windows':'Linux');
 async function readCompanyFleet(){
  const profile=JSON.parse(readFileSync(join(import.meta.dirname,'../../connection-profile.json'),'utf8'));
  const responses=await Promise.allSettled([...new Set([connection.rpc,...profile.rpcServers])].slice(0,2).map(async url=>{
@@ -344,7 +344,8 @@ const server=createServer(async(req,res)=>{let beforeSend=req.url==='/send';try{
  const receiptRead=req.url==='/nodes/review'&&q.operation==='receipt';
  const connectionRequest=req.url==='/nodes/review'&&q.operation==='receive'||
   (req.url==='/authorize-action'?q.path:req.url)==='/nodes/confirm';
- const proposalRead=req.url==='/server-setup'||receiptRead||['/collateral/options','/nodes/invitations','/nodes/rule-review','/nodes/vote-access','/nodes/vote-notices','/voting/list','/nodes/server-versions','/activity','/invoice/receipt'].includes(req.url);
+ const nodeSignatureRead=req.url==='/nodes/block-votes'&&Object.hasOwn(q,'node');
+ const proposalRead=nodeSignatureRead||req.url==='/server-setup'||receiptRead||['/collateral/options','/nodes/invitations','/nodes/rule-review','/nodes/vote-access','/nodes/vote-notices','/voting/list','/nodes/server-versions','/activity','/invoice/receipt'].includes(req.url);
  const voteSubmission=['/nodes/rule-confirm','/voting/submit'].includes(req.url==='/authorize-action'?q?.path:req.url);
  const portfolioAction=!!config.exchangeLab?.policy.reserve?.portfolio&&/^\/exchange\/(seriesStatus|loanStatus|(?:review|confirm|retry)(?:Loan|Series))$/.test(req.url==='/authorize-action'?q?.path:req.url);
  const corporateRequest=(req.url==='/authorize-action'?q?.path:req.url)==='/company/account';
@@ -1285,6 +1286,11 @@ if(req.url==='/nodes/invitations'){
         return {items,openBallots,incomplete,cutoverStatus,reserveStatus,history,community,eligible};
        }
        if(req.url==='/nodes/block-votes'){
+        if(Object.hasOwn(q,'node')){
+         exact(q,['node']);
+         const answer=await recentNodeSignature(active,q.node,walletNodeOverview);
+         assert(valid());return answer;
+        }
         assert.deepEqual(q,{});
         const result=await recentBlockSignatures(active,(result,state)=>
          diskSection()==='networkManagement'?result:ownBlockRows(result,state,active.key.publicKey));
@@ -1333,6 +1339,11 @@ if(req.url==='/nodes/invitations'){
      assert.deepEqual(q,{});return await nodeLinks.options();
     }finally{working=false;walletBusy=false;}
    }});
+  if(nodeSignatureRead&&typeof result==='function'){
+   const answer=await result(valid);
+   assert(valid(),'Wallet session changed.');
+   res.setHeader('Content-Type','application/json');res.end(JSON.stringify(answer));return;
+  }
   assert.equal(sessionEpoch,admittedEpoch,'Wallet session changed.');
   res.setHeader('Content-Type','application/json');res.end(JSON.stringify(result));return;
  }

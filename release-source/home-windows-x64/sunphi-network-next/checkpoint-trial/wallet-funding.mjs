@@ -18,7 +18,7 @@ import {enrollmentPolicy} from './validator-enrollment.mjs';
 const terminal=new Set(['COMMITTED','REJECTED','CANCELLED','EXPIRED','CONFLICT']);
 export function validateFundingInstruction(q){
  exact(q,['requestId','operation','node','amount','unitScale',...(q.enrollment?['enrollment']:[])]);hex(q.requestId);hex(q.node);
- assert(['deposit','withdraw','vote-bond','activate'].includes(q.operation),'Exact collateral instruction required');
+ assert(['deposit','withdraw','activate'].includes(q.operation),'Exact collateral instruction required');
  if(q.enrollment){
   exact(q.enrollment,['bond','policyHash']);assert(['activate','deposit'].includes(q.operation));
   assert.equal(q.unitScale,'1000000');assert.equal(q.enrollment.policyHash,enrollmentPolicy);
