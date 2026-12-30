@@ -1779,6 +1779,24 @@ html:root[data-theme] body:not(.consumer) [data-screen=overview]>:is(#wallet-rew
  #db-dialog.request-details dd{margin-bottom:6px}
  #db-dialog.request-details button{min-height:42px}
 }
+</style><style>
+#storage-readings > div { padding-block:1rem; border-top:1px solid var(--border); }
+#storage-readings .storage-columns { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,19rem),1fr)); align-items:start; gap:.4rem clamp(1rem,3vw,2.5rem); padding-top:.35rem; }
+#storage-readings .storage-guidance p { max-width:none; }
+#storage-readings :is(.storage-usage,.storage-guidance) > :first-child { margin-block-start:0; text-box:trim-start cap alphabetic; }
+#storage-readings h3, #storage-readings p { margin: .3rem 0; }
+#storage-readings meter { width: 100%; height: 8.45px; }
+#storage-readings .storage-warning h3 { color: #e58124; }
+#storage-readings .storage-critical h3 { color: #ef655b; }
+[data-theme="light"] #storage-readings .storage-warning h3 { color: #8b4710; }
+[data-theme="light"] #storage-readings .storage-critical h3 { color: #a12822; }
+#wallet-disk{grid-column:1/-1;order:999;min-width:0;margin:0;overflow-wrap:anywhere}
+#wallet-disk>summary{cursor:pointer}
+#wallet-disk .panel-body{padding:12px 20px 18px}
+#wallet-disk .hint:empty{display:none}
+#wallet-disk #storage-readings :is(h3,p){font-size:14px;line-height:1.45}
+#wallet-disk #storage-readings h3{font-weight:600}
+#wallet-disk #storage-owner-guide{margin-top:12px}
 </style></head><body id="duebyte-wallet"><dialog id="rent-update-dialog" aria-labelledby="rent-update-dialog-title" aria-describedby="rent-update-dialog-message"><p class="eyebrow">SOFTWARE UPDATE</p><h2 id="rent-update-dialog-title">Checking for updates</h2><p id="rent-update-dialog-version" class="fine"></p><div id="rent-update-dialog-progress" role="progressbar" aria-label="Update in progress"></div><ol id="rent-update-dialog-steps" aria-label="Update stages"><li>Check release</li><li>Prepare package</li><li>Verify restart</li></ol><p id="rent-update-dialog-message" role="status" aria-live="polite">Checking the signed release catalog…</p><p class="fine update-retention">Keep Home open during the update. Your wallet keys stay on this computer.</p><button id="rent-update-confirm" type="button" hidden>Update Server</button><button id="rent-update-dialog-close" type="button" autofocus>Continue in background</button></dialog><template id="db-contact-template"><div class="contact-modal-overlay" role="dialog" aria-modal="true" aria-labelledby="contact-modal-title"><div class="contact-modal"><div class="contact-modal-header"><div id="contact-modal-title" class="contact-modal-title"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-mail h-4 w-4"><rect width="20" height="16" x="2" y="4" rx="2"></rect><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path></svg>Contact DueByte</div><button type="button" class="contact-modal-close" aria-label="Close contact options"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-x h-4 w-4"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg></button></div><div class="contact-modal-body"><p class="contact-modal-note">Choose a mail service.</p><div class="contact-destination-list" role="radiogroup" aria-label="Email address"><button type="button" class="contact-destination-button is-selected" role="radio" aria-checked="true"><span class="contact-destination-label">Management company</span><span class="contact-destination-email">partnerships@duebyte.com</span></button></div><div class="contact-options"><button type="button" class="contact-option"><span class="contact-option-label">Gmail</span><span class="contact-option-description">Open Google Mail compose</span></button><button type="button" class="contact-option"><span class="contact-option-label">Outlook</span><span class="contact-option-description">Open Outlook web compose</span></button><button type="button" class="contact-option"><span class="contact-option-label">Yahoo Mail</span><span class="contact-option-description">Open Yahoo compose</span></button><button type="button" class="contact-option"><span class="contact-option-label">Default mail app</span><span class="contact-option-description">Open the mail application configured on this device</span></button></div></div><div class="contact-modal-footer"><button type="button" class="contact-copy-button"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-copy h-4 w-4"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"></rect><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path></svg>Copy email</button><button type="button" class="contact-copy-button">Cancel</button></div></div></div></template>
 <header><span class="duebyte-logo" role="img" aria-label="DueByte ΦX/ΦD"><span class="duebyte-mark"></span></span><div class="wallet-header-actions"><button id="theme" type="button" aria-label="Switch to light theme" title="Switch to light theme"><svg class="theme-sun" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><svg class="theme-moon" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 13.2A8.5 8.5 0 0 1 10.8 3.5 8.5 8.5 0 1 0 20.5 13.2Z"/></svg></button></div></header>
 <main><div id="entry-layout"><div id="entry-intro"><p class="eyebrow">YOUR KEYS. YOUR INSTRUCTIONS.</p><h1>Welcome to DueByte Wallet</h1><p class="lead">Open your wallet, create a new one or restore an encrypted backup.</p><p class="hint">Each wallet has its own address and password. Keep an encrypted backup and its password safe; both are needed for recovery.</p><section class="connection-status"><div id="sync" class="sync" data-health="connecting"><span class="duebyte-coin duebyte-coin-solid" aria-hidden="true"><span class="duebyte-coin-body"><i class="duebyte-coin-rim" style="--facet:0"></i><i class="duebyte-coin-rim" style="--facet:1"></i><i class="duebyte-coin-rim" style="--facet:2"></i><i class="duebyte-coin-rim" style="--facet:3"></i><i class="duebyte-coin-rim" style="--facet:4"></i><i class="duebyte-coin-rim" style="--facet:5"></i><i class="duebyte-coin-rim" style="--facet:6"></i><i class="duebyte-coin-rim" style="--facet:7"></i><i class="duebyte-coin-rim" style="--facet:8"></i><i class="duebyte-coin-rim" style="--facet:9"></i><i class="duebyte-coin-rim" style="--facet:10"></i><i class="duebyte-coin-rim" style="--facet:11"></i><i class="duebyte-coin-rim" style="--facet:12"></i><i class="duebyte-coin-rim" style="--facet:13"></i><i class="duebyte-coin-rim" style="--facet:14"></i><i class="duebyte-coin-rim" style="--facet:15"></i><i class="duebyte-coin-rim" style="--facet:16"></i><i class="duebyte-coin-rim" style="--facet:17"></i><i class="duebyte-coin-rim" style="--facet:18"></i><i class="duebyte-coin-rim" style="--facet:19"></i><i class="duebyte-coin-rim" style="--facet:20"></i><i class="duebyte-coin-rim" style="--facet:21"></i><i class="duebyte-coin-rim" style="--facet:22"></i><i class="duebyte-coin-rim" style="--facet:23"></i><i class="duebyte-coin-rim" style="--facet:24"></i><i class="duebyte-coin-rim" style="--facet:25"></i><i class="duebyte-coin-rim" style="--facet:26"></i><i class="duebyte-coin-rim" style="--facet:27"></i><i class="duebyte-coin-rim" style="--facet:28"></i><i class="duebyte-coin-rim" style="--facet:29"></i><i class="duebyte-coin-rim" style="--facet:30"></i><i class="duebyte-coin-rim" style="--facet:31"></i></span></span><div><strong role="status"><span class="connection-dot" aria-hidden="true"></span><span id="phase">Verifying data</span></strong><small id="connection-help">Please wait for the first verification to finish.</small><small id="explain" hidden>Last successful check: <button id="check-time" type="button" class="check-value" aria-describedby="check-time-local" aria-expanded="false"></button><span id="check-time-local" role="tooltip" hidden></span> · block <span id="check-height" class="check-value"></span></small></div></div><p id="message" role="status"></p></section>
@@ -3024,7 +3042,7 @@ dialog.dx-document dt{color:var(--muted);font-weight:500}
 <div class="deposit-actions"><button type="button" id="collateral-back" autofocus>Back</button>
 <button type="button" id="collateral-confirm" disabled>Confirm deposit</button></div></dialog>
 <dialog id="node-link-dialog" aria-labelledby="node-link-title"><small class="eyebrow">Node connection</small><h2 id="node-link-title">Confirm in two places</h2><p id="node-link-summary" class="address"></p><p class="hint">1. Sign and download this request. 2. Open it with the server approval command and compare the code. 3. Import the server approval here. No private key is shared.</p><p id="node-link-code" class="sunphi-code"></p><p id="node-link-warning" role="status"></p><p id="node-link-error" role="alert"></p><div class="actions"><button id="node-link-confirm" class="primary">Sign &amp; download request</button><button id="node-link-cancel">Back</button></div></dialog>
-</main><footer><span>DueByte · ΦX/ΦD · 0.3.294</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a><span class="pq-signature-label">
+</main><footer><span>DueByte · ΦX/ΦD · 0.3.295</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a><span class="pq-signature-label">
   <svg viewBox="0 0 22 27" aria-hidden="true" focusable="false"><path fill="#eb102a" d="M11 0 22 4.4V11c0 8-5 13-11 16C5 24 0 19 0 11V4.4Z"/><path d="m6.1 13.3 3.6 3.4 6.6-6.9" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
   <span>Post-quantum signatures<br>ML-DSA-44</span>
 </span></footer>
@@ -4072,7 +4090,7 @@ function mountSettlementDesk(root,api,identity){
     heading.textContent='Exchange receipt';info.textContent=role+' · Delivered · Seller release verified';
     add('Verified transfer',amount(x.value,o.token));add('Ethereum transaction','0x'+x.tx);
     add('Log index',x.index);add('Ethereum block',x.block);add('Block hash','0x'+x.blockHash);
-    add('Included',utc(x.time));add('Finalized block',x.finalBlock);add('Observer signatures',signatures);
+    add('Included',utc(x.time));add('Finalized block',x.finalBlock);add('Observer signatures',proof.feed.verifiedSignatures?'Verified':signatures);
     add('Evidence root',proof.root);
     const local=proof.localCheck;
     add('Address check · local',local?.status==='clear'&&Number.isSafeInteger(local.at)&&local.at>0&&local.at<=Date.now()
@@ -4598,7 +4616,7 @@ function buyer(card,o,min,max){
    }finally{if(valid()&&seq===serial)panel.removeAttribute('aria-busy')}
   }
   function verified(status){
-   live.textContent='Verified at block '+status.height+' · '+status.count+' of '+status.total+' observers registered · '+status.required+' required';
+   live.textContent='Verified at block '+status.height+' · '+(Number.isInteger(status.total)?status.count+' of '+status.total+' observers registered · '+status.required+' required':status.ready?'Observer quorum available':'Waiting for observer quorum');
   }
   function render(status,mode,title){
    verified(status);
@@ -5136,7 +5154,7 @@ function buyer(card,o,min,max){
  }};
 })();
 
-async function api(path,data){const pending=Symbol();if(!(path==='/phi-market'&&data?.op==='settlement-view')&&!['/seller/status','/direct-test','/server-setup','/status','/activity','/escrow-desk','/authorize-action','/external/prices','/external/receipt','/nodes/vote-access','/nodes/vote-notices','/nodes/server-versions','/nodes/invitations','/collateral/options'].includes(path)){pendingOperations.set(pending,operationLabel(path));renderWaiting();}try{const headers={'X-Duebyte-Token':token,'Content-Type':'application/json'};if(path==='/status'&&companyAccess()&&!document.querySelector('[data-screen="networkManagement"]').hidden)headers['X-DueByte-Analytics']='1';if(['/settlement/confirm','/company/account','/voting/candidacy','/voting/submit','/collateral/pay','/send','/cancel-payment','/bond/confirm','/collateral/confirm','/collateral/retry','/collateral/cancel','/nodes/confirm','/nodes/rule-confirm','/node-alerts/confirm','/node-alerts/activate','/node-alerts/stop','/exchange/confirm','/exchange/resume','/exchange/refund','/exchange/confirmAsk','/exchange/retryAsk','/exchange/confirmSeries','/exchange/retrySeries','/exchange/confirmLoan','/exchange/retryLoan','/broker/confirm','/broker/fund','/seller/start'].includes(path)){try{headers['X-Duebyte-Action']=(await api('/authorize-action',{path,data})).permit;}catch(e){if(path==='/send')e.paymentOutcome='not_created';throw e;}}const r=await fetch(path,{method:data?'POST':'GET',headers,body:data?JSON.stringify(data):undefined});const v=await r.json();if(!r.ok){const e=Error(v.error);
+async function api(path,data){if(path==='/lock'||path==='/select-wallet')walletDisk.reset();const pending=Symbol();if(!(path==='/phi-market'&&data?.op==='settlement-view')&&!['/owner-storage','/seller/status','/direct-test','/server-setup','/status','/activity','/escrow-desk','/authorize-action','/external/prices','/external/receipt','/nodes/vote-access','/nodes/vote-notices','/nodes/server-versions','/nodes/invitations','/collateral/options'].includes(path)){pendingOperations.set(pending,operationLabel(path));renderWaiting();}try{const headers={'X-Duebyte-Token':token,'Content-Type':'application/json'};if(path==='/status'&&companyAccess()&&!document.querySelector('[data-screen="networkManagement"]').hidden)headers['X-DueByte-Analytics']='1';if(['/settlement/confirm','/company/account','/voting/candidacy','/voting/submit','/collateral/pay','/send','/cancel-payment','/bond/confirm','/collateral/confirm','/collateral/retry','/collateral/cancel','/nodes/confirm','/nodes/rule-confirm','/node-alerts/confirm','/node-alerts/activate','/node-alerts/stop','/exchange/confirm','/exchange/resume','/exchange/refund','/exchange/confirmAsk','/exchange/retryAsk','/exchange/confirmSeries','/exchange/retrySeries','/exchange/confirmLoan','/exchange/retryLoan','/broker/confirm','/broker/fund','/seller/start'].includes(path)){try{headers['X-Duebyte-Action']=(await api('/authorize-action',{path,data})).permit;}catch(e){if(path==='/send')e.paymentOutcome='not_created';throw e;}}const r=await fetch(path,{method:data?'POST':'GET',headers,body:data?JSON.stringify(data):undefined});const v=await r.json();if(!r.ok){const e=Error(v.error);
  if(path==='/escrow-desk'&&data?.op==='fetchInbox')e.inboxStage=v.inboxStage;
  if(v.paymentOutcome==='not_created'){e.paymentOutcome=v.paymentOutcome;e.code=v.code;}throw e;}if(path==='/lock'||path==='/select-wallet'){token=newSession();sessionStorage.setItem('duebyte-session',token);}return v;}finally{pendingOperations.delete(pending);renderWaiting();}}
 function renderPaymentTariff(s){const t=s.paymentTariff,p=t?.active,fmt=n=>(Number(n)/1000000).toFixed(6).replace(/0+$/,'').replace(/\.$/,'');let text=!t?'Waiting for the verified network tariff.':!p?'Current legacy network fee: 3%, rounded up to the smallest supported unit.':p.version==='DUEBYTE_PAYMENT_FEE_006_V2'?'Network fee: 0.06% of the payment, with a minimum of '+fmt(p.baseMicro)+' ΦX. The larger amount applies; there is no upper fee cap or extra fee for coverage parts. Amounts round up to 0.000001 ΦX. The initial minimum uses $1 per ΦX as a planning reference, not a promised exchange rate. On expiry or cancellation, '+fmt(String(Math.ceil(Number(p.baseMicro)/10)))+' ΦX of the quoted fee is retained; the remaining quoted fee is released.':'Legacy network fee: 0.001%, minimum '+fmt(p.baseMicro)+', base-fee cap '+fmt(p.capMicro)+' ΦX, plus '+fmt(p.additionalPartMicro)+' ΦX per additional coverage part.';if(t?.pending)text+=' A new tariff is scheduled for '+checkTime(t.pending.activation*1000).utc+'.';$('fee-help').textContent=text+' Review the exact total before signing.';}
@@ -5228,13 +5246,126 @@ $('key-change-form').onsubmit=async e=>{
 };
 
 
+const walletDisk=(()=>{
+let previousStorage='';
+const usDay=new Intl.DateTimeFormat('en-US',{month:'2-digit',day:'2-digit',year:'numeric'});
+const localClock=new Intl.DateTimeFormat('en-US',{hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
+const localDateTime=value=>usDay.format(value)+' '+localClock.format(value);
+function renderStorage(storage){
+ const container=document.getElementById('storage-readings'), gib=1024**3, now=Date.now();
+ const fragment=document.createDocumentFragment();
+ const rows=[['This computer',storage?.local],...(storage?.servers??[]).map(s=>[s.name,s])];
+ const guide=document.getElementById('storage-owner-guide');
+ if(guide)guide.hidden=rows.length===1;
+ const fresh=r=>Number.isFinite(r?.at)&&r.at<=now+60_000&&now-r.at<=45*60_000;
+ const signature=JSON.stringify(rows.map(([name,r])=>[name,r,fresh(r)]));
+ if(signature===previousStorage)return;
+ previousStorage=signature;
+ for(const [name,r] of rows){
+  const box=document.createElement('div'), title=document.createElement('h3'), info=document.createElement('p');
+  const columns=document.createElement('div'), usage=document.createElement('div'), guidance=document.createElement('div');
+  columns.className='storage-columns';
+  usage.className='storage-usage';guidance.className='storage-guidance';
+  title.textContent=name;box.append(title);fragment.append(box);
+  if(!r||!Number.isFinite(r.free)||!Number.isFinite(r.total)||!(r.total>0)||r.free<0||r.free>r.total||!fresh(r)||r.unavailable){
+   info.textContent=r?.at?'Reading unavailable. Last observation: '+localDateTime(r.at):'Waiting for a disk reading.';
+   box.append(info);continue;
+  }
+  columns.append(usage,guidance);box.append(columns);
+  const used=r.total-r.free;
+  const usedLabel=(100*used/r.total).toFixed(1)+'% used';
+  const bar=document.createElement('meter');
+  bar.min=0;bar.max=r.total;bar.value=used;
+  bar.low=Math.max(0,r.total-8*gib);bar.high=Math.max(0,r.total-2*gib);bar.optimum=0;
+  bar.setAttribute('aria-label',name+' disk space used');
+  bar.setAttribute('aria-valuetext',usedLabel);
+  const details=[(r.free/gib).toFixed(2)+' GiB free of '+(r.total/gib).toFixed(1)+' GiB',usedLabel];
+  if(r.free<8*gib)details.push(r.free<2*gib?'Critical disk space (below 2 GiB)':'Low disk space (below 8 GiB)');
+  if(r.cleanup && r.cleanup!=='ok')details.push('Cleanup: '+r.cleanup);
+  info.textContent=details.join(' · ');usage.append(info,bar);
+  const forecast=document.createElement('p');forecast.className='fine';
+  if(r.rate>0){
+   const days=r.free/r.rate, eta=r.at+days*86400000;
+   forecast.textContent='Recent net use: '+(r.rate/gib).toFixed(2)+' GiB/day. '+(days<=365?'Estimated full around '+usDay.format(eta)+' at this rate.':'More than one year at this rate.');
+  }else if(r.rate===0||r.rate<0&&Number.isFinite(r.rate))forecast.textContent='Free space is stable or growing over the measured period.';
+  else forecast.textContent='Forecast available after 48 hours of continuous readings.';
+  if(r.historyRate>0){
+   forecast.textContent+=' Recent retained network history: '+(r.historyRate/gib).toFixed(2)+' GiB/day.';
+   if(r.rate==null)forecast.textContent+=' History alone would use this space in about '+(r.free/r.historyRate).toFixed(1)+' days. Other writes and cleanups change this estimate.';
+  }
+  if(r.free<8*gib)box.className=r.free<2*gib?'storage-critical':'storage-warning';
+  const actions=[];
+  if(r.free<8*gib)actions.push(r.free<2*gib?'Make more disk space available now.':'Plan for more disk space.');
+  if(r.cleanup && r.cleanup!=='ok')actions.push('Check the last cleanup report.');
+  if(actions.length){
+   const advice=document.createElement('p');advice.textContent=actions.join(' ');guidance.append(advice);
+  }
+  guidance.append(forecast);
+ }
+ container.replaceChildren(fragment);
+}
+
+ const box=document.createElement('details');
+ box.id='wallet-disk';box.className='panel';
+ box.innerHTML='<summary class="panel-head">Disk space</summary><div class="panel-body"><p class="hint" role="status"></p><div id="storage-readings"></div><details id="storage-owner-guide" hidden><summary>Monitor your servers</summary><p class="hint">Use the owner storage guide included with Home to connect existing SSH host aliases on this computer.</p></details></div>';
+ const notice=box.querySelector('[role=status]'),rows=box.querySelector('#storage-readings'),guide=box.querySelector('#storage-owner-guide');
+ let generation=0,identity='',timer;
+ const observer=new MutationObserver(()=>{
+  if(box.parentElement&&box.parentElement.lastElementChild!==box)box.parentElement.append(box);
+ });
+ function clear(){
+  generation++;clearTimeout(timer);rows.replaceChildren();notice.textContent='';
+  guide.hidden=true;guide.open=false;previousStorage='';
+ }
+ function reset(){
+  observer.disconnect();identity='';box.open=false;box.remove();clear();
+ }
+ function sync(s){
+  const tab=s?.diskSection;
+  if(!s||s.locked!==false||!s.activeWallet||!s.owner||!['collateral','networkManagement'].includes(tab)||
+     (tab==='networkManagement')!==companyAccess())return reset();
+  const next=JSON.stringify([token,s.activeWallet,s.owner,tab]);
+  if(next===identity)return;
+  reset();identity=next;
+  const screen=document.querySelector('[data-screen="'+tab+'"]');
+  screen.append(box);observer.observe(screen,{childList:true});
+ }
+ async function read(){
+  const ticket=++generation;
+  const valid=()=>ticket===generation&&identity&&box.open&&box.isConnected&&!box.parentElement.hidden;
+  if(!valid())return;
+  if(!rows.childElementCount)notice.textContent='Reading disk space…';
+  try{
+   const result=await api('/owner-storage');
+   if(!valid())return;
+   if(lastStatus.locked||result.owner!==lastStatus.owner||result.activeWallet!==lastStatus.activeWallet||
+      result.section!==lastStatus.diskSection)return reset();
+   notice.textContent='';renderStorage(result.storage);
+  }catch{
+   if(!valid())return;
+   clear();notice.textContent='Disk readings unavailable. Reopen this section to retry.';return;
+  }
+  if(valid())timer=setTimeout(read,60000);
+ }
+ box.ontoggle=()=>{clear();if(box.open)void read()};
+ function visit(){if(box.parentElement?.hidden){box.open=false;clear()}}
+ window.addEventListener('pagehide',reset);
+ return {sync,reset,visit};
+})();
+
 function paint(s){
  fundsOffline=false;
  if(s.locked||lastStatus&&s.activeWallet!==lastStatus.activeWallet){
    settlements.clear();
    if(!$('escrow-panel').hidden)selectTab('overview');
  }
- paintKeyChange(s);if(lastStatus&&(s.locked||s.activeWallet!==lastStatus.activeWallet))remoteSetup.reset();if(lastStatus&&(s.locked||s.activeWallet!==lastStatus.activeWallet))$('invoice-file-result').replaceChildren();paintCorporateAccount(s);if(lastStatus&&(s.owner!==lastStatus.owner||s.locked!==lastStatus.locked))clearCompanyLookup(true);incomingPaymentSound(s);void exchangeNotices.poll(s);renderPaymentTariff(s);const wasLocked=lastStatus?.locked;deliveryNotice(lastStatus,s);lastStatus=s;observeInvitations(s);queueMicrotask(()=>window.walletBankStatus?.());connectionHealth(s.error?'attention':s.checkedAt?'verified':'connecting');$('explain').hidden=!s.checkedAt;if(!s.checkedAt)showLocalTime(false);if(s.checkedAt){const time=checkTime(s.checkedAt),height=String(s.height??'—');if($('check-time').textContent!==time.utc)$('check-time').textContent=time.utc;if($('check-time-local').textContent!==time.local)$('check-time-local').textContent=time.local;if($('check-height').textContent!==height)$('check-height').textContent=height;}const recovering=s.recovery&&(!s.checkedAt||s.error||Date.now()-s.checkedAt>90000);if(recovering){connectionHealth('connecting');$('phase').textContent=s.recovery.title;$('connection-help').textContent=s.recovery.detail;}$('message').textContent=feedback||(recovering?'':s.error)||s.paymentNotice||'';$('message').classList.toggle('wait-indicator',!!s.paymentNotice&&!feedback&&!s.error);
+ paintKeyChange(s);if(lastStatus&&(s.locked||s.activeWallet!==lastStatus.activeWallet))remoteSetup.reset();if(lastStatus&&(s.locked||s.activeWallet!==lastStatus.activeWallet))$('invoice-file-result').replaceChildren();paintCorporateAccount(s);if(lastStatus&&(s.owner!==lastStatus.owner||s.locked!==lastStatus.locked))clearCompanyLookup(true);incomingPaymentSound(s);void exchangeNotices.poll(s);renderPaymentTariff(s);if(lastStatus&&(lastStatus.owner!==s.owner||lastStatus.activeWallet!==s.activeWallet||s.locked!==lastStatus.locked)){
+ $('block-votes-list').replaceChildren();$('block-votes-status').textContent='';
+ $('nodes-list').replaceChildren();$('nodes-status').textContent='';nodesSignature='';
+ $('company-network-counts').replaceChildren();$('company-fleet').replaceChildren();
+ versionReport={};versionOwner=null;versionChecked=0;
+}
+const wasLocked=lastStatus?.locked;deliveryNotice(lastStatus,s);lastStatus=s;walletDisk.sync(s);observeInvitations(s);queueMicrotask(()=>window.walletBankStatus?.());connectionHealth(s.error?'attention':s.checkedAt?'verified':'connecting');$('explain').hidden=!s.checkedAt;if(!s.checkedAt)showLocalTime(false);if(s.checkedAt){const time=checkTime(s.checkedAt),height=String(s.height??'—');if($('check-time').textContent!==time.utc)$('check-time').textContent=time.utc;if($('check-time-local').textContent!==time.local)$('check-time-local').textContent=time.local;if($('check-height').textContent!==height)$('check-height').textContent=height;}const recovering=s.recovery&&(!s.checkedAt||s.error||Date.now()-s.checkedAt>90000);if(recovering){connectionHealth('connecting');$('phase').textContent=s.recovery.title;$('connection-help').textContent=s.recovery.detail;}$('message').textContent=feedback||(recovering?'':s.error)||s.paymentNotice||'';$('message').classList.toggle('wait-indicator',!!s.paymentNotice&&!feedback&&!s.error);
  settlements.observe(s);
  if(/*DIRECT_PROFILE*/false){
   const who=s.locked?null:s.owner;
@@ -7540,7 +7671,7 @@ if(select.options.length&&x.reviewFloor&&window.ethereum?.request&&((x.chain>=31
 function selectTab(name){if(name==='escrow'&&!settlements.allowed())return;if((name==='networkManagement'&&!companyAccess())||(name==='financialOperations'&&!operatorAccess())||!screens[name]||(name==='voting'&&votingTab.hidden))return;if(name!=='security'&&passwordDialog.open)passwordDialog.close();const changed=document.querySelector('nav [data-tab][aria-current=page]')?.dataset.tab!==name;for(const b of document.querySelectorAll('[data-tab]')){if(b.dataset.tab===name)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');}for(const p of document.querySelectorAll('[data-screen]'))p.hidden=p.dataset.screen!==name;$('screen-title').textContent=screens[name][0];$('screen-help').textContent=name==='exchange'&&lastStatus?.features?.twoWayExchange?'Trade ΦX directly with another wallet. Payments use USDC, USDT or DAI on Ethereum mainnet.':screens[name][1];delete $('notice').dataset.kind;$('notice').textContent='';if(changed){
  document.querySelector('main').scrollTop=0;
  const title=$('screen-title');title.tabIndex=-1;title.focus({preventScroll:true});
- }if(changed)phiDesk.visit(name);settlements.visit(name);positionInvitations();
+ }if(changed)phiDesk.visit(name);settlements.visit(name);positionInvitations();walletDisk.visit();
  if(name==='collateral'&&changed){void loadNodeConnections();if(lastStatus)observeInvitations(lastStatus);}}
 for(const b of document.querySelectorAll('[data-tab],[data-go]')){b.onclick=()=>selectTab(b.dataset.tab||b.dataset.go);if(b.dataset.tab){const icon=document.createElement('span');icon.className='nav-icon';icon.setAttribute('aria-hidden','true');const paths={escrow:'<path d="M4 21V3h11l5 5v13H4Zm10-18v6h6M8 14l3 3 5-5"/>',international:'<circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/>',overview:'<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M9 10h12"/>',send:'<path d="M6 18 18 6M6 6h12v12"/>',receive:'<path d="M18 6 6 18M6 6v12h12"/>',activity:'<path d="M8 6h13M8 12h13M8 18h13M3 6h1M3 12h1M3 18h1"/>',exchange:'<path d="M4 7h16m-4-4 4 4-4 4M20 17H4m4-4-4 4 4 4"/>',financialOperations:'<rect x="3" y="5" width="18" height="15" rx="2"/><path d="M3 10h18m-14 5h5"/>',networkManagement:'<circle cx="12" cy="5" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="19" cy="19" r="2"/><path d="m11 7-5 10m7-10 5 10M7 19h10"/>',security:'<path d="m12 3 8 3v5c0 5-8 10-8 10S4 16 4 11V6Z"/><path d="m8 12 3 3 5-6"/>'};icon.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">'+paths[b.dataset.tab]+'</svg>';b.prepend(icon);}}
 collateralTab.querySelector('.nav-icon').innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg>';
@@ -8442,7 +8573,7 @@ $('check-block-votes').onclick=async()=>{
  try{
   const result=await api('/nodes/block-votes',{});
   if(!current())return;
-  status.textContent='Block '+result.height+' · '+result.rows.length+' verified signatures from recognized keys.';
+  status.textContent='Block '+result.height+' · '+(companyAccess()?result.rows.length+' verified signatures from recognized keys.':result.rows.length?result.rows.length+' verified signatures from your servers.':'No verified signatures from your servers for this block.');
   list.append(element('p',result.blockHash,'address'));
   for(const row of result.rows){
    const detail=document.createElement('details');
@@ -8680,7 +8811,7 @@ function renderMyNodes(data){if(!data)return;
  void refreshServerVersions();
  renderVotingNotices(lastStatus?.locked||lastStatus?.error?null:data);
  const homes=data.nodes.filter(n=>n.kind==='home').length,servers=data.nodes.length-homes;
- $('nodes-status').textContent=data.nodes.length?'Verified nodes: '+data.nodes.length+' · Servers: '+servers+' · Home: '+homes+(data.verifiedHeight==null?'':' · Balances verified at block '+data.verifiedHeight):data.reason||'This wallet has no funded nodes or payout connections yet.';
+ $('nodes-status').textContent=data.nodes.length?'Nodes linked to this wallet: '+data.nodes.length+' · Servers: '+servers+' · Home: '+homes+(data.verifiedHeight==null?'':' · Balances verified at block '+data.verifiedHeight):data.reason||'This wallet has no funded nodes or payout connections yet.';
  $('nodes-refresh').hidden=true;const signature=JSON.stringify([lastStatus?.owner,data.verifiedHeight,lastStatus?.balance?.display?.available,data.nodes,data.collateral,lastStatus?.collateralRequests,lastStatus?.validatorEnrollments]);if(signature===nodesSignature)return;nodesSignature=signature;renderCollateralSummary(data.collateral);
  $('nodes-list').replaceChildren(...data.nodes.map(n=>{const panel=element('section',''),c=n.collateral,d=c?.display;panel.dataset.node=n.id;
  const heading=element('div','','node-heading');
@@ -10593,7 +10724,7 @@ function syncActivity(){
  });
 }
 document.querySelector('nav [data-tab=activity]').addEventListener('click',syncActivity);
-let polling=false;async function poll(){if(polling)return;polling=true;const session=token;try{const result=await api('/status');if(token!==session)return;paint(result);void loadSeller();void loadAssets();}catch(e){if(token!==session)return;historySample({error:true});connectionHealth('attention');
+let polling=false;async function poll(){if(polling)return;polling=true;const session=token;try{const result=await api('/status');if(token!==session)return;paint(result);void loadSeller();void loadAssets();}catch(e){if(token!==session)return;walletDisk.reset();historySample({error:true});connectionHealth('attention');
  if(lastStatus&&!lastStatus.locked){
   fundsOffline=true;showFunds(lastStatus,'',false);$('collateral-review-button').disabled=true;
  }

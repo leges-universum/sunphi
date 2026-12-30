@@ -97,7 +97,18 @@ const admissionUrls=connection.homeAdmission?.urls??[...new Set([connection.rpc,
 const rewardWorker=new RewardWorker({home,config,store,url:connection.rpc,historyUrl:historyUrl??connection.rpc,recordProofReader:(root,key)=>client.homeRecordProof(root,key),serviceWorkReader:(certificate,node)=>client.serviceWorkView(certificate,node),admissionTransport:homeAdmissionClient(admissionUrls)});let rewardStatus=null;
 // Saved payout choices are local metadata; their visibility must not depend on
 // network verification. Reward accounting still comes only from verified state.
-const publishRewards=()=>process.send?.({rewards:rewardStatus,rewardWallets:store.rewardWallets()});
+const publishRewards=()=>{
+ const rows=store.rewardWallets(),listed=store.listedWallets(rows);
+ process.send?.({rewards:{...rewardStatus,wallets:listed},rewardWallets:listed,hiddenWalletCount:rows.length-listed.length});
+};
+process.on('message',m=>{
+ if(m?.command!=='wallet-list')return;
+ try{
+  assert(!wallet&&!walletBusy&&!sessionDrain.pending,'Lock the wallet before managing this list.');
+  assert(['hide','show-all'].includes(m.op));
+  store.updateListing(m.op,m.id);publishRewards();process.send?.({rewardRequest:m.request,ok:true});
+ }catch(e){process.send?.({rewardRequest:m.request,ok:false,error:e.message})}
+});
 process.on('message',m=>{if(m?.command!=='reward-wallets')return;try{store.setRewardWallets(m.ids);publishRewards();process.send?.({rewardRequest:m.request,ok:true});void refresh();}catch(e){process.send?.({rewardRequest:m.request,ok:false,error:e.message});}});
 process.on('message',m=>{if(m?.command!=='prepare-update'||typeof m.request!=='string')return;const ready=!wallet&&!walletBusy;if(ready)updateDrainUntil=Date.now()+60000;process.send?.({updateRequest:m.request,ready});});
 // A browser supplies its own unpredictable session capability. It gains authority
@@ -203,7 +214,54 @@ async function refresh(){if(working||sessionDrain.pending||paymentLane.pending)r
  if(paymentLane.pending)return;
  if(active){if(collateral?.wallet!==active){collateral?.clear();collateral=new WalletFunding(active);}if(collateral.needsSync())await collateral.sync();active.recoverPending(view);try{await approval?.sync();approvalError=null;}catch{approvalError='Sun\u00b7Phi approval is pending. Your wallet will retry without bypassing the required signature.';}let processed=0,nextPaymentNotice=null;for(const row of active.db.prepare('SELECT pid,body FROM outgoing ORDER BY pid').all()){const status=outgoingStatus(view.state,JSON.parse(row.body).body.action.signed.intent);if(status!=='SETTLED'&&status!=='EXPIRED'&&status!=='CANCELLED'&&status!=='NOT_SUBMITTED'&&status!=='HISTORY_UNAVAILABLE'&&status!=='REVIEW_REQUIRED'&&(status!=='SCHEDULED'||active.db.prepare('SELECT 1 FROM cancellations WHERE pid=?').get(row.pid))){if(paymentLane.pending||processed++>=16)break;try{await active.resume(row.pid);}catch(e){if(e instanceof WalletWorkError)nextPaymentNotice=e.message;else error=userError(e);}}}paymentNotice=nextPaymentNotice;}}catch(e){if(epoch===sessionEpoch)error=userError(e);}finally{refreshing=false;walletBusy=false;working=false;}}
 const withHostResources=createWalletResourceView();
-function status(){if(wallet&&view&&!ruleReviewSessions.has(wallet))ruleReviewSessions.set(wallet,new WalletRuleReviews(wallet));if(view&&(presentation?.source!==view||presentation?.owner!==owner))presentation={source:view,owner,value:summarize(view),nodes:owner?walletNodeOverview(view.state,owner):null};return {fundManagement:Boolean(wallet && owner===dashboardPolicy.company && hash(config)===dashboardPolicy.configHash),preparationFeedback:wallet&&view?ruleReviewSessions.get(wallet).preparationFeedback(view.state):null,nodeActivity,recovery:recoveryPresentation(recoveryProgress),trialOnly:true,network:config.chainId,locked:!wallet,hasVault:store.list().length>0,wallets:store.list(),selectedWallet:store.selected()?.id??null,activeWallet:activeId,...(wallet&&owner?installationStatus(owner):{}),signingCredential:wallet?.key?.credential?{algorithm:wallet.key.credential.algorithm,generation:wallet.key.credential.generation}:null,owner,working,foregroundBusy:working&&!refreshing&&!(paymentLane.pending&&paymentLane.readsOnly),paymentPending:paymentLane.pending,paymentReadOnly:paymentLane.pending&&paymentLane.readsOnly,checkedAt,error,paymentNotice,height:verifiedHeight,unitScale:view?String(unitScale(view.state)):null,balance:view&&owner?{...balances(view.state,owner),display:displayAmounts(balances(view.state,owner),String(unitScale(view.state)))}:null,analytics:presentation?.value??null,nodesSnapshot:wallet&&owner&&view&&presentation?.owner===owner?withHostResources(presentation.nodes):null,payments:records(),validatorEnrollments:collateral?.wallet===wallet&&wallet?collateral.enrollment.records().map(r=>collateral.enrollment.present(r,view?.state)):[],collateralRequests:collateral?.wallet===wallet?collateral.rows().map(r=>collateral.present(r)):[],indexedHistory:indexedHistory(),rewards:rewardStatus,sunphi:activeId?{...sunphi.view(activeId,view?spendPolicy(view.state,owner):null),requests:approval?.rows()??[],message:approvalError}:null,corporateAccount:wallet&&view?.state.companyRegistry?{decision:view.state.companyRegistry.decision,registrarKey:view.state.companyRegistry.key,registrarId:view.state.companyRegistry.institution,mandate:view.state.companyMandates?.[owner]??null,accountDecision:view.state.companyRegistry.accounts[owner]?.decision??null}:null,features:{corporateRegistry:!!view?.state.companyRegistry,twoWayExchange:!!config.exchangeLab,...(config.exchangeLab?.policy.reserve?.nativeOnly?{nativeSeriesOnly:true}:{}),...(config.exchangeLab?.policy.reserve?.settlement?{settlementAsset:config.exchangeLab.policy.reserve.settlement}:{}),sunphiNotifications:true,sunphiApproval:!!view&&protectionEnabled(view.state),delayedPayments:!!view&&delayedPaymentsEnabled(view.state),spendProtection:!!view&&protectionEnabled(view.state)},paymentTariff:view?paymentTariffStatus(view.state.money):null,networkTime:view?.state.money.time??null};}
+import {cutoverOwner as diskMainOwner} from './bonded-cutover.mjs';
+import {homeStorage as walletDiskReader} from './home-storage.mjs';
+const diskNetwork=hash(config)===dashboardPolicy.configHash;
+function diskSection(){
+ if(!diskNetwork||!activeId||!wallet||!owner||owner!==wallet.key?.publicKey||
+    !sessionToken||sessionDrain.pending)return null;
+ if(owner===dashboardPolicy.company)return 'networkManagement';
+ return owner===diskMainOwner?'collateral':null;
+}
+function sendWalletDisk(req,res){
+ const section=diskSection();
+ assert(section&&req.headers['x-duebyte-token']===sessionToken,'Open an authorised wallet first.');
+ const state=resolve(home,'..');
+ const storage=walletDiskReader(state,resolve(state,'..'),true)();
+ res.setHeader('Content-Type','application/json');
+ res.end(JSON.stringify({section,activeWallet:activeId,owner,storage}));
+}
+
+// The verifier keeps the full evidence. Only the display copy crosses into Home.
+function deskDisplay(report,company){
+ if(company)return report;
+ const {count,total,required,checkpoint,feed,...out}=report;
+ if(checkpoint)out.checkpoint={anchor:{time:checkpoint.anchor.time}};
+ if(feed){
+  if(Object.hasOwn(feed,'signatures')){
+   const {signatures,...receipt}=feed;
+   out.feed={...receipt,verifiedSignatures:true};
+  }else out.feed=feed;
+ }
+ return out;
+}
+function reviewDisplay(fresh,company){
+ if(company)return fresh;
+ const {required,...review}=fresh;
+ const command=fresh.action.command;
+ if(command.checkpoint){
+  review.action={...fresh.action,command:{...command,checkpoint:{anchor:command.checkpoint.anchor}}};
+ }
+ return review;
+}
+function ownBlockRows(result,state,account){
+ const linked=new Set(walletNodeOverview(state,account).nodes.filter(n=>n.kind==='server').map(n=>n.id));
+ const roster=state.authority?.bondedAdmission?.activeValidators??[];
+ const keys=new Set(roster.filter(v=>linked.has(v.node)&&v.power>0).map(v=>v.key));
+ return {...result,rows:result.rows.filter(r=>keys.has(r.validator))};
+}
+
+function status(){if(wallet&&view&&!ruleReviewSessions.has(wallet))ruleReviewSessions.set(wallet,new WalletRuleReviews(wallet));if(view&&(presentation?.source!==view||presentation?.owner!==owner))presentation={source:view,owner,value:summarize(view),nodes:owner?walletNodeOverview(view.state,owner):null};return {diskSection:diskSection(),fundManagement:Boolean(wallet && owner===dashboardPolicy.company && hash(config)===dashboardPolicy.configHash),preparationFeedback:wallet&&view?ruleReviewSessions.get(wallet).preparationFeedback(view.state):null,nodeActivity,recovery:recoveryPresentation(recoveryProgress),trialOnly:true,network:config.chainId,locked:!wallet,hasVault:store.list().length>0,...store.listedStatus(),activeWallet:activeId,...(wallet&&owner?installationStatus(owner):{}),signingCredential:wallet?.key?.credential?{algorithm:wallet.key.credential.algorithm,generation:wallet.key.credential.generation}:null,owner,working,foregroundBusy:working&&!refreshing&&!(paymentLane.pending&&paymentLane.readsOnly),paymentPending:paymentLane.pending,paymentReadOnly:paymentLane.pending&&paymentLane.readsOnly,checkedAt,error,paymentNotice,height:verifiedHeight,unitScale:view?String(unitScale(view.state)):null,balance:view&&owner?{...balances(view.state,owner),display:displayAmounts(balances(view.state,owner),String(unitScale(view.state)))}:null,analytics:presentation?.value??null,nodesSnapshot:wallet&&owner&&view&&presentation?.owner===owner?withHostResources(presentation.nodes):null,payments:records(),validatorEnrollments:collateral?.wallet===wallet&&wallet?collateral.enrollment.records().map(r=>collateral.enrollment.present(r,view?.state)):[],collateralRequests:collateral?.wallet===wallet?collateral.rows().map(r=>collateral.present(r)):[],indexedHistory:indexedHistory(),rewards:rewardStatus?{...rewardStatus,wallets:undefined}:null,sunphi:activeId?{...sunphi.view(activeId,view?spendPolicy(view.state,owner):null),requests:approval?.rows()??[],message:approvalError}:null,corporateAccount:wallet&&view?.state.companyRegistry?{decision:view.state.companyRegistry.decision,registrarKey:view.state.companyRegistry.key,registrarId:view.state.companyRegistry.institution,mandate:view.state.companyMandates?.[owner]??null,accountDecision:view.state.companyRegistry.accounts[owner]?.decision??null}:null,features:{corporateRegistry:!!view?.state.companyRegistry,twoWayExchange:!!config.exchangeLab,...(config.exchangeLab?.policy.reserve?.nativeOnly?{nativeSeriesOnly:true}:{}),...(config.exchangeLab?.policy.reserve?.settlement?{settlementAsset:config.exchangeLab.policy.reserve.settlement}:{}),sunphiNotifications:true,sunphiApproval:!!view&&protectionEnabled(view.state),delayedPayments:!!view&&delayedPaymentsEnabled(view.state),spendProtection:!!view&&protectionEnabled(view.state)},paymentTariff:view?paymentTariffStatus(view.state.money):null,networkTime:view?.state.money.time??null};}
 const directRooms=new WeakMap();
 const server=createServer(async(req,res)=>{let beforeSend=req.url==='/send';try{assert.equal(req.headers.host,`127.0.0.1:${port}`,'host');res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
 
@@ -233,10 +291,11 @@ const server=createServer(async(req,res)=>{let beforeSend=req.url==='/send';try{
  assert(!req.headers['sec-fetch-site']||['same-origin','none'].includes(req.headers['sec-fetch-site']),'cross-site request');
  if(wallet && token !== sessionToken) throw new Error('Wallet is open in another session. Lock it there first.');
  if(!wallet)assert(['/status','/unlock','/create','/restore','/select-wallet','/lock'].includes(req.url),'unlock your wallet first');
+ if(req.method==='GET'&&req.url==='/owner-storage'){sendWalletDisk(req,res);return;}
  if(req.method==='GET'&&req.url==='/backup'){assert(wallet,'unlock your wallet first');res.setHeader('Content-Type','application/json');res.end(JSON.stringify(store.backup(activeId),null,2));return;}
  if(req.method==='GET'&&req.url==='/status'){
   const snapshot=status(),epoch=sessionEpoch;
-  if(wallet&&view&&owner===dashboardPolicy.company&&hash(config)===dashboardPolicy.configHash&&req.headers['x-duebyte-analytics']==='1'){
+  if(view&&diskSection()==='networkManagement'&&req.headers['x-duebyte-analytics']==='1'){
    snapshot.companyOverview=companyOverview(view);
    if(bounded){
    snapshot.analytics=await networkPresentation(view,owner);}
@@ -382,7 +441,7 @@ if(req.url==='/phi-market'){
     assert(bounded&&current&&config.chainId==='duebyte-trial-fresh-20261109-v45'&&!config.directLab);
     const {loadDesk}=await import('./settlement-client.mjs');
     const stillHere=()=>{valid();return !res.destroyed};
-    const report=await loadDesk({
+    const verifiedReport=await loadDesk({
      wallet:current,epoch:admittedEpoch,owner:q.owner,mode:q.mode,page:q.page,valid:stillHere,navigate:q.navigate===true,
      snapshot:()=>({view,checkedAt,error}),
      exclusive:execute=>paymentLane.run({
@@ -395,6 +454,7 @@ if(req.url==='/phi-market'){
      })
     });
     assert(stillHere());
+    const report=deskDisplay(verifiedReport,diskSection()==='networkManagement');
     if(q.mode==='receipt'){
      const {receiptCheck}=await import('./exchange-ethereum.mjs');
      assert(stillHere());
@@ -784,7 +844,7 @@ if(req.url==='/escrow-desk'){
     const confirmBefore=Math.min(Math.floor(Date.now()/1000)+180,fresh.action.until-15);
     assert(confirmBefore*1000>Date.now(),'Review expired. Check the terms again.');
     settlementReviews.set(active,{intent,review:fresh,epoch:admittedEpoch,expires:confirmBefore*1000});
-    return {review:fresh,digest:hash(fresh),confirmBefore};
+    return {review:reviewDisplay(fresh,diskSection()==='networkManagement'),digest:hash(fresh),confirmBefore};
    }
    assert(item.expires>Date.now()&&Date.now()/1000<fresh.action.until);
 
@@ -1202,7 +1262,10 @@ if(req.url==='/nodes/invitations'){
         return {items,openBallots,incomplete,cutoverStatus,reserveStatus,history,community,eligible};
        }
        if(req.url==='/nodes/block-votes'){
-        assert.deepEqual(q,{});return await recentBlockSignatures(active);
+        assert.deepEqual(q,{});
+        const result=await recentBlockSignatures(active,(result,state)=>
+         diskSection()==='networkManagement'?result:ownBlockRows(result,state,active.key.publicKey));
+        assert(valid());return result;
        }
        if(req.url==='/nodes/rule-review'||req.url==='/nodes/rule-confirm'){
         if(!ruleReviewSessions.has(active))ruleReviewSessions.set(active,new WalletRuleReviews(active));

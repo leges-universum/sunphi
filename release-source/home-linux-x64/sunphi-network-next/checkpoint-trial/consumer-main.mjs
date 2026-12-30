@@ -41,9 +41,8 @@ const single=app.requestSingleInstanceLock({version:app.getVersion()});if(!singl
  const autoStart=createAutoStart(app,{isolated:!!userDataDir});
  const closeLaunchReconciliation=startLaunchReconciliation({root,state,app,shell,autoStart,isolated:!!userDataDir});
  app.once('before-quit',closeLaunchReconciliation);
- const ownerStorageDir=app.commandLine.hasSwitch('show-owner-storage')?join(app.getPath('appData'),'Duebyte','checkpoint-node'):app.getPath('userData');
- const getStorage=homeStorage(state,ownerStorageDir);
- function snapshot(){return {...value,storage:getStorage(),autoStart:autoStart.get(),autoStartAvailable:autoStart.available,updates:updates?.snapshot()};}
+ const sampleDisk=homeStorage(state,null);
+ function snapshot(){sampleDisk();return {...value,rpc:value.rpc?{...value.rpc,peers:value.rpc.peers>0?1:0}:value.rpc,autoStart:autoStart.get(),autoStartAvailable:autoStart.available,updates:updates?.snapshot()};}
  function connect(){if(runner)return;saveHomeConnectionIntent(state,true);reconnectOnLaunch=true;value={...value,progress:'connecting',error:null,rpc:null,verification:null,recoveryProgress:null,homeVerification:null,walletReady:false};
   runner=fork(join(here,'consumer-runner.mjs'),[profileFile,pin.sha256,state],{execPath:join(root,'runtime/node.exe'),windowsHide:true,stdio:['ignore','ignore','ignore','ipc'],env:{...process.env,ELECTRON_RUN_AS_NODE:undefined}});
   const owned=runner;done=new Promise(r=>owned.once('close',code=>{runner=null;value={...value,walletReady:false,rpc:null,progress:value.progress==='failed'?'failed':code===0?'stopped':'failed'};r();}));
@@ -89,6 +88,16 @@ const single=app.requestSingleInstanceLock({version:app.getVersion()});if(!singl
   if(action==='connect')connect();else if(action==='stop'){saveHomeConnectionIntent(state,false);reconnectOnLaunch=false;await stop();}
   else if(action==='wallet'){assert(value.walletReady,'Wallet is connecting. Please wait.');await win.loadURL(`http://127.0.0.1:${profile.walletPort}/`);}
   else if(action==='back'){await lockWallet();await win.loadURL(nodeURL);}
+  else if(action==='wallet-list'){
+   assert(isNode&&runner?.connected&&value.walletReady,'Wait for the wallet service to start.');
+   assert(['hide','show-all'].includes(args.op));
+   assert(args.op==='show-all'||value.rewardWallets?.some(w=>w.id===args.id));
+   const request=randomUUID();
+   await new Promise((resolve,reject)=>{
+    const timer=setTimeout(()=>{rewardRequests.delete(request);reject(Error('Refresh the wallet list before retrying.'));},10000);
+    rewardRequests.set(request,{resolve,reject,timer});runner.send({command:'wallet-list',request,op:args.op,id:args.id});
+   });
+  }
   else if(action==='reward-wallets'){assert(runner?.connected&&value.walletReady,'Wait for the wallet service to start.');assert(Array.isArray(args.ids)&&args.ids.length>=1&&args.ids.length<=16&&args.ids.every(x=>typeof x==='string'&&x.length<=36),'Choose reward wallets.');const request=randomUUID();await new Promise((resolve,reject)=>{const timer=setTimeout(()=>{rewardRequests.delete(request);reject(Error('The selection is awaiting confirmation. Check the saved selection before retrying.'));},10000);rewardRequests.set(request,{resolve,reject,timer});runner.send({command:'reward-wallets',request,ids:args.ids});});}
   else if(action==='copy-request'){if(value.deviceId)await clipboard.writeText(value.deviceId);}
   else if(action==='auto-start'){assert(typeof args.enabled==='boolean');autoStart.set(args.enabled);}
