@@ -3,8 +3,8 @@
 set -euo pipefail
 umask 022
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
-version=0.3.270
-archive_sha256=5b923b274c34544903219c36fe838269d24e5ab77699055b161d192b8a847974
+version=0.3.271
+archive_sha256=1377f20fa578173ef29cee9c15f01fd8604daa4f94d542db0e3fa3a65cd6d850
 package="DueByte-Server-$version-Linux-x64"
 prefix=/opt/duebyte-server
 current="$prefix/current"
@@ -47,7 +47,7 @@ if [[ ! -e $current ]]; then
   echo "Installing DueByte Server $version…"
   curl --fail --location --silent --show-error --retry 3 --connect-timeout 15 \
     --proto '=https' --proto-redir '=https' \
-    "https://github.com/leges-universum/sunphi/releases/download/duebyte-v0.3.270-server/$archive" -o "$temp/$archive"
+    "https://github.com/leges-universum/sunphi/releases/download/duebyte-v0.3.271-server/$archive" -o "$temp/$archive"
   (cd "$temp" && printf '%s  %s\n' "$archive_sha256" "$archive" | sha256sum --check --status) ||
     fail 'The release download failed verification.'
   tar -xzf "$temp/$archive" -C "$temp"

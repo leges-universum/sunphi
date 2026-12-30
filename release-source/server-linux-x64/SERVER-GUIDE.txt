@@ -1,4 +1,4 @@
-DueByte Server 0.3.270 | Linux x86-64
+DueByte Server 0.3.271 | Linux x86-64
 On a fresh systemd VPS, verify the archive against the separately supplied checksum.
 Extract it and run sudo sh setup.sh from the package directory.
 Paste only your public receiving address from DueByte Home. Check it before continuing.
@@ -23,3 +23,20 @@ and work submission stay local. Run sudo duebyte-server work-plan for
 the last verified source, retry status and earned, paid and pending amounts.
 Confirm the wallet invitation in Home. Registration alone gives no seat.
 Only eligible work with a network receipt can count at rotation settlement.
+
+Existing Linux servers
+
+Use the verified package installer to stage this release. Review the service list with
+sudo /opt/duebyte-server/releases/0.3.271/duebyte-server maintenance-plan
+Start the approved migration on one host at a time with
+sudo /opt/duebyte-server/releases/0.3.271/duebyte-server activate
+Wait for new signatures and the service health receipt before the next host.
+Do not initialize a second node. Keep the old release, identity, service overrides
+and the history directories in place. No registration or new keys are required.
+Use sudo duebyte-server status and sudo duebyte-server work-plan to verify.
+Use sudo duebyte-server check for notices and sudo duebyte-server update for
+a reviewed upgrade. Signed checks never install a package by themselves.
+A collateral inbox has an independent lifecycle and is monitored only.
+A remote responder stays on its assigned host. Check it on that host.
+If recovery is incomplete, stop the rollout and review the local journal.
+Never run two copies of the same signing identity or restore old signing state.

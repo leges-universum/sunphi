@@ -23,7 +23,14 @@ import {loadRelease,writeJSON} from './update-core.mjs';
 import {verifyCheckpoint} from './checkpoint.mjs';
 import {rpc} from './client.mjs';
 
-export async function runServerNode(root,state){
+import {resolveExistingSigner} from './existing-seat-signer.mjs';
+export function certifiedSeat(home,config){
+ const existing=resolveExistingSigner(home,config,schedule);
+ assert.equal(existing.type,'cometbft/PubKeyMlDsa44');
+ const seat=schedule.certificate.body.seats.find(s=>s.previous===existing.stable);
+ return {...seat,firstHeight:schedule.certificate.body.updateHeight+2};
+}
+export async function runServerNode(root,state,certified=false){
  root=resolve(root);state=resolve(state);assert.equal(loadRelease(root).edition,'server');
  ensureLegacyHelper(root);
  fs.mkdirSync(state,{recursive:true,mode:0o700});const unlock=acquireStateAccess(state),children=new Set();let stopping=false,node=null,disconnect=null;
@@ -42,6 +49,11 @@ export async function runServerNode(root,state){
   let selected=homeLaunchProfile(root,state),runtime=await consumerRuntime(root,selected.profile,selected.pin),p=runtime.profile;
   let setup=await runtime.load('consumer-setup');setup.consumerIdentity(state,p,selected.pin);
   const initialPin=selected.pin;
+  const saved=certified?consumerNodeHome(state):null;
+  if(certified){
+   for(const name of ['work-key.json','config/node_key.json','data/priv_validator_state.json'])assert(fs.statSync(join(saved,name)).isFile(),'Incomplete certified installation');
+   certifiedSeat(saved,p.config);
+  }
   const connections=bootstrapConnections({root,state,profile:p,pin:initialPin,stopped:()=>stopping,
    connect:(host,i)=>launch('transport-'+i,'ssh',consumerTransportArgs(host,state))});
   let configured=false,founder;
@@ -63,7 +75,10 @@ export async function runServerNode(root,state){
     assert(p.schemaUpgrade||p.fresh,'current archive profile required');
     evidence??=await authenticateConsumerIndexedCheckpoint(p,checkpoint);
     const homes=setup.prepareConsumer(state,p,selected.pin,checkpoint,evidence);
-    try {ensureWorker(state,homes.node,p.config);founder=prepareApplicantSigner(root,homes.node,p.config.chainId,schedule);}
+    try {
+     if(certified){assert.equal(homes.node,saved);founder=certifiedSeat(saved,p.config);}
+     else {ensureWorker(state,homes.node,p.config);founder=prepareApplicantSigner(root,homes.node,p.config.chainId,schedule);}
+    }
     catch {throw Object.assign(new Error('The local worker or voting credential could not be prepared. Check the host credential and runtime directory.'),{credentialError:true});}
     try{publish=statusPublisher(p,state,checkpoint.body.appHeight,loadRelease(root).version);}catch{}
     report('synchronizing',{network:p.config.chainId,message:'Downloading and verifying complete network history.'});
@@ -85,7 +100,7 @@ export async function runServerNode(root,state){
     if(ready&&invitation?.status==='Wallet connected'){
      try{disconnect??=activateRoutes(p,state);}catch{ /* Transport failures must not interrupt consensus. */ }
     }else if(disconnect){disconnect();disconnect=null;}
-    report(ready?'ready':'synchronizing',{network:p.config.chainId,height,peerId:s.node_info.id,...(invitation?{invitation}:{}),bootstrap:readBootstrapProgress(consumerNodeHome(state)),message:ready?'Full-history node is connected. Paid work and validator admission retain their separate network requirements.':'Downloading and verifying complete network history.'});
+    report(ready?'ready':'synchronizing',{network:p.config.chainId,height,peerId:s.node_info.id,votingPower:Number(s.validator_info.voting_power),...(invitation?{invitation}:{}),bootstrap:readBootstrapProgress(consumerNodeHome(state)),message:ready?'Full-history node is connected. Paid work and validator admission retain their separate network requirements.':'Downloading and verifying complete network history.'});
    }catch{disconnect?.();disconnect=null;report('synchronizing',{network:p.config.chainId,bootstrap:readBootstrapProgress(consumerNodeHome(state)),message:'Waiting for the verified local node.'});}
    await delay(1500);
   }
@@ -97,4 +112,4 @@ export async function runServerNode(root,state){
   while(children.size)await delay(25);process.off('SIGTERM',term);process.off('SIGINT',term);unlock();
  }
 }
-if(process.argv[1]&&resolve(process.argv[1])===resolve(import.meta.filename)){assert.equal(process.argv[2],'run');await runServerNode(resolve(import.meta.dirname,'../..'),process.argv[3]);}
+if(process.argv[1]&&resolve(process.argv[1])===resolve(import.meta.filename)){assert.equal(process.argv[2],'run');assert(process.argv.length===4||(process.argv.length===5&&process.argv[4]==='certified'));await runServerNode(resolve(import.meta.dirname,'../..'),process.argv[3],process.argv[4]==='certified');}
