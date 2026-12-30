@@ -1,4 +1,4 @@
-DueByte Server 0.3.268 | Linux x86-64
+DueByte Server 0.3.269 | Linux x86-64
 On a fresh systemd VPS, verify the archive against the separately supplied checksum.
 Extract it and run sudo sh setup.sh from the package directory.
 Paste only your public receiving address from DueByte Home. Check it before continuing.
@@ -9,3 +9,10 @@ Registration needs an open network window. Incoming funding requests need a sepa
 provisioned authenticated route. The installer never exposes the RPC or deposits funds.
 Existing installations must use the managed update procedure. Do not replace signing data.
 This update preserves existing network rules. Use My nodes in Home for new VPS installations.
+
+Automatic paid verification
+Use duebyte-server work-plan to review placement and verified observations.
+New installations run a supervised worker after synchronization. An existing
+service retains its configured identity and outbox. Use a reviewed placement
+for legacy identities. Never duplicate a remote responder. A signing node can
+remain healthy while work is unavailable. Submission alone earns no credit.

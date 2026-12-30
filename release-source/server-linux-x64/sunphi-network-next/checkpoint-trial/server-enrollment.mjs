@@ -1,3 +1,4 @@
+import {preparePlacement} from './work-control.mjs';
 import {prepareRewardIdentity} from './reward-identity.mjs';
 // UI supplies only an expiring review token. All paths and commands are local.
 import assert from 'node:assert/strict';
@@ -32,11 +33,16 @@ export function installServerNode({root,state,registry,prefix,systemDirectory='/
   else {fs.writeFileSync(file,plan.service,{flag:'wx',mode:0o644,flush:true});syncDirectory(systemDirectory);}
   // Register before enabling. An interrupted installation is visible and safely
   // resumable; it cannot leave an unmanaged auto-started service.
-  if(!prior){rows.push({unit:plan.unit,role:'archive',argv:plan.argv,version:plan.version,unitBodyHash:sha256(plan.service)});persistRegistry(registry,{instances:rows});}
+  if(!prior){rows.push({unit:plan.unit,role:'archive',workOrigin:fs.existsSync(plan.directory)?'review':'new',argv:plan.argv,version:plan.version,unitBodyHash:sha256(plan.service)});persistRegistry(registry,{instances:rows});}
   fs.mkdirSync(plan.directory,{recursive:true,mode:0o700});
   assert(fs.lstatSync(plan.directory).isDirectory(),'Archive state must be a local directory');
   // Reserve the server ID before first sync. Existing identities must match.
-  prepareRewardIdentity(plan.directory,readJSON(join(root,'connection-profile.json')).config);
+  const identity=prepareRewardIdentity(plan.directory,readJSON(join(root,'connection-profile.json')).config);
+  const registration=rows.find(x=>x.unit===plan.unit);
+  if(registration.workOrigin==='new'){
+   if(!fs.existsSync(join(plan.directory,'work-placement.json')))preparePlacement(plan.directory,identity);
+   registration.workOrigin='local';persistRegistry(registry,{instances:rows});
+  }
   run('daemon-reload');
   // A freshly written unit has no failed runtime state yet. Querying it loads
   // its definition; reset only an actual failure, including start-rate limits.

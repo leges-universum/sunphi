@@ -1,3 +1,4 @@
+import {workPlan,describe} from './work-control.mjs';
 import {preparePrograms} from './server-programs.mjs';
 import {saveRecipient} from './server-wallet-invitation.mjs';
 // Server edition: checks never install. Activation/update require an explicit CLI command.
@@ -40,6 +41,11 @@ async function activate(target,only=null){
   const next=[path.join(target,'runtime/node'),path.join(target,'sunphi-network-next/checkpoint-trial',entry),
    ...actual.slice(2).map(a=>a.endsWith('/sunphi-network-next/checkpoint-trial/build/duebyte-abci')?
     path.join(target,'sunphi-network-next/checkpoint-trial/build/duebyte-abci'):a)];
+  if(row.role==='work'){
+   const wc=readJSON(actual[2]);assert.equal(wc.mode,'service-work');assert(wc.enabled);
+   const {validateConfig}=await import('./work-loop.mjs'),{readServerWorkKey}=await import('./reward-services.mjs');
+   validateConfig(wc,readServerWorkKey);
+  }
   const data=row.role==='archive'?consumerNodeHome(actual[3]):['validator','follower'].includes(row.role)?actual[3]:null;
   let local,before;
   if(data){
@@ -57,7 +63,7 @@ async function activate(target,only=null){
   }
   const dir='/etc/systemd/system/'+row.unit+'.d',file=path.join(dir,'zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz-duebyte-managed.conf');
   fs.mkdirSync(dir,{recursive:true});
-  return {unit:row.unit,actual,next,file,prior:snapshot(file),local,before};
+  return {row,unit:row.unit,actual,next,file,prior:snapshot(file),local,before};
  }
  async function healthy(item,argv){
   const {unit,local,before}=item;
@@ -70,6 +76,11 @@ async function activate(target,only=null){
    if(status==='active'){
     const pid=Number(run('systemctl',['show',unit,'-p','MainPID','--value']));
     if(pid>1 && fs.realpathSync('/proc/'+pid+'/exe')===fs.realpathSync(argv[0])){
+     if(item.row.role==='work'&&argv===item.next){
+      const wc=readJSON(argv[2]),pin=sha256(fs.readFileSync(path.resolve(argv[0],'../../manifest.json')));
+      if(describe(wc,Date.now(),pin).ready&&readJSON(path.join(wc.home,'status.json')).pid===pid)return;
+      await delay(1000);continue;
+     }
      if(!local)return;
      let s;
      try{s=await local.rpc('status');}catch{}
@@ -98,6 +109,8 @@ async function activate(target,only=null){
  try{
   fs.writeSync(fd,String(process.pid));
   const rows=registryRows();
+  assert(!workPlan(rows).some(x=>x.conflict),'Conflicting work placement');
+
   assert(rows.length&&new Set(rows.map(r=>r.unit)).size===rows.length,'Adopt distinct services before activation');
   assert(!only||rows.some(r=>r.unit===only));
   const original=snapshot(registry),oldReceipt=snapshot(last),oldLink=fs.existsSync(link)?fs.readlinkSync(link):null;
@@ -120,7 +133,8 @@ async function activate(target,only=null){
    }
    writeJSON(registry,{instances:rows});
    if(!only)await selectCurrent(target);
-   writeJSON(last,{complete:true,receipts,at:new Date().toISOString()});
+   const work=workPlan(rows);
+   writeJSON(last,{complete:work.every(x=>x.ready),activationComplete:true,work,receipts,at:new Date().toISOString()});
   }catch(error){
    if(!only && fs.existsSync(link)&&fs.readlinkSync(link)!==oldLink){
     if(oldLink===null)fs.unlinkSync(link);
@@ -145,7 +159,13 @@ async function activate(target,only=null){
 }
 
 async function selectCurrent(target){const link=prefix+'/current',tmp=link+'.'+process.pid;fs.symlinkSync(target,tmp);fs.renameSync(tmp,link);const {installManagementService}=await import('./server-management-install.mjs');await installManagementService({prefix,state});}
-if(command==='status'){assert(!args.length);const candidates=[statusFile,path.join(state,'check/status.json')].filter(f=>fs.existsSync(f)).map(readJSON).sort((a,b)=>Date.parse(b.checkedAt)-Date.parse(a.checkedAt));console.log(JSON.stringify({edition:'Server',installed:release.version,automaticInstallation:false,updates:candidates[0]??null,instances:registryRows().map(({unit,role,version})=>({unit,role,version}))},null,2));}
+if(['work-review','work-place'].includes(command)){
+ assert.equal(process.getuid(),0);assert.equal(args.length,1);
+ const {importPlacement}=await import('./work-placement.mjs');
+ console.log(JSON.stringify(importPlacement(registryRows(),args[0],command==='work-place')));
+}
+else if(command==='work-plan'){assert(!args.length);console.log(JSON.stringify(workPlan(registryRows()),null,2));}
+else if(command==='status'){assert(!args.length);const candidates=[statusFile,path.join(state,'check/status.json')].filter(f=>fs.existsSync(f)).map(readJSON).sort((a,b)=>Date.parse(b.checkedAt)-Date.parse(a.checkedAt));console.log(JSON.stringify({edition:'Server',installed:release.version,automaticInstallation:false,work:workPlan(registryRows()),updates:candidates[0]??null,instances:registryRows().map(({unit,role,version})=>({unit,role,version}))},null,2));}
 else if(command==='check'){assert(!args.length);try{const c=await checkUpdate({root,state});const d=c.descriptor,s={verified:true,checkedAt:c.checkedAt,installed:release.version,available:c.available?d.version:null,required:d.required,deadline:d.deadline,activationHeight:d.activationHeight,summary:c.available?d.summary:'Current verified Server release',command:c.available?'sudo duebyte-server update':null,automaticInstallation:false,descriptorSha256:c.descriptorSha256};writeJSON(statusFile,s);console.log(JSON.stringify(s,null,2));}catch(e){writeJSON(statusFile,{verified:false,checkedAt:new Date().toISOString(),message:'Updates unavailable or unverified. Installed services were not changed.',automaticInstallation:false});throw e;}}
 else if(command==='adopt'){requireRoot();assert.equal(args.length,2,'adopt SERVICE ROLE');const [unit,role]=args;assert(roles[role]);const argv=unitArgs(unit);assert.equal(path.basename(argv[1]),roles[role]);assert.equal(run('systemctl',['is-active',unit]),'active');const rows=registryRows();assert(!rows.some(r=>r.unit===unit),'Service already adopted');rows.push({unit,role,argv,version:null});writeJSON(registry,{instances:rows});console.log('Registered '+unit+'; service not restarted.');}
 else if(command==='funding-sign'){assert.equal(args.length,3,'funding-sign PROFILE CONSENT OUTPUT');console.log(JSON.stringify(await workerFundingOperator(...args),null,2));}
@@ -162,5 +182,5 @@ else if(command==='link-wallet'){
  console.log('Wallet saved. The server will request registration and invite this wallet when the network is ready.');
 }
 else if(command==='initialize'){requireRoot();assert(!args.length);for(const row of registryRows()){assert.equal(row.role,'archive');assert.deepEqual(unitArgs(row.unit),row.argv,'Service changed since installation');}console.log(JSON.stringify(installServerNode({root,state,registry,prefix})));}
-else if(command==='update'){requireRoot();assert(args.length===0||args.length===2,'Expected reviewed version and signed descriptor');const c=await checkUpdate({root,state:path.join(state,'manual')});if(args.length){assert.equal(c.descriptor.version,args[0],'Release changed; review again');assert.equal(c.descriptorSha256,args[1],'Release changed; review again');}if(!c.available){console.log('Current verified Server package. Use activate to update adopted services.');}else{assert(!c.descriptor.protocolChange&&!c.descriptor.dataMigration,'This release requires a separately coordinated protocol/data upgrade');const staged=await stageUpdate(c,{state:path.join(state,'manual')}),target=prefix+'/releases/'+c.descriptor.version;const created=!fs.existsSync(target);if(created)fs.cpSync(staged.top,target,{recursive:true,errorOnExist:true});verifyPackage(target,c.descriptor);if(created)installedPermissions(target);else installCompatibilityPermissions(target);await activate(target);console.log('Server update completed. Accounting and signing history retained.');}}
-else{console.log('DueByte Server '+release.version+'\nNode management: http://127.0.0.1:'+(process.env.DUEBYTE_MANAGEMENT_PORT||28080)+'/\nInitial management password file: '+state+'/management/management-initial-password.txt\nCommands:\n  install-ui              Enable the local authenticated management panel\n  ui                      Run the local management panel\n  restart SERVICE         Restart one registered service with history checks\n  funding-sign PROFILE CONSENT OUTPUT  Verify owner consent and sign locally\n  status                  Show installed versions and update notice\n  check                   Verify the signed update channel; never install\n  adopt SERVICE ROLE      Register an existing configured DueByte service\n  activate                Explicitly install this package into adopted services\n  update                  Download, verify and apply a compatible newer package\nRoles: '+Object.keys(roles).join(', ')+'\nEnrollment and consensus permissions are separate from installation.');if(command)process.exitCode=1;}
+else if(command==='update'){requireRoot();assert(args.length===0||args.length===2,'Expected reviewed version and signed descriptor');const c=await checkUpdate({root,state:path.join(state,'manual')});if(args.length){assert.equal(c.descriptor.version,args[0],'Release changed; review again');assert.equal(c.descriptorSha256,args[1],'Release changed; review again');}if(!c.available){console.log('Current verified Server package. Use activate to update adopted services.');}else{assert(!c.descriptor.protocolChange&&!c.descriptor.dataMigration,'This release requires a separately coordinated protocol/data upgrade');const staged=await stageUpdate(c,{state:path.join(state,'manual')}),target=prefix+'/releases/'+c.descriptor.version;const created=!fs.existsSync(target);if(created)fs.cpSync(staged.top,target,{recursive:true,errorOnExist:true});verifyPackage(target,c.descriptor);if(created)installedPermissions(target);else installCompatibilityPermissions(target);await activate(target);console.log('Server programs updated. Check work-plan for verified service readiness.');}}
+else{console.log('DueByte Server '+release.version+'\nNode management: http://127.0.0.1:'+(process.env.DUEBYTE_MANAGEMENT_PORT||28080)+'/\nInitial management password file: '+state+'/management/management-initial-password.txt\nCommands:\n  install-ui              Enable the local authenticated management panel\n  ui                      Run the local management panel\n  restart SERVICE         Restart one registered service with history checks\n  funding-sign PROFILE CONSENT OUTPUT  Verify owner consent and sign locally\n  work-plan               Show effective paid work placement and health\n  work-review FILE        Validate a reviewed placement without changes\n  work-place FILE         Import a reviewed placement and fencing evidence\n  status                  Show installed versions and update notice\n  check                   Verify the signed update channel; never install\n  adopt SERVICE ROLE      Register an existing configured DueByte service\n  activate                Explicitly install this package into adopted services\n  update                  Download, verify and apply a compatible newer package\nRoles: '+Object.keys(roles).join(', ')+'\nEnrollment and consensus permissions are separate from installation.');if(command)process.exitCode=1;}
