@@ -102,17 +102,29 @@ export async function loadBoundedWalletView(query,{root,height,configHash,owner,
  verifiedViews.set(state,{root,configHash,domain:meta.anchor.domain,owner,rewardIds:[...covered],payment:capacity,digest:hash(state)});
  return {state,anchor:meta.anchor,history};
 }
-async function readQuery(url,{method='GET',timeout=10000,budget=32*1048576}={}){
+async function readQuery(url,{method='GET',timeout=10000,budget=32*1048576,observer=false}={}){
  for(let attempt=0;attempt<2;attempt++)try{
-  const response=await fetch(url,{method,signal:AbortSignal.timeout(timeout),...(attempt?{headers:{Connection:'close'}}:{})});assert(response.ok,response.status===409?'indexed root advanced; retry verification':'indexed query failed');let size=0;const parts=[];
+  const response=await fetch(url,{method,signal:AbortSignal.timeout(timeout),...(attempt?{headers:{Connection:'close'}}:{})});
+  if(observer&&method==='POST'&&url.pathname==='/v1/read-lease'&&[400,409,429,502,503,504].includes(response.status)){
+   try{await response.body?.cancel()}catch{}
+   const error=new Error('indexed query failed');
+   error.retryObserverLease=true;
+   throw error;
+  }
+  assert(response.ok,response.status===409?'indexed root advanced; retry verification':'indexed query failed');let size=0;const parts=[];
   for await(const b of response.body){size+=b.length;assert(size<=budget,'indexed response budget');parts.push(b);}return JSON.parse(Buffer.concat(parts));
  }catch(e){if(attempt||!['ECONNRESET','EPIPE','UND_ERR_SOCKET'].includes(e.cause?.code??e.code))throw e;}
 }
-export function boundedHttpQuery(endpoint,lease=null){
+export function boundedHttpQuery(endpoint,lease=null,{observer=false}={}){
  const base=new URL(endpoint);assert(base.protocol==='http:'&&base.hostname==='127.0.0.1'&&base.pathname==='/'&&!base.username&&!base.password&&!base.search&&!base.hash,'local indexed endpoint required');
  const query=async(request,root)=>{
-  const page=['paid-admission-page','reward-owner-page','wallet-page','worker-page','reward-page','payment-events','reward-planning'].includes(request.type),id=['reward-owner-page','wallet-page','approval-context'].includes(request.type)?request.id.owner:['paid-admission-page','payment-capacity','worker-page','reward-page','payment-events','reward-planning'].includes(request.type)||request.id===null?'summary':request.id;
-  const u=new URL('/v1/'+request.type+'/'+encodeURIComponent(id),base);u.searchParams.set('root',root);if(page){if(request.type==='wallet-page')u.searchParams.set('kind',request.id.kind);u.searchParams.set('offset',String(request.id.offset));u.searchParams.set('limit',String(request.id.limit));}
+  const page=['paid-admission-page','reward-owner-page','wallet-page','worker-page','reward-page','payment-events','reward-planning'].includes(request.type),id=['native-hedge','reward-owner-page','wallet-page','approval-context'].includes(request.type)?request.id.owner:['paid-admission-page','payment-capacity','worker-page','reward-page','payment-events','reward-planning'].includes(request.type)||request.id===null?'summary':request.id;
+  const u=new URL('/v1/'+request.type+'/'+encodeURIComponent(id),base);u.searchParams.set('root',root);
+  if(request.type==='native-hedge'){
+   const field=Object.hasOwn(request.id,'receipt')?'receipt':'offset';
+   u.searchParams.set(field,String(request.id[field]));
+  }
+  if(page){if(request.type==='wallet-page')u.searchParams.set('kind',request.id.kind);u.searchParams.set('offset',String(request.id.offset));u.searchParams.set('limit',String(request.id.limit));}
   if(request.type==='approval-context')u.searchParams.set('pid',request.id.pid??'none');
   if(request.type==='payment-capacity'){u.searchParams.set('value',request.id.value);u.searchParams.set('unitScale',request.id.unitScale);}
   if(request.type==='wallet-page'&&Object.hasOwn(request.id,'through'))u.searchParams.set('through',String(request.id.through));
@@ -123,7 +135,7 @@ export function boundedHttpQuery(endpoint,lease=null){
   hex(root);const u=new URL('/v1/read-lease',base);u.searchParams.set('root',root);
   // Only read-lease allocation is retried, never a payment mutation. A lost
   // allocation response can leave one bounded lease until its short TTL expires.
-  const session=await readQuery(u,{method:'POST',timeout:5000,budget:1023});
+  const session=await readQuery(u,{method:'POST',timeout:5000,budget:1023,observer});
   assert(session.root===root&&/^[a-f0-9]{48}$/.test(session.token),'invalid read lease');
   try{return await read(boundedHttpQuery(endpoint,session));}finally{const release=new URL('/v1/read-lease',base);release.searchParams.set('lease',session.token);try{await fetch(release,{method:'DELETE',signal:AbortSignal.timeout(2000)});}catch{}}
  };

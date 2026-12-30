@@ -11,7 +11,7 @@ import {reservations} from './settlement-feed.mjs';
 export function localLedger(config,rpcPort,readPort,identity){
  const url=p=>'http://127.0.0.1:'+integer(p,1024);
  assert(rpcPort<=65535&&readPort<=65535&&rpcPort!==readPort);
- const api=boundedHttpQuery(url(readPort)),base=url(rpcPort);
+ const api=boundedHttpQuery(url(readPort),null,{observer:true}),base=url(rpcPort);
  const configHash=hash(config);
  assert(configHash==='5a6af5048049049bee003078f845ccea883140f291897f950007c5ba113a807c');
  async function rpc(method,params={}){

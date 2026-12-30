@@ -1,1 +1,1 @@
-1377f20fa578173ef29cee9c15f01fd8604daa4f94d542db0e3fa3a65cd6d850  DueByte-Server-0.3.271-Linux-x64.tar.gz
+c5ecbe9fdeb87c39d74a770d93bf2cfaaeb946e9aea2632990ed68b3bb921d7b  DueByte-Server-0.3.272-Linux-x64.tar.gz

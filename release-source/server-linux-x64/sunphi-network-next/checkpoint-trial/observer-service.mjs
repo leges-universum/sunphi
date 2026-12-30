@@ -1,3 +1,4 @@
+import {startupSummary} from './observer-startup.mjs';
 // Outbound-only observer. No API for requesting signatures, changing an
 // order, signing a wallet payment or submitting an Ethereum transaction.
 import {pathToFileURL} from 'node:url';
@@ -121,7 +122,7 @@ async function main(){
  const seat=integer(Number(s)),id=identity('observer.json');
  const {config}=JSON.parse(readFileSync(new URL('../../connection-profile.json',import.meta.url)));
  const ledger=localLedger(config,Number(r),Number(q),id);
- const summary=await ledger.summary();
+ const summary=await startupSummary(ledger);
  const {validator}=id.enrollment.registration.body;
  const registered=summary.bindings.find(b=>b.validator===validator);
  if(registered)assert.deepEqual(registered,id.enrollment.registration.body);
