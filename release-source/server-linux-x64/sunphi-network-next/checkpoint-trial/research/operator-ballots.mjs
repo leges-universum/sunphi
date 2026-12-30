@@ -1,5 +1,8 @@
 import {basis,fullVoting,enactVoting} from './full-voting.mjs';
-import {stake} from '../full-stake.mjs';
+import {stake,full} from '../full-stake.mjs';
+import {rewardAccountKey} from './bounded-reward-registry.mjs';
+import {unifiedWording} from '../worker-collateral.mjs';
+import {MAX} from '../payment-model.mjs';
 import {activateStake} from './activate-stake.mjs';
 import {enact as enactRegistration} from './continuous-policy.mjs';
 import {adopted,policy,winner} from './adopted-voting.mjs';
@@ -264,6 +267,7 @@ export function operatorBallotAction(s,a,author,tx,config){
   h.lastDecision=a.id;tx.set(ballotHead,h);
  }
  function adopt(){
+  if(!enactPrincipal(s,r,tx)){finish('inapplicable');return;}
   if(!enactVoting(s,r,h,k=>tx.get(k))){finish('inapplicable');return;}
   if(!activateStake(s,r,tx)){finish('inapplicable');return;}
   if(!enactRegistration(s,r,tx,config)){finish('inapplicable');return;}
@@ -381,3 +385,36 @@ export function operatorBallotAction(s,a,author,tx,config){
  }
  tx.set(ballotKey(a.id),r);return s;
 }
+
+// This call runs exclusively inside the existing successful ballot branch.
+export function enactPrincipal(s,r,tx){
+ if(!full(s)||r.proposal?.implementationHash!==unifiedWording)return true;
+ if(!r.original||r.proposal.change||r.proposal.slate||r.status!=='open'||s.workerFunding?.unified||
+   hash([r.proposal.title,r.proposal.text])!==unifiedWording||
+   hash(r.closurePolicy??null)!==hash(policy)||!fullVoting(s,tx.get))return false;
+ const book=s.workerFunding,positions=s.centuryFunds?.mainProgramme?.warmupGrant?.positions;
+ if(!book||!positions)return false;
+ const transfers=[];
+ for(const [id,p] of Object.entries(positions)){
+  if(p.retirement)continue;
+  const f=book.accounts[id],n=s.money.nodes[id],v=tx.get(rewardAccountKey(id));
+  if(!f||!n||f.initialStakeMicro===undefined||p.beneficiary!==f.owner||
+    v?.kind!=='worker'||v.key!==n.key||v.payouts.length!==1||
+    v.payouts[0].wallet!==f.owner||v.payouts[0].weight!==1)continue;
+  if(Object.hasOwn(p,'transferredMicro')||amount(p.remaining)+amount(p.paid)+amount(p.loss)!==amount(p.original)+amount(p.supplement??'0'))return false;
+  const separate=amount(f.initialStakeMicro)+lockedSupport(s,id);
+  if(amount(n.stake)<separate+amount(p.remaining)||amount(n.stake)>separate+amount(p.remaining)+amount(f.depositedMicro)-amount(f.withdrawnMicro))return false;
+  const opening=amount(f.depositedMicro),credit=amount(p.remaining);
+  if(opening+credit>MAX||credit+amount(f.withdrawnMicro)>MAX)return false;
+  transfers.push({p,f,opening,credit});
+ }
+ // Transfer the existing claim into the ordinary principal book once. No change
+ // to stake, token supply, signed deposits, payout destinations or outputs.
+ for(const {p,f,opening,credit} of transfers){
+  p.openingMicro=String(opening);p.transferredMicro=p.remaining;p.remaining='0';
+  f.depositedMicro=String(opening+credit);
+ }
+ book.unified={wording:unifiedWording,decision:hex(r.id),height:s.height};
+ return true;
+}
+

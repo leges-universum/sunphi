@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {amount} from '../payment-model.mjs';
 import {lockedSupport} from '../support-accounting.mjs';
 
-export const grantPosition=(s,node)=>s.centuryFunds?.mainProgramme?.warmupGrant?.positions?.[node];
+export const grantPosition=(s,node)=>s.centuryFunds?.mainProgramme?.warmupGrant?.positions?.[node]??s.workerFunding?.accounts?.[node]?.closed;
 export const grantBalance=(s,node)=>amount(grantPosition(s,node)?.remaining??'0');
 const positive=x=>x>0n?x:0n;
 const min=(a,b)=>a<b?a:b;
@@ -18,7 +18,7 @@ export function chargePaymentPenalty(s,id,node,penalty){
   const grantLoss=min(remaining,positive(penalty-freePersonal));
   position.remaining=String(remaining-grantLoss);
   position.loss=String(amount(position.loss)+grantLoss);
-  assert.equal(amount(position.original)+amount(position.supplement??'0'),amount(position.remaining)+amount(position.paid)+amount(position.loss));
+  assert.equal(amount(position.original)+amount(position.supplement??'0'),amount(position.remaining)+amount(position.paid)+amount(position.loss)+amount(position.transferredMicro??'0'));
 }
 
 // Consensus unbonding and open payment assignments contribute their actual

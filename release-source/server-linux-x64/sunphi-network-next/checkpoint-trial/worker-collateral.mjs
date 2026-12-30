@@ -90,12 +90,17 @@ export function availableWorkingStake(s,id){
 export const collateralReleaseId=(configHash,node,sequence)=>hash({domain:COLLATERAL_DOMAIN+'/RELEASE',configHash,node,sequence});
 export function auditWorkerFunding(s){
  const f=s.workerFunding;if(!f)return;
- exact(f,['version','accounts']);assert.equal(f.version,COLLATERAL_DOMAIN);
+ exact(f,['version','accounts',...(f.unified?['unified']:[])]);
+ if(f.unified){
+  exact(f.unified,['wording','decision','height']);hex(f.unified.decision);integer(f.unified.height,1);
+  assert(unifiedCollateral(s),'invalid withdrawal rule');
+ }assert.equal(f.version,COLLATERAL_DOMAIN);
  const entries=Object.entries(f.accounts);assert(entries.length<=1024);
  for(const [node,a]of entries){
   hex(node);const tracked=Object.hasOwn(a,'initialStakeMicro');
-  exact(a,['owner','sequence','depositedMicro','lastBodyHash',...(a.votingBond?['votingBond']:[]),...(tracked?['initialStakeMicro','withdrawnMicro','release','lastRelease']:[])]);
+  exact(a,['owner','sequence','depositedMicro','lastBodyHash',...(a.votingBond?['votingBond']:[]),...(a.closed?['closed']:[]),...(tracked?['initialStakeMicro','withdrawnMicro','release','lastRelease']:[])]);
   walletAddress(a.owner);integer(a.sequence,1);assert(amount(a.depositedMicro)>0n);hex(a.lastBodyHash);
+  if(a.closed)assert(unifiedCollateral(s)&&a.closed.retirement?.fundingOwner===a.owner&&!a.release&&a.closed.remaining==='0');
   if(a.votingBond){exact(a.votingBond,['validator','heldMicro']);publicKey(a.votingBond.validator);amount(a.votingBond.heldMicro);}
   if(tracked){amount(a.initialStakeMicro);assert(amount(a.withdrawnMicro)<=amount(a.depositedMicro));
    if(a.release){exact(a.release,['sequence','valueMicro','queuedAt','readyAt']);integer(a.release.sequence,1);assert(a.release.sequence<=a.sequence);assert(amount(a.release.valueMicro)>0n);integer(a.release.queuedAt,1);integer(a.release.readyAt,a.release.queuedAt+RELEASE_DELAY_SECONDS);}
@@ -132,7 +137,7 @@ export function fundWorker(s,a,author,increaseVoting,signer=null){
  if(total>value)s.money.outputs[change]={owner:b.owner,value:String(total-value),unlock:0};
  worker.stake=String(stake);
  const tracking=prior??{initialStakeMicro:String(stake-value-lockedSupport(s,b.node)),withdrawnMicro:'0',release:null,lastRelease:null};
- s.workerFunding={version:COLLATERAL_DOMAIN,accounts:{...s.workerFunding?.accounts,[b.node]:{...tracking,owner:b.owner,sequence:b.sequence,depositedMicro:String(deposited),lastBodyHash:digest}}};
+ s.workerFunding={version:COLLATERAL_DOMAIN,...(s.workerFunding?.unified?{unified:s.workerFunding.unified}:{}),accounts:{...s.workerFunding?.accounts,[b.node]:{...tracking,owner:b.owner,sequence:b.sequence,depositedMicro:String(deposited),lastBodyHash:digest}}};
  const pilot=s.centuryFunds?.zeroStage?.body;
  if(pilot?.settings.ramp==='TERMINAL_WEEK_V2' && pilot.workers.some(w=>w.node===b.node))activatePilotSupport(s,b.node,s.centuryFunds.support?.book.grants[b.node]);
  if(b.votingValidator)increaseVoting(b);
@@ -140,7 +145,31 @@ export function fundWorker(s,a,author,increaseVoting,signer=null){
 }
 // Reserve pre-existing stake conservatively. Losses consume the newly funded
 // portion first; cumulative deposits are never proof that slashed money exists.
+// Same approval record on all clients. Activation is an authenticated ledger fact.
+export const unifiedWording='1aa34c88630409436a4167652af17e1eedaffbfe966c3004290343ec17eba3fc';
+export function unifiedCollateral(s){
+ const u=s.workerFunding?.unified;
+ return full(s)&&u?.wording===unifiedWording&&Number.isSafeInteger(u.height)&&u.height<=s.height;
+}
+// The minimum is a floor, not another deduction on top of existing holds.
+export function principalLimit(s,node){
+ if(!unifiedCollateral(s))return null;
+ const f=s.workerFunding.accounts[node],n=s.money.nodes[node];
+ if(!f||!n||f.initialStakeMicro===undefined)return 0n;
+ const p=s.centuryFunds?.mainProgramme?.warmupGrant?.positions?.[node];
+ if(p?.retirement||f.closed)return 0n;
+ const minimum=amount(s.authority.bondedAdmission.minimumMicro);
+ assert(minimum>0n,'verified minimum required');
+ const independent=lockedSupport(s,node)+amount(f.initialStakeMicro)+amount(p?.remaining??'0');
+ const reserved=independent+amount(n.consensusHeld)+amount(n.taskHeld);
+ const floor=reserved>minimum?reserved:minimum;
+ const stake=amount(n.stake),available=stake>floor?stake-floor:0n;
+ const net=amount(f.depositedMicro)-amount(f.withdrawnMicro);
+ return available<net?available:net;
+}
+
 export function releasableCollateral(s,node){
+ const cap=principalLimit(s,node);if(cap!==null)return cap;
  const a=s.workerFunding?.accounts[node],n=s.money.nodes[node];assert(a&&n&&Object.hasOwn(a,'initialStakeMicro'),'tracked funding provenance required');
  const held=amount(n.consensusHeld)+amount(n.taskHeld);
  let protectedStake=amount(a.initialStakeMicro)+lockedSupport(s,node);
@@ -175,7 +204,8 @@ export function releaseWorkerCollateral(s,a,author,signer=null){
  if(b.sequence===account.sequence){assert.equal(account.lastBodyHash,hash(b),'conflicting collateral replay');return s;}
  assert.equal(b.sequence,account.sequence+1,'collateral sequence');
  if(a.type===QUEUE_RELEASE){
-  assert(!account.release,'collateral release pending');const value=amount(b.valueMicro);assert(value>0n&&value<=amount(account.depositedMicro)-amount(account.withdrawnMicro),'owned funding limit');
+  assert(!account.release,'collateral release pending');const value=amount(b.valueMicro),ceiling=principalLimit(s,b.node);
+  assert(value>0n&&value<=(ceiling??(amount(account.depositedMicro)-amount(account.withdrawnMicro))),'withdrawal exceeds available collateral');
   // Stop new assignments immediately. Existing receipts and penalties remain live.
   n.tier='0';const readyAt=s.money.time+Math.max(RELEASE_DELAY_SECONDS,s.money.liability?.policy.challengeSeconds??0);integer(readyAt,1);
   account.release={sequence:b.sequence,valueMicro:b.valueMicro,queuedAt:s.money.time,readyAt};

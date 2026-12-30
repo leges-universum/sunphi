@@ -21,14 +21,14 @@ export function auditCollateralGrant(records,s){
   const paid=new Map();
   for(const [key,r] of records){
     if(!key.startsWith('warmup-grant/release/'))continue;
-    assert(header.positions[r.node]?.retirement);assert.equal(r.source,grantTerms.decision);
+    assert((header.positions[r.node]??s.workerFunding?.accounts[r.node]?.closed)?.retirement);assert.equal(r.source,grantTerms.decision);
     const seq=Number(key.split('/').at(-1));integer(seq,1);
     assert.equal(key,'warmup-grant/release/'+r.node+'/'+seq);
-    assert(seq<=header.positions[r.node].retirement.sequence);
+    assert(seq<=(header.positions[r.node]??s.workerFunding?.accounts[r.node]?.closed).retirement.sequence);
     const net=r.outputs.reduce((sum,o)=>sum+amount(o.value),0n);
     assert.equal(amount(r.stakeBefore)-amount(r.stakeAfter),net);
     for(const o of r.outputs){
-      const retired=header.positions[r.node].retirement;
+      const retired=(header.positions[r.node]??s.workerFunding?.accounts[r.node]?.closed).retirement;
       assert(['grant','operator'].includes(o.source));
       assert.equal(o.owner,o.source==='grant'?retired.beneficiary:retired.fundingOwner);
       if(o.source==='grant')paid.set(r.node,(paid.get(r.node)??0n)+amount(o.value));
@@ -40,7 +40,12 @@ export function auditCollateralGrant(records,s){
     assert.equal(pos.beneficiary,c.beneficiary);assert.equal(pos.original,grantTerms.grantMicro);
     assert.equal(amount(c.stakeAfter)-amount(c.stakeBefore),amount(pos.original));
     assert.equal(amount(pos.paid),paid.get(c.node)??0n);
-    assert.equal(amount(pos.original)+amount(pos.supplement??'0'),amount(pos.remaining)+amount(pos.paid)+amount(pos.loss));
+    assert.equal(amount(pos.original)+amount(pos.supplement??'0'),amount(pos.remaining)+amount(pos.paid)+amount(pos.loss)+amount(pos.transferredMicro??'0'));
+    if(pos.transferredMicro!==undefined){
+      const f=s.workerFunding.accounts[c.node];
+      assert(s.workerFunding.unified&&pos.remaining==='0'&&f.owner===pos.beneficiary);
+      assert(amount(f.depositedMicro)>=amount(pos.openingMicro)+amount(pos.transferredMicro));
+    }
     assert(amount(pos.remaining)<=amount(s.money.nodes[c.node].stake));
     if(pos.retirement)assert.equal(s.money.nodes[c.node].tier,'0');
   }

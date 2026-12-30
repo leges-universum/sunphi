@@ -1,3 +1,5 @@
+import {homeDirectory} from './presence.mjs';
+import {reservePolicy as presencePolicy} from './research/first-investor-reserve.mjs';
 import {historical,policy as storagePolicy} from './research/tiered-storage.mjs';
 import {attachActivation,probe} from './activation-link.mjs';
 import {progressRelay,statusOp} from './setup-status-link.mjs';
@@ -30,6 +32,7 @@ export function publicServer(route,{budget={active:0},upstream=fetch,timeoutMs=1
  // The peer is the socket address, never an untrusted forwarding header.
  budget.reads??=0;budget.payments??=0;budget.enrollment??=0;budget.parsing??=0;budget.peers??=new Map();budget.pending??=new Set();budget.sockets??=new Map();
  if(route.homeAdmissionTarget!==undefined&&(!Number.isInteger(route.homeAdmissionTarget)||route.homeAdmissionTarget<1024||route.homeAdmissionTarget>65535||route.kind!=='rpc'))throw Error('Home admission route policy');
+ const directory=route.kind==='rpc'&&route.activationNetwork===presencePolicy.configHash?homeDirectory(route.activationNetwork,presencePolicy.company):null;
  const relay=progressRelay(route.activationNetwork);
  const server=createServer(async(req,res)=>{
   const reply=(code,msg)=>{if(!res.headersSent)res.writeHead(code,{'content-type':'application/json','connection':'close'});res.end(JSON.stringify({error:msg}));};
@@ -52,6 +55,15 @@ export function publicServer(route,{budget={active:0},upstream=fetch,timeoutMs=1
    const chunks=[];let size=0;for await(const b of req){size+=b.length;if(size>(enrollment?65536:1024*1024)){reply(413,'request too large');req.destroy();return;}chunks.push(b);}
    const raw=Buffer.concat(chunks),body=raw.length?JSON.parse(raw):null;
    clearTimeout(bodyTimer);releaseParsing();
+   if(directory&&enrollment&&raw.length<=8192)try{directory.legacy(body);}catch{}
+   if(directory&&req.method==='POST'&&req.url==='/home-presence'&&req.headers['content-type']==='application/json'){
+    if(raw.length>8192)return reply(413,'request too large');
+    try{
+     const data=directory.accept(body);
+     res.writeHead(200,{'content-type':'application/json','cache-control':'no-store'});
+     res.end(JSON.stringify(data));return;
+    }catch{return reply(403,'observation unavailable');}
+   }
    if(!enrollment&&!permitted(route.kind,req.method,req.url,body))return reply(403,'not permitted');
    let target=enrollment?route.homeAdmissionTarget:route.target,forwardBody=body,workProbe=null,channel=null;
    if(route.kind==='rpc'&&req.method==='POST'&&body?.method==='abci_query'&&body.params?.path==='/work'&&typeof body.params.data==='string'){
