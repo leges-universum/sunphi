@@ -7,7 +7,7 @@ import {consumerNodeHome} from './consumer-home.mjs';
 import {hash,hex} from './crypto.mjs';
 import {paymentWorkerId} from './research/bounded-worker-preparation.mjs';
 
-export const version='0.3.269',root=resolve(import.meta.dirname,'../..');
+export const version='0.3.270',root=resolve(import.meta.dirname,'../..');
 export const read=f=>JSON.parse(fs.readFileSync(f,'utf8'));
 const digest=f=>createHash('sha256').update(fs.readFileSync(f)).digest('hex');
 export const packageID=()=>digest(join(root,'manifest.json'));
@@ -16,7 +16,7 @@ export function checkRuntime(){
  assert.equal(manifest.version,version);assert.equal(manifest.edition,'server');
  assert.equal(fs.realpathSync(process.execPath),fs.realpathSync(join(root,'runtime/node')));
  const pc='sunphi-network-next/checkpoint-trial/';
- for(const file of ['runtime/node','connection-profile.json','release-config.json',...['reward-services.mjs','work-control.mjs','work-loop.mjs','work-child.mjs','client.mjs','server-reward-worker.mjs','service-work-agent.mjs','research/bounded-query.mjs','research/bounded-wallet-view.mjs','build/duebyte-abci'].map(x=>pc+x)]){
+ for(const file of ['runtime/node','connection-profile.json','release-config.json',...['reward-services.mjs','work-control.mjs','work-loop.mjs','work-child.mjs','work-checkpoint.mjs','checkpoint.mjs','client.mjs','server-reward-worker.mjs','service-work-agent.mjs','research/bounded-query.mjs','research/bounded-wallet-view.mjs','build/duebyte-abci'].map(x=>pc+x)]){
   assert.equal(digest(join(root,file)),manifest.files[file],'work runtime mismatch');
  }
  return packageID();
@@ -54,7 +54,16 @@ export function localConfig(home){
  if(names[0]==='fresh-activation')bounded.fresh={manifest:a.manifest,manifestHash:a.manifestHash};
  else if(names[0]==='indexed-schema-activation')bounded.schemaUpgrade={certificate:a.certificate,trustedBoundary:a.trustedBoundary};
  else Object.assign(bounded,{certificate:a.certificate,source:a.source});
- return {...p,mode:'service-work',enabled:true,profile:home,home:join(home,'service-work'),genesisFile:join(home,'config/genesis.json'),keyFile:join(home,'work-key.json'),url:url(settings.basePort+1),policyPin:settings.trustPolicyHash,bounded};
+ const profile=read(join(root,'connection-profile.json'));
+ const signed=read(join(root,'release-config.json'));
+ assert.equal(hash(profile),signed.networkPin,'network profile changed');
+ const sources=settings.archiveSources??[];
+ assert(Array.isArray(sources));
+ // Only tunnels already bound by the installation and listed in the pinned profile.
+ const checkpointSources=profile.rpcServers.filter(x=>sources.includes(x)&&x!==url(settings.basePort+1));
+ const archive=profile.fresh?.url??profile.schemaUpgrade?.url??profile.indexed?.url;
+ const archiveFallbacks=checkpointSources.length&&archive&&archive!==bounded.url?[archive]:[];
+ return {...p,checkpointSources,archiveFallbacks,mode:'service-work',enabled:true,profile:home,home:join(home,'service-work'),genesisFile:join(home,'config/genesis.json'),keyFile:join(home,'work-key.json'),url:url(settings.basePort+1),policyPin:settings.trustPolicyHash,bounded};
 }
 export function describe(cfg,now=Date.now(),pin=packageID()){
  const fail=status=>({status,ready:false,detail:'Paid verification has no current verified observation.'});
@@ -64,9 +73,12 @@ export function describe(cfg,now=Date.now(),pin=packageID()){
   if(s.version!==version||s.packageID!==pin||s.node!==cfg.node||s.configHash!==hash(read(join(cfg.profile,'app-config.json')))||s.publicKey!==cfg.publicKey)return fail('Incompatible work runtime or identity');
   const age=now-Date.parse(s.at),verifiedAge=now-Date.parse(s.verifiedAt);
   if(!(age>=0&&age<=30000))return fail('Stale heartbeat');
-  if(!s.ok)return fail(s.reason??'Verification unavailable');
+  if(!s.ok){
+   const status=s.reason??'Verification unavailable';
+   return {...fail(status),failures:s.failures,retryAt:s.retryAt,detail:status+(s.retryAt?' · Automatic retry at '+s.retryAt:'')};
+  }
   if(!(verifiedAge>=0&&verifiedAge<=90000))return fail('Stale verification');
-  return {version:s.version,packageID:s.packageID,heartbeat:s.at,timing:s.timing,status:s.serviceWork.status,ready:s.ready,verifiedAt:s.verifiedAt,height:s.height,interval:s.serviceWork.intervalStart,slot:s.serviceWork.slot,deadline:s.serviceWork.deadline,account:s.account,accepted:s.accepted,missed:s.missed,detail:'Block '+s.height+' · '+s.serviceWork.status+' · observed accepted '+s.accepted+', missed '+s.missed+'.'+(s.timing?' '+s.timing+'.':'')+(s.account?' Earned / paid / pending (micro ΦX) '+s.account.earned+' / '+s.account.paid+' / '+s.account.pending+'.':'')};
+  return {version:s.version,packageID:s.packageID,heartbeat:s.at,timing:s.timing,status:s.serviceWork.status,ready:s.ready,verifiedAt:s.verifiedAt,height:s.height,interval:s.serviceWork.intervalStart,slot:s.serviceWork.slot,deadline:s.serviceWork.deadline,account:s.account,accepted:s.accepted,missed:s.missed,checkpoint:s.checkpoint,detail:(s.checkpoint?'Checkpoint '+s.checkpoint.source+' at block '+s.checkpoint.height+' · ':'')+'Block '+s.height+' · '+s.serviceWork.status+' · observed accepted '+s.accepted+', missed '+s.missed+'.'+(s.timing?' '+s.timing+'.':'')+(s.account?' Earned / paid / pending (micro ΦX) '+s.account.earned+' / '+s.account.paid+' / '+s.account.pending+'.':'')};
  }catch{return fail('Unavailable')}
 }
 export function workPlan(rows){

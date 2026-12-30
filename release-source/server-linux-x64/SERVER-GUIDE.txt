@@ -1,4 +1,4 @@
-DueByte Server 0.3.269 | Linux x86-64
+DueByte Server 0.3.270 | Linux x86-64
 On a fresh systemd VPS, verify the archive against the separately supplied checksum.
 Extract it and run sudo sh setup.sh from the package directory.
 Paste only your public receiving address from DueByte Home. Check it before continuing.
@@ -16,3 +16,10 @@ New installations run a supervised worker after synchronization. An existing
 service retains its configured identity and outbox. Use a reviewed placement
 for legacy identities. Never duplicate a remote responder. A signing node can
 remain healthy while work is unavailable. Submission alone earns no credit.
+
+On a new archive the local responder can obtain a signed checkpoint from
+the configured bootstrap tunnels if the node cannot publish one. History
+and work submission stay local. Run sudo duebyte-server work-plan for
+the last verified source, retry status and earned, paid and pending amounts.
+Confirm the wallet invitation in Home. Registration alone gives no seat.
+Only eligible work with a network receipt can count at rotation settlement.

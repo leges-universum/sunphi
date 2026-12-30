@@ -3,8 +3,8 @@
 set -euo pipefail
 umask 022
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
-version=0.3.269
-archive_sha256=db1fd226cd78f4fde9d850eb26b011ebc1ac187f4d67acaa1261fd103a9193e5
+version=0.3.270
+archive_sha256=5b923b274c34544903219c36fe838269d24e5ab77699055b161d192b8a847974
 package="DueByte-Server-$version-Linux-x64"
 prefix=/opt/duebyte-server
 current="$prefix/current"
@@ -47,7 +47,7 @@ if [[ ! -e $current ]]; then
   echo "Installing DueByte Server $version…"
   curl --fail --location --silent --show-error --retry 3 --connect-timeout 15 \
     --proto '=https' --proto-redir '=https' \
-    "https://github.com/leges-universum/sunphi/releases/download/duebyte-v0.3.269-server/$archive" -o "$temp/$archive"
+    "https://github.com/leges-universum/sunphi/releases/download/duebyte-v0.3.270-server/$archive" -o "$temp/$archive"
   (cd "$temp" && printf '%s  %s\n' "$archive_sha256" "$archive" | sha256sum --check --status) ||
     fail 'The release download failed verification.'
   tar -xzf "$temp/$archive" -C "$temp"
@@ -114,6 +114,8 @@ echo 'Verifying the connection. You can close this terminal while the node synch
         console.log(s.invitation.status);
         if(s.invitation.node)console.log("Server ID for Home: "+s.invitation.node);
       }
+      const plan=JSON.parse(execFileSync(process.argv[2],["work-plan"],{timeout:5000,encoding:"utf8"}));
+      for(const w of plan)console.log("Paid work",w.status,w.detail??"");
       return;
     }
     if(fresh && s.phase!=="failed")lastReport=now;
@@ -129,4 +131,4 @@ echo 'Verifying the connection. You can close this terminal while the node synch
     setTimeout(check,5000);
   }
   check();
-' "$state/archive-node/server-progress.json"
+' "$state/archive-node/server-progress.json" "$root/duebyte-server"

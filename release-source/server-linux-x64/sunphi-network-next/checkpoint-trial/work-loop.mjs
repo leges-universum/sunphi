@@ -3,7 +3,8 @@ import {DatabaseSync} from 'node:sqlite';
 import fs from 'node:fs';
 import {join} from 'node:path';
 import {hash,hex} from './crypto.mjs';
-import {rpc,VerifiedClient} from './client.mjs';
+import {VerifiedClient} from './client.mjs';
+import {selectCheckpoint,CheckpointFailure} from './work-checkpoint.mjs';
 import {ServerRewardWorker} from './server-reward-worker.mjs';
 import {atomic,read,version,root,checkRuntime} from './work-control.mjs';
 import {paymentWorkerId} from './research/bounded-worker-preparation.mjs';
@@ -76,16 +77,19 @@ export function validateConfig(c,readKey){
 export async function runWork(load,readKey){
  const c=load(),id=checkRuntime(),configHash=hash(read(join(root,'connection-profile.json')).config);
  const lock=lockWork(configHash,c.node);
- let worker,client,stop=false,wake,failures=0,last,reason='Starting',busySince=0;
+ let worker,client,stop=false,wake,failures=0,last,reason='Starting',busySince=0,checkpoint,retryAt;
+ let failureStage;
  const end=()=>{stop=true;wake?.()};
  process.once('SIGTERM',end);process.once('SIGINT',end);
- const status=()=>atomic(join(c.home,'status.json'),{...last,at:new Date().toISOString(),mode:'service-work',version,packageID:id,node:c.node,publicKey:c.publicKey,configHash,pid:process.pid,enabled:true,ok:!reason,reason,failures,timing:workTiming(last?.serviceWork)});
+ const status=()=>atomic(join(c.home,'status.json'),{...last,at:new Date().toISOString(),mode:'service-work',version,packageID:id,node:c.node,publicKey:c.publicKey,configHash,pid:process.pid,enabled:true,ok:!reason,reason,failures,checkpoint:reason?undefined:checkpoint,retryAt,timing:workTiming(last?.serviceWork)});
  let timer;
  try{
   fs.mkdirSync(c.home,{recursive:true,mode:0o700});
   timer=setInterval(()=>{try{status()}catch{end()}if(busySince&&performance.now()-busySince>150000)process.exit(1)},5000);
   while(!stop){
    busySince=performance.now();
+   retryAt=undefined;
+   failureStage='Work configuration or local storage unavailable';
    let retry=5000;
    try{
     if(fs.existsSync(join(c.home,'PAUSE'))){reason='Paused';status();await new Promise(r=>setTimeout(r,1000));continue}
@@ -98,21 +102,56 @@ export async function runWork(load,readKey){
      reason='Configuration or work credential unavailable';
      const {config,policy,key,genesisFile}=validateConfig(c,readKey);
      client=new VerifiedClient({home:join(c.home,'verifier'),config,policy,genesisFile,binary:join(import.meta.dirname,'build/duebyte-abci'),bounded:c.bounded});
-     const checkpoint=async()=>{const q=await rpc(c.url,'abci_query',{path:'/checkpoint'});assert(!q.response.code);return JSON.parse(Buffer.from(q.response.value,'base64'))};
-     worker=new ServerRewardWorker({home:c.home,client,key,url:c.url,checkpoint});
+     const profile=read(join(root,'connection-profile.json'));
+     assert.equal(hash(profile),read(join(root,'release-config.json')).networkPin);
+     assert(Array.isArray(c.checkpointSources??[]));
+     const sources=profile.rpcServers.filter(u=>c.checkpointSources?.includes(u)&&u!==c.url);
+     client.onProgress=({phase})=>{
+      if(phase==='state')failureStage='Cannot verify the current ledger state';
+      if(phase==='complete')failureStage='Cannot verify the reward account or assignment';
+     };
+     client.workCheckpoint=async(previous=client.book.current)=>{
+      failureStage='Checkpoint verification unavailable';
+      const {doc,source}=await selectCheckpoint({primary:c.url,sources,policy,configHash,previous});
+      checkpoint={source,height:doc.body.height};
+      failureStage='Signed checkpoint available. Waiting for verified block history';
+      return doc;
+     };
+     worker=new ServerRewardWorker({home:c.home,client,key,url:c.url,checkpoint:client.workCheckpoint});
      let deadline;
-     worker.readProof=(root,key)=>archiveProof(client,[c.bounded.url,...(c.archiveFallbacks??[])],root,key);
-     worker.beforeWork=v=>{deadline=verifiedTime(v);if(c.payoutHash)assert.equal(worker.account.payoutHash,c.payoutHash);};
-     worker.beforeSend=()=>{assert(deadline&&Date.now()/1000<=deadline,'expired proof');assert(!stop&&!fs.existsSync(join(c.home,'PAUSE'))&&hash(load())===hash(c));assert.equal(readKey(c.keyFile,c.node,c.publicKey).publicKey,c.publicKey)};
+     worker.readProof=async(root,key)=>{
+      failureStage='Historical proof unavailable for this assignment';
+      const proof=await archiveProof(client,[c.bounded.url,...(c.archiveFallbacks??[])],root,key);
+      failureStage='Cannot verify or save the work response';
+      return proof;
+     };
+     worker.beforeWork=v=>{
+      failureStage='Work view is stale or the clock is out of sync';
+      deadline=verifiedTime(v);
+      failureStage='Reward destination differs from the confirmed configuration';
+      if(c.payoutHash)assert.equal(worker.account.payoutHash,c.payoutHash);
+      failureStage='Cannot reconcile the assignment and saved response';
+     };
+     worker.beforeSend=()=>{
+      failureStage='Work response deadline passed';
+      assert(deadline&&Date.now()/1000<=deadline,'expired proof');
+      failureStage='Work configuration or credential changed';
+      assert(!stop&&!fs.existsSync(join(c.home,'PAUSE'))&&hash(load())===hash(c));
+      assert.equal(readKey(c.keyFile,c.node,c.publicKey).publicKey,c.publicKey);
+      failureStage='Work submission unconfirmed. Saved response retained';
+     };
     }
     const r=await worker.cycle();assert(r.serviceWork);
+    failureStage='Cannot save the verified work observation';
     last=record(worker,r);reason=null;failures=0;
    }catch(e){
     if(e.code==='RELOAD'){reason='Configuration changed';stop=true}
-    else if(worker)reason='Verification, clock, storage or submission unavailable';
+    else if(e instanceof CheckpointFailure)reason=e.message;
+    else if(worker)reason=failureStage;
     else if(!reason)reason='Work configuration unavailable';
     if(!worker){client?.close();client=null}
     failures++;retry=Math.min(worker?15000:60000,1000*2**Math.min(6,failures)+Math.floor(Math.random()*500));
+    if(!stop)retryAt=new Date(Date.now()+retry).toISOString();
    }
    busySince=0;status();
    if(!stop)await new Promise(r=>{const t=setTimeout(r,retry);wake=()=>{clearTimeout(t);r()}});

@@ -82,7 +82,7 @@ export class VerifiedClient{
   const supplied=doc;
   if(retained&&retained.body.sequence>doc.body.sequence)doc=retained;
   if(retained&&retained.body.sequence===doc.body.sequence)assert.equal(hash(retained.body),hash(doc.body),'checkpoint equivocation');
-  try{const q=await rpc(url,'abci_query',{path:'/checkpoint'});if(!q.response.code){const offered=JSON.parse(Buffer.from(q.response.value,'base64'));if(offered&&offered.body.sequence>=doc.body.sequence){verifyCheckpoint(offered,this.policy,{previous:retained,allowGap:true});if(offered.body.sequence===doc.body.sequence)assert.equal(hash(offered.body),hash(doc.body),'checkpoint equivocation');doc=offered;}}}catch(e){if(e.name==='AssertionError')throw e;}
+  if(!(service&&this.workCheckpoint))try{const q=await rpc(url,'abci_query',{path:'/checkpoint'});if(!q.response.code){const offered=JSON.parse(Buffer.from(q.response.value,'base64'));if(offered&&offered.body.sequence>=doc.body.sequence){verifyCheckpoint(offered,this.policy,{previous:retained,allowGap:true});if(offered.body.sequence===doc.body.sequence)assert.equal(hash(offered.body),hash(doc.body),'checkpoint equivocation');doc=offered;}}}catch(e){if(e.name==='AssertionError')throw e;}
   verifyCheckpoint(doc,this.policy,{previous:retained,allowGap:true});
   const db=this.book.db,old=db.prepare('SELECT * FROM head WHERE id=1').get();
   let transition=null,transitionCheckpoint=null;
@@ -130,10 +130,11 @@ export class VerifiedClient{
   assert(latest>=Math.max(doc.body.height,old?.height??0,progress?.cursor.height??0),'source behind retained history');
   const save=p=>db.prepare('INSERT INTO recovery VALUES(1,?,?) ON CONFLICT(id) DO UPDATE SET context=excluded.context,body=excluded.body').run(context,JSON.stringify(p));
   const refreshTarget=async({cursor})=>{
-   let latestCheckpoint;
-   if(doc.body.expiresAt-Math.floor(Date.now()/1000)<120){try{latestCheckpoint=await rpc(url,'abci_query',{path:'/checkpoint'});}catch(e){if(e.name==='AssertionError')throw e;}}
+   let latestCheckpoint,workRefresh;
+   if(doc.body.expiresAt-Math.floor(Date.now()/1000)<120){if(service&&this.workCheckpoint)workRefresh=await this.workCheckpoint(doc);
+    else try{latestCheckpoint=await rpc(url,'abci_query',{path:'/checkpoint'});}catch(e){if(e.name==='AssertionError')throw e;}}
    const current=await rpc(historyUrl,'commit');assert(current?.signed_header?.header,'history head unavailable');const target=Number(current.signed_header.header.height);
-   if(latestCheckpoint&&!latestCheckpoint.response.code)doc=extendRecoveryCheckpoint({offered:JSON.parse(Buffer.from(latestCheckpoint.response.value,'base64')),doc,policy:this.policy,configHash:hash(this.config),cursor,target,requirements});
+   if(workRefresh||(latestCheckpoint&&!latestCheckpoint.response.code))doc=extendRecoveryCheckpoint({offered:workRefresh??JSON.parse(Buffer.from(latestCheckpoint.response.value,'base64')),doc,policy:this.policy,configHash:hash(this.config),cursor,target,requirements});
    return target;
   };
   const result=await recoverPath({binary:this.binary,genesisFile:this.genesisFile,url:historyUrl,file:join(this.home,'candidate-headers.json'),anchor,target:latest,requirements,progress,save,window,onWindow,onProgress,adaptive:true,refreshTarget});
