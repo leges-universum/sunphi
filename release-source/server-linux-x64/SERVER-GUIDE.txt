@@ -1,4 +1,4 @@
-DueByte Server 0.3.273 | Linux x86-64
+DueByte Server 0.3.274 | Linux x86-64
 On a fresh systemd VPS, verify the archive against the separately supplied checksum.
 Extract it and run sudo sh setup.sh from the package directory.
 Paste only your public receiving address from DueByte Home. Check it before continuing.
@@ -27,9 +27,9 @@ Only eligible work with a network receipt can count at rotation settlement.
 Existing Linux servers
 
 Use the verified package installer to stage this release. Review the service list with
-sudo /opt/duebyte-server/releases/0.3.273/duebyte-server maintenance-plan
+sudo /opt/duebyte-server/releases/0.3.274/duebyte-server maintenance-plan
 Start the approved migration on one host at a time with
-sudo /opt/duebyte-server/releases/0.3.273/duebyte-server activate
+sudo /opt/duebyte-server/releases/0.3.274/duebyte-server activate
 Wait for new signatures and the service health receipt before the next host.
 Do not initialize a second node. Keep the old release, identity, service overrides
 and the history directories in place. No registration or new keys are required.
@@ -46,3 +46,7 @@ Temporary failures to obtain a local read lease trigger up to three new checkpoi
 
 Unattended completion of authorised updates
 Only an explicit update or activation request installs a release. Once accepted, the job survives terminal loss. Use sudo duebyte-server update-status [ID] after reconnecting. Inspect journalctl -u duebyte-server-maintenance.service if blocked. Keep the job directory and maintenance-pending.json for review. Never remove a lock or restart a signer by hand to bypass checks. Check work-plan after activation.
+
+Service response recovery
+The worker verifies all proofs against the certified assignment root. A lost snapshot can be reconstructed from authenticated journal records on an installed reader. A second installed local reader or configured loopback tunnel is used if available. No public proof listener is required.
+Use work-plan and the worker service journal for alerts. The worker database retains recent work_events (UTC seconds, period, opening block, root, stage and outcome). A missing queue entry triggers a warning after 30 seconds. Check node synchronisation, reader availability and disk space before the deadline. Preserve the database, journal and outbox on restart.

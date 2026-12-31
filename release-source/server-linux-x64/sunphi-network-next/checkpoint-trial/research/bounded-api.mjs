@@ -1,17 +1,23 @@
+import {historyReader} from './service-history.mjs';
 
 // Isolated read-only adapter. No production routing or activation endpoint.
 import http from 'node:http';
 import {queryBounded} from './bounded-query.mjs';
 import {BoundedReadLeases} from './bounded-read-leases.mjs';
 export function createBoundedApi(handler,options={}){
+ const history=historyReader(handler);
  const leases=new BoundedReadLeases(handler,options);
- const server=http.createServer({maxHeaderSize:8192,requestTimeout:5000,headersTimeout:5000},(req,res)=>{
+ const server=http.createServer({maxHeaderSize:8192,requestTimeout:5000,headersTimeout:5000},async(req,res)=>{
   const send=(status,value)=>{res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(JSON.stringify(value));};
   if(!['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress))return send(403,{error:'loopback only'});
   if(req.headers.origin)return send(403,{error:'cross-origin denied'});
   try{
    if(req.url.length>512)return send(400,{error:'request too long'});
    const u=new URL(req.url,'http://localhost'),parts=u.pathname.split('/');
+   if(u.pathname==='/v1/service-proof'){
+    if(req.method!=='GET'||[...u.searchParams.keys()].join(',')!=='root,key')return send(400,{error:'proof parameters'});
+    return send(200,await history(u.searchParams.get('root'),u.searchParams.get('key')));
+   }
    if(u.pathname==='/v1/read-lease'){
     if(req.method==='POST'&&[...u.searchParams.keys()].join(',')==='root'&&/^[a-f0-9]{64}$/.test(u.searchParams.get('root')))return send(200,leases.acquire(u.searchParams.get('root')));
     if(req.method==='DELETE'&&[...u.searchParams.keys()].join(',')==='lease'&&/^[a-f0-9]{48}$/.test(u.searchParams.get('lease'))){leases.release(u.searchParams.get('lease'));return send(200,{released:true});}

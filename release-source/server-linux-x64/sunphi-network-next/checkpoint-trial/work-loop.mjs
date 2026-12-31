@@ -1,3 +1,4 @@
+import {guard,readers,recover} from './service-guard.mjs';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import fs from 'node:fs';
@@ -46,14 +47,22 @@ export function verifiedTime(v,now=Date.now()){
  assert(Number.isSafeInteger(v.time)&&Math.abs(now/1000-v.time)<90,'stale work view');
  return v.work?.anchor?v.work.anchor.openedAt+v.work.profile.responseSeconds:null;
 }
-export async function archiveProof(client,endpoints,root,key){
+export async function archiveProof(client,endpoints,root,key,event=()=>{}){
  // Retry only a read. Each endpoint must prove the exact same record against
  // the already authenticated assignment root, using the packaged verifier.
  let failure;
  for(const endpoint of endpoints){
   const source=Object.create(client);
   source.bounded={...client.bounded,url:endpoint};
-  try{return await source.homeRecordProof(root,key)}catch(e){failure=e}
+  const name=endpoint===endpoints[0]?'Primary':'Reserve';
+  try{
+   const proof=await source.homeRecordProof(root,key);
+   event(name+' snapshot','verified');return proof;
+  }catch(e){failure=e;event(name+' snapshot','unavailable')}
+  try{
+   const proof=await recover(endpoint,root,key);
+   event(name+' journal','verified');return proof;
+  }catch(e){failure=e;event(name+' journal','unavailable')}
  }
  throw failure;
 }
@@ -78,10 +87,10 @@ export async function runWork(load,readKey){
  const c=load(),id=checkRuntime(),configHash=hash(read(join(root,'connection-profile.json')).config);
  const lock=lockWork(configHash,c.node);
  let worker,client,stop=false,wake,failures=0,last,reason='Starting',busySince=0,checkpoint,retryAt;
- let failureStage;
+ let failureStage,watch;
  const end=()=>{stop=true;wake?.()};
  process.once('SIGTERM',end);process.once('SIGINT',end);
- const status=()=>atomic(join(c.home,'status.json'),{...last,at:new Date().toISOString(),mode:'service-work',version,packageID:id,node:c.node,publicKey:c.publicKey,configHash,pid:process.pid,enabled:true,ok:!reason,reason,failures,checkpoint:reason?undefined:checkpoint,retryAt,timing:workTiming(last?.serviceWork)});
+ const status=()=>atomic(join(c.home,'status.json'),{...last,at:new Date().toISOString(),mode:'service-work',version,packageID:id,node:c.node,publicKey:c.publicKey,configHash,pid:process.pid,enabled:true,ok:!reason,workAlert:watch?.alert(),reason,failures,checkpoint:reason?undefined:checkpoint,retryAt,timing:workTiming(last?.serviceWork)});
  let timer;
  try{
   fs.mkdirSync(c.home,{recursive:true,mode:0o700});
@@ -96,7 +105,7 @@ export async function runWork(load,readKey){
     if(hash(load())!==hash(c))throw Object.assign(Error(),{code:'RELOAD'});
     if(worker){
      try{assert(fs.lstatSync(c.keyFile).isFile());readKey(c.keyFile,c.node,c.publicKey)}
-     catch{worker.close();client.close();worker=null;client=null;reason='Work credential unavailable';throw Error()}
+     catch{watch=undefined;worker.close();client.close();worker=null;client=null;reason='Work credential unavailable';throw Error()}
     }
     if(!worker){
      reason='Configuration or work credential unavailable';
@@ -119,20 +128,23 @@ export async function runWork(load,readKey){
      };
      worker=new ServerRewardWorker({home:c.home,client,key,url:c.url,checkpoint:client.workCheckpoint});
      let deadline;
+     watch=guard(worker.db);
+     const endpoints=readers(c);
      worker.readProof=async(root,key)=>{
       failureStage='Historical proof unavailable for this assignment';
-      const proof=await archiveProof(client,[c.bounded.url,...(c.archiveFallbacks??[])],root,key);
+      const proof=await watch.proof(root,key,()=>archiveProof(client,endpoints,root,key,watch.event));
       failureStage='Cannot verify or save the work response';
       return proof;
      };
      worker.beforeWork=v=>{
       failureStage='Work view is stale or the clock is out of sync';
-      deadline=verifiedTime(v);
+      deadline=verifiedTime(v);watch.observe(v);
       failureStage='Reward destination differs from the confirmed configuration';
       if(c.payoutHash)assert.equal(worker.account.payoutHash,c.payoutHash);
       failureStage='Cannot reconcile the assignment and saved response';
      };
      worker.beforeSend=()=>{
+      watch.event('Response queued','sending');
       failureStage='Work response deadline passed';
       assert(deadline&&Date.now()/1000<=deadline,'expired proof');
       failureStage='Work configuration or credential changed';
@@ -143,7 +155,9 @@ export async function runWork(load,readKey){
     }
     const r=await worker.cycle();assert(r.serviceWork);
     failureStage='Cannot save the verified work observation';
-    last=record(worker,r);reason=null;failures=0;
+    last=record(worker,r);
+    if(!r.cached)watch.event('Observation',r.serviceWork.status);
+    reason=null;failures=0;
    }catch(e){
     if(e.code==='RELOAD'){reason='Configuration changed';stop=true}
     else if(e instanceof CheckpointFailure)reason=e.message;
@@ -152,6 +166,7 @@ export async function runWork(load,readKey){
     if(!worker){client?.close();client=null}
     failures++;retry=Math.min(worker?15000:60000,1000*2**Math.min(6,failures)+Math.floor(Math.random()*500));
     if(!stop)retryAt=new Date(Date.now()+retry).toISOString();
+    watch?.event(failureStage,stop?'stopped':'retry at '+retryAt);
    }
    busySince=0;status();
    if(!stop)await new Promise(r=>{const t=setTimeout(r,retry);wake=()=>{clearTimeout(t);r()}});

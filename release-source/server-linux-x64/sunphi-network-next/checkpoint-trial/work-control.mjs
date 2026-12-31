@@ -7,7 +7,7 @@ import {consumerNodeHome} from './consumer-home.mjs';
 import {hash,hex} from './crypto.mjs';
 import {paymentWorkerId} from './research/bounded-worker-preparation.mjs';
 
-export const version='0.3.273',root=resolve(import.meta.dirname,'../..');
+export const version='0.3.274',root=resolve(import.meta.dirname,'../..');
 export const read=f=>JSON.parse(fs.readFileSync(f,'utf8'));
 const digest=f=>createHash('sha256').update(fs.readFileSync(f)).digest('hex');
 export const packageID=()=>digest(join(root,'manifest.json'));
@@ -16,7 +16,7 @@ export function checkRuntime(){
  assert.equal(manifest.version,version);assert.equal(manifest.edition,'server');
  assert.equal(fs.realpathSync(process.execPath),fs.realpathSync(join(root,'runtime/node')));
  const pc='sunphi-network-next/checkpoint-trial/';
- for(const file of ['runtime/node','connection-profile.json','release-config.json',...['reward-services.mjs','work-control.mjs','work-loop.mjs','work-child.mjs','work-checkpoint.mjs','checkpoint.mjs','client.mjs','server-reward-worker.mjs','service-work-agent.mjs','research/bounded-query.mjs','research/bounded-wallet-view.mjs','build/duebyte-abci'].map(x=>pc+x)]){
+ for(const file of ['runtime/node','connection-profile.json','release-config.json',...['reward-services.mjs','work-control.mjs','work-loop.mjs','service-guard.mjs','research/record-proof.mjs','work-child.mjs','work-checkpoint.mjs','checkpoint.mjs','client.mjs','server-reward-worker.mjs','service-work-agent.mjs','research/bounded-query.mjs','research/bounded-wallet-view.mjs','build/duebyte-abci'].map(x=>pc+x)]){
   assert.equal(digest(join(root,file)),manifest.files[file],'work runtime mismatch');
  }
  return packageID();
@@ -73,6 +73,7 @@ export function describe(cfg,now=Date.now(),pin=packageID()){
   if(s.version!==version||s.packageID!==pin||s.node!==cfg.node||s.configHash!==hash(read(join(cfg.profile,'app-config.json')))||s.publicKey!==cfg.publicKey)return fail('Incompatible work runtime or identity');
   const age=now-Date.parse(s.at),verifiedAge=now-Date.parse(s.verifiedAt);
   if(!(age>=0&&age<=30000))return fail('Stale heartbeat');
+  if(s.workAlert)return {...fail(s.workAlert),detail:s.workAlert+(s.reason?' · '+s.reason:''),retryAt:s.retryAt};
   if(!s.ok){
    const status=s.reason??'Verification unavailable';
    return {...fail(status),failures:s.failures,retryAt:s.retryAt,detail:status+(s.retryAt?' · Automatic retry at '+s.retryAt:'')};
@@ -113,7 +114,7 @@ export function watchWork(home){
    if(!active||stopped){child?.kill();return}
    if(child||Date.now()<next)return;
    start=Date.now();
-   child=fork(join(import.meta.dirname,'work-child.mjs'),[home],{stdio:['ignore','ignore','ignore','ipc'],execArgv:[]});
+   child=fork(join(import.meta.dirname,'work-child.mjs'),[home],{stdio:['ignore','ignore','inherit','ipc'],execArgv:[]});
    child.on('error',()=>{});
    child.once('close',()=>{child=null;delay=Date.now()-start>60000?1000:Math.min(delay*2,60000);next=Date.now()+delay;});
   }catch{child?.kill()}
