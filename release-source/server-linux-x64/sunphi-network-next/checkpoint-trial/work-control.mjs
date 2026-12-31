@@ -7,7 +7,7 @@ import {consumerNodeHome} from './consumer-home.mjs';
 import {hash,hex} from './crypto.mjs';
 import {paymentWorkerId} from './research/bounded-worker-preparation.mjs';
 
-export const version='0.3.274',root=resolve(import.meta.dirname,'../..');
+export const version='0.3.275',root=resolve(import.meta.dirname,'../..');
 export const read=f=>JSON.parse(fs.readFileSync(f,'utf8'));
 const digest=f=>createHash('sha256').update(fs.readFileSync(f)).digest('hex');
 export const packageID=()=>digest(join(root,'manifest.json'));

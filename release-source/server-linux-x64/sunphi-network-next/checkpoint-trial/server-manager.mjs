@@ -1,3 +1,4 @@
+import {enableCache,runCache} from './server-cache.mjs';
 import * as supervisor from './server-supervisor.mjs';
 import {transaction} from './server-transaction.mjs';
 import * as fleet from './server-fleet.mjs';
@@ -235,6 +236,10 @@ async function applyJob(dir){
   if(!fs.existsSync(result))await activate(root,null,false,dir);
   const r=readJSON(result);
   assert(r.id===id&&r.result==='Committed','Activation was rolled back');
+  try{enableCache(prefix,state)}catch{
+   console.error('Installer cleanup timer unavailable. Review cache-status.');
+   try{supervisor.save(path.join(state,'installer-cache.json'),{status:'deferred',at:new Date().toISOString(),reason:'Timer unavailable'})}catch{}
+  }
  }finally{
   const pending=path.join(state,'maintenance-pending.json');
   if(fs.existsSync(result)&&fs.existsSync(pending)&&readJSON(pending).id===id)supervisor.atomic(pending,null);
@@ -306,6 +311,16 @@ else if(command==='link-wallet'){
 else if(command==='initialize'){requireRoot();assert(!args.length);for(const row of registryRows()){assert.equal(row.role,'archive');assert.deepEqual(unitArgs(row.unit),row.argv,'Service changed since installation');}console.log(JSON.stringify(installServerNode({root,state,registry,prefix})));}
 else if(command==='update')await request();
 else if(command==='update-status'){assert.equal(process.getuid(),0);assert(args.length<=1);console.log(JSON.stringify(supervisor.status(state,args[0]),null,2));}
+else if(command==='__cache')await runCache(prefix,state,registry);
+else if(command==='__cache-install'){
+ assert(process.getuid()===0&&root===fs.realpathSync(path.join(prefix,'current')));
+ enableCache(prefix,state);
+}
+else if(command==='cache-status'){
+ assert.equal(process.getuid(),0);
+ const file=path.join(state,'installer-cache.json');
+ console.log(JSON.stringify(fs.existsSync(file)?readJSON(file):{status:'No cleanup recorded'}));
+}
 else if(command==='__resume'){
  assert.equal(Number(run('systemctl',['show',path.basename(prefix)+'-maintenance.service','-p','MainPID','--value'])),process.pid,'Use the maintenance service');
  await supervisor.resume(root,state,executeJob);
@@ -315,4 +330,4 @@ else if(command==='__apply'){
  assert.equal(Number(run('systemctl',['show',path.basename(prefix)+'-maintenance.service','-p','MainPID','--value'])),process.ppid,'Expected the supervised parent');
  await applyJob(supervisor.current(state));
 }
-else{console.log('DueByte Server '+release.version+'\nNode management: http://127.0.0.1:'+(process.env.DUEBYTE_MANAGEMENT_PORT||28080)+'/\nInitial management password file: '+state+'/management/management-initial-password.txt\nCommands:\n  install-ui              Enable the local authenticated management panel\n  ui                      Run the local management panel\n  restart SERVICE         Restart one registered service with history checks\n  funding-sign PROFILE CONSENT OUTPUT  Verify owner consent and sign locally\n  work-plan               Show effective paid work placement and health\n  work-review FILE        Validate a reviewed placement without changes\n  work-place FILE         Import a reviewed placement and fencing evidence\n  status                  Show installed versions and update notice\n  check                   Verify the signed update channel; never install\n  adopt SERVICE ROLE      Register an existing configured DueByte service\n  maintenance-plan        Check discovered services before activation\n  activate                Explicitly install this package into adopted services\n  update-status [ID]      Show durable update progress after reconnecting\n  update                  Download, verify and apply a compatible newer package\nRoles: '+Object.keys(roles).join(', ')+'\nEnrollment and consensus permissions are separate from installation.');if(command)process.exitCode=1;}
+else{console.log('DueByte Server '+release.version+'\nNode management: http://127.0.0.1:'+(process.env.DUEBYTE_MANAGEMENT_PORT||28080)+'/\nInitial management password file: '+state+'/management/management-initial-password.txt\nCommands:\n  install-ui              Enable the local authenticated management panel\n  ui                      Run the local management panel\n  restart SERVICE         Restart one registered service with history checks\n  funding-sign PROFILE CONSENT OUTPUT  Verify owner consent and sign locally\n  work-plan               Show effective paid work placement and health\n  work-review FILE        Validate a reviewed placement without changes\n  work-place FILE         Import a reviewed placement and fencing evidence\n  status                  Show installed versions and update notice\n  check                   Verify the signed update channel; never install\n  adopt SERVICE ROLE      Register an existing configured DueByte service\n  maintenance-plan        Check discovered services before activation\n  activate                Explicitly install this package into adopted services\n  cache-status            Show the last installer cleanup result\n  update-status [ID]      Show durable update progress after reconnecting\n  update                  Download, verify and apply a compatible newer package\nRoles: '+Object.keys(roles).join(', ')+'\nEnrollment and consensus permissions are separate from installation.');if(command)process.exitCode=1;}
