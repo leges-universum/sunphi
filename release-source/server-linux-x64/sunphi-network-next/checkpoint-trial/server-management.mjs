@@ -1,3 +1,4 @@
+import * as supervisor from './server-supervisor.mjs';
 import assert from 'node:assert/strict';import {execFile,spawn} from 'node:child_process';import {promisify} from 'node:util';import {randomBytes} from 'node:crypto';import {join,resolve} from 'node:path';import {existsSync,mkdirSync,realpathSync,readFileSync,writeFileSync,openSync,closeSync} from 'node:fs';
 import {readApplicationAuth} from './application-auth.mjs';import {serveManagement} from './node-management.mjs';import {readJSON,loadRelease,writeJSON} from './update-core.mjs';import {exact,hex} from './crypto.mjs';
 import {serverInstallationPlan} from './server-enrollment.mjs';
@@ -16,7 +17,10 @@ export class ServerManagement{
   this.app=app??(async(row,method,data={})=>{assert(['validator','follower'].includes(row.role));const home=row.argv[3],settings=readJSON(join(home,'run-settings.json'));assert(Number.isInteger(settings.basePort));const response=await fetch('http://127.0.0.1:'+(settings.basePort+3),{method:'POST',headers:{'X-Duebyte-App-Auth':readApplicationAuth(home),'Content-Type':'application/json'},body:JSON.stringify({method,...data}),signal:AbortSignal.timeout(5000)});assert(response.ok);const result=await response.json();assert(!result.error);return result;});
  }
  rows(){const rows=existsSync(this.registry)?readJSON(this.registry).instances:[];assert(Array.isArray(rows)&&rows.length<=64);return rows;}
- job(){const file=join(this.state,'management-job.json');if(!existsSync(file))return null;let j=readJSON(file);if(j.status==='running'&&Date.now()-(j.startedAt??Date.now())>15000){let alive=false;if(j.pid)try{process.kill(j.pid,0);alive=true;}catch{}if(!alive){j={id:j.id,status:'interrupted',message:'Operation interrupted. Check service status before reviewing a retry.'};writeJSON(file,j);}}return {id:j.id,status:j.status,message:j.message};}
+ job(){const file=join(this.state,'management-job.json'),update=supervisor.status(this.state);
+  if(!existsSync(file))return update;
+  let j=readJSON(file);
+  if(update&&(update.status==='running'||update.startedAt>=j.startedAt))return update;if(j.status==='running'&&Date.now()-(j.startedAt??Date.now())>15000){let alive=false;if(j.pid)try{process.kill(j.pid,0);alive=true;}catch{}if(!alive){j={id:j.id,status:'interrupted',message:'Operation interrupted. Check service status before reviewing a retry.'};writeJSON(file,j);}}return {id:j.id,status:j.status,message:j.message};}
  async status(){const manager=JSON.parse(await this.run(['status'])),rows=this.rows(),results=await Promise.all(rows.map(async row=>{let active=false;try{active=(await exec('systemctl',['is-active',row.unit],{timeout:5000})).stdout.trim()==='active';}catch{}let funding=null;try{if(active&&['validator','follower'].includes(row.role))funding=await this.app(row,'fundingList');}catch{}return {row,active,funding};}));
   return {edition:'Server',version:this.release.version,updates:manager.updates,job:this.job(),setup:rows.length===0||(rows.every(r=>r.role==='archive'&&r.argv?.[4]!=='certified')&&results.every(r=>!r.active))?{available:true,existing:rows.length>0}:null,nodes:results.map(({row,active,funding})=>{
    if(row.role==='monitor'||row.role==='observer'){
@@ -58,9 +62,11 @@ export class ServerManagement{
   if(route==='/node/apply'){const r=this.consume(q,'restart');return this.startJob(['restart',r.unit]);}
   throw Error('Unsupported action');
  }
- startJob(args){const file=join(this.state,'management-job.json');mkdirSync(this.state,{recursive:true,mode:0o700});if(existsSync(file))assert(readJSON(file).status!=='running','An operation is already running');const id=randomBytes(32).toString('hex');writeJSON(file,{id,status:'running',managerPid:process.pid,startedAt:Date.now(),args,message:'Operation in progress. Keep this page open for the verified result.'});const job=[join(this.root,'runtime/node'),join(this.root,'sunphi-network-next/checkpoint-trial/server-management-job.mjs'),this.state,id];
- const external=args[0]==='update'&&(process.env.DUEBYTE_SERVER_PREFIX??'/opt/duebyte-server')==='/opt/duebyte-server';
- const p=spawn(external?'systemd-run':job[0],external?['--quiet','--collect','--unit=duebyte-update-'+id,'--property=UMask=0077','--property=NoNewPrivileges=yes','--',...job]:job.slice(1),{detached:true,stdio:'ignore',env:{...process.env,DUEBYTE_SERVER_STATE:this.state}});p.on('error',()=>writeJSON(file,{id,status:'failed',message:'Operation could not start. Services were not changed.'}));p.unref();return {id,status:'running'};}
+ startJob(args){
+  assert(this.job()?.status!=='running','An operation is already running');
+  if(args[0]==='update')return supervisor.submit(this.root,process.env.DUEBYTE_SERVER_PREFIX||'/opt/duebyte-server',this.state,args);
+  const file=join(this.state,'management-job.json');mkdirSync(this.state,{recursive:true,mode:0o700});if(existsSync(file))assert(readJSON(file).status!=='running','An operation is already running');const id=randomBytes(32).toString('hex');writeJSON(file,{id,status:'running',managerPid:process.pid,startedAt:Date.now(),args,message:'Operation in progress. Keep this page open for the verified result.'});const job=[join(this.root,'runtime/node'),join(this.root,'sunphi-network-next/checkpoint-trial/server-management-job.mjs'),this.state,id];
+ const p=spawn(job[0],job.slice(1),{detached:true,stdio:'ignore',env:{...process.env,DUEBYTE_SERVER_STATE:this.state}});p.on('error',()=>writeJSON(file,{id,status:'failed',message:'Operation could not start. Services were not changed.'}));p.unref();return {id,status:'running'};}
 }
 export async function startServerManagement(root=resolve(import.meta.dirname,'../..')){assert.equal(process.platform,'linux');assert.equal(process.getuid(),0);const state=process.env.DUEBYTE_SERVER_STATE||'/var/lib/duebyte-server-updates',adapter=new ServerManagement({root,state});return serveManagement({state:join(state,'management'),port:Number(process.env.DUEBYTE_MANAGEMENT_PORT||28080),adapter});}
 if(process.argv[1]&&realpathSync(process.argv[1])===realpathSync(import.meta.filename)){const panel=await startServerManagement();console.log('DueByte node management: '+panel.url);console.log('Initial management password file: '+panel.credential.initial);}

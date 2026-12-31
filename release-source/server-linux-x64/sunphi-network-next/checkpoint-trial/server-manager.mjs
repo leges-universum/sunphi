@@ -1,3 +1,5 @@
+import * as supervisor from './server-supervisor.mjs';
+import {transaction} from './server-transaction.mjs';
 import * as fleet from './server-fleet.mjs';
 import {workPlan,describe} from './work-control.mjs';
 import {preparePrograms} from './server-programs.mjs';
@@ -25,22 +27,19 @@ function unitArgs(unit){assert(/^duebyte-[a-z0-9-]+\.service$/.test(unit),'DueBy
 function registryRows(){return fs.existsSync(registry)?readJSON(registry).instances:[];}
 function installedPermissions(dir){for(const e of fs.readdirSync(dir,{withFileTypes:true})){const p=path.join(dir,e.name);assert(!e.isSymbolicLink());if(e.isDirectory())installedPermissions(p);else fs.chmodSync(p,0o644);}fs.chmodSync(dir,0o755);if(fs.existsSync(path.join(dir,'compat/v6/manifest.json')))installCompatibilityPermissions(dir);}
 function moneySnapshot(home){const port=readJSON(path.join(home,'run-settings.json')).basePort;return {port,rpc:async(method,params={})=>{const r=await fetch('http://127.0.0.1:'+(port+1),{method:'POST',body:JSON.stringify({jsonrpc:'2.0',id:1,method,params}),signal:AbortSignal.timeout(5000)}),j=await r.json();assert(r.ok&&!j.error&&!j.result?.response?.code);return j.result;}};}
-async function activate(target,only=null,preview=false){
+async function activate(target,only=null,preview=false,dir=null){
  if(preview)assert.equal(process.getuid(),0);else requireRoot();
  const cfg=loadRelease(target);
  assert.equal(cfg.edition,'server');
  assert.equal(cfg.networkPin,release.networkPin);
  const lock=path.join(path.dirname(registry),'update.lock');
  fs.mkdirSync(path.dirname(lock),{recursive:true,mode:0o700});
- const fd=fs.openSync(lock,'wx',0o600);
+ const fd=dir?null:fs.openSync(lock,'wx',0o600);
  const recovery=path.join(state,'maintenance-pending.json');
- const helpers=[],rollbackErrors=[];
- let binAdded=false,panelAttempt=false,complete=false;
- const journal=[],receipts=[],last=path.join(state,'last-activation.json');
+ const last=path.join(state,'last-activation.json');
  const link=prefix+'/current';
  const delay=ms=>new Promise(r=>setTimeout(r,ms));
  const snapshot=file=>fs.existsSync(file)?fs.readFileSync(file):null;
- const restore=(file,bytes)=>{if(bytes===null)fs.rmSync(file,{force:true});else fs.writeFileSync(file,bytes);};
  const active=unit=>run('systemctl',['show',unit,'-p','ActiveState','--value']);
  async function observe(row){
   const actual=unitArgs(row.unit);
@@ -103,6 +102,15 @@ async function activate(target,only=null,preview=false){
       if(fleet.workerHealthy(observed,item.workBefore)&&readJSON(path.join(wc.home,'status.json')).pid===pid)return;
       await delay(1000);continue;
      }
+     if(item.row.role==='work'&&item.workBefore){
+      const wc=readJSON(argv[2]);
+      assert.equal(sha256(fs.readFileSync(argv[2])),item.workBefore.config);
+      const record=readJSON(path.join(wc.home,'status.json'));
+      if(record.ok&&record.pid===pid&&record.node===wc.node&&record.publicKey===wc.publicKey&&
+         Math.abs(Date.now()-Date.parse(record.verifiedAt))<=90000&&
+         (!item.workBefore.payout||record.account?.payoutHash===item.workBefore.payout))return;
+      await delay(1000);continue;
+     }
      if(!local)return;
      let s;
      try{s=await local.rpc('status');}catch{}
@@ -129,9 +137,8 @@ async function activate(target,only=null,preview=false){
   }
   throw Error('Service did not recover: '+unit);
  }
- try{
-  fs.writeSync(fd,String(process.pid));
-  assert(!fs.existsSync(recovery),'Unfinished operation. Inspect the maintenance record before retrying.');
+ const discover=previous=>custom?previous:fleet.discover(previous,run,unitArgs);
+ const plan=async()=>{
   const previous=registryRows();
   const rows=custom?previous:fleet.discover(previous,run,unitArgs);
   const managed=!custom&&rows.some(r=>r.role==='observer'||r.legacy||r.role==='monitor'||/^duebyte-(fresh-v45-node|service-work-node)/.test(r.unit));
@@ -145,91 +152,134 @@ async function activate(target,only=null,preview=false){
 
   assert(rows.length&&new Set(rows.map(r=>r.unit)).size===rows.length,'Adopt distinct services before activation');
   assert(!only||rows.some(r=>r.unit===only));
-  const original=snapshot(registry),oldReceipt=snapshot(last),oldLink=fs.existsSync(link)?fs.readlinkSync(link):null;
   const selected=rows.filter(r=>r.role!=='monitor'&&(!only||r.unit===only));
   assert(selected.length,'No service eligible for this operation');
   if(!custom){
    assert.equal(target,path.join(prefix,'releases',cfg.version));
    fleet.trusted(target);
    verifyPackage(target,{...cfg,manifestSha256:sha256(fs.readFileSync(path.join(target,'manifest.json')))});
-   for(const row of selected)await observe(row);
+
   }
+  return {rows,support,managed,selected};
+ };
+ try{
+  if(dir){
+   preparePrograms(target,readJSON(path.join(target,'manifest.json')));
+   const restoreRPC=row=>moneySnapshot(row.role==='archive'?consumerNodeHome(row.argv[3]):row.argv[3]);
+   const installPanel=async()=>{
+    const {installManagementService}=await import('./server-management-install.mjs');
+    await installManagementService({prefix,state});
+   };
+   return await transaction({dir,target,registry,last,link,recovery,run,observe,healthy,unitArgs,workPlan,restoreRPC,plan,installPanel,discover});
+  }
+  fs.writeSync(fd,String(process.pid));
+  assert(!fs.existsSync(recovery),'Unfinished operation. Inspect the maintenance record before retrying.');
+  const {rows,support,selected}=await plan();
   if(preview){
+   for(const row of selected)await observe(row);
    console.log(JSON.stringify({version:cfg.version,instances:rows.map(({unit,role,legacy})=>({unit,role,convert:!!legacy})),helpers:!!support,changed:false},null,2));
    return;
   }
-  preparePrograms(target,readJSON(path.join(target,'manifest.json')));
-  const save=()=>writeJSON(recovery,{version:cfg.version,oldLink,units:journal.map(x=>({unit:x.unit,override:x.file})),helpers:helpers.map(x=>x.file),at:new Date().toISOString()});
-  if(!custom){
-   const backup=path.join(state,'maintenance-'+Date.now()+'-'+process.pid);
-   fs.mkdirSync(backup,{mode:0o700,recursive:true});
-   if(original)fs.writeFileSync(path.join(backup,'instances.before'),original,{mode:0o600,flag:'wx'});
-   for(const unit of [...selected.map(r=>r.unit),...(support?[support.service,support.check]:[])]){
-    const prior=snapshot(fleet.overridePath(unit));
-    if(prior)fs.writeFileSync(path.join(backup,unit+'.before'),prior,{mode:0o600,flag:'wx'});
-   }
-  }
+  assert(only&&selected.length===1);
+  const item=await observe(selected[0]);
+  assert.deepEqual(item.actual,item.next,'Activate this release before restarting');
   try{
-   for(const row of selected){
-    const item=await observe(row);
-    const {unit,next,file,before}=item;
-    const quoted=next.map(a=>{assert(!/[\r\n\0]/.test(a));return '"'+a.replaceAll('\\','\\\\').replaceAll('"','\\"').replaceAll('%','%%')+'"';}).join(' ');
-    journal.push(item);
-    if(!custom)save();
-    fleet.replaceOverride(file,'[Service]\nExecStart=\nExecStart=:'+quoted+'\n');
-    run('systemctl',['daemon-reload']);
-    assert(unitArgs(unit).join(' ')===next.join(' '),'Another override changed the service command');
-    item.switched=true;
-    run('systemctl',['restart',unit]);
-    await healthy(item,next);
-    row.argv=next;row.version=cfg.version;delete row.legacy;
-    receipts.push({unit,role:row.role,version:cfg.version,historyPreserved:!!before,voteConfirmed:!!before?.voter,at:new Date().toISOString()});
-   }
-   writeJSON(registry,{instances:rows});
-   if(support){
-    for(const [unit,body] of fleet.helperChanges()){
-     const file=fleet.overridePath(unit);helpers.push({file,prior:snapshot(file)});save();
-     fleet.replaceOverride(file,'[Service]\n'+body+'\n');
-    }
-    const tmp=link+'.'+process.pid;fs.symlinkSync(target,tmp);fs.renameSync(tmp,link);
-    if(!fs.existsSync(support.bin)){fs.symlinkSync(link+'/duebyte-server',support.bin);binAdded=true;}
-    panelAttempt=true;
-    await fleet.verifyHelpers(run,target);
-   }else if(!only&&!managed)await selectCurrent(target);
-   const work=workPlan(rows);
-   writeJSON(last,{complete:work.every(x=>x.ready),activationComplete:true,work,receipts,at:new Date().toISOString()});
-   complete=true;
+   run('systemctl',['restart',item.unit]);
+   await healthy(item,item.next);
   }catch(error){
-   for(const x of helpers.reverse())restore(x.file,x.prior);
-   if(binAdded)fs.unlinkSync(support.bin);
-   if(!only && fs.existsSync(link)&&fs.readlinkSync(link)!==oldLink){
-    if(oldLink===null)fs.unlinkSync(link);
-    else{const tmp=link+'.restore.'+process.pid;fs.symlinkSync(oldLink,tmp);fs.renameSync(tmp,link);}
-   }
-   for(const item of journal.reverse()){
-    try{
-    restore(item.file,item.prior);
-    run('systemctl',['daemon-reload']);
-    assert(unitArgs(item.unit).join(' ')===item.actual.join(' '),'Rollback command mismatch');
-    if(!item.switched)continue;
-    // The failed candidate can use the entire systemd restart budget.
+   // An explicit single-service restart never changes the command or the registry.
+   // Only recover a stopped service. An active signer must not be bounced twice.
+   if(['failed','inactive'].includes(active(item.unit))){
+    assert.deepEqual(unitArgs(item.unit),item.actual,'Restart command changed');
+    for(const [key,digest] of item.before?.keys??[])assert.equal(sha256(fs.readFileSync(key)),digest);
     run('systemctl',['reset-failed',item.unit]);
     run('systemctl',['restart',item.unit]);
     await healthy(item,item.actual);
-    }catch{rollbackErrors.push(item.unit);break;}
    }
-   if(rollbackErrors.length)throw Error('Recovery requires operator review for '+rollbackErrors.join(', '));
-   if(journal.length){
-    restore(registry,original);restore(last,oldReceipt);
-   }
-   if(panelAttempt){run('systemctl',['daemon-reload']);run('systemctl',['restart',support.service]);}
-   complete=true;
    throw error;
   }
- }finally{if(!custom&&complete&&fs.existsSync(recovery))fs.unlinkSync(recovery);fs.closeSync(fd);fs.unlinkSync(lock);}
+ }finally{if(fd!==null){fs.closeSync(fd);fs.unlinkSync(lock);}}
 }
 
-async function selectCurrent(target){const link=prefix+'/current',tmp=link+'.'+process.pid;fs.symlinkSync(target,tmp);fs.renameSync(tmp,link);const {installManagementService}=await import('./server-management-install.mjs');await installManagementService({prefix,state});}
+async function request(){
+ requireRoot();
+ const job=supervisor.submit(root,prefix,state,[command,...args]);
+ console.log('Server maintenance '+job.id+'. Reconnect with sudo '+root+'/duebyte-server update-status '+job.id);
+ for(;;){
+  const s=supervisor.status(state,job.id);
+  if(s.status!=='running'){
+   console.log(s.message);
+   if(s.status!=='complete')process.exitCode=1;
+   return;
+  }
+  await new Promise(resolve=>setTimeout(resolve,1500));
+ }
+}
+function approvedTarget(dir){
+ const offer=readJSON(path.join(dir,'approved.json'));
+ const target=path.join(prefix,'releases',offer.version);
+ fleet.trusted(target);verifyPackage(target,offer);
+ assert.equal(loadRelease(target).networkPin,release.networkPin);
+ return target;
+}
+async function applyJob(dir){
+ const lock=path.join(path.dirname(registry),'update.lock'),owner=path.join(dir,'owner');
+ const result=path.join(dir,'result.json'),id=path.basename(dir);
+ assert.equal(root,approvedTarget(dir));
+ fs.mkdirSync(path.dirname(lock),{recursive:true,mode:0o700});
+ if(!fs.existsSync(owner))supervisor.atomic(owner,id);
+ if(!fs.lstatSync(lock,{throwIfNoEntry:false})){fs.symlinkSync(owner,lock);supervisor.syncDir(path.dirname(lock));}
+ assert(fs.lstatSync(lock).isSymbolicLink()&&fs.readlinkSync(lock)===owner,'Foreign maintenance lock');
+ assert.equal(fs.readFileSync(lock,'utf8'),id,'Foreign maintenance lock. Review the previous operation.');
+ try{
+  if(!fs.existsSync(result))await activate(root,null,false,dir);
+  const r=readJSON(result);
+  assert(r.id===id&&r.result==='Committed','Activation was rolled back');
+ }finally{
+  const pending=path.join(state,'maintenance-pending.json');
+  if(fs.existsSync(result)&&fs.existsSync(pending)&&readJSON(pending).id===id)supervisor.atomic(pending,null);
+  if(!fs.existsSync(pending)&&fs.readFileSync(lock,'utf8')===id)supervisor.atomic(lock,null);
+ }
+}
+async function executeJob(dir,req){
+ const approved=path.join(dir,'approved.json');
+ if(req.args[0]==='activate'){
+  if(!fs.existsSync(approved))supervisor.save(approved,{...release,manifestSha256:req.manifestSha256});
+ }else if(!fs.existsSync(approved)){
+  supervisor.progress(dir,'Checking the signed release against the reviewed version.');
+  const manual=path.join(state,'manual');
+  const c=await checkUpdate({root,state:manual}).catch(error=>{
+   if(error.name==='TimeoutError'||['ETIMEDOUT','ECONNRESET','EAI_AGAIN'].includes(error.cause?.code))error.retry=true;
+   throw error;
+  });
+  const d=c.descriptor;
+  if(req.args.length===3)assert(d.version===req.args[1]&&c.descriptorSha256===req.args[2],'Release changed. Review again.');
+  if(!c.available)return 'Already current.';
+  assert(!d.protocolChange&&!d.dataMigration,'Separate coordination required');
+  const reviewed=path.join(dir,'reviewed.json');
+  if(fs.existsSync(reviewed))assert.equal(readJSON(reviewed).digest,c.descriptorSha256,'Reviewed release changed');
+  else supervisor.save(reviewed,{digest:c.descriptorSha256,version:d.version});
+  supervisor.progress(dir,'Downloading and verifying '+d.version);
+  const target=path.join(prefix,'releases',d.version);
+  if(!fs.existsSync(target)){
+   const staged=await stageUpdate(c,{state:manual}),tmp=target+'.stage-'+req.id;
+   supervisor.progress(dir,'Installing the verified package '+d.version+'.');
+   fs.cpSync(staged.top,tmp,{recursive:true,force:true});
+   verifyPackage(tmp,d);installedPermissions(tmp);
+   fs.renameSync(tmp,target);supervisor.syncDir(path.dirname(target));
+  }
+  verifyPackage(target,d);
+  supervisor.save(approved,{version:d.version,manifestSha256:d.manifestSha256,edition:d.edition,platform:d.platform,networkPin:d.networkPin});
+ }
+ supervisor.progress(dir,'Verifying the installed package before activation.');
+ const target=approvedTarget(dir);
+ if(target===root)await applyJob(dir);
+ else{
+  preparePrograms(target,readJSON(path.join(target,'manifest.json')));
+  execFileSync(path.join(target,'runtime/node'),[path.join(target,'sunphi-network-next/checkpoint-trial/server-manager.mjs'),'__apply'],{stdio:'inherit'});
+ }
+ return 'Server '+path.basename(target)+' activated. Check work-plan for admission and readiness.';
+}
 if(['work-review','work-place'].includes(command)){
  assert.equal(process.getuid(),0);assert.equal(args.length,1);
  const {importPlacement}=await import('./work-placement.mjs');
@@ -241,7 +291,7 @@ else if(command==='check'){assert(!args.length);try{const c=await checkUpdate({r
 else if(command==='adopt'){requireRoot();assert.equal(args.length,2,'adopt SERVICE ROLE');const [unit,role]=args;assert(roles[role]&&role!=='observer','Observer discovery is automatic');const argv=unitArgs(unit);assert.equal(path.basename(argv[1]),roles[role]);assert.equal(run('systemctl',['is-active',unit]),'active');const rows=registryRows();assert(!rows.some(r=>r.unit===unit),'Service already adopted');rows.push({unit,role,argv,version:null});writeJSON(registry,{instances:rows});console.log('Registered '+unit+'; service not restarted.');}
 else if(command==='funding-sign'){assert.equal(args.length,3,'funding-sign PROFILE CONSENT OUTPUT');console.log(JSON.stringify(await workerFundingOperator(...args),null,2));}
 else if(command==='maintenance-plan'){assert(!args.length);await activate(root,null,true);}
-else if(command==='activate'){assert(!args.length);await activate(root);}
+else if(command==='activate'){assert(!args.length);await request();}
 else if(command==='restart'){requireRoot();assert.equal(args.length,1);const row=registryRows().find(r=>r.unit===args[0]);assert(row?.argv&&row.role!=='monitor');await activate(path.resolve(row.argv[0],'../..'),args[0]);}
 else if(command==='ui'){const {startServerManagement}=await import('./server-management.mjs');await startServerManagement(root);}
 else if(command==='install-ui'){requireRoot();assert(!args.length);const {installManagementService}=await import('./server-management-install.mjs');await installManagementService({prefix,state});}
@@ -254,9 +304,15 @@ else if(command==='link-wallet'){
  console.log('Wallet saved. The server will request registration and invite this wallet when the network is ready.');
 }
 else if(command==='initialize'){requireRoot();assert(!args.length);for(const row of registryRows()){assert.equal(row.role,'archive');assert.deepEqual(unitArgs(row.unit),row.argv,'Service changed since installation');}console.log(JSON.stringify(installServerNode({root,state,registry,prefix})));}
-else if(command==='update'){requireRoot();assert(args.length===0||args.length===2,'Expected reviewed version and signed descriptor');const c=await checkUpdate({root,state:path.join(state,'manual')});if(args.length){assert.equal(c.descriptor.version,args[0],'Release changed; review again');assert.equal(c.descriptorSha256,args[1],'Release changed; review again');}if(!c.available){console.log('Current verified Server package. Use activate to update adopted services.');}else{assert(!c.descriptor.protocolChange&&!c.descriptor.dataMigration,'This release requires a separately coordinated protocol/data upgrade');const staged=await stageUpdate(c,{state:path.join(state,'manual')}),target=prefix+'/releases/'+c.descriptor.version;const created=!fs.existsSync(target);if(created)fs.cpSync(staged.top,target,{recursive:true,errorOnExist:true});verifyPackage(target,c.descriptor);if(created)installedPermissions(target);else installCompatibilityPermissions(target);
- // Use the verified target's own worker status schema and readiness checks.
- preparePrograms(target,readJSON(path.join(target,'manifest.json')));
- execFileSync(path.join(target,'runtime/node'),[path.join(target,'sunphi-network-next/checkpoint-trial/server-manager.mjs'),'activate'],{stdio:'inherit'});
- console.log('Server programs updated. Check work-plan for verified service readiness.');}}
-else{console.log('DueByte Server '+release.version+'\nNode management: http://127.0.0.1:'+(process.env.DUEBYTE_MANAGEMENT_PORT||28080)+'/\nInitial management password file: '+state+'/management/management-initial-password.txt\nCommands:\n  install-ui              Enable the local authenticated management panel\n  ui                      Run the local management panel\n  restart SERVICE         Restart one registered service with history checks\n  funding-sign PROFILE CONSENT OUTPUT  Verify owner consent and sign locally\n  work-plan               Show effective paid work placement and health\n  work-review FILE        Validate a reviewed placement without changes\n  work-place FILE         Import a reviewed placement and fencing evidence\n  status                  Show installed versions and update notice\n  check                   Verify the signed update channel; never install\n  adopt SERVICE ROLE      Register an existing configured DueByte service\n  maintenance-plan        Check discovered services before activation\n  activate                Explicitly install this package into adopted services\n  update                  Download, verify and apply a compatible newer package\nRoles: '+Object.keys(roles).join(', ')+'\nEnrollment and consensus permissions are separate from installation.');if(command)process.exitCode=1;}
+else if(command==='update')await request();
+else if(command==='update-status'){assert.equal(process.getuid(),0);assert(args.length<=1);console.log(JSON.stringify(supervisor.status(state,args[0]),null,2));}
+else if(command==='__resume'){
+ assert.equal(Number(run('systemctl',['show',path.basename(prefix)+'-maintenance.service','-p','MainPID','--value'])),process.pid,'Use the maintenance service');
+ await supervisor.resume(root,state,executeJob);
+}
+else if(command==='__apply'){
+ assert(process.env.INVOCATION_ID&&process.getuid()===0);
+ assert.equal(Number(run('systemctl',['show',path.basename(prefix)+'-maintenance.service','-p','MainPID','--value'])),process.ppid,'Expected the supervised parent');
+ await applyJob(supervisor.current(state));
+}
+else{console.log('DueByte Server '+release.version+'\nNode management: http://127.0.0.1:'+(process.env.DUEBYTE_MANAGEMENT_PORT||28080)+'/\nInitial management password file: '+state+'/management/management-initial-password.txt\nCommands:\n  install-ui              Enable the local authenticated management panel\n  ui                      Run the local management panel\n  restart SERVICE         Restart one registered service with history checks\n  funding-sign PROFILE CONSENT OUTPUT  Verify owner consent and sign locally\n  work-plan               Show effective paid work placement and health\n  work-review FILE        Validate a reviewed placement without changes\n  work-place FILE         Import a reviewed placement and fencing evidence\n  status                  Show installed versions and update notice\n  check                   Verify the signed update channel; never install\n  adopt SERVICE ROLE      Register an existing configured DueByte service\n  maintenance-plan        Check discovered services before activation\n  activate                Explicitly install this package into adopted services\n  update-status [ID]      Show durable update progress after reconnecting\n  update                  Download, verify and apply a compatible newer package\nRoles: '+Object.keys(roles).join(', ')+'\nEnrollment and consensus permissions are separate from installation.');if(command)process.exitCode=1;}
