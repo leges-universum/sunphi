@@ -138,7 +138,7 @@ const pinnedRoots=()=>{
   return [...new Set([connection.rpc,...p.rpcServers])].slice(0,2);
  }catch{return [connection.rpc];}
 };
-const pingHome=reporter(rewardWorker.identity,dashboardPolicy.configHash,pinnedRoots(),'0.3.298',process.platform==='win32'?'Windows':'Linux');
+const pingHome=reporter(rewardWorker.identity,dashboardPolicy.configHash,pinnedRoots(),'0.3.299',process.platform==='win32'?'Windows':'Linux');
 async function readCompanyFleet(){
  const profile=JSON.parse(readFileSync(join(import.meta.dirname,'../../connection-profile.json'),'utf8'));
  const responses=await Promise.allSettled([...new Set([connection.rpc,...profile.rpcServers])].slice(0,2).map(async url=>{
@@ -285,8 +285,11 @@ function ownBlockRows(result,state,account){
 }
 
 import {rewardReport,verifiedDays,currentDays} from './wallet-reward-report.mjs';
-let dailyRead=false;
-function status(){if(wallet&&view&&!ruleReviewSessions.has(wallet))ruleReviewSessions.set(wallet,new WalletRuleReviews(wallet));if(view&&(presentation?.source!==view||presentation?.owner!==owner))presentation={source:view,owner,value:summarize(view),rewards:wallet&&owner?rewardReport(view.state,owner):null,nodes:owner?walletNodeOverview(view.state,owner):null};return {diskSection:diskSection(),fundManagement:Boolean(wallet && owner===dashboardPolicy.company && hash(config)===dashboardPolicy.configHash),preparationFeedback:wallet&&view?ruleReviewSessions.get(wallet).preparationFeedback(view.state):null,nodeActivity,recovery:recoveryPresentation(recoveryProgress),trialOnly:true,network:config.chainId,locked:!wallet,hasVault:store.list().length>0,...store.listedStatus(),activeWallet:activeId,...(wallet&&owner?installationStatus(owner):{}),signingCredential:wallet?.key?.credential?{algorithm:wallet.key.credential.algorithm,generation:wallet.key.credential.generation}:null,owner,working,foregroundBusy:working&&!refreshing&&!(paymentLane.pending&&paymentLane.readsOnly),paymentPending:paymentLane.pending,paymentReadOnly:paymentLane.pending&&paymentLane.readsOnly,checkedAt,error,paymentNotice,height:verifiedHeight,unitScale:view?String(unitScale(view.state)):null,balance:view&&owner?{...balances(view.state,owner),display:displayAmounts(balances(view.state,owner),String(unitScale(view.state)))}:null,analytics:presentation?.value??null,rewardReport:wallet&&owner&&view&&presentation?.owner===owner?presentation.rewards:null,nodesSnapshot:wallet&&owner&&view&&presentation?.owner===owner?withHostResources(presentation.nodes):null,payments:records(),validatorEnrollments:collateral?.wallet===wallet&&wallet?collateral.enrollment.records().map(r=>collateral.enrollment.present(r,view?.state)):[],collateralRequests:collateral?.wallet===wallet?collateral.rows().map(r=>collateral.present(r)):[],indexedHistory:indexedHistory(),rewards:rewardStatus?{...rewardStatus,wallets:undefined}:null,sunphi:activeId?{...sunphi.view(activeId,view?spendPolicy(view.state,owner):null),requests:approval?.rows()??[],message:approvalError}:null,corporateAccount:wallet&&view?.state.companyRegistry?{decision:view.state.companyRegistry.decision,registrarKey:view.state.companyRegistry.key,registrarId:view.state.companyRegistry.institution,mandate:view.state.companyMandates?.[owner]??null,accountDecision:view.state.companyRegistry.accounts[owner]?.decision??null}:null,features:{corporateRegistry:!!view?.state.companyRegistry,twoWayExchange:!!config.exchangeLab,...(config.exchangeLab?.policy.reserve?.nativeOnly?{nativeSeriesOnly:true}:{}),...(config.exchangeLab?.policy.reserve?.settlement?{settlementAsset:config.exchangeLab.policy.reserve.settlement}:{}),sunphiNotifications:true,sunphiApproval:!!view&&protectionEnabled(view.state),delayedPayments:!!view&&delayedPaymentsEnabled(view.state),spendProtection:!!view&&protectionEnabled(view.state)},paymentTariff:view?paymentTariffStatus(view.state.money):null,networkTime:view?.state.money.time??null};}
+import {verifiedFunds,recipient,reviewedRelease} from './wallet-allocation.mjs';
+import {assertBoundedWalletView} from './research/bounded-wallet-view.mjs';
+const releaseAttempts=new WeakMap();
+let dailyRead=false,fundsRead=false;
+function status(){if(wallet&&view&&!ruleReviewSessions.has(wallet))ruleReviewSessions.set(wallet,new WalletRuleReviews(wallet));if(view&&(presentation?.source!==view||presentation?.owner!==owner))presentation={source:view,owner,value:summarize(view),rewards:wallet&&owner&&wallet.key.publicKey===owner?rewardReport(view.state,owner):null,nodes:owner?walletNodeOverview(view.state,owner):null};return {diskSection:diskSection(),fundManagement:Boolean(wallet && owner===dashboardPolicy.company && hash(config)===dashboardPolicy.configHash),preparationFeedback:wallet&&view?ruleReviewSessions.get(wallet).preparationFeedback(view.state):null,nodeActivity,recovery:recoveryPresentation(recoveryProgress),trialOnly:true,network:config.chainId,locked:!wallet,hasVault:store.list().length>0,...store.listedStatus(),activeWallet:activeId,...(wallet&&owner?installationStatus(owner):{}),signingCredential:wallet?.key?.credential?{algorithm:wallet.key.credential.algorithm,generation:wallet.key.credential.generation}:null,owner,working,foregroundBusy:working&&!refreshing&&!(paymentLane.pending&&paymentLane.readsOnly),paymentPending:paymentLane.pending,paymentReadOnly:paymentLane.pending&&paymentLane.readsOnly,checkedAt,error,paymentNotice,height:verifiedHeight,unitScale:view?String(unitScale(view.state)):null,balance:view&&owner?{...balances(view.state,owner),display:displayAmounts(balances(view.state,owner),String(unitScale(view.state)))}:null,analytics:presentation?.value??null,rewardReport:wallet&&owner&&wallet.key.publicKey===owner&&view&&presentation?.owner===owner?presentation.rewards:null,nodesSnapshot:wallet&&owner&&view&&presentation?.owner===owner?withHostResources(presentation.nodes):null,payments:records(),validatorEnrollments:collateral?.wallet===wallet&&wallet?collateral.enrollment.records().map(r=>collateral.enrollment.present(r,view?.state)):[],collateralRequests:collateral?.wallet===wallet?collateral.rows().map(r=>collateral.present(r)):[],indexedHistory:indexedHistory(),rewards:rewardStatus?{...rewardStatus,wallets:undefined}:null,sunphi:activeId?{...sunphi.view(activeId,view?spendPolicy(view.state,owner):null),requests:approval?.rows()??[],message:approvalError}:null,corporateAccount:wallet&&view?.state.companyRegistry?{decision:view.state.companyRegistry.decision,registrarKey:view.state.companyRegistry.key,registrarId:view.state.companyRegistry.institution,mandate:view.state.companyMandates?.[owner]??null,accountDecision:view.state.companyRegistry.accounts[owner]?.decision??null}:null,features:{corporateRegistry:!!view?.state.companyRegistry,twoWayExchange:!!config.exchangeLab,...(config.exchangeLab?.policy.reserve?.nativeOnly?{nativeSeriesOnly:true}:{}),...(config.exchangeLab?.policy.reserve?.settlement?{settlementAsset:config.exchangeLab.policy.reserve.settlement}:{}),sunphiNotifications:true,sunphiApproval:!!view&&protectionEnabled(view.state),delayedPayments:!!view&&delayedPaymentsEnabled(view.state),spendProtection:!!view&&protectionEnabled(view.state)},paymentTariff:view?paymentTariffStatus(view.state.money):null,networkTime:view?.state.money.time??null};}
 const directRooms=new WeakMap();
 const server=createServer(async(req,res)=>{let beforeSend=req.url==='/send';try{assert.equal(req.headers.host,`127.0.0.1:${port}`,'host');res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
 
@@ -371,7 +374,8 @@ const server=createServer(async(req,res)=>{let beforeSend=req.url==='/send';try{
    return;
   }
  }
- assert(!paymentLane.pending||inboxReaders!==null||(marketRead&&paymentLane.readsOnly)||((nativePayment||connectionRequest||req.url==='/settlement/review'||req.url==='/settlement/confirm'||(req.url==='/authorize-action'&&q?.path==='/settlement/confirm'))&&paymentLane.readsOnly)||exchangeRequest||corporateRequest||proposalRead||voteSubmission||portfolioAction||['/lock','/select-wallet','/assets'].includes(req.url),'A wallet operation is already in progress.');
+ assert(!paymentLane.pending||inboxReaders!==null||(marketRead&&paymentLane.readsOnly)||((nativePayment||connectionRequest||
+   (req.url==='/authorize-action'?q?.path:req.url)==='/founder/release'||req.url==='/settlement/review'||req.url==='/settlement/confirm'||(req.url==='/authorize-action'&&q?.path==='/settlement/confirm'))&&paymentLane.readsOnly)||exchangeRequest||corporateRequest||proposalRead||voteSubmission||portfolioAction||['/lock','/select-wallet','/assets'].includes(req.url),'A wallet operation is already in progress.');
  assert(Date.now()>=updateDrainUntil,'The node is installing an update. Please reopen the wallet after it restarts.');
  if(wallet && token !== sessionToken) throw new Error('Wallet is open in another session. Lock it there first.');
  if(!wallet)assert(['/status','/unlock','/create','/restore','/select-wallet','/lock'].includes(req.url),'unlock your wallet first');
@@ -788,6 +792,21 @@ if(req.url==='/escrow-desk'){
    res.setHeader('Content-Type','application/json');res.end(JSON.stringify(report));return;
   }finally{dailyRead=false;}
  }
+ if(req.url==='/network-funds'){
+  assert.deepEqual(Object.keys(q).sort(),['scope']);
+  assert(bounded&&wallet&&owner&&view&&!fundsRead,'Rewards unavailable');
+  const current=wallet,who=owner;
+  const valid=()=>assert(wallet===current&&owner===who&&wallet.key.publicKey===who&&
+    sessionEpoch===admittedEpoch&&sessionToken===token&&!sessionDrain.pending&&!res.destroyed,'Wallet changed');
+  valid();
+  assert(recipient(view.state,who)&&rewardReport(view.state,who)?.scope===q.scope,'Unavailable');
+  fundsRead=true;
+  try{
+   const report=await currentDays(()=>view,valid,snap=>verifiedFunds(snap,client,config,who,valid));
+   valid();
+   res.setHeader('Content-Type','application/json');res.end(JSON.stringify({scope:q.scope,...report}));return;
+  }finally{fundsRead=false;}
+ }
  if(req.url==='/history'){
   assert(bounded&&wallet&&!working&&!walletBusy,'Wait for wallet verification to finish.');
   assert.deepEqual(Object.keys(q).sort(),['limit','offset','through']);assert(Number.isSafeInteger(q.offset)&&q.offset>=0);assert(Number.isSafeInteger(q.limit)&&q.limit>=1&&q.limit<=32);assert(q.through===null||Number.isSafeInteger(q.through)&&q.through>=0);
@@ -804,8 +823,13 @@ if(req.url==='/escrow-desk'){
   res.end(JSON.stringify(backup));return;
  }
  if(req.url==='/authorize-action'){
-  assert(wallet&&['/settlement/confirm','/company/account','/voting/candidacy','/voting/submit','/collateral/pay','/send','/cancel-payment','/bond/confirm','/collateral/confirm','/collateral/retry','/collateral/cancel','/nodes/confirm','/nodes/rule-confirm','/node-alerts/confirm','/node-alerts/activate','/node-alerts/stop','/seller/start','/exchange/confirm','/exchange/resume','/exchange/refund','/exchange/confirmAsk','/exchange/retryAsk','/exchange/confirmSeries','/exchange/retrySeries','/exchange/confirmLoan','/exchange/retryLoan','/broker/confirm','/broker/fund'].includes(q.path),'supported consent action required');
-  if(q.path==='/settlement/confirm')exact(q.data,['owner','digest','proof']);
+  assert(wallet&&['/founder/release','/settlement/confirm','/company/account','/voting/candidacy','/voting/submit','/collateral/pay','/send','/cancel-payment','/bond/confirm','/collateral/confirm','/collateral/retry','/collateral/cancel','/nodes/confirm','/nodes/rule-confirm','/node-alerts/confirm','/node-alerts/activate','/node-alerts/stop','/seller/start','/exchange/confirm','/exchange/resume','/exchange/refund','/exchange/confirmAsk','/exchange/retryAsk','/exchange/confirmSeries','/exchange/retrySeries','/exchange/confirmLoan','/exchange/retryLoan','/broker/confirm','/broker/fund'].includes(q.path),'supported consent action required');
+  if(q.path==='/founder/release'){
+   exact(q.data,['digest']);
+   assert(bounded&&wallet.key.publicKey===owner&&view);
+   reviewedRelease(view.state,config,owner,q.data.digest);
+  }
+  else if(q.path==='/settlement/confirm')exact(q.data,['owner','digest','proof']);
   else if(q.path==='/company/account')exact(q.data,['operation','packet']);
   else if(q.path==='/collateral/pay')validateFundingInstruction(q.data);
   else if(q.path==='/voting/submit')assert(walletBallotActions.includes(q.data?.type),'Unsupported operator proposal action');
@@ -850,13 +874,42 @@ if(req.url==='/escrow-desk'){
   res.setHeader('Content-Type','application/json');res.end(JSON.stringify({permit}));return;
  }
  let actionExpires=null,depositPlan;
- if(['/settlement/confirm','/company/account','/voting/candidacy','/voting/submit','/collateral/pay','/send','/cancel-payment','/bond/confirm','/collateral/confirm','/collateral/retry','/collateral/cancel','/nodes/confirm','/nodes/rule-confirm','/node-alerts/confirm','/node-alerts/activate','/node-alerts/stop','/seller/start','/exchange/confirm','/exchange/resume','/exchange/refund','/exchange/confirmAsk','/exchange/retryAsk','/exchange/confirmSeries','/exchange/retrySeries','/exchange/confirmLoan','/exchange/retryLoan','/broker/confirm','/broker/fund'].includes(req.url)){
+ if(['/founder/release','/settlement/confirm','/company/account','/voting/candidacy','/voting/submit','/collateral/pay','/send','/cancel-payment','/bond/confirm','/collateral/confirm','/collateral/retry','/collateral/cancel','/nodes/confirm','/nodes/rule-confirm','/node-alerts/confirm','/node-alerts/activate','/node-alerts/stop','/seller/start','/exchange/confirm','/exchange/resume','/exchange/refund','/exchange/confirmAsk','/exchange/retryAsk','/exchange/confirmSeries','/exchange/retrySeries','/exchange/confirmLoan','/exchange/retryLoan','/broker/confirm','/broker/fund'].includes(req.url)){
   const id=req.headers['x-duebyte-action'],permit=actionPermits.get(id);actionPermits.delete(id);
   assert(permit&&permit.expires>=Date.now()&&permit.digest===hash({path:req.url,data:q,activeId,sessionToken}),'Confirmation expired or changed. Review the payment again.');actionExpires=permit.expires;depositPlan=permit.depositPlan;
   // Concurrent confirmations of this exact payment share one opportunity to submit.
   if(req.url==='/send')for(const [key,other] of actionPermits){
    if(other.digest===permit.digest)actionPermits.delete(key);
   }
+ }
+ if(req.url==='/founder/release'){
+  const active=wallet,who=owner,id=activeId;
+  const valid=()=>!!active&&active===wallet&&active.key.publicKey===who&&owner===who&&activeId===id&&
+   sessionEpoch===admittedEpoch&&sessionToken===token&&!sessionDrain.pending&&!res.destroyed&&
+   req.headers.origin==='http://127.0.0.1:'+port&&actionExpires!==null&&Date.now()<=actionExpires;
+  assert(valid()&&bounded);
+  exact(q,['digest']);
+  const result=await paymentLane.run({payment:true,busy:()=>working||walletBusy,waitForCurrent:true,valid,
+   timeoutMs:20000,timeoutMessage:'Wallet busy. Review the release again.',execute:async()=>{
+    working=true;walletBusy=true;
+    try{
+     const {state,certificate}=await active.view();
+     assert(valid()&&hash(certificate)===active.client.verifiedServiceCertificate);
+     assertBoundedWalletView(state,certificate,config,who);
+     assert(Number.isSafeInteger(state.money.time)&&Math.abs(Date.now()/1000-state.money.time)<60);
+     const action=reviewedRelease(state,config,who,q.digest);
+     const prev=releaseAttempts.get(active);
+     assert(valid()&&!(prev?.digest===q.digest&&prev.until>Date.now()),'Release awaiting verification.');
+     const wire=envelope(config,action,active.key);
+     assert(valid());
+     releaseAttempts.set(active,{digest:q.digest,until:Date.now()+90000});
+     const receipt=await active.broadcast(wire);
+     assert(valid()&&receipt?.admitted);
+     return {submitted:true};
+    }finally{working=false;walletBusy=false;}
+   }});
+  assert(valid());
+  res.setHeader('Content-Type','application/json');res.end(JSON.stringify(result));return;
  }
  if(req.url==='/settlement/review'||req.url==='/settlement/confirm'){
  const active=wallet,confirm=req.url==='/settlement/confirm';

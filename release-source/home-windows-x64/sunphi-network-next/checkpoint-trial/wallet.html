@@ -1830,6 +1830,56 @@ html:root[data-theme] body:not(.consumer) [data-screen=overview]>:is(#wallet-rew
 @media(max-width:940px){#company-register :is(th,td){padding:5px 8px}}
 @media(max-width:680px){#company-register :is(td,th):first-child{position:sticky;left:0;background:var(--section);border-right:1px solid var(--border)}#company-register th:first-child{z-index:2}}
 
+#fa-inline,#fa-funds{min-width:0;font-size:14px;line-height:1.5;color:var(--ink);font-variant-numeric:tabular-nums}
+#fa-inline[hidden],#fa-funds[hidden]{display:none!important}
+#fa-inline,#fa-funds .fa-inner{padding:0 var(--inset);border-top:1px solid var(--border)}
+#fa-funds{grid-column:1/-1;margin:0;padding:0;background:var(--surface);border:1px solid var(--border);border-radius:8px}
+#fa-funds>summary{cursor:pointer;padding:18px var(--inset);font-size:16px;font-weight:600;color:var(--ink)}
+#fa-inline #fa-vesting{margin:0;padding:0;border:0;background:transparent;box-shadow:none}
+#fa-inline #fa-vesting summary{cursor:pointer;font-weight:600;padding:14px 0;overflow-wrap:anywhere;color:var(--ink)}
+#fa-inline .fa-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(176px,100%),1fr));gap:12px 20px;padding:16px 0 8px}
+#fa-inline .fa-grid strong{display:block;color:var(--success);font:15px/1.6 ui-monospace,Consolas,monospace;overflow-wrap:anywhere}
+#fa-inline p,#fa-inline .fa-grid span,#fa-inline small,#fa-funds small,#fa-block{display:block;margin:0;color:var(--muted);font:13px/1.55 system-ui,sans-serif}
+#fa-inline #fa-schedule p{padding:12px 0}
+#fa-inline .fa-line,#fa-funds .fa-line,#fa-funds .fa-controls,#rw-content .fa-daily{display:flex;align-items:baseline;flex-wrap:wrap;gap:5px 16px;justify-content:space-between;padding:10px 0;overflow-wrap:anywhere}
+#fa-inline .fa-line,#fa-funds .fa-line+.fa-line,#fa-funds .fa-controls{border-top:1px solid var(--border)}
+#fa-inline .fa-amount,#fa-funds .fa-amount,#rw-content .fa-positive{font:14px/1.5 ui-monospace,Consolas,monospace}
+#fa-funds .fa-controls{padding:14px 0;align-items:center;gap:12px 20px}
+#fa-refresh{margin:0;padding:7px 14px;min-height:36px;font-size:13px}
+#fa-inline #fa-release:not(:empty){margin-top:10px;padding:10px 0 0;border-top:1px solid var(--border);overflow-wrap:anywhere}
+#fa-inline #fa-release .fa-line{padding:0;border:0}
+#fa-inline #fa-release .fa-actions{display:flex;gap:10px 14px;flex-wrap:wrap;margin:10px 0 4px}
+#fa-inline #fa-release button{margin:0;min-height:36px;padding:7px 14px;font-size:14px;max-width:100%;white-space:normal}
+#fa-inline #fa-status{min-block-size:0}
+#fa-inline #fa-status:not(:empty){margin-top:8px;color:var(--ink)}
+#fa-inline #fa-release p[hidden]{display:none}
+#fa-inline #fa-release p{margin-top:6px}
+#rw-content .fa-daily{padding:6px 0 0 18px;color:var(--muted);font-weight:400;font-size:13px}
+#rw-content .fa-positive{color:var(--success)}
+/* One header for the four equal columns. Switch by panel width, including in split views. */
+#rw-list{container-type:inline-size}
+#rw-content #rw-list :is(.rw-head,.rw-row){
+ display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-items:baseline;gap:12px
+}
+#rw-content #rw-list .rw-head{padding:0 0 10px;text-align:right;color:var(--muted);font:13px/1.5 system-ui,sans-serif}
+#rw-content #rw-list .rw-head span:first-child{text-align:left}
+#rw-content #rw-list .rw-row>:first-child{grid-column:auto;display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 10px}
+#rw-content #rw-list .rw-value{white-space:nowrap;overflow-wrap:normal;text-align:right;font-variant-numeric:tabular-nums}
+#rw-content #rw-list .rw-id{white-space:nowrap}
+#rw-content #rw-list .rw-value .rw-label{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+@container (max-width:875px){
+ #rw-content #rw-list .rw-head{display:none}
+ #rw-content #rw-list .rw-row{grid-template-columns:1fr;gap:6px}
+ #rw-content #rw-list .rw-row .rw-value{display:flex;align-items:baseline;justify-content:space-between;gap:6px;flex-wrap:wrap}
+ #rw-content #rw-list .rw-value .rw-label{position:static;width:auto;height:auto;clip-path:none;overflow:visible;font-size:13px}
+}
+@media(min-width:550px){
+ #fa-schedule .fa-line small{display:inline;margin-left:18px}
+}
+@media(max-width:500px){
+ #fa-inline .fa-grid>div{display:flex;flex-wrap:wrap;justify-content:space-between;gap:3px 12px;align-items:baseline}
+ #fa-funds .fa-line>span:first-child:has(small){width:100%}
+}
 #wallet-rewards{min-width:0}
 #wallet-rewards dd,#wallet-rewards .rw-value{overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 #rw-content{border-top:1px solid var(--border);padding:0 var(--inset);font-size:14px;line-height:1.5}
@@ -1891,6 +1941,15 @@ html:root[data-theme] body:not(.consumer) [data-screen=overview]>:is(#wallet-rew
 <nav aria-label="Wallet sections"><button data-tab="overview" aria-current="page">Overview</button><button data-tab="send">Send</button><button data-tab="receive">Receive</button><button data-tab="activity">Activity</button><button data-tab="exchange">Exchange</button><button data-tab="international">International payments</button><button data-tab="escrow" hidden>Conditional Settlement</button><button data-tab="networkManagement" hidden>Network management</button><button data-tab="financialOperations" hidden>Operator desk</button><button data-tab="security">Security</button></nav>
 <div class="workspace-head"><h1 id="screen-title">Wallet overview</h1><p id="screen-help">Check your available balance, then send or receive a payment.</p></div><p id="notice" role="status" aria-live="polite"></p>
 <div class="screen screen-grid" data-screen="overview"><section><h2>Available balance · <svg class="phi-sign" viewBox="0 0 100 100" width="1em" height="1em" fill="currentColor" aria-hidden="true" focusable="false"><ellipse cx="50" cy="50" rx="36" ry="28" fill="none" stroke="currentColor" stroke-width="8.5"/><path d="M37 2H45V98H37ZM55 2H63V98H55Z"/></svg> ΦX</h2><div class="value" id="available">—</div><p id="held"></p><div class="actions"><button data-go="send" class="primary">Send payment</button><button data-go="receive">Receive</button><button data-go="activity">View activity</button></div><p class="section-help">Only verified balances are shown. Reserved and recipient-locked amounts cannot be spent.</p></section><section><h2>Your wallet</h2><p class="eyebrow">Public address</p><p id="owner"></p><p class="hint">This address receives payments on the DueByte network. Your private key stays encrypted on this computer.</p><button data-go="security">Backup &amp; security</button></section><details id="wallet-rewards"><summary>Rewards</summary><dl aria-label="Rewards in ΦX"><div><dt>Accrued · ΦX</dt><dd aria-label="Accrued amount unavailable">—</dd></div><div><dt>Awaiting payment</dt><dd aria-label="Pending amount unavailable">—</dd></div><div><dt>Paid · ΦX</dt><dd aria-label="Paid amount unavailable">—</dd></div></dl><p class="hint" id="rw-note"></p>
+<div id="fa-inline" hidden>
+ <div id="fa-totals"></div>
+ <div id="fa-release"></div>
+ <p id="fa-status" role="status"></p>
+ <details id="fa-vesting">
+  <summary>Original allocation · Unlock schedule</summary>
+  <div id="fa-schedule"></div>
+ </details>
+</div>
 <div id="rw-content" hidden>
  <details id="rw-nodes"><summary>By node</summary><div id="rw-list"></div></details>
  <details id="rw-days"><summary>Daily credits · UTC</summary>
@@ -1939,10 +1998,17 @@ html:root[data-theme] body:not(.consumer) [data-screen=overview]>:is(#wallet-rew
   <div><div class="dbbar"><h3>Request history</h3><button id="db-refresh">Refresh</button></div><div id="db-sent"></div></div>
  </div>
 </details>
+<details id="fa-funds" hidden>
+ <summary>Network funds</summary>
+ <div class="fa-inner">
+  <div id="fa-accounts" aria-live="polite"></div>
+  <div class="fa-controls"><span id="fa-block"></span><button type="button" id="fa-refresh">Refresh</button></div>
+ </div>
+</details>
 <details class="panel issuance-v3" id="issuance-v3" style="grid-column:1/-1;min-width:0;overflow-wrap:anywhere;line-height:1.55">
 <summary style="cursor:pointer;padding:.65em 0;font-weight:600">How ΦX rewards work</summary>
 <p>The lifetime limit is 10,000,000,000 ΦX. The node calendar runs from 2027 through 2126. It allows up to 9,880,000,000 ΦX, including a 100 ΦX advance. The first eligible block is scheduled for 1 January 2027 at 00:00 UTC.</p><strong>Verified node service</strong><p>Only verified service intervals count. When the full collateral rule is active, the network weights eligible work by total node collateral and its progressive multiplier. My nodes shows the verified schedule. Each service interval counts once.</p><p>Base ×1, confirmed voluntary registration ×1.5, annual legal verification ×2. A pending update leaves any valid status in force. These factors change reward shares only. They do not change voting power.</p><p>Each node receives its share of the total weighted work. Remaining millionths go to the largest fractional remainders, with ties resolved by node ID. With no qualifying work, the unused budget carries forward within the calendar. Any remainder after 2126 stays unissued.</p>
-<strong>Founder allocation</strong><p>The founder retains 10,000,000 ΦX under the original vesting schedule, including 900 ΦX already released. Additional compensation equals 5% of cumulative new node rewards, rounded down to millionths and capped at 100,000,000 ΦX. Advances, fees, warmup and collateral are excluded.</p>
+<strong>Founder allocation</strong><p>The founder retains 10,000,000 ΦX under the original vesting schedule. Additional compensation equals 5% of cumulative new node rewards, rounded down to millionths and capped at 100,000,000 ΦX. Advances, fees, warmup and collateral are excluded.</p>
 <strong>Network record · Decisions 01–05</strong><p>At block 335851 on 21 December 2026, issued supply was 10,001,000 ΦX. This includes restricted balances. It is not a measure of liquid supply.</p><p>The unissued investor allocation was retired. No investor tokens were distributed or burned. The model has no development treasury or automatic transfer to a stabilization fund. It creates no new protected sale or personal hedge. Historical records and existing rights remain intact.</p><p>ΦD targets one US dollar per unit. The snapshot includes 10 pilot ΦD outside the ΦX ceiling. No pilot retirement, public redemption or real international payout is enabled by these decisions.</p></details></div>
 <div class="screen" data-screen="send" hidden><section><h2>Send payment</h2><form id="payment" novalidate><label for="recipient">Recipient public address</label><input id="recipient" autocomplete="off" spellcheck="false" aria-describedby="recipient-help"><p id="recipient-help" class="hint">Use a DueByte public address. Verify it with the recipient before confirming.</p><label for="amount">Amount · ΦX</label><input id="amount" inputmode="decimal" aria-describedby="fee-help"><div class="payment-options"><label class="check"><input id="delayed-send" type="checkbox" disabled aria-describedby="delayed-help">Send after 24 hours</label><p id="delayed-help" class="hint">Checking network availability.</p><label class="check"><input id="protection" type="checkbox" aria-describedby="lock-help">Lock recipient spending for 24 hours</label><p id="lock-help" class="hint">The recipient can spend the funds 24 hours after execution. With delayed sending, this clock starts after the sending delay. This limits onward transfers; it does not allow cancellation after execution.</p></div><p id="fee-help" class="hint">The verified network tariff and exact total are shown before you sign.</p><p id="payment-available" class="hint"></p><p id="payment-readiness" class="hint" role="status" aria-live="polite"></p><button class="primary" id="send" aria-describedby="payment-readiness payment-available">Review and send</button></form></section></div>
 <div class="screen" data-screen="receive" hidden><section><h2>Receive ΦX</h2><p class="hint">Share your public address with the sender.</p><p id="receive-address" class="address"></p><button id="copy-address">Copy address</button><p class="section-help">Check the network and address before sharing. Your password and encrypted backup are never needed to receive a payment.</p></section>
@@ -3145,7 +3211,7 @@ dialog.dx-document dt{color:var(--muted);font-weight:500}
 <div class="deposit-actions"><button type="button" id="collateral-back" autofocus>Back</button>
 <button type="button" id="collateral-confirm" disabled>Confirm deposit</button></div></dialog>
 <dialog id="node-link-dialog" aria-labelledby="node-link-title"><small class="eyebrow">Node connection</small><h2 id="node-link-title">Confirm in two places</h2><p id="node-link-summary" class="address"></p><p class="hint">1. Sign and download this request. 2. Open it with the server approval command and compare the code. 3. Import the server approval here. No private key is shared.</p><p id="node-link-code" class="sunphi-code"></p><p id="node-link-warning" role="status"></p><p id="node-link-error" role="alert"></p><div class="actions"><button id="node-link-confirm" class="primary">Sign &amp; download request</button><button id="node-link-cancel">Back</button></div></dialog>
-</main><footer><span>DueByte · ΦX/ΦD · 0.3.298</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a><span class="pq-signature-label">
+</main><footer><span>DueByte · ΦX/ΦD · 0.3.299</span><a class="sunphi-affiliation" href="https://sun-phi.com/" target="_blank" rel="noopener noreferrer" aria-label="Sun·Phi — opens website"><span class="sunphi-symbol" aria-hidden="true"></span><span class="sunphi-lockup" aria-hidden="true"><span class="sunphi-wordmark">Sun<span class="sunphi-dot">·</span>Phi</span><small>NETWORK</small></span></a><span class="pq-signature-label">
   <svg viewBox="0 0 22 27" aria-hidden="true" focusable="false"><path fill="#eb102a" d="M11 0 22 4.4V11c0 8-5 13-11 16C5 24 0 19 0 11V4.4Z"/><path d="m6.1 13.3 3.6 3.4 6.6-6.9" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
   <span>Post-quantum signatures<br>ML-DSA-44</span>
 </span></footer>
@@ -5257,7 +5323,7 @@ function buyer(card,o,min,max){
  }};
 })();
 
-async function api(path,data){if(path==='/lock'||path==='/select-wallet')walletDisk.reset();const pending=Symbol();if(!(path==='/nodes/block-votes'&&data?.node)&&!(path==='/phi-market'&&data?.op==='settlement-view')&&!['/reward-days','/owner-storage','/seller/status','/direct-test','/server-setup','/status','/activity','/escrow-desk','/authorize-action','/external/prices','/external/receipt','/nodes/vote-access','/nodes/vote-notices','/nodes/server-versions','/nodes/invitations','/collateral/options'].includes(path)){pendingOperations.set(pending,operationLabel(path));renderWaiting();}try{const headers={'X-Duebyte-Token':token,'Content-Type':'application/json'};if(path==='/status'&&companyAccess()&&!document.querySelector('[data-screen="networkManagement"]').hidden)headers['X-DueByte-Analytics']='1';if(['/settlement/confirm','/company/account','/voting/candidacy','/voting/submit','/collateral/pay','/send','/cancel-payment','/bond/confirm','/collateral/confirm','/collateral/retry','/collateral/cancel','/nodes/confirm','/nodes/rule-confirm','/node-alerts/confirm','/node-alerts/activate','/node-alerts/stop','/exchange/confirm','/exchange/resume','/exchange/refund','/exchange/confirmAsk','/exchange/retryAsk','/exchange/confirmSeries','/exchange/retrySeries','/exchange/confirmLoan','/exchange/retryLoan','/broker/confirm','/broker/fund','/seller/start'].includes(path)){try{headers['X-Duebyte-Action']=(await api('/authorize-action',{path,data})).permit;}catch(e){if(path==='/send')e.paymentOutcome='not_created';throw e;}}const r=await fetch(path,{method:data?'POST':'GET',headers,body:data?JSON.stringify(data):undefined});const v=await r.json();if(!r.ok){const e=Error(v.error);
+async function api(path,data){if(path==='/lock'||path==='/select-wallet')walletDisk.reset();const pending=Symbol();if(!(path==='/nodes/block-votes'&&data?.node)&&!(path==='/phi-market'&&data?.op==='settlement-view')&&!['/network-funds','/reward-days','/owner-storage','/seller/status','/direct-test','/server-setup','/status','/activity','/escrow-desk','/authorize-action','/external/prices','/external/receipt','/nodes/vote-access','/nodes/vote-notices','/nodes/server-versions','/nodes/invitations','/collateral/options'].includes(path)){pendingOperations.set(pending,operationLabel(path));renderWaiting();}try{const headers={'X-Duebyte-Token':token,'Content-Type':'application/json'};if(path==='/status'&&companyAccess()&&!document.querySelector('[data-screen="networkManagement"]').hidden)headers['X-DueByte-Analytics']='1';if(['/founder/release','/settlement/confirm','/company/account','/voting/candidacy','/voting/submit','/collateral/pay','/send','/cancel-payment','/bond/confirm','/collateral/confirm','/collateral/retry','/collateral/cancel','/nodes/confirm','/nodes/rule-confirm','/node-alerts/confirm','/node-alerts/activate','/node-alerts/stop','/exchange/confirm','/exchange/resume','/exchange/refund','/exchange/confirmAsk','/exchange/retryAsk','/exchange/confirmSeries','/exchange/retrySeries','/exchange/confirmLoan','/exchange/retryLoan','/broker/confirm','/broker/fund','/seller/start'].includes(path)){try{headers['X-Duebyte-Action']=(await api('/authorize-action',{path,data})).permit;}catch(e){if(path==='/send')e.paymentOutcome='not_created';throw e;}}const r=await fetch(path,{method:data?'POST':'GET',headers,body:data?JSON.stringify(data):undefined});const v=await r.json();if(!r.ok){const e=Error(v.error);
  if(path==='/escrow-desk'&&data?.op==='fetchInbox')e.inboxStage=v.inboxStage;
  if(v.paymentOutcome==='not_created'){e.paymentOutcome=v.paymentOutcome;e.code=v.code;}throw e;}if(path==='/lock'||path==='/select-wallet'){token=newSession();sessionStorage.setItem('duebyte-session',token);}return v;}finally{pendingOperations.delete(pending);renderWaiting();}}
 function renderPaymentTariff(s){const t=s.paymentTariff,p=t?.active,fmt=n=>(Number(n)/1000000).toFixed(6).replace(/0+$/,'').replace(/\.$/,'');let text=!t?'Waiting for the verified network tariff.':!p?'Current legacy network fee: 3%, rounded up to the smallest supported unit.':p.version==='DUEBYTE_PAYMENT_FEE_006_V2'?'Network fee: 0.06% of the payment, with a minimum of '+fmt(p.baseMicro)+' ΦX. The larger amount applies; there is no upper fee cap or extra fee for coverage parts. Amounts round up to 0.000001 ΦX. The initial minimum uses $1 per ΦX as a planning reference, not a promised exchange rate. On expiry or cancellation, '+fmt(String(Math.ceil(Number(p.baseMicro)/10)))+' ΦX of the quoted fee is retained; the remaining quoted fee is released.':'Legacy network fee: 0.001%, minimum '+fmt(p.baseMicro)+', base-fee cap '+fmt(p.capMicro)+' ΦX, plus '+fmt(p.additionalPartMicro)+' ΦX per additional coverage part.';if(t?.pending)text+=' A new tariff is scheduled for '+checkTime(t.pending.activation*1000).utc+'.';$('fee-help').textContent=text+' Review the exact total before signing.';}
@@ -5465,7 +5531,7 @@ function paint(s){
  paintKeyChange(s);if(lastStatus&&(s.locked||s.activeWallet!==lastStatus.activeWallet))remoteSetup.reset();if(lastStatus&&(s.locked||s.activeWallet!==lastStatus.activeWallet))$('invoice-file-result').replaceChildren();paintCorporateAccount(s);if(lastStatus&&(s.owner!==lastStatus.owner||s.locked!==lastStatus.locked))clearCompanyLookup(true);incomingPaymentSound(s);void exchangeNotices.poll(s);renderPaymentTariff(s);if(lastStatus&&(lastStatus.owner!==s.owner||lastStatus.activeWallet!==s.activeWallet||s.locked!==lastStatus.locked)){
  nodeChecks.clear();
  $('block-votes-list').replaceChildren();$('block-votes-status').textContent='';
- $('nodes-list').replaceChildren();$('nodes-status').textContent='';nodesSignature='';
+ $('nodes-list').replaceChildren();$('collateral-history').replaceChildren();$('nodes-status').textContent='';nodesSignature='';
  $('company-network-counts').replaceChildren();resetRegister();
  versionReport={};versionOwner=null;versionChecked=0;
 }
@@ -5479,6 +5545,137 @@ const wasLocked=lastStatus?.locked;deliveryNotice(lastStatus,s);lastStatus=s;wal
   }
  }else phiDesk.observe(s);
  $('entry-layout').hidden=!s.locked;$('workspace-connection').hidden=s.locked;const connection=document.querySelector('.connection-status'),target=s.locked?$('entry-intro'):$('workspace-connection');if(connection.parentElement!==target)target.append(connection);$('workspace-wallet').textContent=(s.wallets||[]).find(w=>w.id===s.activeWallet)?.name||'DueByte Wallet';$('funds').hidden=s.locked;renderEntry(s);$('lock').disabled=submitting;renderPaymentReadiness(s);$('owner').textContent=s.owner||'';$('receive-address').textContent=s.owner||'';if(s.balance){$('available').textContent=moneyText({...s.balance,unitScale:s.unitScale??'1'},'available');$('held').textContent='Reserved: '+moneyText({...s.balance,unitScale:s.unitScale??'1'},'reserved')+' · Scheduled: '+moneyText({...s.balance,unitScale:s.unitScale??'1',scheduled:s.balance.scheduled??'0'},'scheduled')+' · Recipient-locked: '+moneyText({...s.balance,unitScale:s.unitScale??'1'},'protected');}else{$('available').textContent='—';$('held').textContent='Waiting for a verified balance.';}if(wasLocked!==s.locked){feedback='';$('message').textContent=s.error||'';$('payment').reset();selectTab('overview');resetPasswordVisibility();$('payment-review').close();review=null;$('cancel-review').close();cancelReview=null;}renderDelayAvailability(s);renderRecords(s.payments);renderAnalytics(s);renderWaiting();}
+const faNumber=value=>value.replace(/^\d+/,n=>n.replace(/\B(?=(\d{3})+(?!\d))/g,','));
+const renderAllocation=(()=>{
+ const inline=$('fa-inline'),totals=$('fa-totals'),schedule=$('fa-schedule'),vesting=$('fa-vesting');
+ const funds=$('fa-funds'),accounts=$('fa-accounts'),block=$('fa-block'),refresh=$('fa-refresh');
+ let identity='',stamp='',scope='',generation=0,busy=false;
+ const release=$('fa-release'),notice=$('fa-status');
+ let attempt=null,retryTimer,reviewKey='';
+ const date=at=>new Date(at*1000).toISOString().slice(0,10);
+ const token=n=>faNumber(n)+' ΦX';
+ function row(parent,label,value,hint){
+  const r=element('div','','fa-line'),left=element('span',label);
+  if(hint)left.append(element('small',hint));
+  r.append(left,element('span',value,'fa-amount'));parent.append(r);
+ }
+ function showRelease(a,owner){
+  const digest=a.claim?.digest||'';
+  const key=JSON.stringify([identity,digest,a.released,a.unavailable]);
+  if(reviewKey===key)return;
+  reviewKey=key;
+  clearTimeout(retryTimer);
+  release.replaceChildren();
+  notice.textContent=attempt&&a.released===attempt.target?'Release confirmed by the network.':'';
+  attempt=null;
+  if(a.unavailable)return;
+  const upcoming=a.schedule.find(t=>!t.eligible);
+  row(release,'Available to claim',token(a.available),upcoming?'Next unlock · '+date(upcoming.at)+' UTC · '+token(upcoming.due):digest?'All tranches unlocked':'Fully released');
+  if(!digest)return;
+  const actions=element('div','','fa-actions'),summary=element('p','');
+  const button=(id,text,fn)=>{
+   const b=element('button',text);b.type='button';b.id=id;b.onclick=fn;return b;
+  };
+  function reset(){
+   summary.hidden=true;summary.textContent='';
+   actions.replaceChildren(button('fa-review','Review release',review));
+  }
+  function review(){
+   if(key!==reviewKey||attempt)return;
+   summary.hidden=false;
+   summary.textContent='Release all unlocked tranches ('+token(a.available)+') to this founder wallet? The network fixes the recipient and amount. Recipient · '+owner;
+   actions.replaceChildren(button('fa-cancel','Cancel',()=>{reset();$('fa-review').focus();}),button('fa-confirm','Confirm release',submit));
+   $('fa-cancel').focus();
+  }
+  async function submit(){
+   if(key!==reviewKey||attempt)return;
+   const current=attempt={target:a.claim.target};
+   actions.replaceChildren();summary.textContent='';summary.hidden=true;
+   notice.textContent='Verifying the unlocked amount…';
+   try{
+    const result=await api('/founder/release',{digest});
+    if(attempt!==current)return;
+    if(!result.submitted)throw Error();
+    notice.textContent='Submitted. Waiting for network confirmation.';
+   }catch{
+    if(attempt!==current)return;
+    notice.textContent='Release not confirmed. Check the updated schedule before trying again.';
+   }
+   retryTimer=setTimeout(()=>{
+    if(attempt!==current)return;
+    notice.textContent='Release still unconfirmed. Check the schedule before retrying.';
+    attempt=null;reset();
+   },91000);
+  }
+  release.append(summary,actions);reset();
+ }
+ function showAllocation(a,owner){
+  showRelease(a,owner);
+  totals.replaceChildren();schedule.replaceChildren();
+  vesting.hidden=!!a.unavailable;
+  if(a.unavailable){totals.textContent='Allocation data could not be verified.';return;}
+  const grid=element('div','','fa-grid');
+  for(const [name,sum] of [['Founder · 5% paid',a.paid],['Remaining limit',a.left],['Total paid to founder',a.combined]]){
+   const cell=element('div','');
+   cell.append(element('span',name),element('strong',token(sum)));
+   grid.append(cell);
+  }
+  totals.append(grid,element('p','The 5% applies to new node issuance, up to '+token(a.limit)+'. Total paid includes '+token(a.released)+' released from the original allocation. Node earnings are separate.'));
+  row(schedule,'Original allocation',token(a.total));
+  row(schedule,'Released',token(a.released));
+  row(schedule,'Unlocked and unclaimed',token(a.available));
+  row(schedule,'Still locked',token(a.locked));
+  schedule.append(element('p','Dates are in UTC. The first instalment is reduced by the '+token(a.advance)+' advance. Unlocking makes funds eligible for release.'));
+  for(const t of a.schedule){
+   const status=t.due==='0'?'Released':t.eligible?'Eligible for release':'Scheduled';
+   row(schedule,date(t.at),token(t.amount),status);
+  }
+ }
+ function showFunds(f){
+  accounts.replaceChildren();
+  row(accounts,'Issued supply',token(f.supply),'Includes restricted funds · Cap '+token(f.cap));
+  row(accounts,'Node issuance remaining',token(f.remaining),'Excludes the initial advance and settled issuance');
+  row(accounts,'Warmup allocation',token(f.warm),token(f.pledged)+' for collateral · '+token(f.service)+' for service');
+  row(accounts,'Warmup service accounts',token(f.cash),'Protocol controlled · Combined balance of two accounts');
+  row(accounts,'Protection reserve',token(f.protection),'Funded by penalties · '+(f.separateManager?'Separate management key · ':'')+'Exceptional claims require evidence and a '+f.delayHours+'-hour delay');
+  row(accounts,'Development Fund',token(f.development),'Cancelled by network decision 03 · Block 335,177 · Separate wallet');
+  row(accounts,'Investor allocation','No first-day credit','Cancelled by network decision 04 · Block 335,206');
+  row(accounts,'Memorial account',token(f.memorial),f.memorialIssued?'Issued':'Unissued · No additional allocation');
+  row(accounts,'Stabilization fund','No automatic transfers','Separate from founder payments');
+  row(accounts,'Leges Universum','Separate wallet','No automatic period transfers');
+  block.textContent='Verified at block '+faNumber(String(f.height));
+ }
+ async function load(){
+  if(!scope||busy||funds.hidden||!funds.open)return;
+  const seq=++generation;
+  busy=true;refresh.disabled=true;refresh.textContent='Checking…';
+  block.textContent='Verifying network funds…';accounts.replaceChildren();
+  try{
+   const f=await api('/network-funds',{scope});
+   if(seq!==generation)return;
+   if(f.scope!==scope)throw Error('Wallet changed');
+   showFunds(f);refresh.textContent='Refresh';
+  }catch{
+   if(seq===generation){
+    accounts.replaceChildren();block.textContent='Network funds could not be verified.';refresh.textContent='Retry';
+   }
+  }finally{if(seq===generation){busy=false;refresh.disabled=false;}}
+ }
+ funds.addEventListener('toggle',load);refresh.onclick=load;
+ return (s,next)=>{
+  const a=next?.founder,key=a?JSON.stringify([s.network,s.activeWallet,s.owner,next.scope]):'';
+  if(identity!==key){
+   clearTimeout(retryTimer);attempt=null;reviewKey='';release.replaceChildren();notice.textContent='';
+   generation++;busy=false;identity=key;stamp='';scope=a?next.scope:'';
+   funds.open=false;vesting.open=false;refresh.disabled=false;refresh.textContent='Refresh';
+   accounts.replaceChildren();totals.replaceChildren();schedule.replaceChildren();block.textContent='';
+  }
+  inline.hidden=funds.hidden=!a;
+  if(!a)return;
+  const sig=JSON.stringify(a);
+  if(stamp!==sig){showAllocation(a,s.owner);stamp=sig;}
+ };
+})();
 const renderRewardPanel=(()=>{
  const panel=$('wallet-rewards'),list=$('rw-list'),ledger=$('rw-ledger'),days=$('rw-days');
  const date=t=>new Date(t*1000).toISOString().slice(0,10);
@@ -5496,6 +5693,10 @@ const renderRewardPanel=(()=>{
  }
  function renderNodes(){
   list.replaceChildren();nodeNames.clear();
+  const header=element('div','','rw-head');
+  header.setAttribute('aria-hidden','true');
+  for(const title of ['Node','Accrued · ΦX','Awaiting · ΦX','Paid · ΦX'])header.append(element('span',title));
+  if(report.nodes.length)list.append(header);
   for(const n of report.nodes){
    nodeNames.set(n.id,n.kind);
    const row=element('div','','rw-row'),title=nodeTitle(n.id);
@@ -5513,9 +5714,17 @@ const renderRewardPanel=(()=>{
    row.dataset.day=String(d.day);
    if(expanded.has(row.dataset.day))row.open=true;
    const head=element(d.rows.length?'summary':'div',''),line=element('span','','rw-day');
-   const note=d.total!==null?d.total+' ΦX':!d.rows.length?'No assigned validators':d.closed?'Settlement pending':d.day===report.today?'In progress':'Awaiting close';
+   const founder=Object.hasOwn(d,'founder');
+   const note=d.total!==null?(founder?'Nodes · ':'')+(founder?faNumber(d.total):d.total)+' ΦX':!d.rows.length?'No assigned validators':d.closed?'Settlement pending':d.day===report.today?'In progress':'Awaiting close';
    line.append(element('span',date(d.day)),element('span',note,d.total!==null?'rw-value rw-credit':'rw-small'));
-   head.append(line);row.append(head);
+   head.append(line);
+   if(founder){
+    const amounts=element('span','','fa-daily');
+    const status=d.day===report.today?'In progress':'Awaiting close';
+    amounts.append(element('span','Founder · 5%'),element('span',d.founder===null?status:faNumber(d.founder)+' ΦX',d.founder===null?'':'fa-positive'));
+    head.append(amounts);
+   }
+   row.append(head);
    for(const item of d.rows){
     const detail=element('div','','rw-row rw-work');
     const amount=value('Credit · ΦX',item.amount??'Pending');
@@ -5560,6 +5769,10 @@ const renderRewardPanel=(()=>{
  $('rw-refresh').onclick=()=>load(requested??report.today);
  return s=>{
   const next=s.locked?null:s.rewardReport;
+  renderAllocation(s,next);
+  days.querySelector('.rw-explain').textContent=next?.founder?
+   'Node credits cover linked validators. The 5% is calculated once on new issuance across the entire network. Amounts appear after settlement.':
+   'Validator rewards by UTC work day. Amounts appear after settlement. Fees and earlier programmes are included only in the node totals.';
   const key=next?JSON.stringify([s.network,s.activeWallet,next.scope,next.today,next.next,next.active]):'';
   if(scope!==key){
    generation++;busy=false;page=null;attempted=false;updated=0;requested=null;stamp='';
@@ -5576,14 +5789,16 @@ const renderRewardPanel=(()=>{
    cells[i].textContent=next?.[k]??'—';
    cells[i].setAttribute('aria-label',['Accrued','Awaiting payment','Paid'][i]+' '+(next?next[k]+' ΦX':'unavailable'));
   }
-  $('rw-content').hidden=!next?.nodes.length;
+  $('rw-content').hidden=!next?.nodes.length&&!next?.founder;
   const note=$('rw-note');
   if(!next){note.textContent='Waiting for verified rewards for this wallet.';return;}
-  if(!next.nodes.length){note.textContent='No nodes currently pay this wallet.';return;}
+  $('rw-nodes').hidden=!next.nodes.length;
+  if(!next.nodes.length&&!next.founder){note.textContent='No nodes currently pay this wallet.';return;}
   renderNodes();
   const servers=next.nodes.some(n=>n.kind==='Server');
   note.textContent=(s.error?'Last verified figures. ':'')+'Lifetime earnings of nodes linked to this wallet, including any payments to previous wallets. '+(next.nodes.some(n=>n.shared)?'Shared nodes show full earnings before the split. ':'')+(servers&&next.active?'Daily validator credits are calculated after the UTC day closes.':'');
-  days.hidden=!servers||!next.active;
+  if(!next.nodes.length)note.textContent='No nodes currently pay this wallet.';
+  days.hidden=(!servers&&!next.founder)||!next.active;
   buttons();ensure();
  };
 })();
@@ -10833,7 +11048,7 @@ $('seller-stop').onclick=async()=>{try{await api('/seller/stop',{});}catch(e){$(
 const assetPanel=document.createElement('section');assetPanel.id='assets-panel';assetPanel.className='panel';assetPanel.style.gridColumn='1 / -1';
 assetPanel.innerHTML='<div class="panel-head"><h2>Your assets</h2><p class="hint">Balances by asset and network</p></div><div class="panel-body"><table class="assets-table" role="table" aria-label="Wallet assets"><thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Asset / network</th><th scope="col" role="columnheader" class="asset-amount">Available balance</th><th scope="col" role="columnheader">Status</th><th scope="col" role="columnheader">Public address</th></tr></thead><tbody id="asset-cards" role="rowgroup"></tbody></table><p id="asset-message" class="hint" role="status"></p><button id="asset-refresh" type="button">Refresh balances</button></div><details><summary>Tokenized bank deposits</summary><div class="panel-body"><p><strong>Single-bank model tested · Bank integration pending</strong></p><p>A live DueByte deposit requires an issuing bank and a reconciled statement.</p></div></details>';
 $('wallet-rewards').before(assetPanel);
-$('wallet-rewards').after($('issuance-v3'));
+$('wallet-rewards').after($('fa-funds'),$('issuance-v3'));
 const assetStyle=document.createElement('style');assetStyle.textContent='.assets-table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:13px;line-height:1.5}.assets-table th,.assets-table td{padding:12px 14px;border-bottom:1px solid var(--border);vertical-align:top;overflow-wrap:anywhere;text-align:left}.assets-table thead th{font-size:11px;font-weight:600;color:var(--muted);letter-spacing:.035em}.assets-table th:nth-child(1){width:21%}.assets-table th:nth-child(2){width:18%}.assets-table th:nth-child(3){width:25%}.assets-table .asset-amount{text-align:right}#asset-cards .asset-value{display:inline-block;font-size:15px;font-weight:500;color:var(--success);font-variant-numeric:tabular-nums;overflow-wrap:anywhere;margin:0}#asset-cards .asset-name{font-size:13px;font-weight:600}#asset-cards .asset-network,#asset-cards .asset-pending{display:block;font-size:11px;color:var(--muted);font-weight:400;margin:3px 0 0}#asset-cards .asset-status{font-size:12px;color:var(--muted)}#asset-cards .asset-address{display:flex;align-items:flex-start;gap:10px}#asset-cards .address{font-size:11px;color:var(--muted);overflow-wrap:anywhere;min-width:0;margin:0;flex:1}#asset-cards .asset-copy{font-size:11px;padding:5px 9px;min-height:32px;flex:none}#asset-cards tr:last-child>*{border-bottom:0}#assets-panel>details>summary{padding:16px 24px}#asset-message{min-height:3em;font-size:12px}@media(max-width:680px){.assets-table,.assets-table tbody{display:block}.assets-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.assets-table tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);padding:10px 0;border-bottom:1px solid var(--border)}.assets-table th,.assets-table td{border:0;padding:4px 8px;width:auto!important}.assets-table .asset-status,.assets-table .asset-address-cell{grid-column:1/-1}.assets-table .asset-address-cell:before{content:"Public address";display:block;font-size:10px;color:var(--muted);margin-bottom:4px}.assets-table .asset-address-cell[data-empty="true"]{display:none}#asset-cards tr:last-child{border-bottom:0}}';document.head.append(assetStyle);
 const loadingStyle=document.createElement('style');loadingStyle.textContent=`
 #asset-cards .balance-loading{width:max-content;position:relative;color:var(--success)}

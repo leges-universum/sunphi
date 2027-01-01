@@ -1,3 +1,4 @@
+import {allocation,dayAward} from './wallet-allocation.mjs';
 // The totals follow active payout instructions. They are not a statement of wallet deposits.
 import assert from 'node:assert/strict';
 import {hash} from './crypto.mjs';
@@ -28,8 +29,9 @@ export function rewardReport(state,owner){
  const programme=state.centuryFunds?.mainProgramme;
  const calendar=state.rewards.calendarService;
  const active=!!(programme?.activation&&programme.revision3&&calendar&&today>=FIRST);
- return {nodes,...metrics(earned,paid,scale),today,first:FIRST,active,
-  next:active?calendar.nextMintDay:null,scope:hash([owner,nodes.map(x=>[x.id,state.rewards.nodes[x.id].sequence])])};
+ const founder=active?allocation(state,owner):null;
+ return {...(founder?{founder}:{}),nodes,...metrics(earned,paid,scale),today,first:FIRST,active,
+  next:active?calendar.nextMintDay:null,scope:hash([owner,!!founder,nodes.map(x=>[x.id,state.rewards.nodes[x.id].sequence])])};
 }
 export async function dailyPage(report,end,scale,read){
  assert(report.active&&Number.isSafeInteger(end)&&end%DAY===0&&end>=FIRST&&end<=report.today);
@@ -51,7 +53,12 @@ export async function dailyPage(report,end,scale,read){
   }
   const complete=!!d.close&&rows.length>0&&rows.every(r=>r.amount!==null);
   const total=complete?formatToken(String(rows.reduce((n,r)=>n+r.amount,0n)),scale):null;
-  days.push({day,closed:!!d.close,total,rows:rows.map(r=>({...r,amount:r.amount===null?null:formatToken(String(r.amount),scale)}))});
+  const entry={};
+  if(report.founder&&!report.founder.unavailable){
+   assert(day<report.next?!!d.close:d.close===null);
+   entry.founder=dayAward(d.close);
+  }
+  days.push({...entry,day,closed:!!d.close,total,rows:rows.map(r=>({...r,amount:r.amount===null?null:formatToken(String(r.amount),scale)}))});
  }
  const older=days.at(-1).day-DAY;
  return {scope:report.scope,end,older:older>=FIRST?older:null,days};
