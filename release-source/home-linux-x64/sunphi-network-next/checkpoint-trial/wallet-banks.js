@@ -1803,7 +1803,7 @@ return drawCompany;
   }
   function drawRewards(){
     function annotate(parent,text){let p=parent.querySelector('.bank-fee-value');if(!p){p=el('span',null,'bank-fee-value');p.style.display='block';parent.append(p);}p.textContent=text;}
-    for(const n of $('wallet-rewards').querySelectorAll('dl>div'))annotate(n,'0.00 ΦD');
+    // Node reward counters are denominated in ΦX only.
     for(const card of $('nodes-list').querySelectorAll('[data-node]'))for(const metric of card.querySelectorAll('[data-reward]')){
       annotate(metric,'0.00 ΦD');
     }

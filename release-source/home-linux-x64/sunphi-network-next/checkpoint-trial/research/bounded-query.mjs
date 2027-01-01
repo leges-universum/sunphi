@@ -51,6 +51,11 @@ function answer(request,get,candidates){
  else if(request.type==='usdb-payment')data=get('usdb/payment/'+hex(request.id))??null;
  else if(request.type==='company-usdb')data=companyRecord(get,request.id);
  else if(request.type==='settlement-order'){hex(request.id);data=get('settlement-assurance/order/'+request.id)??null;}
+ else if(request.type==='issuance-v3'){
+  const m=typeof request.id==='string'&&/^([0-9]{10})(?:-([a-f0-9]{64}))?$/.exec(request.id);
+  assert(m&&Number(m[1])>=1798761600&&Number(m[1])%86400===0);
+  data=get(m[2]?'issuance-v3/node/'+m[1]+'/'+m[2]:'issuance-v3/day/'+m[1])??null;
+ }
  else if(request.type==='company-request')data=get('company-request/v1/'+hex(request.id))??null;
  else if(request.type==='direct-settlement')data=queryTrade(get,request.id);
  else if(request.type==='eth-observers'){
